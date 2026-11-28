@@ -13,6 +13,7 @@
 <li><a href="#floats">Exact integers, taken out</a>: Gnome world’s creatures, way and rivers in Floats; an insect’s step {{fl_before}} µs → {{fl_after}} µs.</li>
 <li><a href="#trial">Lists as segments, built and measured</a>: a water step {{seg_water_c}} → {{seg_water_s}} ms, a search for the way {{seg_way_c}} → {{seg_way_s}} ms, every answer the same; the squirrels still slower.</li>
 <li><a href="#remaining">The conversion that is left, and how to take it out</a>: type checks, not copies.</li>
+<li><a href="#why">Why the gap to JavaScript is still large</a>: not the arithmetic, but how the data is held and handed over: fresh objects for every tile, and trees where JavaScript has arrays.</li>
 <li><a href="#next">Next steps</a>, each marked done or open, and <a href="#method">how this was put together</a>.</li>
 </ol>
 
@@ -73,6 +74,15 @@
 <li><b>Constructors.</b> A page writes <code>{tag, value}</code> and compiled code <code>{$c, $v}</code>. None of Gnome world’s 42 Hazel functions passes a sum, so this costs Gnome world nothing; for other apps, one shape both sides would.</li>
 </ul>
 <p>With all four, a game’s state could stay in the form compiled code holds it, the page reading and writing the same objects, Matthew’s “post JIT form”: arrays for lists, objects for records.</p>
+
+<h2 id="why">Why the gap to JavaScript is still large</h2>
+<p><b>Matthew, looking at the table above: “There’s a huge gap between JS and the JIT output of Hazel still. Why?” Because of how the data is held and handed over, not the arithmetic: in Floats, compiled Hazel does JavaScript’s own <code>+ - * /</code>. Where JavaScript changes its typed arrays in place, the Hazel versions make new objects, and where JavaScript reads an array by index, they build and walk trees.</b> Measured on the one-shape build:</p>
+<ul>
+<li><b>The water calls Hazel {{why_calls}} times a step</b>, once for each row of 8 to 10 tiles in each awake block, the falling pass and the sideways pass. For each call the page builds an array of fresh records, the converters check them, the compiled code makes new records in a new list, and the page writes them back into its typed arrays. A call costs about {{why_ns}} ns all told, so a step takes {{why_hz}} ms against JavaScript’s {{why_js}} ms, which updates the same typed arrays in place and makes no objects. (On a fresh world, with more of the water moving, it is {{seg_water_s}} ms against about 0.07.)</li>
+<li><b>The way builds a balanced tree of its 5,000-tile window for every search</b>, because Hazel has no arrays. Read by <code>nth</code> from the page’s own array instead, which segments make one step, a search takes {{why_nth}} ms instead of {{why_tree}} ms, the same ways found. That leaves it about {{why_x}} times JavaScript’s {{why_wjs}} ms. The rest is its best costs, kept in a persistent balanced tree, and its pairing heap, both made anew at each update where JavaScript writes into an array.</li>
+</ul>
+<p>So what would close the gap is about data, not the compiler’s arithmetic. Calls could be coarser: a block’s or a pass’s tiles handed over at once as a segment over the page’s typed array, with one array back. Arrays could be read in place: segments give that for reading, and <code>nth</code> over a page’s array is one step. And Hazel needs a way to update an array without copying it: an array type with updates in place where its owner is the only one who sees it, or the sequence type of ticket 846, at log time.</p>
+<p class="note">A correction to the crossing tables above: the replay of recorded calls uses copies of their arguments made beforehand, which are slower to touch than the arrays the game builds fresh, so it overstates the crossing. It gave 0.2 to 1 µs for a water call, where the water’s own step takes about {{why_ns}} ns a call all told. Read its shares of a call as upper bounds; the differences between builds, measured the same way, still stand.</p>
 
 <h2 id="next">Next steps</h2>
 <ol>

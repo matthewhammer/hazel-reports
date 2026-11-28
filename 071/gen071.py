@@ -97,7 +97,11 @@ N = {"x_lo": f"{shares[0]:.0f}%", "x_hi": f"{shares[-1]:.0f}%", "water_down_pct"
      "seg_plan_c": f'{C0["plan_order"]:.0f}', "seg_plan_s": f'{C3["plan_order"]:.0f}', "seg_sq_c": f'{C0["folk"]["squirrels"]:.3f}', "seg_sq_s": f'{C3["folk"]["squirrels"]:.3f}', "seg_sq_2": f'{C2["folk"]["squirrels"]:.3f}',
      "pump_chk": f'{SG["crossing_oneshape"]["rivers_pump"][0]:.1f}', "pump_unchk": f'{SG["crossing_oneshape"]["rivers_pump"][2]:.1f}', "pump_cells": f'{SG["crossing_cells"]["rivers_pump"][0]:.1f}',
      "wd_cells": f'{SG["crossing_cells"]["water_down"][0]:.2f}', "wd_one": f'{SG["crossing_oneshape"]["water_down"][0]:.2f}', "hold_cells": f'{SG["crossing_cells"]["rivers_hold"][0]:.1f}', "hold_one": f'{SG["crossing_oneshape"]["rivers_hold"][0]:.1f}',
-     "dry_cross": f'{SG["crossing_oneshape"]["rivers_dry"][0]:.1f}', "dry_per": f'{1000 * SG["crossing_oneshape"]["rivers_dry"][0] / 897:.0f}'}
+     "dry_cross": f'{SG["crossing_oneshape"]["rivers_dry"][0]:.1f}', "dry_per": f'{1000 * SG["crossing_oneshape"]["rivers_dry"][0] / 897:.0f}',
+     "why_calls": f'{SG["why"]["water"]["calls_a_step"]["down"] + SG["why"]["water"]["calls_a_step"]["across"]:,.0f}', "why_ns": SG["why"]["water"]["ns_a_call_all_told"],
+     "why_hz": SG["why"]["water"]["hazel_ms_step"], "why_js": SG["why"]["water"]["js_ms_step"], "why_tree": SG["why"]["way"]["ms_a_search"]["tree, as the page has it"],
+     "why_nth": SG["why"]["way"]["ms_a_search"]["nth over the page's array (segments)"], "why_wjs": SG["why"]["way"]["ms_a_search"]["js"],
+     "why_x": f'{SG["why"]["way"]["ms_a_search"]["nth over the page\'s array (segments)"] / SG["why"]["way"]["ms_a_search"]["js"]:.0f}'}
 FIG.update(N)
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
