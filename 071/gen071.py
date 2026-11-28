@@ -88,7 +88,13 @@ def t_cross2():
     for k, n in names:
         h += f'<tr><td class="l">{n}</td><td>{us(A[k][0])}</td><td>{us(A[k][1])}</td><td>{us(B[k][0])}</td><td>{us(B[k][1])}</td><td><b>{us(O[k][0])}</b></td><td><b>{us(O[k][1])}</b></td><td>{us(O[k][2])}</td></tr>'
     return h + '</tbody></table></div><p class="note">The rules of 0.0.158 (Folk, Path and Rivers in Floats), so these differ from the first table’s, which were Ints. One run each in a hidden pane: a difference under a third is within its noise, and the unchecked Rivers.dry (slower than checked) is noise too. Unchecked: the converters’ checks of each value’s kind made identities, for this measurement only.</p>'
-FIG = {"fig_cost": fig_cost(), "t_cost": t_cost(), "t_shapes": t_shapes(), "t_ints": t_ints(), "t_micro": t_micro(), "t_floats": t_floats(), "t_ab": t_ab(), "t_cross2": t_cross2()}
+BG = json.load(open(os.path.join(DATA, "bench-46173808744.json")))
+def t_bench():
+    h = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">a game’s own run, ms</th><th>cells</th><th>segments</th><th>÷</th><th>fresh copies: cells</th><th>segments</th><th>÷</th><th>plain JS</th></tr></thead><tbody>')
+    for r in BG["rows"]:
+        h += f'<tr><td class="l">{E(r[0])}</td><td>{r[1]:.2f}</td><td>{r[2]:.2f}</td><td>{r[3]:.2f}</td><td>{r[4]:.2f}</td><td>{r[5]:.2f}</td><td>{r[6]:.2f}</td><td>{r[7]:.2f}</td></tr>'
+    return h + f'</tbody></table></div><p class="note">The mean of three rounds; ÷, segments over cells. Geometric means: {BG["gm_jit"]:.3f} as called, {BG["gm_fresh"]:.3f} with fresh copies.</p>'
+FIG = {"fig_cost": fig_cost(), "t_cost": t_cost(), "t_shapes": t_shapes(), "t_ints": t_ints(), "t_micro": t_micro(), "t_floats": t_floats(), "t_ab": t_ab(), "t_cross2": t_cross2(), "t_bench": t_bench()}
 shares = sorted(pct(k) for k in ORDER)
 N = {"x_lo": f"{shares[0]:.0f}%", "x_hi": f"{shares[-1]:.0f}%", "water_down_pct": f'{pct("water_down"):.0f}%', "hold_pct": f'{pct("rivers_hold"):.0f}%',
      "ints_before": f'{I["drawing"]["as compiled"]:.1f}', "ints_after": f'{I["drawing"]["plain-number Ints"]:.1f}',
@@ -98,6 +104,7 @@ N = {"x_lo": f"{shares[0]:.0f}%", "x_hi": f"{shares[-1]:.0f}%", "water_down_pct"
      "pump_chk": f'{SG["crossing_oneshape"]["rivers_pump"][0]:.1f}', "pump_unchk": f'{SG["crossing_oneshape"]["rivers_pump"][2]:.1f}', "pump_cells": f'{SG["crossing_cells"]["rivers_pump"][0]:.1f}',
      "wd_cells": f'{SG["crossing_cells"]["water_down"][0]:.2f}', "wd_one": f'{SG["crossing_oneshape"]["water_down"][0]:.2f}', "hold_cells": f'{SG["crossing_cells"]["rivers_hold"][0]:.1f}', "hold_one": f'{SG["crossing_oneshape"]["rivers_hold"][0]:.1f}',
      "dry_cross": f'{SG["crossing_oneshape"]["rivers_dry"][0]:.1f}', "dry_per": f'{1000 * SG["crossing_oneshape"]["rivers_dry"][0] / 897:.0f}',
+     "bg_jit": f'{BG["gm_jit"]:.2f}', "bg_fresh": f'{BG["gm_fresh"]:.2f}', "bg_dig": f'{[r for r in BG["rows"] if r[0] == "dig"][0][3]:.2f}',
      "why_calls": f'{SG["why"]["water"]["calls_a_step"]["down"] + SG["why"]["water"]["calls_a_step"]["across"]:,.0f}', "why_ns": SG["why"]["water"]["ns_a_call_all_told"],
      "why_hz": SG["why"]["water"]["hazel_ms_step"], "why_js": SG["why"]["water"]["js_ms_step"], "why_tree": SG["why"]["way"]["ms_a_search"]["tree, as the page has it"],
      "why_nth": SG["why"]["way"]["ms_a_search"]["nth over the page's array (segments)"], "why_wjs": SG["why"]["way"]["ms_a_search"]["js"],
