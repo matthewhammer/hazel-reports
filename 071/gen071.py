@@ -58,7 +58,7 @@ def t_micro():
     return h + f'</tbody></table></div><p class="note">^report(54), Node {E(LB["node"])} on the laptop, {E(LB["when"][:10])}; each the median of batches.</p>'
 
 SG = json.load(open(os.path.join(DATA, "segments.json")))
-AB = SG["ab_1"]; C0, C1, C2 = AB["cells"], AB["segments 1"], AB["segments 2"]
+AB = SG["ab_1"]; C0, C1, C2, C3 = AB["cells"], AB["segments 1"], AB["segments 2"], AB["one shape"]
 def t_floats():
     rows = [("Folk.bug, an insect drawing its chances", "4.73 µs", "0.37 µs", "about 0.11 µs"),
             ("Folk.bug, an insect waiting", "1.74 µs", "0.19 µs", ""),
@@ -73,28 +73,31 @@ def t_ab():
     get = lambda d, k, sub: d[k][sub] if sub else d[k]
     js = {"water_step": C0["water_step_js"], "way_search": C0["way_search_js"], "plan_order": 5.0}
     h = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">ms, in one browser, one Gnome world</th><th>the page’s JavaScript</th><th>Hazel, cells (hazeljs 0f24cea171)</th>'
-         '<th>segments, first (50358e21b7)</th><th>segments, tails kept (8fe73e4322)</th></tr></thead><tbody>')
+         '<th>segments, first (50358e21b7)</th><th>segments, tails kept (8fe73e4322)</th><th>one shape (fae2e097c2)</th></tr></thead><tbody>')
     for n, k, sub in rows:
-        a, b, c = get(C0, k, sub), get(C1, k, sub), get(C2, k, sub)
+        a, b, c, d = get(C0, k, sub), get(C1, k, sub), get(C2, k, sub), get(C3, k, sub)
         j = js.get(k, "")
-        h += f'<tr><td class="l">{E(n)}</td><td>{j}</td><td>{a:g}</td><td>{b:g}</td><td><b>{c:g}</b></td></tr>'
+        h += f'<tr><td class="l">{E(n)}</td><td>{j}</td><td>{a:g}</td><td>{b:g}</td><td>{c:g}</td><td><b>{d:g}</b></td></tr>'
     return h + '</tbody></table></div><p class="note">The page’s own twin tests (waterSame, waySame, riversSame, folkSame, planSame), each the least of two to four runs on a fresh page; every answer the same on every build. The JavaScript beside the water and the way is the same page’s twin; the creatures’ and the rivers’ JavaScript take 0.002 to 0.014 ms.</p>'
 def t_cross2():
-    A, B = SG["crossing_cells"], SG["crossing_segments2"]
+    A, B, O = SG["crossing_cells"], SG["crossing_segments2"], SG["crossing_oneshape"]
     names = [("water_down", "Water.down"), ("water_across", "Water.across"), ("rivers_hold", "Rivers.hold"), ("rivers_rain", "Rivers.rain"), ("rivers_pump", "Rivers.pump"), ("rivers_dry", "Rivers.dry"),
              ("folk_walk", "Folk.walk"), ("folk_hawk", "Folk.hawk"), ("folk_squirrel", "Folk.squirrel"), ("folk_bug", "Folk.bug"), ("way", "Path.way")]
-    h = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">a call, µs</th><th>crossing, cells</th><th>compiled, cells</th><th>crossing, segments</th><th>compiled, segments</th></tr></thead><tbody>')
+    h = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">a call, µs</th><th>crossing, cells</th><th>compiled, cells</th><th>crossing, tails kept</th><th>compiled, tails kept</th>'
+         '<th>crossing, one shape</th><th>compiled, one shape</th><th>crossing, one shape, unchecked</th></tr></thead><tbody>')
     for k, n in names:
-        h += f'<tr><td class="l">{n}</td><td>{us(A[k][0])}</td><td>{us(A[k][1])}</td><td>{us(B[k][0])}</td><td>{us(B[k][1])}</td></tr>'
-    return h + '</tbody></table></div><p class="note">The rules of 0.0.158 (Folk, Path and Rivers in Floats), so these differ from the first table’s, which were Ints. One run each in a hidden pane: a difference under a third is within its noise.</p>'
+        h += f'<tr><td class="l">{n}</td><td>{us(A[k][0])}</td><td>{us(A[k][1])}</td><td>{us(B[k][0])}</td><td>{us(B[k][1])}</td><td><b>{us(O[k][0])}</b></td><td><b>{us(O[k][1])}</b></td><td>{us(O[k][2])}</td></tr>'
+    return h + '</tbody></table></div><p class="note">The rules of 0.0.158 (Folk, Path and Rivers in Floats), so these differ from the first table’s, which were Ints. One run each in a hidden pane: a difference under a third is within its noise, and the unchecked Rivers.dry (slower than checked) is noise too. Unchecked: the converters’ checks of each value’s kind made identities, for this measurement only.</p>'
 FIG = {"fig_cost": fig_cost(), "t_cost": t_cost(), "t_shapes": t_shapes(), "t_ints": t_ints(), "t_micro": t_micro(), "t_floats": t_floats(), "t_ab": t_ab(), "t_cross2": t_cross2()}
 shares = sorted(pct(k) for k in ORDER)
 N = {"x_lo": f"{shares[0]:.0f}%", "x_hi": f"{shares[-1]:.0f}%", "water_down_pct": f'{pct("water_down"):.0f}%', "hold_pct": f'{pct("rivers_hold"):.0f}%',
      "ints_before": f'{I["drawing"]["as compiled"]:.1f}', "ints_after": f'{I["drawing"]["plain-number Ints"]:.1f}',
      "quiet_before": f'{I["quiet"]["as compiled"]:.1f}', "quiet_after": f'{I["quiet"]["plain-number Ints"]:.1f}', "js_twin": I["js_twin_us"], "updated": updated,
-     "fl_before": "4.7", "fl_after": "0.37", "seg_water_c": f'{C0["water_step"]:.2f}', "seg_water_s": f'{C2["water_step"]:.2f}', "seg_way_c": f'{C0["way_search"]:.1f}', "seg_way_s": f'{C2["way_search"]:.1f}',
-     "seg_plan_c": f'{C0["plan_order"]:.0f}', "seg_plan_s": f'{C2["plan_order"]:.0f}', "seg_sq_c": f'{C0["folk"]["squirrels"]:.3f}', "seg_sq_s": f'{C2["folk"]["squirrels"]:.3f}',
-     "dry_cross": f'{SG["crossing_segments2"]["rivers_dry"][0]:.1f}', "dry_per": f'{1000 * SG["crossing_segments2"]["rivers_dry"][0] / 897:.0f}'}
+     "fl_before": "4.7", "fl_after": "0.37", "seg_water_c": f'{C0["water_step"]:.2f}', "seg_water_s": f'{C3["water_step"]:.2f}', "seg_way_c": f'{C0["way_search"]:.1f}', "seg_way_s": f'{C3["way_search"]:.1f}',
+     "seg_plan_c": f'{C0["plan_order"]:.0f}', "seg_plan_s": f'{C3["plan_order"]:.0f}', "seg_sq_c": f'{C0["folk"]["squirrels"]:.3f}', "seg_sq_s": f'{C3["folk"]["squirrels"]:.3f}', "seg_sq_2": f'{C2["folk"]["squirrels"]:.3f}',
+     "pump_chk": f'{SG["crossing_oneshape"]["rivers_pump"][0]:.1f}', "pump_unchk": f'{SG["crossing_oneshape"]["rivers_pump"][2]:.1f}', "pump_cells": f'{SG["crossing_cells"]["rivers_pump"][0]:.1f}',
+     "wd_cells": f'{SG["crossing_cells"]["water_down"][0]:.2f}', "wd_one": f'{SG["crossing_oneshape"]["water_down"][0]:.2f}', "hold_cells": f'{SG["crossing_cells"]["rivers_hold"][0]:.1f}', "hold_one": f'{SG["crossing_oneshape"]["rivers_hold"][0]:.1f}',
+     "dry_cross": f'{SG["crossing_oneshape"]["rivers_dry"][0]:.1f}', "dry_per": f'{1000 * SG["crossing_oneshape"]["rivers_dry"][0] / 897:.0f}'}
 FIG.update(N)
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
