@@ -108,7 +108,16 @@ N = {"x_lo": f"{shares[0]:.0f}%", "x_hi": f"{shares[-1]:.0f}%", "water_down_pct"
      "why_calls": f'{SG["why"]["water"]["calls_a_step"]["down"] + SG["why"]["water"]["calls_a_step"]["across"]:,.0f}', "why_ns": SG["why"]["water"]["ns_a_call_all_told"],
      "why_hz": SG["why"]["water"]["hazel_ms_step"], "why_js": SG["why"]["water"]["js_ms_step"], "why_tree": SG["why"]["way"]["ms_a_search"]["tree, as the page has it"],
      "why_nth": SG["why"]["way"]["ms_a_search"]["nth over the page's array (segments)"], "why_wjs": SG["why"]["way"]["ms_a_search"]["js"],
-     "why_x": f'{SG["why"]["way"]["ms_a_search"]["nth over the page\'s array (segments)"] / SG["why"]["way"]["ms_a_search"]["js"]:.0f}'}
+     "why_x": f'{SG["why"]["way"]["ms_a_search"]["nth over the page\'s array (segments)"] / SG["why"]["way"]["ms_a_search"]["js"]:.0f}',
+     "pa_tree": f'{SG["since_merge"]["path_alone_20_searches_ms_best_of_5"]["tree of tiles (0.0.159)"] / 20:.1f}',
+     "pa_nth": f'{SG["since_merge"]["path_alone_20_searches_ms_best_of_5"]["nth over the page\'s array (0.0.160)"] / 20:.1f}',
+     "po_now": f'{SG["since_merge"]["plan_order_12_things_ms"]["alone"]["0.0.160 (Ints, walks in Hazel)"]:.0f}',
+     "po_a": f'{SG["since_merge"]["plan_order_12_things_ms"]["alone"]["A: built-in nth"]:.0f}',
+     "po_b": f'{SG["since_merge"]["plan_order_12_things_ms"]["alone"]["B: A and Floats"]:.0f}',
+     "po_c": f'{SG["since_merge"]["plan_order_12_things_ms"]["alone"]["C: B and rows made by map"]:.0f}',
+     "po_page_now": "{:.0f} to {:.0f}".format(*SG["since_merge"]["plan_order_12_things_ms"]["page"]["0.0.160"]),
+     "po_page_b": "{:.0f} to {:.0f}".format(*SG["since_merge"]["plan_order_12_things_ms"]["page"]["0.0.161 (B)"]),
+     "po_js": "{:.0f} to {:.0f}".format(*SG["since_merge"]["plan_order_12_things_ms"]["js (botItemOrder)"])}
 FIG.update(N)
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
