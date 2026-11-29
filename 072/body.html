@@ -1,0 +1,129 @@
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · report 072 · The state of hazel-jit · 2026-11-29, revised {{updated}} MST · <span class="wip">work in progress</span> · after report 071</p>
+<h1>The State of hazel-jit</h1>
+<p class="sub">Matthew, 2026-11-29: “let’s re-author the other hazeljs examples to use Float over Int, so we get more efficient numbers, and a more fair comparison to plain JS. Then, let’s write a report about the current state of the JIT”, with seven sections: Gnome world, and the other examples, each against plain JavaScript and against the interpreter without the jit; how values and how computation look after the jit; Int against Float after the jit; and next steps for values (“does interpreter use our value forms? that seems ideal, is it possible?”) and for computation (“How can we support mutual recursion as loops?”) (^ticket(912), ^ticket(913)).</p>
+
+<h2 id="outline">Outline</h2>
+<ol class="outline">
+<li><a href="#gnome">Gnome world</a>: {{gn_short}}</li>
+<li><a href="#examples">The other examples</a>: {{ex_short}}</li>
+<li><a href="#values">Values after the jit</a>: JavaScript’s own numbers, strings and booleans; plain objects for records; arrays for tuples; a list is <code>null</code>, a cell or a segment of an array; a constructor <code>{$c, $v}</code>; a function a JavaScript closure carrying what the way back needs.</li>
+<li><a href="#computation">Computation after the jit</a>: a function is a JavaScript function, a call a JavaScript call, a self tail call a turn of a loop; a match a chain of tests; each function counts a step of fuel.</li>
+<li><a href="#numbers">Int against Float</a>: {{nb_short}}</li>
+<li><a href="#next-values">Next for values: mixed mode without conversion</a>: the interpreter does not use the jit’s forms, and cannot simply switch to them; it can carry them, as one more kind of value taken apart only where it is looked at.</li>
+<li><a href="#next-computation">Next for computation</a>: mutual tail recursion as one loop with a switch; then types, which the compiler does not yet read, to drop the guards they make needless.</li>
+<li><a href="#method">How this was measured</a>, with every build named.</li>
+</ol>
+
+<div class="summary">
+<p><b>In short.</b> {{in_short}}</p>
+</div>
+
+<h2 id="gnome">1. Gnome world: the jit against plain JavaScript and the interpreter</h2>
+{{sec_gnome}}
+
+<h2 id="examples">2. The other examples</h2>
+{{sec_examples}}
+
+<h2 id="values">3. Values after the jit</h2>
+<p><b>After the jit a Hazel value is a JavaScript value, as near to what a page would write by hand as the language lets it be: numbers, strings and booleans are JavaScript’s own, a record is a plain object, a tuple an array, and a list is <code>null</code>, a cell, or a segment of an array. Only constructors and functions carry a mark of their own.</b> As compiled by the hazeljs branch (fa3c219b49), which every page here loads:</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">Hazel</th><th class="l">after the jit</th><th class="l">notes</th></tr></thead><tbody>
+<tr><td class="l"><code>Float</code></td><td class="l">a number</td><td class="l">JavaScript’s own arithmetic, <code>a + b</code></td></tr>
+<tr><td class="l"><code>Int</code></td><td class="l">a number while it is a safe integer, a <code>BigInt</code> past 2<sup>53</sup></td><td class="l">exact: every <code>+ - * /</code> goes through the runtime (<code>$R.iadd</code> …), which checks and widens</td></tr>
+<tr><td class="l"><code>SInt</code></td><td class="l">a number</td><td class="l">32 bits, an error past them</td></tr>
+<tr><td class="l"><code>Bool</code>, <code>String</code></td><td class="l">a boolean, a string</td><td class="l"></td></tr>
+<tr><td class="l">a record <code>(x = 1., y = 2.)</code></td><td class="l"><code>{"x": 1, "y": 2}</code></td><td class="l">a plain object; read in place behind a guard (^ticket(847))</td></tr>
+<tr><td class="l">a tuple <code>(1, true)</code></td><td class="l"><code>[1, true]</code></td><td class="l">an array; a partly labeled one carries its labels as keys too, and under a symbol, <code>$R.L</code></td></tr>
+<tr><td class="l">a list</td><td class="l"><code>null</code>; a cell <code>{$h, $n}</code>; a segment <code>{$h, $n, $a, $i}</code></td><td class="l"><code>::</code> makes a cell; a literal, a builtin’s answer or a page’s array is a segment of an array, its tail made when first read (^ticket(909))</td></tr>
+<tr><td class="l">a constructor <code>Box(2., 3.)</code></td><td class="l"><code>{$c: "Box", $v: [2, 3]}</code></td><td class="l">one with no argument a constant, made once</td></tr>
+<tr><td class="l">a function</td><td class="l">a JavaScript function, with <code>$k</code>, <code>$e</code> and, for a tuple of parameters, <code>$d</code></td><td class="l"><code>$k</code> its Hazel term, <code>$e</code> what it captured: the way back to a Hazel closure; <code>$d</code> its direct form, the tuple’s parts as JavaScript parameters</td></tr>
+<tr><td class="l">a hole</td><td class="l">a frozen opaque value for its site</td><td class="l">compiled code that meets one is compiled again, checked (^ticket(769))</td></tr>
+</tbody></table></div>
+<p><b>Where values cross, they are converted, and how much depends on the side.</b></p>
+<ul>
+<li><b>A page and compiled code</b> (<code>Hazel.jitProgram</code>, saved programs, Gnome world’s ahead-of-time file): converters written for each function’s declared type. A number, string, boolean or record of them crosses as itself, checked, not copied; a page’s array goes in as a segment over that very array; a segment from 0 comes out as its own array. What is still made each way: cells built by <code>::</code> (copied to an array on the way out), records that hold lists or sums, and sums, which a page writes <code>{tag, value}</code> and compiled code <code>{$c, $v}</code> (^report(71)).</li>
+<li><b>The interpreter and compiled code</b> (mixed mode, HazelJitMixed; a livelit’s view): the whole value, both ways, every call. The interpreter’s values are terms, <code>Exp.t</code>: an <code>Int</code> an <code>Atom(Int(Bigint))</code>, a list a <code>ListLit</code> of terms, a record a <code>Tuple</code> of <code>TupLabel</code>s, each node with its id and annotation. <code>HazelJitValue.to_js</code> walks the argument into JavaScript, the compiled function runs, and <code>of_js</code> walks the answer back by the declared result type (a JavaScript number does not say whether it was an <code>Int</code> or a <code>Float</code>). Section 6 is about taking this out.</li>
+<li><b>A page and the interpreter</b> (<code>Hazel.runProgram</code>): the same walk, by the parameter’s declared type. Found writing the examples in Floats (^ticket(912)): a parameter typed by a type alias, <code>let robot : Game -&gt; Float</code> with <code>type Game = (…)</code> in the preamble, came in untyped, every whole number an <code>Int</code> where the alias says <code>Float</code>, and the interpreter stopped on <code>Int 1 == 1.</code>. The fix, on <code>trial/912-interp-aliases</code> (4cf718671c), reads the program’s aliases; the interpreted numbers in this report are measured with it.</li>
+</ul>
+
+<h2 id="computation">4. Computation after the jit</h2>
+<p><b>A Hazel function is a JavaScript function and a call a JavaScript call; a recursive function’s call of itself in tail position is a turn of a loop; a <code>case</code> is a chain of tests, in order; a <code>let</code> an assignment. What the jit adds to what a person would write is checks: a step of fuel at every function’s entry, a guard on each record read, a test that a tuple matched by position has no labels, and exact integers through the runtime.</b> Each example below is the jit’s own output for the Hazel above it (hazeljs fa3c219b49, through <code>Hazel.compile</code>), with the fuel check written <code>STEP</code> and the long label test <code>NOLAB(m)</code>:</p>
+<p><b>A recursive function, its tail call a loop.</b> The tuple of parameters is the JavaScript parameters of its direct form (<code>$d</code>); the call of itself in tail position assigns them and goes round, so a list of a million is no deeper on the stack than one of three:</p>
+<pre class="code">let count : ([Float], Float) -&gt; Float = fun (xs, n) -&gt;
+  case xs | [] =&gt; n | _ :: rest =&gt; count(rest, n +. 1.) end
+
+(a_0, a_1) =&gt; { for (;;) { let xs, n, m, rest; STEP;
+  xs = a_0; n = a_1; m = xs;
+  if (m === null) { return n; }
+  else { rest = (m.$n !== undefined ? m.$n : $R.tls(m)); a_0 = rest; a_1 = (n + 1); continue; } } }</pre>
+<p><b>A call that is not in tail position is a JavaScript call</b>, its integers exact through the runtime:</p>
+<pre class="code">let fib : Int -&gt; Int = fun n -&gt; if n &lt; 2 then n else fib(n - 1) + fib(n - 2)
+
+(n) =&gt; { STEP; if (n &lt; 2) { return n; } else { return $R.iadd(fib($R.isub(n, 1)), fib($R.isub(n, 2))); } }</pre>
+<p><b>Mutual recursion is two functions that call each other</b>, assigned in order, each call a JavaScript call, so a deep run overflows JavaScript’s stack: <code>even(10000)</code> stops with a <code>RangeError</code> in a browser where a self tail call runs a million deep in 5.5 ms (section 7 is about this):</p>
+<pre class="code">let (even, odd) = (fun n -&gt; if n == 0 then true else odd(n - 1),
+                   fun n -&gt; if n == 0 then false else even(n - 1))
+
+even = $R.fn((n) =&gt; { STEP; return (n === 0) ? true : odd($R.isub(n, 1)); }, …);
+odd  = $R.fn((n) =&gt; { STEP; return (n === 0) ? false : even($R.isub(n, 1)); }, …);</pre>
+<p><b>A match on a constructor</b> tests its tag, then (for an argument matched by position) that the argument has no labels, then reads the parts; a rule none matches is <code>$R.nomatch</code>:</p>
+<pre class="code">case s | Dot =&gt; 0. | Box(w, h) =&gt; w *. h end
+
+(m.$c === "Dot") ? 0
+  : (m.$c === "Box") &amp;&amp; NOLAB(m.$v) ? (w = m.$v[0], h = m.$v[1], w * h)
+  : $R.nomatch("case")</pre>
+<p><b>A match on a tuple written out makes the tuple</b>, an array, and tests it rule by rule:</p>
+<pre class="code">case (a, b) | (true, true) =&gt; 2 | (true, false) =&gt; 1 | _ =&gt; 0 end
+
+m = [a, b];
+NOLAB(m) &amp;&amp; m[0] === true &amp;&amp; m[1] === true ? 2 : NOLAB(m) &amp;&amp; m[0] === true &amp;&amp; m[1] === false ? 1 : 0</pre>
+<p><b>A record read is the property, behind a guard</b> that the value is an object holding it and not a list (a list’s field is the column of its rows):</p>
+<pre class="code">p.x *. p.x
+
+(p !== null &amp;&amp; typeof p === "object" &amp;&amp; p["x"] !== undefined &amp;&amp; p.$h === undefined ? p["x"] : $R.dot(p, "x")) * (…the same…)</pre>
+<p><b>Equality</b> is <code>===</code> against a literal, and the runtime’s <code>$R.eq</code> between two variables, since the compiler does not read types: <code>a == b</code> on two Floats is <code>$R.eq(a, b)</code>. A builtin is read from the runtime’s table at each call, <code>$R.b["floor"](x)</code>; the list builtins called by name (<code>length</code>, <code>nth</code>, <code>map</code>, <code>filter</code>, <code>fold_left</code>, <code>reverse</code>) are JavaScript loops over a segment. A module is its members’ variables, and <code>M.x</code> is the variable itself.</p>
+<p><b>The step.</b> Every compiled function counts a step on entry, and each turn of a loop counts one: <code>if (--$R.fuel &lt; 0 || (($R.fuel &amp; 16383) === 0 &amp;&amp; performance.now() &gt; $R.deadline)) $R.out();</code>. It is how a run past its budget stops (Cyrus, ^ticket(763)), and in call-heavy code it is a fifth to a third of the time ({{fuel_line}}).</p>
+
+<h2 id="numbers">5. Int against Float after the jit</h2>
+{{sec_numbers}}
+
+<h2 id="next-values">6. Next for values: mixed mode without conversion</h2>
+<p><b>No: the interpreter does not use the jit’s value forms, and it cannot simply switch to them, because its values are terms that carry what the editor needs (ids, casts, holes, closures with their environments, a list that is part cons, part hole). But it can carry the jit’s forms as one more kind of value, taken apart only where the interpreter looks, and then a compiled function’s answer costs nothing until it is read, and nothing at all if it goes straight to another compiled function.</b></p>
+<p>Today, in mixed mode, every call of a compiled function walks its argument from terms into JavaScript and its answer back: a list of 1,000 records is 1,000 records built each way at each call, even when the interpreter only passes the answer on. The recommendations, in order:</p>
+<ol>
+<li><b>A foreign value in the interpreter.</b> A new term, <code>Foreign(js, type)</code>, that a compiled call answers with in place of the converted answer. The interpreter takes values apart in one place, <code>Unboxing</code> (its requests: an <code>Atom</code>, a <code>Tuple</code> of n, a <code>ListLit</code>, a <code>Cons</code>, a constructor with or without its argument, a labeled field). Each request on a foreign value reads the JavaScript value at its type: a number as an <code>Int</code> or a <code>Float</code>; a list’s head, and its tail as another foreign value (a segment’s tail is one step); a record’s field; a constructor’s tag and argument. Handed to a compiled function again, a foreign value goes as its own JavaScript value, with no conversion. What must convert it whole, on demand: printing a result, the stepper, probes, and equality or a cast against an ordinary term. This is the step that takes the cost out of the common case, a compiled function’s answer passed to another compiled function through interpreted code.</li>
+<li><b>Remember conversions by identity</b>, as the page’s converters do for arrays of 16 or more (^ticket(681)): a term converted into JavaScript once keeps its JavaScript form (a weak map from the term), so the same list handed to compiled code again costs one lookup.</li>
+<li><b>Agree on numbers.</b> The interpreter’s <code>Int</code> is a <code>Bigint</code> and the jit’s a number or a <code>BigInt</code>, so every <code>Int</code> crossing builds one. <code>Float</code>s cross as themselves. Programs written in <code>Float</code>s (section 5) cross more cheaply as well as compute faster.</li>
+<li><b>Later: the jit’s forms as the interpreter’s.</b> The full answer to Matthew’s question would be an interpreter whose values are the jit’s: a list literal holding a segment, numbers as JavaScript’s. It is possible in principle, but it changes the evaluator, the stepper, probes, casts and livelits’ models at once, all of which read terms. The foreign value is the same idea at the boundary, one request at a time, and shows which requests matter before the interpreter itself changes.</li>
+</ol>
+
+<h2 id="next-computation">7. Next for computation</h2>
+<p><b>Mutual tail recursion can be one loop: the group’s functions compiled into one JavaScript function whose body is <code>for (;;) { switch (which) { … } }</code>, where a tail call of a member of the group sets <code>which</code> and that member’s parameters and goes round. Each member’s own value is a small function that enters the loop at its case. After that, the biggest gains are from reading types, which the compiler does not do yet.</b></p>
+<p><b>Mutual tail recursion as loops.</b> The jit already does this for one function: a recursive definition by a name is compiled knowing its own name, its body as statements (<code>tail</code>), and a call of itself in tail position assigns the parameters and continues a <code>for (;;)</code>. A recursive definition of a tuple of names (<code>let (even, odd) = (…, …)</code>, Hazel’s mutual recursion) takes the same path with one more variable, the member that is running:</p>
+<pre class="code">const group = (which, p0) =&gt; { for (;;) { STEP;
+  switch (which) {
+    case 0: /* even */ if (p0 === 0) return true;  which = 1; p0 = $R.isub(p0, 1); continue;
+    case 1: /* odd  */ if (p0 === 0) return false; which = 0; p0 = $R.isub(p0, 1); continue; } } };
+even = $R.fn((n) =&gt; group(0, n), …);
+odd  = $R.fn((n) =&gt; group(1, n), …);</pre>
+<ul>
+<li><b>When:</b> every part of the definition is a function, and some member calls a member in tail position. A call that is not in tail position stays a JavaScript call, of the member’s own function.</li>
+<li><b>Parameters:</b> the members may take different numbers of them (a direct form each); the loop takes as many slots as the most, and each case reads its own. A tail call of member k assigns k’s slots, then <code>which = k</code>.</li>
+<li><b>Variables:</b> as in today’s loop, each case declares its own inside the loop, so a closure made in one pass keeps that pass’s values.</li>
+<li><b>Steps:</b> each turn counts one, as each call did, so the budget still stops a long run.</li>
+<li><b>The way back:</b> each member keeps its own <code>$R.fn</code> tags, so a member handed to the interpreter is still its Hazel function.</li>
+<li><b>In the compiler:</b> <code>FixF</code> of a tuple of names compiles each part with <code>~self=None</code> today. It would compile the group once, with <code>tail</code> told the set of names and their indices (where today it is told one, <code>~self</code>), and <code>is_self</code> becoming “which member, if any”.</li>
+</ul>
+<p>The alternative, a trampoline (each tail call returns a thunk the caller runs), works for any tail call, also of a function passed in, but makes an object for every call; the loop makes none and is what the self loop already does.</p>
+<p><b>Then, by what they would save:</b></p>
+<ol>
+<li><b>Count steps only where a long run can pass</b> (^ticket(911), built and measured, waiting to merge): a recursive function and one that calls something not known where it is compiled count; a let’s helper that calls only known functions does not; the list builtins count their elements. 0.906 of the time on the 14 games, 18% off the planning in Gnome world.</li>
+<li><b>Read types.</b> The statics know each term’s type, and the compiler reads none of it (it compiles elaborated terms). With types: a record read is the property, with no guard; <code>==</code> between two Floats, Ints, strings or booleans is <code>===</code>; a tuple or a constructor’s argument matched by position needs no label test when its type has no labels; and a constructor’s argument is read with no array test.</li>
+<li><b>Match a tuple written out without making it</b>: <code>case (a, b)</code> tests <code>a</code> and <code>b</code> directly.</li>
+<li><b>Local functions that never leave their function</b> need no tags for the way back, and those that capture nothing from a loop can be made once, not at every call (Gnome world’s <code>order</code> made its inner loop function 49,000 times a run).</li>
+<li><b>Builtins read once</b> (^ticket(911)), and <code>nth</code> by a Float index, so programs in Floats need not pass through <code>int_of_float</code>.</li>
+</ol>
+
+<h2 id="method">How this was measured</h2>
+{{sec_method}}
+</main></body>

@@ -1,0 +1,1350 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The State of hazel-jit</title>
+<meta name="description" content="After the jit, Hazel runs as JavaScript: the 14 example games take 4.0 times their plain JavaScript (now written in Floats, every answer the same), the interpreter 3,670 times the jit. How values and computation look after the jit, what Floats changed, and next steps: the interpreter carrying the jit&#x27;s values without converting them, and mutual tail recursion as one loop.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td, table.nums th { text-align: right; font-variant-numeric: tabular-nums; } table.nums td.l, table.nums th.l { text-align: left; }
+  .wrap { overflow-x: auto; } p.note { font-size: 0.9em; color: var(--muted); }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>72<b>)</b></code> · The state of hazel-jit · 2026-11-29, revised 2026-11-29 08:55 MST · <span class="wip">work in progress</span> · after <a href="../071/"><code class="ref"><b>^report(</b>71<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>The State of hazel-jit</h1>
+<p class="sub">Matthew, 2026-11-29: “let’s re-author the other hazeljs examples to use Float over Int, so we get more efficient numbers, and a more fair comparison to plain JS. Then, let’s write a report about the current state of the JIT”, with seven sections: Gnome world, and the other examples, each against plain JavaScript and against the interpreter without the jit; how values and how computation look after the jit; Int against Float after the jit; and next steps for values (“does interpreter use our value forms? that seems ideal, is it possible?”) and for computation (“How can we support mutual recursion as loops?”) (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-912"><code class="ref"><b>^ticket(</b>912<b>)</b></code></a>, <a href="https://matthewhammer.org/hazel/dashboard/#ticket-913"><code class="ref"><b>^ticket(</b>913<b>)</b></code></a>).</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#gnome">Gnome world</a>: compiled, a creature’s or a flight’s step takes 1.0 to 5.9 times its JavaScript twin’s, the water 31 times and the planning 5.5; interpreted, (still being measured) times the jit’s; what runs by default is a small part of a frame.</li>
+<li><a href="#examples">The other examples</a>: compiled, the 14 games take 4.0 times plain JavaScript (geometric mean; 1.1 to 15); interpreted, 3,670 times the jit; every answer the same as before, in Floats.</li>
+<li><a href="#values">Values after the jit</a>: JavaScript’s own numbers, strings and booleans; plain objects for records; arrays for tuples; a list is <code>null</code>, a cell or a segment of an array; a constructor <code>{$c, $v}</code>; a function a JavaScript closure carrying what the way back needs.</li>
+<li><a href="#computation">Computation after the jit</a>: a function is a JavaScript function, a call a JavaScript call, a self tail call a turn of a loop; a match a chain of tests; each function counts a step of fuel.</li>
+<li><a href="#numbers">Int against Float</a>: in Floats the games take 0.97 of their Int time compiled, 1.02 interpreted: small whole numbers are the exact helpers’ fast path. Where Ints grow past 2<sup>53</sup> (Gnome world’s random numbers) Floats were thirteen times as fast.</li>
+<li><a href="#next-values">Next for values: mixed mode without conversion</a>: the interpreter does not use the jit’s forms, and cannot simply switch to them; it can carry them, as one more kind of value taken apart only where it is looked at.</li>
+<li><a href="#next-computation">Next for computation</a>: mutual tail recursion as one loop with a switch; then types, which the compiler does not yet read, to drop the guards they make needless.</li>
+<li><a href="#method">How this was measured</a>, with every build named.</li>
+</ol>
+
+<div class="summary">
+<p><b>In short.</b> After the jit, Hazel runs as JavaScript, and in the examples it takes about 4.0 times their plain JavaScript’s time (the 14 games, geometric mean; from 1.1 to 15 times); the interpreter takes about 3,670 times the jit’s. Gnome world’s compiled pieces take 1.0 to 5.9 times their twins’ for a step, more where data is handed over in bulk (the water 31 times). Every example is now written in Floats with every answer the same, and that changed the games’ compiled time little (0.97 of the Int time), because their integers are small; it paid in Gnome world, where they were not. After the jit, values are JavaScript’s own forms (lists as cells or array segments, records as objects); computation is JavaScript functions and calls, self tail calls as loops, matches as chains of tests, plus checks: a fuel step at each function, guards on record reads, exact integers. Next for values: let the interpreter carry the jit’s forms as a foreign value, taken apart only where it is read, so mixed mode converts nothing a compiled function passes to another. Next for computation: compile a group of mutually tail-recursive functions as one loop with a switch on which is running, as a single function’s self tail calls already are; then read types to drop the guards.</p>
+</div>
+
+<h2 id="gnome">1. Gnome world: the jit against plain JavaScript and the interpreter<a class="anchor" href="#gnome" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="gnome" title="copy this section's address">copy link</button></h2>
+<p><b>Compiled, Gnome world’s Hazel takes 1.0 to 5.9 times its JavaScript twin’s time for a creature’s or a flight’s step, and more where it handles much data at once: 31 times for a step of the water, 5.5 times for the speed run’s planning. Interpreted, the pieces take (still being measured) times the jit’s time. What Gnome world runs in Hazel by default (the gnome’s step, the flights, the ride, the boulders, the pickups, the wind and the wild creatures) is a small part of a frame: the gnome’s step takes 0.015 ms against 0.010 in JavaScript, and a frame’s drawing, in JavaScript, 8.5 ms.</b> The JavaScript and the jit on a GitHub runner, in the save check of 0.0.162 (its rules compiled ahead of time by the hazeljs build); the interpreter in the Claude app’s browser pane on the laptop, hidden and so slower than a runner, against the jit in the same pane on the same calls, as few as one to five, so its ratio is rough:</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">piece</th><th>plain JS</th><th>the jit</th><th>÷ JS</th><th>interpreted</th><th>÷ the jit</th><th class="l">by default</th></tr></thead><tbody><tr><td class="l">the water, a step</td><td>0.175 ms</td><td>5.39 ms</td><td>30.8×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️ Advanced: Hazel)</td></tr><tr><td class="l">the way to a gem, a search</td><td>0.310 ms</td><td>2.31 ms</td><td>7.47×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">the speed run’s order of 12 things</td><td>3.40 ms</td><td>18.8 ms</td><td>5.53×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">the great trees’ parts, in order</td><td>0.100 ms</td><td>1.70 ms</td><td>17.0×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">336 gems, nearest first</td><td>0.300 ms</td><td>1.40 ms</td><td>4.67×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">the rivers, a step</td><td>0.003 ms</td><td>0.053 ms</td><td>17.7×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">80 villagers walking, a step</td><td>0.004 ms</td><td>0.039 ms</td><td>9.75×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">14 squirrels, a step</td><td>0.006 ms</td><td>0.101 ms</td><td>16.8×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">70 insects, a step</td><td>0.005 ms</td><td>0.060 ms</td><td>12.0×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">2 hawks, a step</td><td>0.003 ms</td><td>0.011 ms</td><td>3.67×</td><td>–</td><td>–</td><td class="l">JavaScript (⚙️: Hazel)</td></tr><tr><td class="l">the magic carpet, a step</td><td>0.169 µs</td><td>0.452 µs</td><td>2.67×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">the cat tail’s flight, a step</td><td>0.108 µs</td><td>0.126 µs</td><td>1.17×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">Clover’s ride, a step</td><td>0.204 µs</td><td>0.320 µs</td><td>1.57×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">a boulder, a step</td><td>0.052 µs</td><td>0.072 µs</td><td>1.38×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">picking things up, a step</td><td>0.385 µs</td><td>2.27 µs</td><td>5.89×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">the wind, a step</td><td>0.101 µs</td><td>0.099 µs</td><td>0.98×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">a wild bunny, a step</td><td>0.297 µs</td><td>0.810 µs</td><td>2.73×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">a frog, a step</td><td>0.681 µs</td><td>1.61 µs</td><td>2.37×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">a songbird, a step</td><td>0.477 µs</td><td>1.32 µs</td><td>2.77×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">a duck or swan, a step</td><td>0.216 µs</td><td>0.359 µs</td><td>1.66×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr><tr><td class="l">the flying jellyfish, a step</td><td>0.465 µs</td><td>0.917 µs</td><td>1.97×</td><td>–</td><td>–</td><td class="l">Hazel (⚡: JavaScript)</td></tr></tbody></table></div>
+<p>Every piece gives the page’s own answers, compiled and interpreted: the save check compares each with its JavaScript twin call by call, and the pane’s test hooks do the same. Why the gap is largest for the water, the way and the planning is <a href="../071/"><code class="ref"><b>^report(</b>71<b>)</b></code></a>’s finding (<a href="../071/#why">#why</a>): how the data is held and handed over, not the arithmetic. The water calls Hazel 4,600 times a step with fresh records each time; the way and the planning keep trees where JavaScript keeps arrays. Shaped as the page’s own way, with its rows in lists that <code>map</code> makes, read by <code>nth</code> in one step, the planning’s order went from 43 ms to 15 in the page (0.0.162).</p>
+
+<h2 id="examples">2. The other examples<a class="anchor" href="#examples" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="examples" title="copy this section's address">copy link</button></h2>
+<p><b>Compiled, the 14 games’ Hazel, now in Floats, takes 4.0 times their plain JavaScript’s time (the geometric mean over each game’s own run), from 1.1 times (Pinball) to 15 times (Star wave). Interpreted, it takes 3,670 times the jit’s time (509 times for Snake to 17,802 for Pinball), 14,655 times JavaScript’s. Every answer, compiled and interpreted, is the same as the old Int rules’ compiled code gives.</b> Each game’s own run (a game of moves, a hand, a deal, 600 frames of the robot playing) is recorded once and replayed by each way, three rounds, on one GitHub runner a game (hazeljs-examples <code>bench/floats</code>, run 46279716223, with the library of <code>trial/912-interp-aliases</code>, whose jit is the hazeljs branch’s):</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">game</th><th class="l">its own run</th><th>plain JS</th><th>the jit</th><th>÷ JS</th><th>interpreted</th><th>÷ the jit</th><th>answers</th></tr></thead><tbody><tr><td class="l">Bricks</td><td class="l">600 frames (the robot&#x27;s paddle, sent elsewhere now and then)</td><td>0.230 ms</td><td>1.11 ms</td><td>4.84×</td><td>5,161 ms</td><td>4,638×</td><td>the same</td></tr><tr><td class="l">Bugs</td><td class="l">600 frames (the robot&#x27;s moves and shots, one of chance now and then)</td><td>0.634 ms</td><td>2.24 ms</td><td>3.53×</td><td>4,097 ms</td><td>1,831×</td><td>the same</td></tr><tr><td class="l">Checkers</td><td class="l">a game of 46 moves (each: the moves, then one made)</td><td>0.362 ms</td><td>0.859 ms</td><td>2.37×</td><td>1,588 ms</td><td>1,849×</td><td>the same</td></tr><tr><td class="l">Gnome dig</td><td class="l">600 frames (the robot&#x27;s ways, flashes and blasts, one of chance now and then)</td><td>1.22 ms</td><td>8.20 ms</td><td>6.72×</td><td>47,163 ms</td><td>5,754×</td><td>the same</td></tr><tr><td class="l">Downhill</td><td class="l">600 frames (the robot&#x27;s turns and crouches, a press of chance now and then)</td><td>0.401 ms</td><td>1.46 ms</td><td>3.63×</td><td>6,613 ms</td><td>4,542×</td><td>the same</td></tr><tr><td class="l">Go</td><td class="l">a game on 9 by 9, 89 turns (each: a move played, or a pass)</td><td>0.524 ms</td><td>1.70 ms</td><td>3.24×</td><td>6,550 ms</td><td>3,852×</td><td>the same</td></tr><tr><td class="l">Mahjong</td><td class="l">a hand of 137 steps (each: your options, then a step)</td><td>1.46 ms</td><td>2.48 ms</td><td>1.70×</td><td>4,574 ms</td><td>1,845×</td><td>the same</td></tr><tr><td class="l">Mahjong solitaire</td><td class="l">a deal, 72 pairs taken (each: the free places, then a pair taken)</td><td>0.409 ms</td><td>1.08 ms</td><td>2.64×</td><td>6,623 ms</td><td>6,132×</td><td>the same</td></tr><tr><td class="l">Minesweeper</td><td class="l">16 by 30, 319 taps (each: a cell opened or flagged)</td><td>0.223 ms</td><td>2.68 ms</td><td>12.0×</td><td>18,691 ms</td><td>6,967×</td><td>the same</td></tr><tr><td class="l">Pinball</td><td class="l">600 frames (the flippers at random, the plunger when the ball waits)</td><td>2.64 ms</td><td>2.90 ms</td><td>1.10×</td><td>51,603 ms</td><td>17,802×</td><td>the same</td></tr><tr><td class="l">Snake</td><td class="l">105 frames (the robot&#x27;s turns, one of chance now and then)</td><td>0.178 ms</td><td>0.526 ms</td><td>2.96×</td><td>267 ms</td><td>509×</td><td>the same</td></tr><tr><td class="l">Solitaire</td><td class="l">a deal, 200 moves (each: the moves, whether it is won, then one made)</td><td>1.03 ms</td><td>4.33 ms</td><td>4.20×</td><td>37,323 ms</td><td>8,621×</td><td>the same</td></tr><tr><td class="l">Star wave</td><td class="l">600 frames (the robot&#x27;s moves and shots, one of chance now and then)</td><td>0.312 ms</td><td>4.77 ms</td><td>15.3×</td><td>24,663 ms</td><td>5,173×</td><td>the same</td></tr><tr><td class="l">Trails</td><td class="l">22 frames (both robot riders)</td><td>0.015 ms</td><td>0.111 ms</td><td>7.26×</td><td>178 ms</td><td>1,599×</td><td>the same</td></tr><tr><td class="l"><b>geometric mean</b></td><td></td><td></td><td></td><td><b>3.99×</b></td><td></td><td><b>3,670×</b></td><td></td></tr></tbody></table></div>
+<ul><li><b>Ahead of time.</b> The pages still run each game’s <code>compiled.js</code>, compiled from its Int rules by the jit of 11-19. That file takes 2.8 times as long as today’s jit, compiling as the program is built (geometric mean): records as objects, direct calls, loops for self tail calls and lists as segments came after it. The next step for the pages is Gnome world’s: rules compiled ahead of time by today’s library, checked against the rules’ text, kept in a file the page loads.</li><li><b>Fresh state.</b> A page that builds its state fresh at each call pays more for crossing: with every argument a fresh copy, the runs take 1.35 times as long (geometric mean; the jit-only run below).</li><li><b>The spread.</b> Pinball is nearly at JavaScript’s speed: its time is floating-point physics, the same arithmetic in both. The games furthest from it walk lists and make records where their JavaScript twins index arrays and write in place, as Gnome world’s water and planning do.</li><li><b>The readings</b> (the I Ching, the Tarot, astrology, the petri net) have no own run in the bench; their answers in Floats are checked by <code>compare-compiled</code> and their node checks (below, How this was measured).</li></ul>
+
+<h2 id="values">3. Values after the jit<a class="anchor" href="#values" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="values" title="copy this section's address">copy link</button></h2>
+<p><b>After the jit a Hazel value is a JavaScript value, as near to what a page would write by hand as the language lets it be: numbers, strings and booleans are JavaScript’s own, a record is a plain object, a tuple an array, and a list is <code>null</code>, a cell, or a segment of an array. Only constructors and functions carry a mark of their own.</b> As compiled by the hazeljs branch (fa3c219b49), which every page here loads:</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">Hazel</th><th class="l">after the jit</th><th class="l">notes</th></tr></thead><tbody>
+<tr><td class="l"><code>Float</code></td><td class="l">a number</td><td class="l">JavaScript’s own arithmetic, <code>a + b</code></td></tr>
+<tr><td class="l"><code>Int</code></td><td class="l">a number while it is a safe integer, a <code>BigInt</code> past 2<sup>53</sup></td><td class="l">exact: every <code>+ - * /</code> goes through the runtime (<code>$R.iadd</code> …), which checks and widens</td></tr>
+<tr><td class="l"><code>SInt</code></td><td class="l">a number</td><td class="l">32 bits, an error past them</td></tr>
+<tr><td class="l"><code>Bool</code>, <code>String</code></td><td class="l">a boolean, a string</td><td class="l"></td></tr>
+<tr><td class="l">a record <code>(x = 1., y = 2.)</code></td><td class="l"><code>{"x": 1, "y": 2}</code></td><td class="l">a plain object; read in place behind a guard (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-847"><code class="ref"><b>^ticket(</b>847<b>)</b></code></a>)</td></tr>
+<tr><td class="l">a tuple <code>(1, true)</code></td><td class="l"><code>[1, true]</code></td><td class="l">an array; a partly labeled one carries its labels as keys too, and under a symbol, <code>$R.L</code></td></tr>
+<tr><td class="l">a list</td><td class="l"><code>null</code>; a cell <code>{$h, $n}</code>; a segment <code>{$h, $n, $a, $i}</code></td><td class="l"><code>::</code> makes a cell; a literal, a builtin’s answer or a page’s array is a segment of an array, its tail made when first read (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-909"><code class="ref"><b>^ticket(</b>909<b>)</b></code></a>)</td></tr>
+<tr><td class="l">a constructor <code>Box(2., 3.)</code></td><td class="l"><code>{$c: "Box", $v: [2, 3]}</code></td><td class="l">one with no argument a constant, made once</td></tr>
+<tr><td class="l">a function</td><td class="l">a JavaScript function, with <code>$k</code>, <code>$e</code> and, for a tuple of parameters, <code>$d</code></td><td class="l"><code>$k</code> its Hazel term, <code>$e</code> what it captured: the way back to a Hazel closure; <code>$d</code> its direct form, the tuple’s parts as JavaScript parameters</td></tr>
+<tr><td class="l">a hole</td><td class="l">a frozen opaque value for its site</td><td class="l">compiled code that meets one is compiled again, checked (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-769"><code class="ref"><b>^ticket(</b>769<b>)</b></code></a>)</td></tr>
+</tbody></table></div>
+<p><b>Where values cross, they are converted, and how much depends on the side.</b></p>
+<ul>
+<li><b>A page and compiled code</b> (<code>Hazel.jitProgram</code>, saved programs, Gnome world’s ahead-of-time file): converters written for each function’s declared type. A number, string, boolean or record of them crosses as itself, checked, not copied; a page’s array goes in as a segment over that very array; a segment from 0 comes out as its own array. What is still made each way: cells built by <code>::</code> (copied to an array on the way out), records that hold lists or sums, and sums, which a page writes <code>{tag, value}</code> and compiled code <code>{$c, $v}</code> (<a href="../071/"><code class="ref"><b>^report(</b>71<b>)</b></code></a>).</li>
+<li><b>The interpreter and compiled code</b> (mixed mode, HazelJitMixed; a livelit’s view): the whole value, both ways, every call. The interpreter’s values are terms, <code>Exp.t</code>: an <code>Int</code> an <code>Atom(Int(Bigint))</code>, a list a <code>ListLit</code> of terms, a record a <code>Tuple</code> of <code>TupLabel</code>s, each node with its id and annotation. <code>HazelJitValue.to_js</code> walks the argument into JavaScript, the compiled function runs, and <code>of_js</code> walks the answer back by the declared result type (a JavaScript number does not say whether it was an <code>Int</code> or a <code>Float</code>). Section 6 is about taking this out.</li>
+<li><b>A page and the interpreter</b> (<code>Hazel.runProgram</code>): the same walk, by the parameter’s declared type. Found writing the examples in Floats (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-912"><code class="ref"><b>^ticket(</b>912<b>)</b></code></a>): a parameter typed by a type alias, <code>let robot : Game -&gt; Float</code> with <code>type Game = (…)</code> in the preamble, came in untyped, every whole number an <code>Int</code> where the alias says <code>Float</code>, and the interpreter stopped on <code>Int 1 == 1.</code>. The fix, on <code>trial/912-interp-aliases</code> (4cf718671c), reads the program’s aliases; the interpreted numbers in this report are measured with it.</li>
+</ul>
+
+<h2 id="computation">4. Computation after the jit<a class="anchor" href="#computation" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="computation" title="copy this section's address">copy link</button></h2>
+<p><b>A Hazel function is a JavaScript function and a call a JavaScript call; a recursive function’s call of itself in tail position is a turn of a loop; a <code>case</code> is a chain of tests, in order; a <code>let</code> an assignment. What the jit adds to what a person would write is checks: a step of fuel at every function’s entry, a guard on each record read, a test that a tuple matched by position has no labels, and exact integers through the runtime.</b> Each example below is the jit’s own output for the Hazel above it (hazeljs fa3c219b49, through <code>Hazel.compile</code>), with the fuel check written <code>STEP</code> and the long label test <code>NOLAB(m)</code>:</p>
+<p><b>A recursive function, its tail call a loop.</b> The tuple of parameters is the JavaScript parameters of its direct form (<code>$d</code>); the call of itself in tail position assigns them and goes round, so a list of a million is no deeper on the stack than one of three:</p>
+<pre class="code">let count : ([Float], Float) -&gt; Float = fun (xs, n) -&gt;
+  case xs | [] =&gt; n | _ :: rest =&gt; count(rest, n +. 1.) end
+
+(a_0, a_1) =&gt; { for (;;) { let xs, n, m, rest; STEP;
+  xs = a_0; n = a_1; m = xs;
+  if (m === null) { return n; }
+  else { rest = (m.$n !== undefined ? m.$n : $R.tls(m)); a_0 = rest; a_1 = (n + 1); continue; } } }</pre>
+<p><b>A call that is not in tail position is a JavaScript call</b>, its integers exact through the runtime:</p>
+<pre class="code">let fib : Int -&gt; Int = fun n -&gt; if n &lt; 2 then n else fib(n - 1) + fib(n - 2)
+
+(n) =&gt; { STEP; if (n &lt; 2) { return n; } else { return $R.iadd(fib($R.isub(n, 1)), fib($R.isub(n, 2))); } }</pre>
+<p><b>Mutual recursion is two functions that call each other</b>, assigned in order, each call a JavaScript call, so a deep run overflows JavaScript’s stack: <code>even(10000)</code> stops with a <code>RangeError</code> in a browser where a self tail call runs a million deep in 5.5 ms (section 7 is about this):</p>
+<pre class="code">let (even, odd) = (fun n -&gt; if n == 0 then true else odd(n - 1),
+                   fun n -&gt; if n == 0 then false else even(n - 1))
+
+even = $R.fn((n) =&gt; { STEP; return (n === 0) ? true : odd($R.isub(n, 1)); }, …);
+odd  = $R.fn((n) =&gt; { STEP; return (n === 0) ? false : even($R.isub(n, 1)); }, …);</pre>
+<p><b>A match on a constructor</b> tests its tag, then (for an argument matched by position) that the argument has no labels, then reads the parts; a rule none matches is <code>$R.nomatch</code>:</p>
+<pre class="code">case s | Dot =&gt; 0. | Box(w, h) =&gt; w *. h end
+
+(m.$c === "Dot") ? 0
+  : (m.$c === "Box") &amp;&amp; NOLAB(m.$v) ? (w = m.$v[0], h = m.$v[1], w * h)
+  : $R.nomatch("case")</pre>
+<p><b>A match on a tuple written out makes the tuple</b>, an array, and tests it rule by rule:</p>
+<pre class="code">case (a, b) | (true, true) =&gt; 2 | (true, false) =&gt; 1 | _ =&gt; 0 end
+
+m = [a, b];
+NOLAB(m) &amp;&amp; m[0] === true &amp;&amp; m[1] === true ? 2 : NOLAB(m) &amp;&amp; m[0] === true &amp;&amp; m[1] === false ? 1 : 0</pre>
+<p><b>A record read is the property, behind a guard</b> that the value is an object holding it and not a list (a list’s field is the column of its rows):</p>
+<pre class="code">p.x *. p.x
+
+(p !== null &amp;&amp; typeof p === "object" &amp;&amp; p["x"] !== undefined &amp;&amp; p.$h === undefined ? p["x"] : $R.dot(p, "x")) * (…the same…)</pre>
+<p><b>Equality</b> is <code>===</code> against a literal, and the runtime’s <code>$R.eq</code> between two variables, since the compiler does not read types: <code>a == b</code> on two Floats is <code>$R.eq(a, b)</code>. A builtin is read from the runtime’s table at each call, <code>$R.b["floor"](x)</code>; the list builtins called by name (<code>length</code>, <code>nth</code>, <code>map</code>, <code>filter</code>, <code>fold_left</code>, <code>reverse</code>) are JavaScript loops over a segment. A module is its members’ variables, and <code>M.x</code> is the variable itself.</p>
+<p><b>The step.</b> Every compiled function counts a step on entry, and each turn of a loop counts one: <code>if (--$R.fuel &lt; 0 || (($R.fuel &amp; 16383) === 0 &amp;&amp; performance.now() &gt; $R.deadline)) $R.out();</code>. It is how a run past its budget stops (Cyrus, <a href="https://matthewhammer.org/hazel/dashboard/#ticket-763"><code class="ref"><b>^ticket(</b>763<b>)</b></code></a>), and in call-heavy code it is a fifth to a third of the time (Gnome world’s order of things: 32.8 ms as compiled, 26.8 ms with the check taken out by hand, <a href="../071/"><code class="ref"><b>^report(</b>71<b>)</b></code></a>).</p>
+
+<h2 id="numbers">5. Int against Float after the jit<a class="anchor" href="#numbers" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="numbers" title="copy this section's address">copy link</button></h2>
+<p><b>In Floats the 14 games take 0.97 of their Int version’s time compiled (geometric mean; from 0.85 for Star wave to 1.31 for Bugs), and 1.02 interpreted (0.91 to 1.19). Their numbers are small whole numbers, the exact-integer helpers’ fast path, so Floats change them little. Where Ints grow large the difference is large: Gnome world’s random numbers pass 2<sup>53</sup> on the way, and an insect’s step took 4.7 µs in Ints, 0.37 µs in Floats.</b></p><p>After the jit a Float is a JavaScript number and <code>a +. b</code> is <code>a + b</code>. An Int is a number while it is a safe integer and a <code>BigInt</code> past 2<sup>53</sup>, so every operation goes through the runtime, which tests both operands, does the arithmetic, tests the range, and falls to <code>BigInt</code> when it must:</p><pre class="code">iadd(a, b) { if (typeof a === "number" &amp;&amp; typeof b === "number") { const r = a + b;
+    if (r &lt;= 9007199254740991 &amp;&amp; r &gt;= -9007199254740991) return r; }
+  return this.inorm(BigInt(a) + BigInt(b)); }</pre><p>For small numbers the engine inlines that, and the tests cost a little. Past 2<sup>53</sup> each operation makes <code>BigInt</code>s, which is what Folk.hz’s random numbers did at every draw. Integer division is <code>$R.idiv</code>, which also checks for 0; in Floats it is <code>floor(a / b)</code>, through the runtime’s builtin table until builtins are read once (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-911"><code class="ref"><b>^ticket(</b>911<b>)</b></code></a>).</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">game</th><th>the jit, Ints</th><th>the jit, Floats</th><th>Floats ÷ Ints</th><th>interpreted, Ints</th><th>interpreted, Floats</th><th>Floats ÷ Ints</th></tr></thead><tbody><tr><td class="l">Bricks</td><td>1.85 ms</td><td>1.86 ms</td><td>1.01</td><td>5,406 ms</td><td>5,161 ms</td><td>0.95</td></tr><tr><td class="l">Bugs</td><td>1.00 ms</td><td>1.31 ms</td><td>1.31</td><td>4,063 ms</td><td>4,097 ms</td><td>1.01</td></tr><tr><td class="l">Checkers</td><td>0.894 ms</td><td>0.929 ms</td><td>1.04</td><td>1,407 ms</td><td>1,588 ms</td><td>1.13</td></tr><tr><td class="l">Gnome dig</td><td>10.6 ms</td><td>10.6 ms</td><td>1.00</td><td>51,830 ms</td><td>47,163 ms</td><td>0.91</td></tr><tr><td class="l">Downhill</td><td>1.31 ms</td><td>1.17 ms</td><td>0.89</td><td>5,552 ms</td><td>6,613 ms</td><td>1.19</td></tr><tr><td class="l">Go</td><td>1.59 ms</td><td>1.57 ms</td><td>0.99</td><td>6,472 ms</td><td>6,550 ms</td><td>1.01</td></tr><tr><td class="l">Mahjong</td><td>3.10 ms</td><td>2.92 ms</td><td>0.94</td><td>4,440 ms</td><td>4,574 ms</td><td>1.03</td></tr><tr><td class="l">Mahjong solitaire</td><td>2.10 ms</td><td>2.03 ms</td><td>0.97</td><td>6,485 ms</td><td>6,623 ms</td><td>1.02</td></tr><tr><td class="l">Minesweeper</td><td>2.41 ms</td><td>2.42 ms</td><td>1.00</td><td>18,825 ms</td><td>18,691 ms</td><td>0.99</td></tr><tr><td class="l">Pinball</td><td>4.75 ms</td><td>4.26 ms</td><td>0.90</td><td>52,975 ms</td><td>51,603 ms</td><td>0.97</td></tr><tr><td class="l">Snake</td><td>0.627 ms</td><td>0.561 ms</td><td>0.89</td><td>261 ms</td><td>267 ms</td><td>1.02</td></tr><tr><td class="l">Solitaire</td><td>4.19 ms</td><td>4.16 ms</td><td>0.99</td><td>37,511 ms</td><td>37,323 ms</td><td>0.99</td></tr><tr><td class="l">Star wave</td><td>4.69 ms</td><td>3.98 ms</td><td>0.85</td><td>24,971 ms</td><td>24,663 ms</td><td>0.99</td></tr><tr><td class="l">Trails</td><td>0.113 ms</td><td>0.099 ms</td><td>0.88</td><td>170 ms</td><td>178 ms</td><td>1.05</td></tr><tr><td class="l"><b>geometric mean</b></td><td></td><td></td><td><b>0.97</b></td><td></td><td></td><td><b>1.02</b></td></tr></tbody></table></div><p class="note">The jit’s columns from <code>bench/floats-jit</code> (run 46280141721: no interpreter in the process, five rounds of each, Ints and Floats interleaved, the mean); the interpreter’s from <code>bench/floats</code> (run 46279716223, three rounds). Each row on one runner; rows on different runners.</p>
+<ul><li><b>Bugs</b> is the one game slower in Floats, and only as the page calls it, handing back the state the last step gave (1.31 times); with fresh copies of the state its time is the same. The difference is in the crossing, how a returned list or record is taken in again, not in the arithmetic. It is not explained yet. In the pane, interleaved in one page, its Floats took 1.3 ms against 1.4 in Ints.</li><li><b>Gnome world, where Floats paid</b> (<a href="../071/"><code class="ref"><b>^report(</b>71<b>)</b></code></a>): an insect’s step 4.7 µs to 0.37; the planning’s order, compiled alone, 41 ms to 30.</li><li><b>Checkers</b> keeps its sides’ pieces as bit sets up to 2<sup>32</sup>. As Ints they crossed to the page cut to 32 bits by the library and were widened again by hand; as Floats they cross whole.</li></ul><p><b>Three traps, found writing the examples in Floats (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-912"><code class="ref"><b>^ticket(</b>912<b>)</b></code></a>).</b></p><ul><li><code>float_mod</code> is not the same in the interpreter and the jit. The interpreter computes it as the fraction of a / b times b (BuiltinsBase.re), which is inexact unless b is a power of two: <code>float_mod(7., 3.)</code> is 1.0000000000000004 there, 1 compiled (JavaScript’s <code>%</code>). The examples use <code>a - floor(a / b) * b</code>, exact in both for whole numbers under 2<sup>53</sup>. Astrology’s older <code>float_mod(x, 360.)</code> differs slightly between the two.</li><li><code>string_of_float</code> writes 3 as “3.”, and the jit does not compile it, so a program that uses it runs interpreted. A whole number is written <code>string_of_int(int_of_float(x))</code>.</li><li>The library’s interpreter read a parameter typed by a type alias (<code>let robot : Game -&gt; Float</code>, <code>type Game = (…)</code>) as untyped, every whole number an <code>Int</code>, and stopped on <code>Int 1 == 1.</code>. Elaboration drops type aliases, so the fix (<code>trial/912-interp-aliases</code>, 4cf718671c then 75f06dc1a8) reads them from the program as written.</li></ul>
+
+<h2 id="next-values">6. Next for values: mixed mode without conversion<a class="anchor" href="#next-values" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next-values" title="copy this section's address">copy link</button></h2>
+<p><b>No: the interpreter does not use the jit’s value forms, and it cannot simply switch to them, because its values are terms that carry what the editor needs (ids, casts, holes, closures with their environments, a list that is part cons, part hole). But it can carry the jit’s forms as one more kind of value, taken apart only where the interpreter looks, and then a compiled function’s answer costs nothing until it is read, and nothing at all if it goes straight to another compiled function.</b></p>
+<p>Today, in mixed mode, every call of a compiled function walks its argument from terms into JavaScript and its answer back: a list of 1,000 records is 1,000 records built each way at each call, even when the interpreter only passes the answer on. The recommendations, in order:</p>
+<ol>
+<li><b>A foreign value in the interpreter.</b> A new term, <code>Foreign(js, type)</code>, that a compiled call answers with in place of the converted answer. The interpreter takes values apart in one place, <code>Unboxing</code> (its requests: an <code>Atom</code>, a <code>Tuple</code> of n, a <code>ListLit</code>, a <code>Cons</code>, a constructor with or without its argument, a labeled field). Each request on a foreign value reads the JavaScript value at its type: a number as an <code>Int</code> or a <code>Float</code>; a list’s head, and its tail as another foreign value (a segment’s tail is one step); a record’s field; a constructor’s tag and argument. Handed to a compiled function again, a foreign value goes as its own JavaScript value, with no conversion. What must convert it whole, on demand: printing a result, the stepper, probes, and equality or a cast against an ordinary term. This is the step that takes the cost out of the common case, a compiled function’s answer passed to another compiled function through interpreted code.</li>
+<li><b>Remember conversions by identity</b>, as the page’s converters do for arrays of 16 or more (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-681"><code class="ref"><b>^ticket(</b>681<b>)</b></code></a>): a term converted into JavaScript once keeps its JavaScript form (a weak map from the term), so the same list handed to compiled code again costs one lookup.</li>
+<li><b>Agree on numbers.</b> The interpreter’s <code>Int</code> is a <code>Bigint</code> and the jit’s a number or a <code>BigInt</code>, so every <code>Int</code> crossing builds one. <code>Float</code>s cross as themselves. Programs written in <code>Float</code>s (section 5) cross more cheaply as well as compute faster.</li>
+<li><b>Later: the jit’s forms as the interpreter’s.</b> The full answer to Matthew’s question would be an interpreter whose values are the jit’s: a list literal holding a segment, numbers as JavaScript’s. It is possible in principle, but it changes the evaluator, the stepper, probes, casts and livelits’ models at once, all of which read terms. The foreign value is the same idea at the boundary, one request at a time, and shows which requests matter before the interpreter itself changes.</li>
+</ol>
+
+<h2 id="next-computation">7. Next for computation<a class="anchor" href="#next-computation" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next-computation" title="copy this section's address">copy link</button></h2>
+<p><b>Mutual tail recursion can be one loop: the group’s functions compiled into one JavaScript function whose body is <code>for (;;) { switch (which) { … } }</code>, where a tail call of a member of the group sets <code>which</code> and that member’s parameters and goes round. Each member’s own value is a small function that enters the loop at its case. After that, the biggest gains are from reading types, which the compiler does not do yet.</b></p>
+<p><b>Mutual tail recursion as loops.</b> The jit already does this for one function: a recursive definition by a name is compiled knowing its own name, its body as statements (<code>tail</code>), and a call of itself in tail position assigns the parameters and continues a <code>for (;;)</code>. A recursive definition of a tuple of names (<code>let (even, odd) = (…, …)</code>, Hazel’s mutual recursion) takes the same path with one more variable, the member that is running:</p>
+<pre class="code">const group = (which, p0) =&gt; { for (;;) { STEP;
+  switch (which) {
+    case 0: /* even */ if (p0 === 0) return true;  which = 1; p0 = $R.isub(p0, 1); continue;
+    case 1: /* odd  */ if (p0 === 0) return false; which = 0; p0 = $R.isub(p0, 1); continue; } } };
+even = $R.fn((n) =&gt; group(0, n), …);
+odd  = $R.fn((n) =&gt; group(1, n), …);</pre>
+<ul>
+<li><b>When:</b> every part of the definition is a function, and some member calls a member in tail position. A call that is not in tail position stays a JavaScript call, of the member’s own function.</li>
+<li><b>Parameters:</b> the members may take different numbers of them (a direct form each); the loop takes as many slots as the most, and each case reads its own. A tail call of member k assigns k’s slots, then <code>which = k</code>.</li>
+<li><b>Variables:</b> as in today’s loop, each case declares its own inside the loop, so a closure made in one pass keeps that pass’s values.</li>
+<li><b>Steps:</b> each turn counts one, as each call did, so the budget still stops a long run.</li>
+<li><b>The way back:</b> each member keeps its own <code>$R.fn</code> tags, so a member handed to the interpreter is still its Hazel function.</li>
+<li><b>In the compiler:</b> <code>FixF</code> of a tuple of names compiles each part with <code>~self=None</code> today. It would compile the group once, with <code>tail</code> told the set of names and their indices (where today it is told one, <code>~self</code>), and <code>is_self</code> becoming “which member, if any”.</li>
+</ul>
+<p>The alternative, a trampoline (each tail call returns a thunk the caller runs), works for any tail call, also of a function passed in, but makes an object for every call; the loop makes none and is what the self loop already does.</p>
+<p><b>Then, by what they would save:</b></p>
+<ol>
+<li><b>Count steps only where a long run can pass</b> (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-911"><code class="ref"><b>^ticket(</b>911<b>)</b></code></a>, built and measured, waiting to merge): a recursive function and one that calls something not known where it is compiled count; a let’s helper that calls only known functions does not; the list builtins count their elements. 0.906 of the time on the 14 games, 18% off the planning in Gnome world.</li>
+<li><b>Read types.</b> The statics know each term’s type, and the compiler reads none of it (it compiles elaborated terms). With types: a record read is the property, with no guard; <code>==</code> between two Floats, Ints, strings or booleans is <code>===</code>; a tuple or a constructor’s argument matched by position needs no label test when its type has no labels; and a constructor’s argument is read with no array test.</li>
+<li><b>Match a tuple written out without making it</b>: <code>case (a, b)</code> tests <code>a</code> and <code>b</code> directly.</li>
+<li><b>Local functions that never leave their function</b> need no tags for the way back, and those that capture nothing from a loop can be made once, not at every call (Gnome world’s <code>order</code> made its inner loop function 49,000 times a run).</li>
+<li><b>Builtins read once</b> (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-911"><code class="ref"><b>^ticket(</b>911<b>)</b></code></a>), and <code>nth</code> by a Float index, so programs in Floats need not pass through <code>int_of_float</code>.</li>
+</ol>
+
+<h2 id="method">How this was measured<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p><b>Every number above names its build and its run here.</b></p><div class="wrap"><table class="nums"><thead><tr><th class="l">what</th><th class="l">build</th></tr></thead><tbody><tr><td class="l">hazeljs</td><td class="l">hazelgrove/hazel branch hazeljs at fa3c219b49 (hazel-jit 36ba048732, lists as segments), built by its Deploy to build.hazel.org/hazeljs/hazel-lib.js: the library every page here loads, and the jit in every jit number below</td></tr><tr><td class="l">interp-aliases</td><td class="l">trial/912-interp-aliases at 75f06dc1a8: the hazeljs branch with its interpreted calls reading a parameter&#x27;s type through the program&#x27;s type aliases (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-912"><code class="ref"><b>^ticket(</b>912<b>)</b></code></a>); the jit in it is the hazeljs branch&#x27;s, unchanged; every interpreted number of a Float program below is with it</td></tr><tr><td class="l">examples-floats</td><td class="l">hazeljs-examples branch floats at ea29140: the 14 games, the I Ching, the Tarot, astrology and the petri net in Floats</td></tr><tr><td class="l">examples-ints</td><td class="l">the same rules in Ints, as at hazeljs-examples 6ab4117 (bench/floats ints/)</td></tr><tr><td class="l">compiled-js</td><td class="l">each game&#x27;s compiled.js, compiled ahead of time from its Int rules by hazel-jit on trial/794-games-aot (11-19): the answers&#x27; oracle</td></tr><tr><td class="l">gnome</td><td class="l">Gnome world 0.0.162 (hazeljs-examples e648467), its rules-aot.json compiled with the hazeljs build (fa3c219b49)</td></tr><tr><td class="l">jit-trial-911</td><td class="l">trial/911-jit-costs 10179eac8b (package twin trial/911-jit-costs-pkg f47092aa22): the step only where a long run can pass, builtins read once, == on an operator&#x27;s answer ===; not merged</td></tr></tbody></table></div><ul><li><b>The games</b>: hazeljs-examples <code>bench/floats</code> (71c2fd1), run 46279716223: for each game, a GitHub runner of its own; each of three rounds runs <code>node/package-bench.mjs --runs --aot-as-is</code> on the Int rules (<code>--rules=ints</code>) and on the Float rules, a fresh process each. A run is recorded once with compiled.js and replayed by each way; the interpreter plays it once, the others to warm up and then at least five times and 0.3 s, the median taken; the table is the mean of the rounds. Every way’s final state is compared with compiled.js’s.</li><li><b>Int against Float, compiled</b>: <code>bench/floats-jit</code> (7ec180a), run 46280141721, the same without the interpreter (<code>--no-interp</code>), five rounds: the interpreter’s run in the same process changed the jit’s times after it (the first run, 46278627992, made with the library before the alias fix, had its Float processes slowed throughout, plain JavaScript too, and is not used).</li><li><b>Gnome world</b>: the JavaScript and the jit from the save check of 0.0.162 (run 46275371392); the interpreter in the browser pane (Gnome world at <code>?test&amp;interpreted&amp;libat=trial/912-interp-aliases</code>, its rules built interpreted in 32 s), through the page’s test hooks (<code>riversSame</code>, <code>folkSame</code>, <code>waterSame</code>, <code>waySame</code>, <code>planSame</code>), each comparing Hazel with the page’s JavaScript; the jit in the same pane, the same hooks and counts.</li><li><b>The Float rewrite</b>: six helper agents, one set of games each, from a brief of facts checked first in the pane (<code>use Float in</code>, literals by the type they meet, the Int-only builtins, exact quotients); every example then type-checked and compiled whole under the jit in the pane, Snake’s robot games compared state by state with compiled.js (1,800 steps), and the bench’s answers above. The readings and the games again by <code>compare-compiled</code> and each example’s own node check (the bench’s checks job, run 46279716223).</li><li><b>Compiled code</b> in sections 4 and 7: <code>Hazel.compile</code> of the hazeljs build, with the fuel check and the label test abbreviated; the depths of mutual and self recursion measured in the pane.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/072/data"><code>072/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 72,
+ "title": "The State of hazel-jit",
+ "blurb": "After the jit, Hazel runs as JavaScript: the 14 example games take 4.0 times their plain JavaScript (now written in Floats, every answer the same), the interpreter 3,670 times the jit. How values and computation look after the jit, what Floats changed, and next steps: the interpreter carrying the jit's values without converting them, and mutual tail recursion as one loop.",
+ "builds": {
+  "hazeljs": "hazelgrove/hazel branch hazeljs at fa3c219b49 (hazel-jit 36ba048732, lists as segments), built by its Deploy to build.hazel.org/hazeljs/hazel-lib.js: the library every page here loads, and the jit in every jit number below",
+  "interp-aliases": "trial/912-interp-aliases at 75f06dc1a8: the hazeljs branch with its interpreted calls reading a parameter's type through the program's type aliases (^ticket(912)); the jit in it is the hazeljs branch's, unchanged; every interpreted number of a Float program below is with it",
+  "examples-floats": "hazeljs-examples branch floats at ea29140: the 14 games, the I Ching, the Tarot, astrology and the petri net in Floats",
+  "examples-ints": "the same rules in Ints, as at hazeljs-examples 6ab4117 (bench/floats ints/)",
+  "compiled-js": "each game's compiled.js, compiled ahead of time from its Int rules by hazel-jit on trial/794-games-aot (11-19): the answers' oracle",
+  "gnome": "Gnome world 0.0.162 (hazeljs-examples e648467), its rules-aot.json compiled with the hazeljs build (fa3c219b49)",
+  "jit-trial-911": "trial/911-jit-costs 10179eac8b (package twin trial/911-jit-costs-pkg f47092aa22): the step only where a long run can pass, builtins read once, == on an operator's answer ===; not merged"
+ },
+ "runs": {
+  "games": "hazeljs-examples bench/floats run 46279716223; bench/floats-jit run 46280141721",
+  "gnome": "world-save.yml run 46275371392 (0.0.162); the browser pane for the interpreter"
+ },
+ "files": [
+  "data/bench-floats-jit.json",
+  "data/bench-floats.json",
+  "data/builds.json",
+  "data/gnome-runner.json",
+  "data/meta.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "1. Gnome world: the jit against plain JavaScript and the interpreter",
+   "section_id": "gnome",
+   "columns": [
+    "piece",
+    "plain JS",
+    "the jit",
+    "÷ JS",
+    "interpreted",
+    "÷ the jit",
+    "by default"
+   ],
+   "rows": [
+    [
+     "the water, a step",
+     "0.175 ms",
+     "5.39 ms",
+     "30.8×",
+     "–",
+     "–",
+     "JavaScript (⚙️ Advanced: Hazel)"
+    ],
+    [
+     "the way to a gem, a search",
+     "0.310 ms",
+     "2.31 ms",
+     "7.47×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "the speed run’s order of 12 things",
+     "3.40 ms",
+     "18.8 ms",
+     "5.53×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "the great trees’ parts, in order",
+     "0.100 ms",
+     "1.70 ms",
+     "17.0×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "336 gems, nearest first",
+     "0.300 ms",
+     "1.40 ms",
+     "4.67×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "the rivers, a step",
+     "0.003 ms",
+     "0.053 ms",
+     "17.7×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "80 villagers walking, a step",
+     "0.004 ms",
+     "0.039 ms",
+     "9.75×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "14 squirrels, a step",
+     "0.006 ms",
+     "0.101 ms",
+     "16.8×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "70 insects, a step",
+     "0.005 ms",
+     "0.060 ms",
+     "12.0×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "2 hawks, a step",
+     "0.003 ms",
+     "0.011 ms",
+     "3.67×",
+     "–",
+     "–",
+     "JavaScript (⚙️: Hazel)"
+    ],
+    [
+     "the magic carpet, a step",
+     "0.169 µs",
+     "0.452 µs",
+     "2.67×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "the cat tail’s flight, a step",
+     "0.108 µs",
+     "0.126 µs",
+     "1.17×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "Clover’s ride, a step",
+     "0.204 µs",
+     "0.320 µs",
+     "1.57×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "a boulder, a step",
+     "0.052 µs",
+     "0.072 µs",
+     "1.38×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "picking things up, a step",
+     "0.385 µs",
+     "2.27 µs",
+     "5.89×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "the wind, a step",
+     "0.101 µs",
+     "0.099 µs",
+     "0.98×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "a wild bunny, a step",
+     "0.297 µs",
+     "0.810 µs",
+     "2.73×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "a frog, a step",
+     "0.681 µs",
+     "1.61 µs",
+     "2.37×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "a songbird, a step",
+     "0.477 µs",
+     "1.32 µs",
+     "2.77×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "a duck or swan, a step",
+     "0.216 µs",
+     "0.359 µs",
+     "1.66×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ],
+    [
+     "the flying jellyfish, a step",
+     "0.465 µs",
+     "0.917 µs",
+     "1.97×",
+     "–",
+     "–",
+     "Hazel (⚡: JavaScript)"
+    ]
+   ]
+  },
+  {
+   "section": "2. The other examples",
+   "section_id": "examples",
+   "columns": [
+    "game",
+    "its own run",
+    "plain JS",
+    "the jit",
+    "÷ JS",
+    "interpreted",
+    "÷ the jit",
+    "answers"
+   ],
+   "rows": [
+    [
+     "Bricks",
+     "600 frames (the robot's paddle, sent elsewhere now and then)",
+     "0.230 ms",
+     "1.11 ms",
+     "4.84×",
+     "5,161 ms",
+     "4,638×",
+     "the same"
+    ],
+    [
+     "Bugs",
+     "600 frames (the robot's moves and shots, one of chance now and then)",
+     "0.634 ms",
+     "2.24 ms",
+     "3.53×",
+     "4,097 ms",
+     "1,831×",
+     "the same"
+    ],
+    [
+     "Checkers",
+     "a game of 46 moves (each: the moves, then one made)",
+     "0.362 ms",
+     "0.859 ms",
+     "2.37×",
+     "1,588 ms",
+     "1,849×",
+     "the same"
+    ],
+    [
+     "Gnome dig",
+     "600 frames (the robot's ways, flashes and blasts, one of chance now and then)",
+     "1.22 ms",
+     "8.20 ms",
+     "6.72×",
+     "47,163 ms",
+     "5,754×",
+     "the same"
+    ],
+    [
+     "Downhill",
+     "600 frames (the robot's turns and crouches, a press of chance now and then)",
+     "0.401 ms",
+     "1.46 ms",
+     "3.63×",
+     "6,613 ms",
+     "4,542×",
+     "the same"
+    ],
+    [
+     "Go",
+     "a game on 9 by 9, 89 turns (each: a move played, or a pass)",
+     "0.524 ms",
+     "1.70 ms",
+     "3.24×",
+     "6,550 ms",
+     "3,852×",
+     "the same"
+    ],
+    [
+     "Mahjong",
+     "a hand of 137 steps (each: your options, then a step)",
+     "1.46 ms",
+     "2.48 ms",
+     "1.70×",
+     "4,574 ms",
+     "1,845×",
+     "the same"
+    ],
+    [
+     "Mahjong solitaire",
+     "a deal, 72 pairs taken (each: the free places, then a pair taken)",
+     "0.409 ms",
+     "1.08 ms",
+     "2.64×",
+     "6,623 ms",
+     "6,132×",
+     "the same"
+    ],
+    [
+     "Minesweeper",
+     "16 by 30, 319 taps (each: a cell opened or flagged)",
+     "0.223 ms",
+     "2.68 ms",
+     "12.0×",
+     "18,691 ms",
+     "6,967×",
+     "the same"
+    ],
+    [
+     "Pinball",
+     "600 frames (the flippers at random, the plunger when the ball waits)",
+     "2.64 ms",
+     "2.90 ms",
+     "1.10×",
+     "51,603 ms",
+     "17,802×",
+     "the same"
+    ],
+    [
+     "Snake",
+     "105 frames (the robot's turns, one of chance now and then)",
+     "0.178 ms",
+     "0.526 ms",
+     "2.96×",
+     "267 ms",
+     "509×",
+     "the same"
+    ],
+    [
+     "Solitaire",
+     "a deal, 200 moves (each: the moves, whether it is won, then one made)",
+     "1.03 ms",
+     "4.33 ms",
+     "4.20×",
+     "37,323 ms",
+     "8,621×",
+     "the same"
+    ],
+    [
+     "Star wave",
+     "600 frames (the robot's moves and shots, one of chance now and then)",
+     "0.312 ms",
+     "4.77 ms",
+     "15.3×",
+     "24,663 ms",
+     "5,173×",
+     "the same"
+    ],
+    [
+     "Trails",
+     "22 frames (both robot riders)",
+     "0.015 ms",
+     "0.111 ms",
+     "7.26×",
+     "178 ms",
+     "1,599×",
+     "the same"
+    ],
+    [
+     "geometric mean",
+     "",
+     "",
+     "",
+     "3.99×",
+     "",
+     "3,670×",
+     ""
+    ]
+   ]
+  },
+  {
+   "section": "3. Values after the jit",
+   "section_id": "values",
+   "columns": [
+    "Hazel",
+    "after the jit",
+    "notes"
+   ],
+   "rows": [
+    [
+     "Float",
+     "a number",
+     "JavaScript’s own arithmetic, a + b"
+    ],
+    [
+     "Int",
+     "a number while it is a safe integer, a BigInt past 253",
+     "exact: every + - * / goes through the runtime ($R.iadd …), which checks and widens"
+    ],
+    [
+     "SInt",
+     "a number",
+     "32 bits, an error past them"
+    ],
+    [
+     "Bool, String",
+     "a boolean, a string",
+     ""
+    ],
+    [
+     "a record (x = 1., y = 2.)",
+     "{\"x\": 1, \"y\": 2}",
+     "a plain object; read in place behind a guard (^ticket(847))"
+    ],
+    [
+     "a tuple (1, true)",
+     "[1, true]",
+     "an array; a partly labeled one carries its labels as keys too, and under a symbol, $R.L"
+    ],
+    [
+     "a list",
+     "null; a cell {$h, $n}; a segment {$h, $n, $a, $i}",
+     ":: makes a cell; a literal, a builtin’s answer or a page’s array is a segment of an array, its tail made when first read (^ticket(909))"
+    ],
+    [
+     "a constructor Box(2., 3.)",
+     "{$c: \"Box\", $v: [2, 3]}",
+     "one with no argument a constant, made once"
+    ],
+    [
+     "a function",
+     "a JavaScript function, with $k, $e and, for a tuple of parameters, $d",
+     "$k its Hazel term, $e what it captured: the way back to a Hazel closure; $d its direct form, the tuple’s parts as JavaScript parameters"
+    ],
+    [
+     "a hole",
+     "a frozen opaque value for its site",
+     "compiled code that meets one is compiled again, checked (^ticket(769))"
+    ]
+   ]
+  },
+  {
+   "section": "5. Int against Float after the jit",
+   "section_id": "numbers",
+   "columns": [
+    "game",
+    "the jit, Ints",
+    "the jit, Floats",
+    "Floats ÷ Ints",
+    "interpreted, Ints",
+    "interpreted, Floats",
+    "Floats ÷ Ints"
+   ],
+   "rows": [
+    [
+     "Bricks",
+     "1.85 ms",
+     "1.86 ms",
+     "1.01",
+     "5,406 ms",
+     "5,161 ms",
+     "0.95"
+    ],
+    [
+     "Bugs",
+     "1.00 ms",
+     "1.31 ms",
+     "1.31",
+     "4,063 ms",
+     "4,097 ms",
+     "1.01"
+    ],
+    [
+     "Checkers",
+     "0.894 ms",
+     "0.929 ms",
+     "1.04",
+     "1,407 ms",
+     "1,588 ms",
+     "1.13"
+    ],
+    [
+     "Gnome dig",
+     "10.6 ms",
+     "10.6 ms",
+     "1.00",
+     "51,830 ms",
+     "47,163 ms",
+     "0.91"
+    ],
+    [
+     "Downhill",
+     "1.31 ms",
+     "1.17 ms",
+     "0.89",
+     "5,552 ms",
+     "6,613 ms",
+     "1.19"
+    ],
+    [
+     "Go",
+     "1.59 ms",
+     "1.57 ms",
+     "0.99",
+     "6,472 ms",
+     "6,550 ms",
+     "1.01"
+    ],
+    [
+     "Mahjong",
+     "3.10 ms",
+     "2.92 ms",
+     "0.94",
+     "4,440 ms",
+     "4,574 ms",
+     "1.03"
+    ],
+    [
+     "Mahjong solitaire",
+     "2.10 ms",
+     "2.03 ms",
+     "0.97",
+     "6,485 ms",
+     "6,623 ms",
+     "1.02"
+    ],
+    [
+     "Minesweeper",
+     "2.41 ms",
+     "2.42 ms",
+     "1.00",
+     "18,825 ms",
+     "18,691 ms",
+     "0.99"
+    ],
+    [
+     "Pinball",
+     "4.75 ms",
+     "4.26 ms",
+     "0.90",
+     "52,975 ms",
+     "51,603 ms",
+     "0.97"
+    ],
+    [
+     "Snake",
+     "0.627 ms",
+     "0.561 ms",
+     "0.89",
+     "261 ms",
+     "267 ms",
+     "1.02"
+    ],
+    [
+     "Solitaire",
+     "4.19 ms",
+     "4.16 ms",
+     "0.99",
+     "37,511 ms",
+     "37,323 ms",
+     "0.99"
+    ],
+    [
+     "Star wave",
+     "4.69 ms",
+     "3.98 ms",
+     "0.85",
+     "24,971 ms",
+     "24,663 ms",
+     "0.99"
+    ],
+    [
+     "Trails",
+     "0.113 ms",
+     "0.099 ms",
+     "0.88",
+     "170 ms",
+     "178 ms",
+     "1.05"
+    ],
+    [
+     "geometric mean",
+     "",
+     "",
+     "0.97",
+     "",
+     "",
+     "1.02"
+    ]
+   ]
+  },
+  {
+   "section": "How this was measured",
+   "section_id": "method",
+   "columns": [
+    "what",
+    "build"
+   ],
+   "rows": [
+    [
+     "hazeljs",
+     "hazelgrove/hazel branch hazeljs at fa3c219b49 (hazel-jit 36ba048732, lists as segments), built by its Deploy to build.hazel.org/hazeljs/hazel-lib.js: the library every page here loads, and the jit in every jit number below"
+    ],
+    [
+     "interp-aliases",
+     "trial/912-interp-aliases at 75f06dc1a8: the hazeljs branch with its interpreted calls reading a parameter's type through the program's type aliases (^ticket(912)); the jit in it is the hazeljs branch's, unchanged; every interpreted number of a Float program below is with it"
+    ],
+    [
+     "examples-floats",
+     "hazeljs-examples branch floats at ea29140: the 14 games, the I Ching, the Tarot, astrology and the petri net in Floats"
+    ],
+    [
+     "examples-ints",
+     "the same rules in Ints, as at hazeljs-examples 6ab4117 (bench/floats ints/)"
+    ],
+    [
+     "compiled-js",
+     "each game's compiled.js, compiled ahead of time from its Int rules by hazel-jit on trial/794-games-aot (11-19): the answers' oracle"
+    ],
+    [
+     "gnome",
+     "Gnome world 0.0.162 (hazeljs-examples e648467), its rules-aot.json compiled with the hazeljs build (fa3c219b49)"
+    ],
+    [
+     "jit-trial-911",
+     "trial/911-jit-costs 10179eac8b (package twin trial/911-jit-costs-pkg f47092aa22): the step only where a long run can pass, builtins read once, == on an operator's answer ===; not merged"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/072/data"
+}
+</script>
+<!-- report-data: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-badge { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  .hl-badge[hidden] { display: none; }
+  @media print { .hl-badge, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  const TEXT = new Map(), ORDER = [], seen = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const id = h + (k ? "-" + k : ""); sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span>; ' +
+    'again, <span class="hl-chip" data-hl="2">post discussion</span>; again, not highlighted. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights"; badge.hidden = true; document.body.append(badge);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}"><span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.length - pre;
+    badge.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion`;
+  }
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim()) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = (cur + 1) % 3;
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      const b = e.target.closest(".hl-copy"), done = () => { b.textContent = "📋 Copied"; setTimeout(() => { b.textContent = "📋 Copy the list"; }, 1500); };
+      try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (err) { /* no clipboard here */ }
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    const first = main.querySelector(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); if (!first) return;
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
