@@ -6,15 +6,28 @@ going forward"). Each sentence of the report's text takes a click, and cycles th
   post discussion: discussed, a dim background and bright text.
 What is highlighted stays so after a reload: kept in this browser's storage (localStorage), for this report's address. At the
 end of the report, one list of every sentence highlighted, in the order they appear, each marked pre or post discussion; a
-click on one there goes to it. A sentence is known by its words (a hash of them), so a highlight lasts as long as the sentence
-is unchanged; one the report no longer has stays in the list, marked so.
+click on one there goes to it.
 
-The sentences are found in the browser, in the report's paragraphs, list items, captions and table cells (not headings, code
-blocks, figures' drawings or buttons), split after . ! ? or … where the next word starts with a capital, a digit or a quote;
-a sentence that runs through a link or a code chip is one sentence, and a link in it still opens on a click.
+Each sentence has a UUID (Matthew, 2026-11-29: "a UUID for each sentence, changed when we edit it, or left the same if the
+change is a simple typo"). The UUIDs are kept beside the page, in sentences.json (its text and UUID, sentence by sentence,
+in order), and each build matches the page's sentences against it:
+  the same words: the same UUID;
+  a simple typo's change (at most 2 characters, 3 in a sentence over 80, with the same numbers and the same negations): the
+    same UUID, its text updated;
+  anything else: a new UUID, so a highlight of the old sentence stays in the list, marked as no longer in the report.
+The build prints each kept-as-typo and each new sentence. To give a sentence a new UUID after all, delete its entry from
+sentences.json and build again. The page finds a sentence's UUID by a hash of its words; a sentence the build did not see
+(one a script adds) is known by that hash, as before, and highlights made when every sentence was known by its hash move to
+the UUIDs on the first visit.
+
+The sentences are found in the report's paragraphs, list items, captions and table cells (not headings, code blocks,
+figures' drawings or buttons), split after . ! ? or … where the next word starts with a capital, a digit or a quote; a
+sentence that runs through a link or a code chip is one sentence, and a link in it still opens on a click. The browser
+splits them (the script below), and this build splits them the same way (sentences()) to give them their UUIDs; the page
+counts what it matched in window.__hl.
 
 Idempotent (between markers).  python3 tools/add_highlights.py page.html ..."""
-import sys
+import html.parser, json, os, re, struct, sys, unicodedata, uuid
 
 B, E = "<!-- highlights: begin -->", "<!-- highlights: end -->"
 BLOCK = B + r'''
@@ -62,7 +75,9 @@ BLOCK = B + r'''
   // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
   // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
   const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
-  const TEXT = new Map(), ORDER = [], seen = new Map();
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = /*IDS*/{};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
   for (const [b, nodes] of groups) {
     const full = nodes.map(n => n.data).join(""), cuts = [0];
     END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
@@ -72,7 +87,9 @@ BLOCK = B + r'''
       let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
       const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
       const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
-      const id = h + (k ? "-" + k : ""); sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
     }
     // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
     let off = 0;
@@ -92,6 +109,11 @@ BLOCK = B + r'''
   }
   const rank = new Map(ORDER.map((id, i) => [id, i]));
   let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
   // 4. the list at the end, and a badge that goes to it
   const sec = document.createElement("section"); sec.id = "highlights";
   sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span>; ' +
@@ -142,14 +164,193 @@ BLOCK = B + r'''
 ''' + E
 
 
+# --- the sentences, split as the script above splits them in the browser ---
+JS_SPACE = "\t\n\v\f\r                  　﻿"
+SKIP_TAGS = {"script", "style", "pre", "svg", "math", "button", "input", "textarea", "select", "nav", "h1", "h2", "h3", "h4", "h5", "h6"}
+SKIP_CLASSES = {"series", "hl-skip", "hl-badge", "theme-toggle"}
+SKIP_IDS = {"highlights"}
+BLOCK_TAGS = {"p", "li", "figcaption", "td", "th", "dd", "dt", "blockquote"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+# a start tag that ends an open <p> in a browser's parse
+CLOSES_P = {"address", "article", "aside", "blockquote", "details", "div", "dl", "fieldset", "figcaption", "figure", "footer", "form",
+            "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "main", "nav", "ol", "p", "pre", "section", "table", "ul"}
+PUNCT, CLOSERS, OPENERS = ".!?…", "\"”’)]", "\"“‘(["
+
+
+def norm(t):
+    return " ".join(x for x in re.split("[" + re.escape(JS_SPACE) + "]+", t) if x)
+
+
+def pictographic(c):
+    o = ord(c)
+    return (0x1F000 <= o <= 0x1FAFF or 0x2600 <= o <= 0x27BF or 0x2300 <= o <= 0x23FF or 0x2B00 <= o <= 0x2BFF
+            or 0x2190 <= o <= 0x21FF or 0x25A0 <= o <= 0x25FF or o in (0xA9, 0xAE, 0x203C, 0x2049, 0x2122, 0x2139, 0x2934, 0x2935, 0x3030, 0x303D, 0x3297, 0x3299))
+
+
+def starts(c):   # the script's [\p{Lu}\d^¹²³\p{Extended_Pictographic}] (\d is ASCII in JavaScript)
+    return unicodedata.category(c) == "Lu" or c in "0123456789^¹²³" or pictographic(c)
+
+
+def cuts(full):   # the script's END regex, matched left to right as RegExp.exec does
+    out, p, n = [0], 0, len(full)
+    while p < n:
+        if full[p] in PUNCT:
+            j = p
+            while j < n and full[j] in PUNCT: j += 1
+            while j < n and full[j] in CLOSERS: j += 1
+            k = j
+            if k < n and full[k] in JS_SPACE:
+                while k < n and full[k] in JS_SPACE: k += 1
+                while k < n and full[k] in OPENERS: k += 1
+                if k < n and starts(full[k]):
+                    out.append(j); p = j; continue
+        p += 1
+    out.append(n)
+    return out
+
+
+class Blocks(html.parser.HTMLParser):
+    """Each block's text nodes (not whitespace only), in the order the browser walks them, inside <main> (or <body>)."""
+    def __init__(self, has_main):
+        super().__init__(convert_charrefs=True)
+        self.stack, self.buf, self.blocks, self.order, self.root = [], [], {}, [], "main" if has_main else "body"
+
+    def flush(self):
+        t = "".join(self.buf); self.buf = []
+        if not t.strip(JS_SPACE): return
+        roots = [i for i, e in enumerate(self.stack) if e[0] == self.root]
+        if not roots: return
+        if any(e[0] in SKIP_TAGS or e[1] & SKIP_CLASSES or e[2] in SKIP_IDS for e in self.stack): return
+        for i in range(len(self.stack) - 1, roots[0], -1):
+            if self.stack[i][0] in BLOCK_TAGS:
+                key = self.stack[i][3]
+                if key not in self.blocks: self.blocks[key] = []; self.order.append(key)
+                self.blocks[key].append(t); return
+
+    def close(self, tag):
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag: del self.stack[i:]; return
+
+    def handle_starttag(self, tag, attrs):
+        self.flush()
+        if self.stack and self.stack[-1][0] in ("script", "style"): return
+        open_tags = [e[0] for e in self.stack]
+        if tag in CLOSES_P and "p" in open_tags: self.close("p")
+        if tag == "li" and "li" in open_tags:
+            last = max(i for i, t in enumerate(open_tags) if t == "li")
+            if not any(t in ("ul", "ol") for t in open_tags[last + 1:]): self.close("li")
+        if tag in ("td", "th"):
+            for t in ("td", "th"):
+                if t in open_tags and "tr" not in open_tags[max(i for i, x in enumerate(open_tags) if x == t):]: self.close(t)
+        if tag == "tr" and "tr" in open_tags: self.close("tr")
+        if tag in ("dd", "dt"):
+            for t in ("dd", "dt"):
+                if t in open_tags and "dl" not in open_tags[max(i for i, x in enumerate(open_tags) if x == t):]: self.close(t)
+        if tag in VOID: return
+        a = dict(attrs)
+        self.stack.append((tag, set((a.get("class") or "").split()), a.get("id"), self.getpos()))
+
+    def handle_startendtag(self, tag, attrs):
+        self.flush()
+
+    def handle_endtag(self, tag):
+        self.flush()
+        if self.stack and self.stack[-1][0] in ("script", "style") and tag != self.stack[-1][0]: return
+        self.close(tag)
+
+    def handle_data(self, d):
+        self.buf.append(d)
+
+    def handle_comment(self, d):
+        self.flush()
+
+
+def sentences(page):
+    """The page's sentences, in order, as the script finds them: [(hash, k, text)], k numbering a second of the same words."""
+    p = Blocks(re.search(r"<main[\s>]", page) is not None); p.feed(page); p.flush()
+    out, seen = [], {}
+    for key in p.order:
+        full = "".join(p.blocks[key]); c = cuts(full)
+        for i in range(len(c) - 1):
+            t = norm(full[c[i]:c[i + 1]])
+            if not any(ch.isalpha() or ch in "0123456789" for ch in t): continue
+            h = fnv(t); k = seen.get(h, 0); seen[h] = k + 1
+            out.append((h, k, t))
+    return out
+
+
+def fnv(t):   # the script's hash: FNV-1a over UTF-16 code units, base 36
+    b = t.encode("utf-16-le"); x = 0x811c9dc5
+    for u in struct.unpack("<%dH" % (len(b) // 2), b):
+        x = ((x ^ u) * 0x01000193) & 0xFFFFFFFF
+    if not x: return "0"
+    d = "0123456789abcdefghijklmnopqrstuvwxyz"; s = ""
+    while x: x, r = divmod(x, 36); s = d[r] + s
+    return s
+
+
+# --- each sentence's UUID ---
+NUM = re.compile(r"\d+(?:[.,]\d+)*")
+NEG = re.compile(r"\b(?:not|no|never|none|nothing|neither|nor|without|cannot)\b|n[’']t\b", re.I)
+
+
+def lev(a, b, cap):
+    """Edit distance of a and b, or cap + 1 once it is past cap."""
+    if abs(len(a) - len(b)) > cap: return cap + 1
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b); lo = cur[0]
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)); lo = min(lo, cur[j])
+        if lo > cap: return cap + 1
+        prev = cur
+    return prev[-1]
+
+
+def typo(old, new):
+    """A simple typo's change: a few characters, the same numbers, the same negations."""
+    cap = 3 if max(len(old), len(new)) > 80 else 2
+    if NUM.findall(old) != NUM.findall(new): return False
+    if sorted(m.lower() for m in NEG.findall(old)) != sorted(m.lower() for m in NEG.findall(new)): return False
+    return lev(old, new, cap) <= cap
+
+
+def assign(found, registry):
+    """found: [(hash, k, text)]; registry: [{"id", "t"}] from the last build. Returns ([uuid per sentence], new registry, notes)."""
+    ids, free, notes = [None] * len(found), {}, []
+    for e in registry: free.setdefault(e["t"], []).append(e["id"])
+    for i, (_, _, t) in enumerate(found):   # the same words
+        if free.get(t): ids[i] = free[t].pop(0)
+    left = [(t, u) for t, us in free.items() for u in us]
+    for i, (_, _, t) in enumerate(found):   # a typo's change
+        if ids[i]: continue
+        for j, (ot, u) in enumerate(left):
+            if typo(ot, t):
+                ids[i] = u; del left[j]; notes.append(f"  kept (typo) {u[:8]}: {ot!r} -> {t!r}"); break
+    for i, (_, _, t) in enumerate(found):
+        if not ids[i]: ids[i] = str(uuid.uuid4()); notes.append(f"  new {ids[i][:8]}: {t!r}")
+    return ids, [{"id": u, "t": t} for u, (_, _, t) in zip(ids, found)], notes
+
+
 def add(path):
     s = open(path, encoding="utf-8").read()
     if B in s:
         s = s[:s.index(B)] + s[s.index(E) + len(E):]
+    found = sentences(s)
+    reg_path = os.path.join(os.path.dirname(os.path.abspath(path)), "sentences.json")
+    registry = json.load(open(reg_path, encoding="utf-8")) if os.path.exists(reg_path) else []
+    ids, registry, notes = assign(found, registry)
+    with open(reg_path, "w", encoding="utf-8") as f:
+        json.dump(registry, f, ensure_ascii=False, indent=0); f.write("\n")
+    by_hash = {}
+    for (h, k, _), u in zip(found, ids): by_hash.setdefault(h, []).append(u)
+    block = BLOCK.replace("/*IDS*/{}", json.dumps(by_hash, separators=(",", ":")))
     i = s.rindex("</body>")
-    s = s[:i] + BLOCK + "\n" + s[i:]
+    s = s[:i] + block + "\n" + s[i:]
     open(path, "w", encoding="utf-8").write(s)
-    print("highlights:", path)
+    print(f"highlights: {path}: {len(found)} sentences, " + (f"{len(notes)} new or kept as typos:" if notes else "every UUID kept"))
+    if registry and len(notes) < len(found):
+        for n in notes: print(n)
 
 
 if __name__ == "__main__":
