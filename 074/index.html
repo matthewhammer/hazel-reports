@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cells and Actions in Hazel, Prototyped</title>
+<meta name="description" content="Report 73’s proposal, built on a trial branch of Hazel: arrays that cross as themselves, cells and actions as builtins, the interpreter running an action in order and hazel-jit compiling one to loops on the page’s arrays. Gnome world’s water, written as one action, gives every tile the same water as the page, to the bit, in 3.8 times the page’s time (Water.hz compiled: 23.9 times), and makes no objects. Work in progress: syntax, typed cells and the rest of the proposal next.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td, table.nums th { text-align: right; font-variant-numeric: tabular-nums; } table.nums td.l, table.nums th.l { text-align: left; }
+  .wrap { overflow-x: auto; } p.note { font-size: 0.9em; color: var(--muted); }
+  :root { --w: #2a78d6; --soil: #9a6b45; --sand: #dcc08a; --sst: #c49a62; --clay: #a5603c; --gran: #8d939a; --air: #f4f6f8;
+    --awake: #eb6834; --fpage: #0e7490; --fcross: #b45309; --fcomp: #6d28d9; --frt: #be185d; --fgc: #6b737d; --js: #2e9e5b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --w: #60a5fa; --soil: #7d5a3e; --sand: #a68f63; --sst: #93754f; --clay: #8a5236;
+    --gran: #686e75; --air: #23272c; --awake: #fb923c; --fpage: #67e8f9; --fcross: #fbbf24; --fcomp: #c4b5fd; --frt: #f9a8d4; --fgc: #9ca3af; --js: #4ade80; } }
+  :root[data-theme="dark"] { --w: #60a5fa; --soil: #7d5a3e; --sand: #a68f63; --sst: #93754f; --clay: #8a5236; --gran: #686e75; --air: #23272c;
+    --awake: #fb923c; --fpage: #67e8f9; --fcross: #fbbf24; --fcomp: #c4b5fd; --frt: #f9a8d4; --fgc: #9ca3af; --js: #4ade80; }
+  figure.fig svg { width: 100%; height: auto; display: block; }
+  svg .lbl { fill: var(--ink); font: 13px system-ui, sans-serif; } svg .mut { fill: var(--muted); font: 12px system-ui, sans-serif; }
+  svg .grp { fill: var(--ink); font: 700 13px system-ui, sans-serif; } svg .small { font-size: 11.5px; }
+  svg .m-air { fill: var(--air); } svg .m-soil { fill: var(--soil); } svg .m-sand { fill: var(--sand); } svg .m-sst { fill: var(--sst); }
+  svg .m-clay { fill: var(--clay); } svg .m-gran { fill: var(--gran); } svg .lite { opacity: 0.55; }
+  svg .wg { fill: var(--w); opacity: 0.55; } svg .wo { fill: var(--w); opacity: 0.85; }
+  svg .tl { stroke: var(--paper); stroke-opacity: 0.35; stroke-width: 0.6; } svg .blk { stroke: var(--ink); stroke-width: 1.6; }
+  svg .awake { fill: var(--awake); fill-opacity: 0.12; stroke: var(--awake); stroke-width: 2.5; stroke-dasharray: 6 3; }
+  svg .awt { fill: var(--awake); font: 700 11.5px system-ui, sans-serif; }
+  svg .cling { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 5 3; } svg .brk { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+  svg .arrow-w { fill: none; stroke: var(--w); stroke-width: 2.6; marker-end: url(#ahw); } svg .wt { fill: var(--w); font: 700 15px system-ui, sans-serif; }
+  svg .arrow-g { fill: none; stroke: var(--w); stroke-width: 2.4; marker-end: url(#ahw); }
+  svg .blkr { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 2 3; } svg .giver { fill: none; stroke: var(--awake); stroke-width: 2.5; }
+  svg .fb { fill: var(--paper); stroke-width: 2; } svg .fpage { stroke: var(--fpage); } svg .fcross { stroke: var(--fcross); } svg .fcomp { stroke: var(--fcomp); }
+  .ahwp { fill: var(--w); } svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); } svg .ahd { fill: var(--muted); }
+  svg .cell { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; } svg .cell.me { stroke: var(--awake); stroke-width: 2.5; } svg .cell.nb { stroke: var(--w); stroke-width: 2; } svg .cell.new { fill: var(--awake); fill-opacity: 0.18; stroke: var(--awake); stroke-width: 2; stroke-dasharray: 4 2; } svg .cell.tmp { stroke-dasharray: 3 3; } svg .sw { stroke: var(--muted); stroke-width: 0.8; }
+  svg .grid { stroke: var(--line); } svg .whisk { stroke: var(--muted); stroke-width: 1.2; }
+  svg .bar-js { fill: var(--js); } svg .bar-plain { fill: var(--fpage); } svg .bar-shaped { fill: var(--frt); } svg .bar-hazel { fill: var(--fcomp); }
+  svg .ppage { fill: var(--fpage); } svg .pcomp { fill: var(--fcomp); } svg .pcross { fill: var(--fcross); } svg .prt { fill: var(--frt); } svg .pgc { fill: var(--fgc); }
+  svg .cwh { fill: var(--muted); opacity: 0.55; } svg .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; } svg .pd { fill: var(--fpage); } svg .ps { fill: var(--w); } svg .pi { fill: var(--fgc); } svg .pb { fill: var(--sand); } svg .pr { fill: var(--frt); } svg .cdry { fill: var(--sand); } svg .cwork { fill: var(--w); } svg .cmov { fill: var(--awake); }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 0.82em; line-height: 1.45; }
+
+  svg .hl.fpage { fill: var(--fpage); } svg .hl.fcross { fill: var(--fcross); } svg .hl.fcomp { fill: var(--fcomp); }
+  svg .bar-act { fill: var(--awake); } svg .pcomp2 { fill: var(--fcomp); opacity: 0.6; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main><svg width="0" height="0" style="position:absolute"><defs><marker id="ahw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ahwp" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>74<b>)</b></code> · Cells and actions, prototyped · 2026-11-29, revised 2026-11-29 15:48 MST · <span class="wip">work in progress</span> · after <a href="../073/"><code class="ref"><b>^report(</b>73<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Cells and Actions in Hazel, Prototyped</h1>
+<p class="sub">Matthew, 2026-11-29: “yes, let’s prototype everything from <a href="../073/#cells">https://matthewhammer.org/hazel/reports/073/#cells</a> on a trial branch and create <code class="ref"><b>^report(</b>74<b>)</b></code> with our findings, as we get them. Another WIP report.” <a href="https://matthewhammer.org/hazel/dashboard/#ticket-915"><code class="ref"><b>^ticket(</b>915<b>)</b></code></a>. The proposal is <a href="../073/"><code class="ref"><b>^report(</b>73<b>)</b></code></a>’s section 6; this report follows the prototype as it is built, revised as each step lands.</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#built">What is built</a>: steps 1 and 2 of the proposal, as builtins on Hazel’s <code>trial/915-cells</code>: arrays that cross as themselves; cells; actions the interpreter runs in order and hazel-jit compiles to loops on the arrays.</li>
+<li><a href="#mode">What action mode makes of an action</a>: a for loop for <code>each</code>, an indexed read and write for <code>get</code> and <code>set</code> of a cell, a variable for <code>bind</code>; no object for a cell or an action written out.</li>
+<li><a href="#water">Gnome world’s water as one action</a> (step 3): the page’s loop, written in Hazel; every tile the same, to the bit; 0.94 ms a step against the page’s 0.245, where <code>Water.hz</code> took 5.86.</li>
+<li><a href="#gap">What is left in the gap</a>: the loops themselves, with a step counted at each turn, each index checked, and integers exact; taken out by hand, the rest is about 2.5 times the page’s loop in Node.</li>
+<li><a href="#next">Not yet</a>: arrays into the interpreter at the page, typed cells and actions (<code>Cell(T)</code>, <code>Act(T)</code>), the syntax, mutable fields, <code>run</code> with its scope, resuming after a hole.</li>
+<li><a href="#method">How this was measured</a>, with every build named.</li>
+</ol>
+
+<div class="summary">
+<p><b>In short.</b> Steps 1 and 2 of <a href="../073/"><code class="ref"><b>^report(</b>73<b>)</b></code></a>’s proposal are built as builtins, with no change to Hazel’s grammar: a page’s <code>Float32Array</code>, <code>Uint8Array</code> and <code>Int32Array</code> cross as themselves (<code>Floats32</code>, <code>Bytes</code>, <code>Ints32</code>); <code>cell(a, i)</code> names an element; <code>get</code>, <code>set</code>, <code>pure</code>, <code>bind</code> and <code>each</code> build actions, which the interpreter runs in order and hazel-jit compiles to statements on the arrays themselves. The first CI round type-checked and deployed. Gnome world’s two passes of the water, written as one action (<code>WaterAct.hz</code>, the page’s loop line for line), give every tile’s water and every block’s waking the same as the page’s, to the bit, in 0.94 ms a step: 3.8 times the page’s 0.245 ms, where <code>Water.hz</code> took 23.9 times, and 6.2 times as fast as it. The action makes no objects (the collector’s time in its profile: 0.00 ms). What is left is in the loops themselves: a step counted at each turn, each index checked, exact integers.</p>
+</div>
+
+<h2 id="built">1. What is built<a class="anchor" href="#built" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="built" title="copy this section's address">copy link</button></h2>
+<p><b>Steps 1 and 2 of the proposal are on Hazel’s <code>trial/915-cells</code> (from the <code>hazeljs</code> branch), as builtins and with no change to the grammar: five builtin type names the statics hold abstract, twelve builtins, the interpreter’s way of running an action, hazel-jit’s action mode, and the converters for a page’s typed arrays.</b> The first CI round on it type-checked, passed the static checks and deployed (0179ea01f0); the second made <code>peek</code> and <code>size</code> inline (ed9eb5ba5a).</p>
+<div class="wrap"><table><thead><tr><th>builtin</th><th>its type (here)</th><th>what it is</th></tr></thead><tbody>
+<tr><td><code>Floats32</code>, <code>Bytes</code>, <code>Ints32</code></td><td>types</td><td>a page’s <code>Float32Array</code>, <code>Uint8Array</code>, <code>Int32Array</code>, crossing as itself (its class checked, never copied)</td></tr>
+<tr><td><code>Cell</code>, <code>Act</code></td><td>types</td><td>a place in an array; an action</td></tr>
+<tr><td><code>floats32</code>, <code>bytes</code>, <code>ints32</code></td><td><code>Int -&gt; Floats32</code> …</td><td>a new array of zeros</td></tr>
+<tr><td><code>size</code>, <code>peek</code></td><td><code>? -&gt; Int</code>, <code>(?, Int) -&gt; ?</code></td><td>an array’s length; a pure read, for a table the page fills once</td></tr>
+<tr><td><code>cell</code></td><td><code>(?, Int) -&gt; Cell</code></td><td>element <code>i</code> of array <code>a</code></td></tr>
+<tr><td><code>get</code>, <code>set</code></td><td><code>Cell -&gt; Act</code>, <code>(Cell, ?) -&gt; Act</code></td><td>read a cell; write it</td></tr>
+<tr><td><code>pure</code>, <code>bind</code></td><td><code>? -&gt; Act</code>, <code>(Act, ? -&gt; Act) -&gt; Act</code></td><td>an action that gives a value; one action, then another made from its answer (the proposal’s <code>then</code>, a keyword in Hazel)</td></tr>
+<tr><td><code>each</code></td><td><code>(Int, Int, Int -&gt; Act) -&gt; Act</code></td><td>an action for each <code>i</code> from <code>i0</code> up to <code>j</code></td></tr>
+<tr><td><code>run_act</code></td><td><code>Act -&gt; ?</code></td><td>do an action and give its answer (the proposal’s <code>run</code>, without its scope yet)</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>The types are names, not constructors.</b> Hazel’s context already has a kind for a type name it holds abstract (<code>Ctx.Abstract</code>, used for <code>typfun</code>’s binders): such a name is consistent with itself and with <code>?</code>, and with nothing else. Five such names cost no change to the grammar, the parser or any of the 43 places that match on a type’s form. The price: they take no parameters, so an element’s type and an action’s answer are <code>?</code> here, and a program can hand <code>peek</code> a list. Typed <code>Cell(T)</code> and <code>Act(T)</code> are step 5’s.</li>
+<li><b>The interpreter</b> keeps an array by a handle, a constructor <code>%arr:N</code> naming its contents in a table, and builds a cell and each action as constructors (<code>%Cell</code>, <code>%Get</code>, <code>%Set</code>, <code>%Pure</code>, <code>%Bind</code>, <code>%Each</code>) that do nothing. <code>run_act</code> does an action a step at a time, as the evaluator steps everything: <code>bind(get(c), k)</code> steps to <code>run_act(k(v))</code> with <code>v</code> read from the table, and <code>bind(bind(m, k1), k2)</code> to <code>bind(m, x -&gt; bind(k1(x), k2))</code>. It writes its table in place: the persistent store the proposal asks for, so a stepper can show it and a hole be resumed, is not built yet. A value stored rounds and wraps as the page’s arrays do.</li>
+<li><b>hazel-jit</b> has the same builtins in its runtime, an action a JavaScript function of nothing; and an <b>action mode</b> (figure 1) for an action written out, which is how every action in the water is compiled.</li>
+<li><b>The converters</b> (the hazeljs package’s, for a page’s calls into compiled code) take a <code>Floats32</code> as the page’s <code>Float32Array</code> itself, its class checked; a record of typed arrays and plain values crosses as the page’s own object; and an answer of type <code>Act</code> is done before it is handed back.</li>
+</ul>
+<p>Six agreement tests compare the interpreter’s answers with compiled code’s on actions: a cell written then read; <code>each</code> over a row; a float stored as 32 bits; a byte wrapping at 256; an action used as a value and run twice; a <code>let</code> and an <code>if</code> inside one. They run in CI’s full tests, which the second push cancelled for the first; their result is pending.</p>
+
+<h2 id="mode">2. What action mode makes of an action<a class="anchor" href="#mode" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="mode" title="copy this section's address">copy link</button></h2>
+<p><b>An action written out is compiled as statements that do it, in a function of nothing: <code>each</code> is a <code>for</code> loop, <code>get</code> and <code>set</code> of <code>cell(a, i)</code> an indexed read and write with the index checked, <code>bind</code> of a function written out a variable and the function’s body, <code>let</code> and <code>if</code> what they are in JavaScript.</b> Nothing is made for a cell or an action written out; an action that is passed or kept, not written out, is a JavaScript function of nothing and is called where it is run. A small action, <code>each(0, size(a), fun i -&gt; bind(get(cell(a, i)), fun x -&gt; set(cell(a, i), x +. v *. float_of_int(i))))</code>, called by a page through <code>Hazel.jitProgram</code>, writes the page’s own <code>Float32Array</code>: 10, 10, 10, 10 became 10, 10.5, 11, 11.5.</p>
+<figure class="fig"><svg viewBox="0 0 640 404" role="img" aria-label="An action in Hazel, and the statements action mode compiles it to"><text class="grp" x="16" y="20">An action, in WaterAct.hz</text><text class="grp" x="336" y="20">What action mode writes for it</text><rect class="hl fcomp" x="16" y="34" width="4" height="16"/><text class="lbl small mono" x="26" y="46">each(c0, c_end, fun c -&gt;</text><rect class="hl fpage" x="28" y="56" width="4" height="16"/><text class="lbl small mono" x="38" y="68">let a = base + c in</text><rect class="hl fcross" x="28" y="78" width="4" height="16"/><text class="lbl small mono" x="38" y="90">bind(get(cell(wat, a)), fun wa -&gt;</text><rect class="hl fpage" x="40" y="100" width="4" height="16"/><text class="lbl small mono" x="50" y="112">if wa &lt;=. 0.0005 then pure(())</text><rect class="hl fpage" x="40" y="122" width="4" height="16"/><text class="lbl small mono" x="50" y="134">else …</text><rect class="hl fcross" x="52" y="144" width="4" height="16"/><text class="lbl small mono" x="62" y="156">bind(set(cell(wat, a), wa -. q /. pa),</text><rect class="hl fcross" x="52" y="166" width="4" height="16"/><text class="lbl small mono" x="62" y="178">     fun _ -&gt; …)</text><rect class="hl fcomp" x="16" y="188" width="4" height="16"/><text class="lbl small mono" x="26" y="200">…)</text><rect class="hl fcomp" x="336" y="34" width="4" height="16"/><text class="lbl small mono" x="346.0" y="46">for (c = c0, n = c_end; c &lt; n; c++) {</text><rect class="hl fcomp" x="336" y="56" width="4" height="16"/><text class="lbl small mono" x="359.2" y="68">STEP;</text><rect class="hl fpage" x="336" y="78" width="4" height="16"/><text class="lbl small mono" x="359.2" y="90">a = $R.iadd(base, c);</text><rect class="hl fcross" x="336" y="100" width="4" height="16"/><text class="lbl small mono" x="359.2" y="112">wa = (a &gt;&gt;&gt; 0 &lt; wat.length ? wat[a]</text><rect class="hl fcross" x="336" y="122" width="4" height="16"/><text class="lbl small mono" x="464.8" y="134">: $R.oob());</text><rect class="hl fpage" x="336" y="144" width="4" height="16"/><text class="lbl small mono" x="359.2" y="156">if (wa &lt;= 0.0005) { … }</text><rect class="hl fpage" x="336" y="166" width="4" height="16"/><text class="lbl small mono" x="359.2" y="178">else { …</text><rect class="hl fcross" x="336" y="188" width="4" height="16"/><text class="lbl small mono" x="372.4" y="200">wat[a] = wa - q / pa; …</text><rect class="hl fpage" x="336" y="210" width="4" height="16"/><text class="lbl small mono" x="359.2" y="222">}</text><rect class="hl fcomp" x="336" y="232" width="4" height="16"/><text class="lbl small mono" x="346.0" y="244">}</text><rect class="hl fcomp" x="16" y="264" width="14" height="14"/><text class="lbl small" x="38" y="275">each(i, j, fun c -&gt; m): a for loop, a step counted each turn</text><rect class="hl fcross" x="16" y="284" width="14" height="14"/><text class="lbl small" x="38" y="295">get and set of cell(a, i): an indexed read and write, the index checked</text><rect class="hl fpage" x="16" y="304" width="14" height="14"/><text class="lbl small" x="38" y="315">let and if: a variable and an if, as they are in plain JavaScript</text><rect class="hl fcross" x="16" y="324" width="14" height="14"/><text class="lbl small" x="38" y="335">bind(m, fun x -&gt; k): m’s answer in a variable, then k’s statements</text><text class="mut small" x="16" y="362">No object is made for a cell or an action written out: the loop works on the page’s own arrays.</text><text class="mut small" x="16" y="378">An action used as a value (passed, kept, run later) is a function of nothing; run, it is called.</text><text class="mut small" x="16" y="394">Names shortened from the compiled code (Hazel trial/915-cells, ed9eb5ba5a).</text></svg>
+<figcaption>Figure 1. An illustration from the compiled code, not a measurement: a part of the pass down in <code>WaterAct.hz</code> (left) and what action mode writes for it (right), each part coloured as its counterpart. <code>STEP</code> is the step counted at each turn of a loop.</figcaption>
+</figure>
+
+<h2 id="water">3. Gnome world’s water as one action<a class="anchor" href="#water" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="water" title="copy this section's address">copy link</button></h2>
+<p><b>Written as one action, Gnome world’s two passes of the water are the page’s loop in Hazel, line for line; they give every tile’s water and every block’s waking the same as the page’s passes, to the bit, and take 0.94 ms a step against the page’s 0.245: 3.8 times, where <code>Water.hz</code> through the page’s per-block calls takes 23.9 times.</b> <code>WaterAct.hz</code> (hazeljs-examples <code>trial/915-cells</code>) takes the page’s arrays as one record, holds them and the world’s sizes in locals as the page’s loop does, and goes over the rows, the awake blocks and the tiles with <code>each</code>, reading and writing cells; waking a block is a small action of its own (<code>wake_near</code>), as the page’s <code>wakeNear</code> is a function. The page calls it once a step, with its own arrays.</p>
+<pre class="code">let down : (W, Int, Int) -&gt; Act = fun (w, fr, wt) -&gt;
+  let wat = w.wat in let mat = w.mat in … let ww = w.ww in let eps = w.eps in
+  each(0, wh - 1 - w.from, fun q -&gt;
+    let r = wh - 2 - q in let base = r * ww in let rb = (r / 8) * wbc in
+    each(0, wbc, fun bc -&gt;
+      bind(get(cell(wake, rb + bc)), fun until -&gt;
+      if until &lt; fr then pure(()) else (… each(c0, c_end, fun c -&gt;
+        let a = base + c in
+        bind(get(cell(wat, a)), fun wa -&gt;
+        if wa &lt;=. 0.0005 then pure(()) else bind(get(cell(mat, a)), fun ma -&gt;
+          let pa = peek(pores, ma) in
+          …
+          bind(set(cell(wat, a), wa -. qv /. pa), fun _ -&gt;
+          bind(set(cell(wat, b), wb +. qv /. pb), fun _ -&gt;
+          if qv &gt;. eps then … wake_near(w, c, r, wt) … else pure(())))…</pre>
+<p class="note">Without the proposal’s syntax, each read is a <code>bind</code> and the nesting deep; with it (step 4), <code>let wa &lt;- wat[a] in</code> and <code>wat[a] := v;</code>. Checked first in Node against the page’s <code>waterPasses</code>, copied from <code>world/app.js</code>, on a made-up world: 20 steps, 5,699 tiles changed, none different.</p>
+<figure class="fig"><svg viewBox="0 0 640 330" role="img" aria-label="The water, a step, five ways: medians with the fastest and slowest of 9 rounds"><line class="grid" x1="270.0" y1="26" x2="270.0" y2="270"/><text class="mut small" x="270.0" y="288" text-anchor="middle">0 ms</text><line class="grid" x1="316.9283276450512" y1="26" x2="316.9283276450512" y2="270"/><text class="mut small" x="316.9283276450512" y="288" text-anchor="middle">1 ms</text><line class="grid" x1="363.85665529010237" y1="26" x2="363.85665529010237" y2="270"/><text class="mut small" x="363.85665529010237" y="288" text-anchor="middle">2 ms</text><line class="grid" x1="410.7849829351536" y1="26" x2="410.7849829351536" y2="270"/><text class="mut small" x="410.7849829351536" y="288" text-anchor="middle">3 ms</text><line class="grid" x1="457.7133105802048" y1="26" x2="457.7133105802048" y2="270"/><text class="mut small" x="457.7133105802048" y="288" text-anchor="middle">4 ms</text><line class="grid" x1="504.641638225256" y1="26" x2="504.641638225256" y2="270"/><text class="mut small" x="504.641638225256" y="288" text-anchor="middle">5 ms</text><line class="grid" x1="551.5699658703072" y1="26" x2="551.5699658703072" y2="270"/><text class="mut small" x="551.5699658703072" y="288" text-anchor="middle">6 ms</text><line class="grid" x1="598.4982935153585" y1="26" x2="598.4982935153585" y2="270"/><text class="mut small" x="598.4982935153585" y="288" text-anchor="middle">7 ms</text><text class="grp" x="8" y="48">1</text><text class="lbl small" x="24" y="40">the page’s JavaScript (waterPasses)</text><rect class="bar-js" x="270" y="32" width="11.5" height="20"/><line class="whisk" x1="281.0" y1="42" x2="283.6" y2="42"/><text class="lbl small" x="287.5" y="28">0.245 ms</text><text class="grp" x="8" y="96">2</text><text class="lbl small" x="24" y="88">plain JavaScript</text><text class="mut small" x="24" y="103">behind the page’s per-block calls</text><rect class="bar-plain" x="270" y="80" width="111.7" height="20"/><line class="whisk" x1="341.8" y1="90" x2="419.7" y2="90"/><text class="lbl small" x="387.7" y="76">2.38 ms, 9.7×</text><text class="grp" x="8" y="144">3</text><text class="lbl small" x="24" y="136">Water.hz by hand in JavaScript</text><text class="mut small" x="24" y="151">behind the page’s per-block calls</text><rect class="bar-shaped" x="270" y="128" width="178.1" height="20"/><line class="whisk" x1="373.0" y1="138" x2="628.0" y2="138"/><text class="lbl small" x="454.1" y="124">3.79 ms, 15.5×</text><text class="grp" x="8" y="192">4</text><text class="lbl small" x="24" y="184">Water.hz compiled</text><text class="mut small" x="24" y="199">behind the page’s per-block calls</text><rect class="bar-hazel" x="270" y="176" width="275.0" height="20"/><line class="whisk" x1="465.5" y1="186" x2="628.0" y2="186"/><text class="lbl small" x="551.0" y="172">5.86 ms, 23.9×</text><text class="grp" x="8" y="240">5</text><text class="lbl small" x="24" y="232">WaterAct.hz, one action a step, compiled</text><text class="mut small" x="24" y="247">one call a step, the page’s arrays</text><rect class="bar-act" x="270" y="224" width="44.1" height="20"/><line class="whisk" x1="308.0" y1="234" x2="390.6" y2="234"/><text class="lbl small" x="320.1" y="220">0.94 ms, 3.8×</text><text class="mut small" x="8" y="306">Bars: the median of 9 rounds of 20 steps from one state; lines: the fastest to the slowest round (cut at the edge).</text><text class="mut small" x="8" y="321">Every round of every way gave every tile’s water and every block’s waking as the passes of 0.0.149.</text></svg>
+<figcaption>Figure 2. Gnome world 0.0.163 with its test hooks (hazeljs-examples <code>trial/915-cells</code> 282097e), its rules and <code>WaterAct.hz</code> both compiled in the page by the library of Hazel’s <code>trial/915-cells</code> (ed9eb5ba5a), on a GitHub runner (Chrome 158, headless), run 46319423344, after the save check’s tour (16,800 steps). Ways 1 to 4 are <a href="../073/"><code class="ref"><b>^report(</b>73<b>)</b></code></a>’s figure 6, measured again here; way 5 is the action, one call a step.</figcaption>
+</figure>
+<p><b>The action makes no objects: in its CPU profile the collector takes 0.00 ms a step, where the Hazel path of way 4 took 1.29 ms.</b> Of its 1.06 ms a step in the profile, the two passes’ loops take 0.92 ms (88%: the pass down 0.37, across 0.56), the runtime’s exact-integer helpers 0.10 ms (9%), and running the small actions that wake blocks 0.02 ms.</p>
+<figure class="fig"><svg viewBox="0 0 640 132" role="img" aria-label="The action’s time a step, by place, from a CPU profile"><text class="grp" x="16" y="18">A step of WaterAct: 1.06 ms in its functions; the collector: 0.00 ms</text><rect class="pcomp" x="16.0" y="30" width="193.7" height="24"/><rect class="pcomp2" x="211.2" y="30" width="294.2" height="24"/><rect class="prt" x="507.0" y="30" width="49.4" height="24"/><rect class="pcross" x="557.8" y="30" width="6.9" height="24"/><rect class="pgc" x="566.2" y="30" width="8.3" height="24"/><rect class="pcomp" x="16" y="66" width="12" height="12"/><text class="lbl small" x="34" y="76">the pass down’s loops: 0.37 ms</text><rect class="pcomp2" x="226" y="66" width="12" height="12"/><text class="lbl small" x="244" y="76">the pass across’s loops: 0.56 ms</text><rect class="prt" x="436" y="66" width="12" height="12"/><text class="lbl small" x="454" y="76">the exact-integer helpers: 0.10 ms</text><rect class="pcross" x="16" y="86" width="12" height="12"/><text class="lbl small" x="34" y="96">wake_near’s actions: 0.02 ms</text><rect class="pgc" x="226" y="86" width="12" height="12"/><text class="lbl small" x="244" y="96">the rest: 0.02 ms</text></svg>
+<figcaption>Figure 3. The same build and run: a CPU profile of 8 rounds of 20 steps of way 5 (a sample each 50 µs), each sample put to the function it was in, a step. The profile’s own cost makes its step longer than figure 2’s.</figcaption>
+</figure>
+
+<h2 id="gap">4. What is left in the gap<a class="anchor" href="#gap" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="gap" title="copy this section's address">copy link</button></h2>
+<p><b>What separates the action from the page’s loop is in the loops themselves: a step counted at each turn, each index checked, and integers kept exact; taken out by hand one after another, in Node on a made-up world, they bring the compiled action from 5.2 to 2.5 times the page’s loop.</b> Making <code>peek</code> inline, as the second commit does, was the largest change (5.2 to 3.6 times): compiled as a call of the runtime’s builtin, it made an array for its arguments at every read of a ground’s table. Plain integer arithmetic gives 3.1 times, no step counted 2.75, no index checks 2.5. The rest has not been taken apart yet.</p>
+<figure class="fig"><svg viewBox="0 0 640 214" role="img" aria-label="Compiled WaterAct with one cost after another taken out by hand, against the page’s loop"><text class="lbl small" x="8" y="32">the page’s loop</text><rect class="bar-js" x="230" y="20" width="57.4" height="16"/><text class="mut small" x="293.4" y="32">0.103 ms</text><text class="lbl small" x="8" y="62">as compiled (0179ea01f0)</text><rect class="bar-act" x="230" y="50" width="300.0" height="16"/><text class="mut small" x="536.0" y="62">0.538 ms, 5.23×</text><text class="lbl small" x="8" y="92">peek inline (as ed9eb5ba5a does)</text><rect class="bar-act" x="230" y="80" width="209.2" height="16"/><text class="mut small" x="445.2" y="92">0.375 ms, 3.65×</text><text class="lbl small" x="8" y="122">+ plain integer arithmetic</text><rect class="bar-act" x="230" y="110" width="179.5" height="16"/><text class="mut small" x="415.5" y="122">0.322 ms, 3.13×</text><text class="lbl small" x="8" y="152">+ no step counted</text><rect class="bar-act" x="230" y="140" width="158.0" height="16"/><text class="mut small" x="394.0" y="152">0.283 ms, 2.75×</text><text class="lbl small" x="8" y="182">+ no index checks</text><rect class="bar-act" x="230" y="170" width="143.2" height="16"/><text class="mut small" x="379.2" y="182">0.257 ms, 2.50×</text><text class="mut small" x="8" y="206">Node 22 on the laptop, a made-up world of 128 by 64 tiles, the median of 7 rounds of 200 steps; each to the bit.</text></svg>
+<figcaption>Figure 4. Not a build of the page: the compiled <code>WaterAct</code> (Hazel <code>trial/915-cells</code> 0179ea01f0) in Node on the laptop, a made-up world, one cost after another taken out of its text by hand (or, for the integers, out of the runtime), against the page’s <code>waterPasses</code>; every variant to the bit.</figcaption>
+</figure>
+<ul>
+<li><b>Steps counted.</b> Every function and every turn of a loop counts a step against the fuel, so a run that does not end can be stopped. <code>trial/911-jit-costs</code> counts only where a run can be long; an <code>each</code> over a range given at its start cannot run forever, so its turns need not count at all.</li>
+<li><b>Index checks.</b> JavaScript’s typed arrays read <code>undefined</code> out of range and drop a write there; Hazel must stop instead, so each access is checked. A loop whose range is the array’s own length could be checked once.</li>
+<li><b>Exact integers.</b> An <code>Int</code> past 2<sup>53</sup> becomes a <code>BigInt</code> in compiled code, so every <code>+</code> and <code>*</code> checks its answer. Indices written in <code>SInt</code> would be plain JavaScript arithmetic once the jit compiles <code>SInt</code> so.</li>
+</ul>
+
+<h2 id="next">5. Not yet<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<p><b>The rest of the proposal, in the order it will be tried.</b></p>
+<ol>
+<li><b>The agreement tests’ result</b>, from CI’s full tests on the trial.</li>
+<li><b>A page’s arrays into the interpreter</b> (<code>Hazel.runProgram</code>): copied into the interpreter’s table when an interpreted action starts and back when it ends, so <code>?interpreted</code> runs the same action.</li>
+<li><b>Typed cells and actions</b>, <code>Cell(T)</code> and <code>Act(T)</code>: a type with parameters by name, which Hazel’s grammar does not have (a <code>Name(T)</code> in a type parses as a hole outside a sum), so a new form of type through the statics, the casts and the editor.</li>
+<li><b>Syntax</b> (step 4): <code>let x &lt;- m in e</code>, <code>a[i] := v</code> and <code>m; e</code> for actions.</li>
+<li><b>Step 5</b>: a record’s mutable fields as cells; <code>run</code> with a scope its type keeps arrays from leaving; resuming after a hole is filled, from a store kept for it.</li>
+<li><b>The costs in section 4</b>: no step counted in an <code>each</code> over a fixed range, indices checked once per loop where they can be, and a known action-returning function such as <code>wake_near</code> called directly rather than through a function of nothing.</li>
+</ol>
+
+<h2 id="method">6. How this was measured<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
+<tr><td>Hazel <code>trial/915-cells</code></td><td>hazelgrove/hazel, from the <code>hazeljs</code> branch (75f06dc1a8, the alias fix and hazel-jit 36ba048732): 0179ea01f0, arrays, cells and actions as builtins, action mode, the converters, six agreement tests; ed9eb5ba5a, <code>peek</code> and <code>size</code> compiled inline. Its library at build.hazel.org/trial/915-cells, where a page’s <code>?libat=trial/915-cells</code> loads it.</td></tr>
+<tr><td>hazeljs-examples <code>trial/915-cells</code></td><td>282097e, from <code>trial/914-water-profile</code> (main 9cd6ecc, 0.0.163, and <a href="../073/"><code class="ref"><b>^report(</b>73<b>)</b></code></a>’s profile job): <code>node/WaterAct.hz</code>; Gnome world’s test hook <code>waterSameWith(passes)</code>, which runs any passes from the state and compares them to the bit as <code>waterSame</code> does; <code>cells-profile.yml</code>, the profile job with the page on the trial’s library.</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>Figures 2 and 3</b>: run 46319423344 on a GitHub runner: the save check’s tour (16,800 steps), then 9 rounds of 20 steps of each way from one state, the five ways in turn in each round, medians; way 5 built in the page by <code>Hazel.jitProgram</code> from <code>WaterAct.hz</code> in 171 ms. The profiles: Chrome’s sampling profiler, a sample each 50 µs.</li>
+<li><b>Figure 4</b>: Node 22 on the laptop, <code>hand-variants.cjs</code>: the compiled program’s text from <code>Hazel.compileProgram</code>, changed by pattern, and the runtime’s integer helpers replaced by plain arithmetic; the page’s loop copied from <code>world/app.js</code> 0.0.163 and compiled as a function, as on the page.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/074/data"><code>074/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 74,
+ "title": "Cells and Actions in Hazel, Prototyped",
+ "blurb": "Report 73’s proposal, built on a trial branch of Hazel: arrays that cross as themselves, cells and actions as builtins, the interpreter running an action in order and hazel-jit compiling one to loops on the page’s arrays. Gnome world’s water, written as one action, gives every tile the same water as the page, to the bit, in 3.8 times the page’s time (Water.hz compiled: 23.9 times), and makes no objects. Work in progress: syntax, typed cells and the rest of the proposal next.",
+ "builds": {
+  "hazel-trial": "hazelgrove/hazel trial/915-cells, from the hazeljs branch (75f06dc1a8): 0179ea01f0 (arrays, cells and actions as builtins; action mode), ed9eb5ba5a (peek and size inline); deployed to build.hazel.org/trial/915-cells",
+  "examples-trial": "hazeljs-examples trial/915-cells 282097e: node/WaterAct.hz, Gnome world's waterSameWith test hook, cells-profile.yml",
+  "node-hand": "hand-variants.cjs in ~/.cache/hazel-cells: not a build of the page"
+ },
+ "runs": {
+  "cells-profile": "cells-profile.yml run 46319423344"
+ },
+ "files": [
+  "data/cells-profile-1.json",
+  "data/meta.json",
+  "data/node-hand.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "1. What is built",
+   "section_id": "built",
+   "columns": [
+    "builtin",
+    "its type (here)",
+    "what it is"
+   ],
+   "rows": [
+    [
+     "Floats32, Bytes, Ints32",
+     "types",
+     "a page’s Float32Array, Uint8Array, Int32Array, crossing as itself (its class checked, never copied)"
+    ],
+    [
+     "Cell, Act",
+     "types",
+     "a place in an array; an action"
+    ],
+    [
+     "floats32, bytes, ints32",
+     "Int -> Floats32 …",
+     "a new array of zeros"
+    ],
+    [
+     "size, peek",
+     "? -> Int, (?, Int) -> ?",
+     "an array’s length; a pure read, for a table the page fills once"
+    ],
+    [
+     "cell",
+     "(?, Int) -> Cell",
+     "element i of array a"
+    ],
+    [
+     "get, set",
+     "Cell -> Act, (Cell, ?) -> Act",
+     "read a cell; write it"
+    ],
+    [
+     "pure, bind",
+     "? -> Act, (Act, ? -> Act) -> Act",
+     "an action that gives a value; one action, then another made from its answer (the proposal’s then, a keyword in Hazel)"
+    ],
+    [
+     "each",
+     "(Int, Int, Int -> Act) -> Act",
+     "an action for each i from i0 up to j"
+    ],
+    [
+     "run_act",
+     "Act -> ?",
+     "do an action and give its answer (the proposal’s run, without its scope yet)"
+    ]
+   ]
+  },
+  {
+   "section": "6. How this was measured",
+   "section_id": "method",
+   "columns": [
+    "build",
+    "what it is"
+   ],
+   "rows": [
+    [
+     "Hazel trial/915-cells",
+     "hazelgrove/hazel, from the hazeljs branch (75f06dc1a8, the alias fix and hazel-jit 36ba048732): 0179ea01f0, arrays, cells and actions as builtins, action mode, the converters, six agreement tests; ed9eb5ba5a, peek and size compiled inline. Its library at build.hazel.org/trial/915-cells, where a page’s ?libat=trial/915-cells loads it."
+    ],
+    [
+     "hazeljs-examples trial/915-cells",
+     "282097e, from trial/914-water-profile (main 9cd6ecc, 0.0.163, and ^report(73)’s profile job): node/WaterAct.hz; Gnome world’s test hook waterSameWith(passes), which runs any passes from the state and compares them to the bit as waterSame does; cells-profile.yml, the profile job with the page on the trial’s library."
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/074/data"
+}
+</script>
+<!-- report-data: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-badge { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  .hl-badge[hidden] { display: none; }
+  @media print { .hl-badge, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"nkx85e":["5c5cd2e3-88f1-41fa-b269-e2e42ca2ffc0"],"t49ye3":["d1bb4084-9c59-4b1e-a1eb-e38d08338197"],"u32wzb":["8066eae4-bf23-4f9a-81df-6d1c13eba412"],"1bxe4cg":["6f7d2112-5274-469a-812f-08bbfa47dc1e"],"163ptxj":["5cd16a6d-efa0-4dc0-873b-15b2bfa1893d"],"nslci":["c74b7f9f-2bfb-4f9a-b16d-f3e6cb8bc94d"],"1saje8b":["e66f5fa5-a30f-4f29-9b5d-e490638b1dc0"],"1nah8zd":["9998bb21-3c41-45e7-a38e-04434617697f"],"10yoowv":["d360c525-daf2-4d04-a628-df57846b1758"],"14p82c2":["9613621d-a516-4e55-93ed-85bcb24c2265"],"5bmoli":["2adeda55-074c-4c7c-9c55-1fada6374d06"],"1dui4ws":["c83433c1-3f40-47e1-a764-648abc753b9e"],"1ji5nj":["dd926be5-216e-49ae-9e34-ce90556daff4"],"leb8is":["2b8e841b-02f1-4e59-9a28-5eb964fa25fa"],"1itui6i":["fbdf7cdc-6412-4992-b85c-e477ea6c6016"],"1na81n3":["f17c3ca7-c1b2-4f80-85f4-93b35f656859"],"nurxas":["a6921b55-8bfc-4e74-99ba-b308539eed99"],"m242if":["e2727c51-dd1c-463f-9319-126a85599efa"],"4lnv5s":["4736e21d-2327-4c9f-b20c-219f98de8254"],"188x7uk":["00615914-09f5-4bf2-b7b3-8431dc5b64c4"],"7t8kn4":["50ea407f-7673-4eac-9065-13675e791e95","7d71865c-64e2-4854-b9d1-00804d1689c7"],"1oigcbp":["f0f8d9ce-b900-4e28-9d7e-19e01841e840"],"1yzw6my":["a7da04d5-e829-4abb-970c-907cbf5142b4","2763d935-fdef-4d37-bcf4-1357506175e2"],"u0zay":["0f83c3c3-c73e-438d-93ef-6fa09ab57028"],"1stw6on":["8580cb04-1cfa-4f9c-961f-e9568def0457"],"1xxkgba":["13a75395-dfd7-480a-b38c-58d17ee80cf3"],"q5r5s5":["a51726b2-0ce1-446c-9246-8e41223d19f9"],"1ll01qr":["b67ecb83-cfa3-48f7-b11d-80a86e6b049d"],"ocsxhv":["ab5ab552-444c-4c6a-bb81-c353736714a7"],"5qkblr":["29acb164-7d24-404f-8513-d4affa6ec09c"],"dv99sh":["3373a241-f8ce-437a-a1d4-1c833c5f47fa"],"81fwdo":["c0e18f29-0937-4519-b11d-1e4cce7a850d"],"t3fnp1":["392d11d2-a40e-4db6-9c08-177e34cfc57c"],"1c9qxt9":["5445e135-e880-4a6f-98c3-8e59a0bda7ae"],"u7v32v":["d996e48f-898a-4db3-b91c-fa9c71fe73a9"],"7n5jap":["5ec83802-edc8-407d-867c-57b221e514bc"],"7i47kz":["aab7fb54-4ac8-4534-9fb2-b37eaad6c801"],"ry2zk9":["971d1af3-89e6-4272-8ae0-a0dcff5d0cd8"],"1fsr3b4":["d9b26150-8a89-42b1-a6d0-ea842a143a07"],"1qpxrur":["fac4b68b-f440-4f21-bfa2-89ebc0370332"],"1shp5g3":["ec26e3bb-02bb-473e-8254-0f75b22b2619"],"5ok4rs":["4ec5c4a1-d829-42e3-b41e-8fb4b3a8082e"],"iik90j":["71195198-aa3c-4d3a-93ba-14ed9d6e87b0"],"8imizy":["512f1e1f-1ccb-4397-b2a3-4cd0b2082537"],"5yo5al":["0e816556-317d-4be2-a574-29742951fbcc"],"1y63b6n":["94f0c580-00c1-43a0-baa8-b7de70d8307a"],"1a65a14":["dfc42531-6cc9-4d28-9740-2f387a9d140a"],"15in425":["06f31fdf-c1dc-48ca-8f89-6987ea69361d"],"tw6s3d":["59c5e99d-79bd-4b6f-9cf6-41b2bcfed10e"],"x68t15":["667bb03d-899a-4265-9743-13aa724b46b0"],"ycygge":["b92a6661-7cc4-453b-adcb-f6a2f33158aa"],"1q1mz77":["f2247f66-f832-4a46-9454-15ba8adc8bda"],"vzmoak":["9afec426-4d6a-431d-a668-94c9a7402205"],"6ig3mw":["76880f8f-00bf-4c39-8216-c3421dd8eb5d"],"1yfkmti":["dfff6b92-8cf2-4bc0-92ab-e9eca46fbc00"],"1ln2zbf":["154d635c-322e-4d86-91f0-22987ef62593"],"1wxac67":["d793cb26-67fa-464e-9893-0eb3736ac5d2"],"gjmv5w":["4e799718-b545-490b-bd4e-d38d34cb4cab"],"19f3jch":["79d61325-b8e3-4695-a810-436ffae7fd01"],"1u5sojj":["94a92aa3-f32c-445f-8a3e-834af561b71f"],"nac4az":["6fb52689-dac4-4aeb-ac8a-d03fe1e7040e"],"uacb5p":["9c79902f-0fc0-4e67-8335-4f5532226334"],"1rh2se8":["2402c6c6-a648-492b-ab2c-bac3c83260a0"],"b3fh23":["66ad5640-6e69-4e4b-8a23-8922f3ce3add"],"1rptfpj":["0c42799e-f6c8-45c0-85b1-7f28485b1059"],"13yf0my":["7e8b07df-18c9-438d-b672-7657ec524112"],"7dxizh":["77f6150e-7a98-43d0-83e6-0c1767190be8"],"23p9vd":["9a11b2dd-9f99-4685-92a9-32c7c64b969b"],"1cytpq6":["8624631f-1bbc-4738-ab01-038c0dd99e18"],"1vi2i7":["cec2b55b-687c-46eb-ade2-7628c68576a4"],"1lm12vc":["acaf6542-6e99-4fcc-b13d-d617d1702999"],"1ezrjbx":["51f9b5c2-6ccb-4237-9264-a499ce2e6954"],"1w6642r":["c38791a2-d972-439f-b169-281c35ef87ac"],"hfl6j1":["ff6f3ef8-7ccb-4594-b46b-505fdfd24060"],"1rgwhea":["9bd81377-cb24-4ee5-a7aa-130ccb54122b"],"19bhf13":["6db6f645-f945-42e0-9072-ecf69d430982"],"1ugwfd3":["11d27326-8676-40ad-9b44-7b6715a175cb"],"1rmleji":["895be677-f23c-4828-8f27-ebbdee134f5f"],"1ja0jiq":["eeade05c-9c43-4c89-83e7-d3d1b3a9de23"],"abo27r":["0b1b39fd-416d-4309-9a82-9dd0f051c65c"],"c0jq3a":["739c80dc-6f65-41d3-9278-8cb619ceb545"],"1s1jyvt":["917f150d-0db0-4656-aa35-a9eb76b3195c"],"mykrhc":["4d5bdea9-433a-438f-8710-ee520482e85d"],"150bh2c":["b414b579-3d19-436f-b414-45ac870a4083"],"59lsgx":["419d25a2-5f62-46c8-a76a-68bea289947b"],"8pfcq2":["60f67623-a438-4676-9dbf-36997bbda19b"],"gigu3k":["b5c9592b-616b-489a-9b28-7dbb5ebf0722"],"y0guph":["4bfd451a-0413-4345-b847-f307484f40d5"],"5tmqyb":["48f6917d-dfb5-406c-8fdf-76fde801f7a8"],"1vcnkxm":["1de7f2f8-3ece-4abb-9fc0-9566b97118b4"],"1h3w0ga":["5863a565-cc1a-46bc-8e48-cbaa477b366c"],"bal5wo":["beebfbfd-8b98-4e0b-90d3-a8ea973f8c1c"],"183w4id":["af4d1062-edc3-4b60-957e-4aa71be426e0"],"zmefnc":["94450921-9d2a-4ec7-85d4-182c67dee0fe"],"1irqvk7":["33590882-673e-4ef8-9615-7a8d1da29ddc"],"1t0jye9":["f2ef74c9-3ec6-42d4-9d92-2918b4d885e7"],"ntb6jx":["32d930d5-4bbf-4e45-8cf6-9224bb66a741"],"zrup0k":["42f1a175-4942-4cbd-9d00-bc819f9e854b"],"1i9vvkz":["19ce0f98-7adc-4d9e-9e9a-9f7c3fd5ea66"],"1ipfp53":["6b314cf9-abb8-4883-990f-911b8a461a09"],"xwtimq":["627845ab-2107-41ff-8e8f-e0d7f9817621"],"1s9xe9l":["03e86985-5c15-477d-ace9-3ed7f871c8c5"],"1ygtmn8":["383ff0ed-a44d-4106-9978-1f3169994a00"],"1xt6orr":["9f792b92-59da-4df9-ad51-1c84790f8642"],"1idwo4i":["f3f1b207-1676-4a04-bb28-2709574e4870"],"1g3n1cv":["fe402fce-02c6-42be-847d-ce29f24ca508"],"5ghhsq":["933fd57e-16d0-4751-8d1c-1db1f07f0318"],"1bhl9l3":["2f01551b-a85e-4b01-ac54-6c3f03916542"],"hptt28":["7a8df467-d5ad-4054-8fa0-ff1a8d904f0c"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span>; ' +
+    'again, <span class="hl-chip" data-hl="2">post discussion</span>; again, not highlighted. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights"; badge.hidden = true; document.body.append(badge);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}"><span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.length - pre;
+    badge.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion`;
+  }
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim()) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = (cur + 1) % 3;
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      const b = e.target.closest(".hl-copy"), done = () => { b.textContent = "📋 Copied"; setTimeout(() => { b.textContent = "📋 Copy the list"; }, 1500); };
+      try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (err) { /* no clipboard here */ }
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    const first = main.querySelector(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); if (!first) return;
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
