@@ -201,13 +201,14 @@ T["sec_numbers"] = (
  "<li><code>string_of_float</code> writes 3 as “3.”, and the jit does not compile it, so a program that uses it runs interpreted. A whole number is written <code>string_of_int(int_of_float(x))</code>.</li>"
  "<li>The library’s interpreter read a parameter typed by a type alias (<code>let robot : Game -&gt; Float</code>, <code>type Game = (…)</code>) as untyped, every whole number an <code>Int</code>, "
  "and stopped on <code>Int 1 == 1.</code>. Elaboration drops type aliases, so the fix (<code>trial/912-interp-aliases</code>, 4cf718671c then 75f06dc1a8) reads them from the program as written.</li>"
- "<li>Every page but Snake and Gnome world interprets edited rules, and <code>?interpreted</code>, with hazeljs 0.0.4 from npm, which reads every whole number from JavaScript as an <code>Int</code>, whatever type the rules declare. "
+ "<li>Every page but Snake and Gnome world interpreted edited rules, and <code>?interpreted</code>, with hazeljs 0.0.4 from npm, which read every whole number from JavaScript as an <code>Int</code>, whatever type the rules declare. "
  "There, in Floats, the Petri net refused all of 100 events (in Ints it fired them in 366 ms) and the Tarot’s “Choice” spread stuck; the I Ching and astrology, whose pages hand Hazel only fractions, tags and text, ran as in Ints. "
- "So the Float rules wait on a branch (<code>floats</code>) for the pages’ interpreter to read arguments by their declared type, as the library of <code>trial/912-interp-aliases</code> does.</li></ul>")
+ "So the Float rules waited on a branch (<code>floats</code>) for hazeljs 0.0.15, published on 11-29 with the library of <code>trial/912-interp-aliases</code>, whose interpreter reads arguments by their declared type. "
+ "The pages load it since their release 0.0.163, where the Petri net fires all 100 events through Hazel (277 ms, in the browser pane) and the Tarot deals every spread, the Choices among them.</li></ul>")
 T["in_short"] = (
  f"After the jit, Hazel runs as JavaScript, and in the examples it takes about {N['jit_js']} times their plain JavaScript’s time (the 14 games, geometric mean; from {N['jit_js_lo']} to {N['jit_js_hi']} times); "
  f"the interpreter takes about {N['int_jit']} times the jit’s. Gnome world’s compiled pieces take {N['g_pc_lo']} to {N['g_pc_hi']} times their twins’ for a step, more where data is handed over in bulk "
- f"(the water {N['g_water_x']} times). Every example is now written in Floats with every answer the same (on a branch, until the pages’ interpreter reads arguments by type), and that changed the games’ compiled time little ({N['fi_jit']} of the Int time), "
+ f"(the water {N['g_water_x']} times). Every example is now written in Floats with every answer the same (on the pages since their 0.0.163, with hazeljs 0.0.15 from npm), and that changed the games’ compiled time little ({N['fi_jit']} of the Int time), "
  "because their integers are small; it paid in Gnome world, where they were not. After the jit, values are JavaScript’s own forms (lists as cells or array segments, records as objects); "
  "computation is JavaScript functions and calls, self tail calls as loops, matches as chains of tests, plus checks: a fuel step at each function, guards on record reads, exact integers. "
  "Next for values: let the interpreter carry the jit’s forms as a foreign value, taken apart only where it is read, so mixed mode converts nothing a compiled function passes to another. "
