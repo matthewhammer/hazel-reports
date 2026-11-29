@@ -1,0 +1,156 @@
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · report 073 · The water, a step · 2026-11-29, revised {{updated}} MST · <span class="wip">work in progress</span> · after report 072</p>
+<h1>The Water, a Step</h1>
+<p class="sub">Matthew, 2026-11-29, on <a href="../072/#gnome">^report(72)</a>’s table of Gnome world, its row “the water, a step” and its 30.8× marked: “please create a report about this part of the gnome world code”, with five sections: an overview, the original in JavaScript, the version in Hazel, the jit against JavaScript, and the main technical differences behind the gap; then “please include figures and illustrations to help understand the algorithms”. ^ticket(914).</p>
+
+<h2 id="outline">Outline</h2>
+<ol class="outline">
+<li><a href="#overview">The water, a step</a>: every tile of Gnome world’s ground holds a share of water; each step moves it down, then across, but only in the blocks of 8 by 8 tiles where water moved lately.</li>
+<li><a href="#js">The original, in JavaScript</a>: two loops over the world’s typed arrays, which read each tile only as far as it needs and write the water in place.</li>
+<li><a href="#hazel">The version in Hazel</a>: <code>Water.hz</code> says the same rules as functions from a block’s row to its answers; the page hands it each awake block’s row as fresh objects and writes the answers back, every tile’s water the same to the bit.</li>
+<li><a href="#measured">The jit against JavaScript</a>: {{hz}} ms a step against {{js}} ms on a GitHub runner, {{x_hz}} times; 30.8 and 24.6 times in two earlier runs on other tours.</li>
+<li><a href="#why">What makes the gap</a>: the Hazel path works on every tile it is handed, where the page’s loop works only where water is; and it makes new values where the loop writes four bytes. The calls and objects cost {{p_iface}}% of the gap, Hazel’s shape of the rules {{p_shape}}%, compiling {{p_comp}}%.</li>
+<li><a href="#method">How this was measured</a>, with the build each figure plots.</li>
+</ol>
+
+<div class="summary">
+<p><b>In short.</b> Gnome world’s water is a small simulation over 896 by 208 tiles: water seeps down as fast as the slower ground lets it, then spreads sideways toward drier tiles, a block of 8 by 8 tiles at a time, and only in blocks where it moved lately (about {{p_awake}}% of them in the state measured). The page’s JavaScript does a step in {{js}} ms; <code>Water.hz</code>, compiled by hazel-jit and called for each awake block’s row, in {{hz}} ms, {{x_hz}} times as long, and {{frame_hz}}% of a 60 fps frame’s 16.7 ms against {{frame_js}}%. Four versions of the same step, every tile’s water the same to the bit, split the gap of {{gap}} ms. Handing each block’s row over as fresh objects, a call a row, costs {{d_iface}} ms even with plain JavaScript behind the calls ({{p_iface}}%). Hazel’s shape of the rules, written by hand in JavaScript (a new record for every tile, a row as a linked list remade as it is walked), costs {{d_shape}} ms more ({{p_shape}}%). What the compiled code adds to that shape (guarded reads, step counting, the converters’ checks and memo links, a new object for each step along a list) costs {{d_comp}} ms ({{p_comp}}%). None of it is arithmetic: the difference is the work done per tile handed over, where the page’s loop stops at the first test for {{p_dry}}% of them.</p>
+</div>
+
+<h2 id="overview">1. The water, a step</h2>
+<p><b>Every tile of Gnome world’s ground holds a share of water, and each step (60 a second) moves it: down first, from the bottom row up, as fast as the slower of two grounds lets it; then across, toward a drier tile beside it; and only in the blocks of 8 by 8 tiles where water moved lately.</b> The world is 896 tiles wide and 208 deep, 186,368 tiles in {{blocks}} blocks. A tile’s water is a number from 0 to 1, the share of its pores that holds water, kept as a 32-bit float in one array, <code>wat</code>, beside the tile’s kind of ground in another, <code>mat</code>. Open tiles (air, a tunnel, a cave, the river) hold water as a whole tile does: 1 is full.</p>
+<figure class="fig">{{fig_world}}
+<figcaption>Figure 1. An illustration, not a measurement: a slice of ground, 32 by 16 tiles, with made-up water. Rain has wet the soil at the left; the river’s water has seeped into the sand round it; a little stands in the tunnel. Only the blocks marked awake are stepped. In the world measured below, about {{awake}} blocks of {{blocks}} were awake ({{p_awake}}%).</figcaption>
+</figure>
+<p>The kind of ground decides how water moves through it. Its <b>pores</b> are the share of a tile that can hold water; its <b>flow</b> how fast water moves through those pores in a step; and what <b>clings</b> is the share of the pores water stays in, and does not drain from. Clay, shale, granite, masonry and timber have no pores: water stops at them.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">ground</th><th>pores</th><th>flow (a step)</th><th>clings</th></tr></thead><tbody>
+<tr><td class="l">open (air)</td><td>1.00</td><td>0.900</td><td>0</td></tr>
+<tr><td class="l">sand and gravel</td><td>0.35</td><td>0.035</td><td>0.08</td></tr>
+<tr><td class="l">soil</td><td>0.45</td><td>0.010</td><td>0.30</td></tr>
+<tr><td class="l">sandstone</td><td>0.22</td><td>0.005</td><td>0.15</td></tr>
+<tr><td class="l">limestone</td><td>0.15</td><td>0.018</td><td>0.10</td></tr>
+<tr><td class="l">clay, shale, granite, masonry, timber</td><td>0</td><td>0</td><td>0</td></tr>
+</tbody></table></div>
+<p class="note">From <code>World.ground</code> in <code>world/rules/World.hz</code> (the page divides its pores and clinging by 100, its flow by 1,000). Roots speed the flow: by 1.5 times their number (0 to 3) going down, twice going across.</p>
+<p><b>A step of the water is two passes and a tail.</b> The passes, down and then across, are this report’s subject; they were 88% to 93% of the speed run’s steps in <a href="../068/">^report(68)</a>, before blocks slept sooner. The tail holds the rivers at their level, runs the villages’ pumps, now and then rains, and dries the surface; it has its own Hazel twin, <code>Rivers.hz</code>, and takes little next to the passes (0.003 ms a step in the page’s JavaScript, in ^report(72)).</p>
+<p><b>A block sleeps when its water settles.</b> A tile whose water moves more than a thousandth of a tile in a step keeps its block awake, and the block beside, over or under it when the tile is on the block’s edge, for 90 steps (1.5 s). Digging, the rain, a river’s level and the pumps wake blocks too, and a world just made or loaded wakes every block for 300 steps. Asleep, a block is skipped whole. (A thousandth since 0.0.151, by Matthew’s choice from <a href="../069/">^report(69)</a>: “Yes, a thousandth”.)</p>
+
+<h2 id="js">2. The original, in JavaScript</h2>
+<p><b>The page’s passes (<code>waterPasses</code> in <code>world/app.js</code>) are two loops over the world’s typed arrays: each reads a tile only as far as it needs, and writes the water in place, two numbers a move.</b> Nothing is made in a step: no object, no array.</p>
+<h3>Down</h3>
+<p><b>Water seeps from a tile into the tile under it: as much as is free above what clings, as fast as the slower ground lets it, and no more than there is room for below.</b> The rows go from the bottom up, so that water moved down into a row this step is not moved again: in a step, water goes down at most one tile.</p>
+<figure class="fig">{{fig_down}}
+<figcaption>Figure 2. An illustration with made-up amounts: a tile of soil over a tile of sand, one tile’s turn in the pass down, its numbers worked through. Every tile’s new water is stored as a 32-bit float, since <code>wat</code> is a <code>Float32Array</code>.</figcaption>
+</figure>
+<pre class="code">for (let r = WH - 2; r &gt;= from; r--) {                      // the rows, from the bottom up
+  for (let bc = 0; bc &lt; WBC; bc++) { if (WK[rb + bc] &lt; fr) continue;   // a sleeping block: skipped whole
+    for (let c = c0; c &lt; cEnd; c++) { const a = base + c, wa = W[a]; if (wa &lt;= 0.0005) continue;   // a dry tile: one test
+      const ma = M[a], pa = P[ma]; if (pa === 0) continue;
+      const b = a + WW, mb = M[b], pb = P[mb]; if (pb === 0) continue;
+      const free = (wa - CL[ma]) * pa; if (free &lt;= 0) continue;
+      const room = (1 - W[b]) * pb; if (room &lt;= 0.0001) continue;
+      const fa = F[ma], fb = F[mb], ra = RT[a], kk = (fa &lt; fb ? fa : fb) * (ra ? 1 + ra * 1.5 : 1), k = kk &lt; 1 ? kk : 1;
+      const fk = free * k, qv = fk &lt; room ? fk : room;
+      W[a] -= qv / pa; W[b] += qv / pb;                      // in place, rounded to 32 bits by the array
+      if (qv &gt; eps) { wakeNear(c, r, wt); if (edge) wakeNear(c, r + 1, wt); } } } }</pre>
+<h3>Across</h3>
+<p><b>Then each row, from the top down, block by block in the pass’s way: each tile with water to spare gives to the tile after it, the way the pass goes, then to the tile before it, half the difference, as fast as the slower ground lets it.</b> A tile gives nothing across while the tile under it has room (its water goes down instead), and ground gives to an open tile only when it is nearly full itself, so a tunnel fills from soaked ground and not from damp. The pass turns each step, left to right and then right to left, so that no side is favoured. The tiles either side of a block take water from its edge tiles but do not give in that block’s turn.</p>
+<figure class="fig">{{fig_across}}
+<figcaption>Figure 3. An illustration with made-up amounts: a row of one block in the pass across, with the tile either side. The highlighted tile gives first to the tile the pass goes to, then to the tile it came from, each move reading the water as the move before it left it.</figcaption>
+</figure>
+<p>Their arithmetic is the same, to the bit, as the passes of 0.0.149 (kept as <code>waterPassesRef</code>, for the tests alone); 0.0.150 held the world’s arrays and the ground’s tables in locals and wrote <code>Math.min</code> as comparisons. The save check compares all three every push: every tile’s water and every block’s waking, after 20 steps.</p>
+
+<h2 id="hazel">3. The version in Hazel</h2>
+<p><b><code>Water.hz</code> says the same rules as two functions from a block’s row to its answers: <code>down</code> maps each tile, over the tile under it, to their new water; <code>across</code> walks the row as a list, each giving tile giving to the next and the one before. The page calls them for each awake block’s row, each pass, and writes the answers back: every tile’s water the same as the JavaScript’s, to the bit.</b> It is off unless chosen (⚙️ Advanced, “💧 the water in Hazel”, or <code>?water=hazel</code>), and was written for measuring (Matthew, 2026-11-27: “let’s also have a hazel version of water, off by default, that we can turn on to profile and measure for reports”; ^ticket(904)).</p>
+<h3>The page’s side: a call for each awake block’s row</h3>
+<p><b>The page’s Hazel path (<code>waterPassesHazel</code>) walks the rows and blocks as the JavaScript does, and for each awake block’s row it makes an object for each tile, calls Hazel, and writes every tile’s answer back.</b> For down, eight objects of eight fields (<code>wa, wb, pa, pb, fa, fb, cl, root</code>: the tile’s water and the water under it, both grounds’ pores and flow, what clings, the roots); for across, ten of seven (the block’s eight and the tile either side). The converters made for each function’s declared type check every field’s type on the way in and every answer’s on the way out, and copy nothing: a page’s array of plain records crosses as a segment of itself (^ticket(909)).</p>
+<figure class="fig">{{fig_paths}}
+<figcaption>Figure 4. An illustration: one row of one awake block in the pass down, in the page’s JavaScript (left) and through <code>Water.hz</code> (right), as Gnome world 0.0.163 does it. The colours are the places the profile in figure 8 times.</figcaption>
+</figure>
+<h3>Down: a map</h3>
+<pre class="code">let down : [(wa = Float, wb = Float, pa = Float, pb = Float, fa = Float, fb = Float, cl = Float, root = Int)]
+           -&gt; [(wa = Float, wb = Float, moved = Bool)] = fun ts -&gt;
+  map(ts, fun t -&gt;
+    let still = (wa = t.wa, wb = t.wb, moved = false) in
+    if t.wa &lt;=. 0.0005 || t.pa &lt;=. 0. || t.pb &lt;=. 0. then still
+    else (let free = (t.wa -. t.cl) *. t.pa in
+      if free &lt;=. 0. then still
+      else (let room = (1. -. t.wb) *. t.pb in
+        if room &lt;=. 0.0001 then still
+        else (let kk = lesser(t.fa, t.fb) *. (if t.root &gt; 0 then 1. +. float_of_int(t.root) *. 1.5 else 1.) in
+          let k = (if kk &lt;. 1. then kk else 1.) in
+          let fk = free *. k in
+          let qv = (if fk &lt;. room then fk else room) in
+          (wa = f32(t.wa -. qv /. t.pa), wb = f32(t.wb +. qv /. t.pb), moved = qv &gt;. 0.001)))))</pre>
+<p><b>The tests and arithmetic are the JavaScript’s, line for line; what differs is what goes in and comes out.</b> Every tile handed over gets an answer, a new record, where the JavaScript writes nothing for a tile whose water does not move; and the record <code>still</code> is made before the first test, for every tile, since a <code>let</code> is evaluated where it stands. There is no 32-bit array in Hazel, so <code>f32</code> rounds an answer to 24 bits of mantissa as the page’s array would, by Veltkamp’s split (<code>t = x × 536870913; t − (t − x)</code>), which gave the same as <code>Math.fround</code> on 25 million amounts of these kinds.</p>
+<h3>Across: a walk with two lists</h3>
+<p><b><code>across</code> cannot write a tile’s water in place, so it walks the row as two lists, the tiles done (nearest first) and the tiles to come, and remakes the tiles each move changes.</b> A giving tile gives to the head of the tiles to come and to the head of the tiles done, each a new record in a new cell; the tile itself goes onto the tiles done as a new record. At the end the tiles done are the row backwards, and <code>backward</code> turns them round.</p>
+<figure class="fig">{{fig_lists}}
+<figcaption>Figure 5. An illustration of <code>across</code> in <code>Water.hz</code>: a tile’s turn, and the objects it makes, counted from the compiled code (Gnome world 0.0.163’s <code>rules-aot.json</code>).</figcaption>
+</figure>
+<h3>What hazel-jit makes of it</h3>
+<p><b>Compiled, <code>down</code>’s function of a tile is JavaScript of the same shape: the same tests and arithmetic on numbers, a plain object for each record; but each field read goes through a guard, and each function counts a step.</b> Here is the compiled function of a tile, from Gnome world’s <code>rules-aot.json</code>, its names shortened, the guard of the first read written out and the rest written <code>⟨t.wa⟩</code>:</p>
+<pre class="code">(a) =&gt; {
+  if (--$R.fuel &lt; 0 || (($R.fuel &amp; 16383) === 0 &amp;&amp; performance.now() &gt; $R.deadline)) $R.out();   // a step counted
+  let t, still, free, room, kk, k, fk, qv;
+  return (t = a,
+    still = {"wa": (t !== null &amp;&amp; typeof t === "object" &amp;&amp; t["wa"] !== undefined &amp;&amp; t.$h === undefined
+                    ? t["wa"] : $R.dot(t, "wa")),                // a guarded read
+             "wb": ⟨t.wb⟩, "moved": false},                       // made for every tile
+    (⟨t.wa⟩ &lt;= 0.0005 || (⟨t.pa⟩ &lt;= 0 || ⟨t.pb⟩ &lt;= 0)) ? still
+    : (free = (⟨t.wa⟩ - ⟨t.cl⟩) * ⟨t.pa⟩, free &lt;= 0 ? still
+    : (room = (1 - ⟨t.wb⟩) * ⟨t.pb⟩, room &lt;= 0.0001 ? still
+    : (kk = lesser.$d(⟨t.fa⟩, ⟨t.fb⟩) * (⟨t.root⟩ &gt; 0 ? 1 + $R.b["float_of_int"](⟨t.root⟩) * 1.5 : 1), …
+       {"wa": f32(⟨t.wa⟩ - qv / ⟨t.pa⟩), "wb": f32(⟨t.wb⟩ + qv / ⟨t.pb⟩), "moved": qv &gt; 0.001}))))); }</pre>
+<p>The guard is how compiled code reads a field without knowing the value’s type: a record is a plain object, but a value of another shape (a tuple read by label, a list cell) is read by the runtime’s <code>$R.dot</code>. The whole <code>Water</code> module has 89 guarded reads and 9 step counts. <code>across</code>’s <code>walk</code> and <code>backward</code> call themselves in tail position, so each is a loop (<code>for (;;)</code>), but a turn of the loop still counts a step, and each step along the mapped list makes a new segment object (<code>$R.tls</code>). And since <code>walk</code> and <code>backward</code> are defined inside <code>across</code>, each call of <code>across</code> makes them anew: four functions (each with its direct form) and two arrays of what they close over, three properties set on each wrapper (<code>$R.fn</code>).</p>
+
+<h2 id="measured">4. The jit against JavaScript</h2>
+<p><b>On a GitHub runner, after the save check’s tour, a step of the water took {{js}} ms in the page’s JavaScript and {{hz}} ms through <code>Water.hz</code> compiled: {{x_hz}} times as long.</b> That is {{frame_js}}% of a 60 fps frame’s 16.7 ms against {{frame_hz}}%. Two save checks on other tours, 0.0.162’s and 0.0.163’s, measured 30.8 and 24.6 times; the ratio moves with how much of the world is awake and how wet it is, and with the runner.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">run</th><th class="l">Gnome world</th><th class="l">the state</th><th>JavaScript</th><th>Water.hz, compiled</th><th>×</th></tr></thead><tbody>
+<tr><td class="l">world save check 46275371392</td><td class="l">0.0.162</td><td class="l">after its tour</td><td>0.175 ms</td><td>5.39 ms</td><td>30.8</td></tr>
+<tr><td class="l">world save check 46312132638</td><td class="l">0.0.163</td><td class="l">after its tour, 20,700 steps</td><td>0.36 ms</td><td>8.86 ms</td><td>24.6</td></tr>
+<tr><td class="l">water profile {{run}}</td><td class="l">0.0.163</td><td class="l">after its tour, {{tour_steps}} steps</td><td>{{js}} ms</td><td>{{hz}} ms</td><td>{{x_hz}}</td></tr>
+</tbody></table></div>
+<p class="note">Each is <code>WorldTest.waterSame(20)</code>: 20 steps of the passes from one state, the state put back after each way. The save checks’ are one round each; the profile’s the median of {{rounds}}.</p>
+<h3>Four versions, one step</h3>
+<p><b>Between the page’s loop and the compiled Hazel, two versions in JavaScript split the gap, each behind the same per-block calls and each giving every tile’s water to the bit.</b> The second is plain JavaScript behind the calls: each tile’s arithmetic on the objects the page hands over, answers in new objects; it is what the calls cost with nothing else behind them. The third is <code>Water.hz</code> written by hand in JavaScript, shape for shape: a record for each tile (and <code>still</code> made before the tests), <code>across</code>’s row as a linked list walked with two lists, new records and cells for each change, turned round at the end, <code>f32</code> by Veltkamp’s split; without guards, step counts or converters.</p>
+<figure class="fig">{{fig_ladder}}
+<figcaption>Figure 6. Gnome world 0.0.163, its rules compiled ahead of time (<code>rules-aot.json</code>, fa3c219b49), on a GitHub runner (Intel Xeon 6975P-C, Chrome 158, headless), run {{run}}: the water’s two passes a step, four ways, after the save check’s tour. Every round of every way gave every tile’s water and every block’s waking the same as the passes of 0.0.149.</figcaption>
+</figure>
+<h3>What the calls hand over</h3>
+<p><b>A step, the Hazel path made {{calls}} calls and handed over {{down_tiles}} tiles to <code>down</code> and {{across_cells}} cells to <code>across</code>; the page’s loop stops at its first test for {{p_dry}}% of those tiles, and gets past every test for {{p_work}}%.</b> Water moved more than a thousandth of a tile at {{down_moved}} tiles going down and {{across_moved}} going across.</p>
+<figure class="fig">{{fig_census}}
+<figcaption>Figure 7. Gnome world 0.0.163, run {{run}}, the same state as figure 6: what the Hazel path hands over in a step, and what the page’s own loop does with the same tiles (counted behind the calls, with the page’s tests).</figcaption>
+</figure>
+<h3>Where the Hazel path’s time goes</h3>
+<p><b>A CPU profile of the Hazel path puts {{pr_page}} ms of its {{pr_all}} ms a step in the page’s own code, {{pr_comp}} ms in the compiled <code>Water.hz</code>, {{pr_cross}} ms in the converters and {{pr_rt}} ms in the runtime; the collector takes {{pr_gc}} ms more.</b> The page’s share ({{pp_page}}%) is making the objects it hands over, reading the answers and writing them back; the converters’ ({{pp_cross}}%) is checking each field and keeping the memo’s links ({{pr_memo}} ms); the runtime’s ({{pp_rt}}%) is walking and mapping lists, most of it <code>tls</code> ({{pr_tls}} ms), a new segment object for each step along a list.</p>
+<figure class="fig">{{fig_profile}}
+<figcaption>Figure 8. Gnome world 0.0.163, run {{run}}, the same state: a CPU profile of 8 rounds of 20 steps of the Hazel path (Chrome’s sampling profiler, a sample each 50 µs), each sample’s time put to the function it was in, a step. A function the compiled code inlined is counted in its own place. The collector’s time is not in any function. The JavaScript passes timed alongside make nothing; <code>waterSame</code> copies the world’s water four times a round; the Hazel path makes about {{objects}} objects a step (counted from the compiled code and figure 7), so most of the collector’s work is likely the path’s.</figcaption>
+</figure>
+<p><b>The calls alone, on the very inputs the path handed over, take {{dir_hz}} ms a step compiled, {{dir_shaped}} ms written by hand in Hazel’s shape and {{dir_plain}} ms in plain JavaScript.</b> A call of <code>down</code> on eight tiles takes {{call_down_hz}} µs compiled against {{call_down_plain}} µs plain; a call of <code>across</code> on ten cells {{call_across_hz}} µs against {{call_across_plain}} µs ({{call_across_shaped}} µs by hand in Hazel’s shape). The rest of each way’s time is the page making the objects and writing back, and the collector.</p>
+
+<h2 id="why">5. What makes the gap</h2>
+<p><b>The Hazel path works on every tile it is handed, where the page’s loop works only where there is water; and it makes new values, where the loop writes four bytes in place.</b> The arithmetic is the same, and costs next to nothing either way: <code>f32</code> and <code>lesser</code> together take 0.04 ms of the {{hz}} ms. The gap is in five differences.</p>
+<ol>
+<li><b>Work for each tile handed over, not for each tile with water.</b> The page’s loop leaves a dry tile after one read and one comparison ({{p_dry}}% of the tiles in awake blocks going down). The Hazel path pays for every tile of every awake block: an object of eight fields made by the page, its fields checked crossing in, a record (<code>still</code>) made by the compiled code, its answer checked crossing out, and two floats written back, moved or not.</li>
+<li><b>A call for each block’s row.</b> {{calls}} calls a step, each with its fixed costs: the arguments gathered, the converters entered, the memo looked up on the page’s array and linked on the answer (<code>$mi</code> and <code>$mo</code>, {{pr_memo}} ms a step together), a <code>try</code> round the call for the slow path. With plain JavaScript behind the same calls, rung 2 of figure 6, the calls and their objects take {{d_iface}} ms, {{p_iface}}% of the gap.</li>
+<li><b>Values, not places.</b> Hazel has no array to write into; a step of <code>Water.hz</code> makes its answers as new values. Going down, that is a record or two a tile; going across, 13 objects for each tile that gives and one for each that does not, a segment object each step along the mapped list, and a record and a cell for each tile turned round at the end. In all, about {{objects}} objects a step. Written by hand in JavaScript with the same shape, rung 3, that costs {{d_shape}} ms more, {{p_shape}}% of the gap; and collecting the objects is likely most of the collector’s {{pr_gc}} ms.</li>
+<li><b>What compiling adds to the shape.</b> Each field read goes through a guard; each call and each turn of a loop counts a step against the fuel; a list’s next segment is made by the runtime (<code>$R.tls</code>); the converters check each field. And <code>across</code> makes its two helpers, closures, on each of its {{across_calls}} calls a step. Over the same shape written by hand, rung 4, that is {{d_comp}} ms, {{p_comp}}% of the gap.</li>
+<li><b>The layout of the data.</b> The page keeps the world in typed arrays, a kind of ground in a byte and its properties in tables of ten; the Hazel path gets the same facts copied into each tile’s object, eight numbers where the loop reads what it needs. This is part of rungs 2 and 3: the page reads five arrays and three tables to make each object, needed or not.</li>
+</ol>
+<p><b>Where this points.</b> The first two differences are the interface’s, and the page could pay less for them by calling once for a whole row or for all the awake blocks, and by handing over only the tiles with water. The third is Hazel’s: a pass that updates a row in place needs a mutable array, or a compiler that sees a list made and consumed in one place and keeps it as an array. The fourth is the compiler’s, and two trials already address parts of it: counting steps only where a run can be long (<code>trial/911-jit-costs</code>, not merged), and dropping guards where types show a value is a record (^report(72), next steps). None of these is done here: this report measures the water as Gnome world 0.0.163 runs it.</p>
+
+<h2 id="method">6. How this was measured</h2>
+<p><b>Every number above but the two save checks’ is from one run on one GitHub runner: Gnome world as the page runs it, driven over Chrome’s DevTools protocol, in the state the save check’s tour leaves.</b></p>
+<div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
+<tr><td>Gnome world 0.0.163</td><td>hazeljs-examples main 9cd6ecc. Its rules from <code>world/rules-aot.json</code>, compiled ahead of time by hazel-jit with build.hazel.org/hazeljs at fa3c219b49 (2026-11-29 14:54 UTC, the world aot job): the page’s <code>?water=hazel</code> path, as a player would run it.</td></tr>
+<tr><td>The profile job</td><td>hazeljs-examples <code>trial/914-water-profile</code> c275a0a: 0.0.163 and three new files, <code>node/water-profile.mjs</code>, <code>node/water-profile-page.js</code> and <code>.github/workflows/water-profile.yml</code>; nothing of the page changed. Run {{run}}: Intel Xeon 6975P-C, Node 22.23.5, Chrome 158 headless.</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>The state</b>: the save check’s tour (the girl, the speed run digging), {{tour_steps}} steps until it had dug 150 tiles, found things and gems, felled a tree and it rained; the world as it was then.</li>
+<li><b>The ladder</b> (figure 6): each way swapped in as the rules’ <code>water_down</code> and <code>water_across</code> behind the page’s own <code>waterPassesHazel</code>, then <code>WorldTest.waterSame(20)</code>, which runs 20 steps of the passes of 0.0.149, of the page’s and of the way, from the same state, puts the state back after each, and compares every tile’s water and every block’s waking. {{rounds}} rounds, the four ways in turn in each; medians, with the fastest and slowest round.</li>
+<li><b>The census</b> (figure 7): a round with plain JavaScript behind the calls, counting what each call is handed and how far the page’s tests get for each tile; and the inputs kept for <b>the calls alone</b>, each way over all of them, the median of 7.</li>
+<li><b>The profile</b> (figure 8): Chrome’s sampling profiler at 50 µs over 8 rounds of <code>waterSame(20)</code> with the compiled rules; a sample counted to the Hazel path when <code>waterPassesHazel</code> is on its stack, and placed by its own function: the page’s script, a converter (each function’s wrapper in <code>rules-aot.json</code>), the runtime, or the compiled program (named by where each function starts in the saved program). The profile’s own cost makes its step a little longer than the ladder’s ({{pr_all}} ms against {{hz}}).</li>
+<li><b>The illustrations</b> (figures 1 to 5) are drawn from the code, with made-up amounts; the counts of objects in figure 5 are read from the compiled code.</li>
+</ul>
+</main></body>

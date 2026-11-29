@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Water, a Step</title>
+<meta name="description" content="Gnome world’s water seeps down and spreads across its ground, an awake block of tiles at a time. Compiled by hazel-jit, Water.hz takes 19.7 times the page’s JavaScript a step (20 to 31 times over three runs). Four versions, every tile’s water the same to the bit, split the gap: 28% is handing each block’s row over as fresh objects, 50% is Hazel’s shape of the rules (a new record for each tile, a row as a list), 22% is what compiled code adds to that shape written by hand.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td, table.nums th { text-align: right; font-variant-numeric: tabular-nums; } table.nums td.l, table.nums th.l { text-align: left; }
+  .wrap { overflow-x: auto; } p.note { font-size: 0.9em; color: var(--muted); }
+  :root { --w: #2a78d6; --soil: #9a6b45; --sand: #dcc08a; --sst: #c49a62; --clay: #a5603c; --gran: #8d939a; --air: #f4f6f8;
+    --awake: #eb6834; --fpage: #0e7490; --fcross: #b45309; --fcomp: #6d28d9; --frt: #be185d; --fgc: #6b737d; --js: #2e9e5b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --w: #60a5fa; --soil: #7d5a3e; --sand: #a68f63; --sst: #93754f; --clay: #8a5236;
+    --gran: #686e75; --air: #23272c; --awake: #fb923c; --fpage: #67e8f9; --fcross: #fbbf24; --fcomp: #c4b5fd; --frt: #f9a8d4; --fgc: #9ca3af; --js: #4ade80; } }
+  :root[data-theme="dark"] { --w: #60a5fa; --soil: #7d5a3e; --sand: #a68f63; --sst: #93754f; --clay: #8a5236; --gran: #686e75; --air: #23272c;
+    --awake: #fb923c; --fpage: #67e8f9; --fcross: #fbbf24; --fcomp: #c4b5fd; --frt: #f9a8d4; --fgc: #9ca3af; --js: #4ade80; }
+  figure.fig svg { width: 100%; height: auto; display: block; }
+  svg .lbl { fill: var(--ink); font: 13px system-ui, sans-serif; } svg .mut { fill: var(--muted); font: 12px system-ui, sans-serif; }
+  svg .grp { fill: var(--ink); font: 700 13px system-ui, sans-serif; } svg .small { font-size: 11.5px; }
+  svg .m-air { fill: var(--air); } svg .m-soil { fill: var(--soil); } svg .m-sand { fill: var(--sand); } svg .m-sst { fill: var(--sst); }
+  svg .m-clay { fill: var(--clay); } svg .m-gran { fill: var(--gran); } svg .lite { opacity: 0.55; }
+  svg .wg { fill: var(--w); opacity: 0.55; } svg .wo { fill: var(--w); opacity: 0.85; }
+  svg .tl { stroke: var(--paper); stroke-opacity: 0.35; stroke-width: 0.6; } svg .blk { stroke: var(--ink); stroke-width: 1.6; }
+  svg .awake { fill: var(--awake); fill-opacity: 0.12; stroke: var(--awake); stroke-width: 2.5; stroke-dasharray: 6 3; }
+  svg .awt { fill: var(--awake); font: 700 11.5px system-ui, sans-serif; }
+  svg .cling { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 5 3; } svg .brk { fill: none; stroke: var(--ink); stroke-width: 1.4; }
+  svg .arrow-w { fill: none; stroke: var(--w); stroke-width: 2.6; marker-end: url(#ahw); } svg .wt { fill: var(--w); font: 700 15px system-ui, sans-serif; }
+  svg .arrow-g { fill: none; stroke: var(--w); stroke-width: 2.4; marker-end: url(#ahw); }
+  svg .blkr { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 2 3; } svg .giver { fill: none; stroke: var(--awake); stroke-width: 2.5; }
+  svg .fb { fill: var(--paper); stroke-width: 2; } svg .fpage { stroke: var(--fpage); } svg .fcross { stroke: var(--fcross); } svg .fcomp { stroke: var(--fcomp); }
+  .ahwp { fill: var(--w); } svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); } svg .ahd { fill: var(--muted); }
+  svg .cell { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; } svg .cell.me { stroke: var(--awake); stroke-width: 2.5; } svg .cell.nb { stroke: var(--w); stroke-width: 2; } svg .cell.new { fill: var(--awake); fill-opacity: 0.18; stroke: var(--awake); stroke-width: 2; stroke-dasharray: 4 2; } svg .cell.tmp { stroke-dasharray: 3 3; } svg .sw { stroke: var(--muted); stroke-width: 0.8; }
+  svg .grid { stroke: var(--line); } svg .whisk { stroke: var(--muted); stroke-width: 1.2; }
+  svg .bar-js { fill: var(--js); } svg .bar-plain { fill: var(--fpage); } svg .bar-shaped { fill: var(--frt); } svg .bar-hazel { fill: var(--fcomp); }
+  svg .ppage { fill: var(--fpage); } svg .pcomp { fill: var(--fcomp); } svg .pcross { fill: var(--fcross); } svg .prt { fill: var(--frt); } svg .pgc { fill: var(--fgc); }
+  svg .cwh { fill: var(--muted); opacity: 0.55; } svg .cdry { fill: var(--sand); } svg .cwork { fill: var(--w); } svg .cmov { fill: var(--awake); }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 0.82em; line-height: 1.45; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main><svg width="0" height="0" style="position:absolute"><defs><marker id="ahw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ahwp" d="M0 0 L10 5 L0 10 z"/></marker></defs></svg>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>73<b>)</b></code> · The water, a step · 2026-11-29, revised 2026-11-29 14:57 MST · <span class="wip">work in progress</span> · after <a href="../072/"><code class="ref"><b>^report(</b>72<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>The Water, a Step</h1>
+<p class="sub">Matthew, 2026-11-29, on <a href="../072/#gnome"><code class="ref"><b>^report(</b>72<b>)</b></code></a>’s table of Gnome world, its row “the water, a step” and its 30.8× marked: “please create a report about this part of the gnome world code”, with five sections: an overview, the original in JavaScript, the version in Hazel, the jit against JavaScript, and the main technical differences behind the gap; then “please include figures and illustrations to help understand the algorithms”. <a href="https://matthewhammer.org/hazel/dashboard/#ticket-914"><code class="ref"><b>^ticket(</b>914<b>)</b></code></a>.</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#overview">The water, a step</a>: every tile of Gnome world’s ground holds a share of water; each step moves it down, then across, but only in the blocks of 8 by 8 tiles where water moved lately.</li>
+<li><a href="#js">The original, in JavaScript</a>: two loops over the world’s typed arrays, which read each tile only as far as it needs and write the water in place.</li>
+<li><a href="#hazel">The version in Hazel</a>: <code>Water.hz</code> says the same rules as functions from a block’s row to its answers; the page hands it each awake block’s row as fresh objects and writes the answers back, every tile’s water the same to the bit.</li>
+<li><a href="#measured">The jit against JavaScript</a>: 4.63 ms a step against 0.235 ms on a GitHub runner, 19.7 times; 30.8 and 24.6 times in two earlier runs on other tours.</li>
+<li><a href="#why">What makes the gap</a>: the Hazel path works on every tile it is handed, where the page’s loop works only where water is; and it makes new values where the loop writes four bytes. The calls and objects cost 28% of the gap, Hazel’s shape of the rules 50%, compiling 22%.</li>
+<li><a href="#method">How this was measured</a>, with the build each figure plots.</li>
+</ol>
+
+<div class="summary">
+<p><b>In short.</b> Gnome world’s water is a small simulation over 896 by 208 tiles: water seeps down as fast as the slower ground lets it, then spreads sideways toward drier tiles, a block of 8 by 8 tiles at a time, and only in blocks where it moved lately (about 9% of them in the state measured). The page’s JavaScript does a step in 0.235 ms; <code>Water.hz</code>, compiled by hazel-jit and called for each awake block’s row, in 4.63 ms, 19.7 times as long, and 28% of a 60 fps frame’s 16.7 ms against 1.4%. Four versions of the same step, every tile’s water the same to the bit, split the gap of 4.40 ms. Handing each block’s row over as fresh objects, a call a row, costs 1.22 ms even with plain JavaScript behind the calls (28%). Hazel’s shape of the rules, written by hand in JavaScript (a new record for every tile, a row as a linked list remade as it is walked), costs 2.21 ms more (50%). What the compiled code adds to that shape (guarded reads, step counting, the converters’ checks and memo links, a new object for each step along a list) costs 0.96 ms (22%). None of it is arithmetic: the difference is the work done per tile handed over, where the page’s loop stops at the first test for 45% of them.</p>
+</div>
+
+<h2 id="overview">1. The water, a step<a class="anchor" href="#overview" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="overview" title="copy this section's address">copy link</button></h2>
+<p><b>Every tile of Gnome world’s ground holds a share of water, and each step (60 a second) moves it: down first, from the bottom row up, as fast as the slower of two grounds lets it; then across, toward a drier tile beside it; and only in the blocks of 8 by 8 tiles where water moved lately.</b> The world is 896 tiles wide and 208 deep, 186,368 tiles in 2,912 blocks. A tile’s water is a number from 0 to 1, the share of its pores that holds water, kept as a 32-bit float in one array, <code>wat</code>, beside the tile’s kind of ground in another, <code>mat</code>. Open tiles (air, a tunnel, a cave, the river) hold water as a whole tile does: 1 is full.</p>
+<figure class="fig"><svg viewBox="0 0 640 380" role="img" aria-label="A slice of ground in tiles, its water, and its blocks of eight by eight tiles, three of them awake"><text class="mut small" x="46" y="14">32 by 16 tiles of a world 896 by 208; each tile one share of water, 0 to 1, of its pores</text><rect class="m-air" x="46" y="22" width="17" height="17"/><rect class="m-air" x="63" y="22" width="17" height="17"/><rect class="m-air" x="80" y="22" width="17" height="17"/><rect class="m-air" x="97" y="22" width="17" height="17"/><rect class="m-air" x="114" y="22" width="17" height="17"/><rect class="m-air" x="131" y="22" width="17" height="17"/><rect class="m-air" x="148" y="22" width="17" height="17"/><rect class="m-air" x="165" y="22" width="17" height="17"/><rect class="m-air" x="182" y="22" width="17" height="17"/><rect class="m-air" x="199" y="22" width="17" height="17"/><rect class="m-air" x="216" y="22" width="17" height="17"/><rect class="m-air" x="233" y="22" width="17" height="17"/><rect class="m-air" x="250" y="22" width="17" height="17"/><rect class="m-air" x="267" y="22" width="17" height="17"/><rect class="m-air" x="284" y="22" width="17" height="17"/><rect class="m-air" x="301" y="22" width="17" height="17"/><rect class="m-air" x="318" y="22" width="17" height="17"/><rect class="m-air" x="335" y="22" width="17" height="17"/><rect class="m-air" x="352" y="22" width="17" height="17"/><rect class="m-air" x="369" y="22" width="17" height="17"/><rect class="m-air" x="386" y="22" width="17" height="17"/><rect class="m-air" x="403" y="22" width="17" height="17"/><rect class="m-air" x="420" y="22" width="17" height="17"/><rect class="m-air" x="437" y="22" width="17" height="17"/><rect class="m-air" x="454" y="22" width="17" height="17"/><rect class="m-air" x="471" y="22" width="17" height="17"/><rect class="m-air" x="488" y="22" width="17" height="17"/><rect class="m-air" x="505" y="22" width="17" height="17"/><rect class="m-air" x="522" y="22" width="17" height="17"/><rect class="m-air" x="539" y="22" width="17" height="17"/><rect class="m-air" x="556" y="22" width="17" height="17"/><rect class="m-air" x="573" y="22" width="17" height="17"/><rect class="m-air" x="46" y="39" width="17" height="17"/><rect class="m-air" x="63" y="39" width="17" height="17"/><rect class="m-air" x="80" y="39" width="17" height="17"/><rect class="m-air" x="97" y="39" width="17" height="17"/><rect class="m-air" x="114" y="39" width="17" height="17"/><rect class="m-air" x="131" y="39" width="17" height="17"/><rect class="m-air" x="148" y="39" width="17" height="17"/><rect class="m-air" x="165" y="39" width="17" height="17"/><rect class="m-air" x="182" y="39" width="17" height="17"/><rect class="m-air" x="199" y="39" width="17" height="17"/><rect class="m-air" x="216" y="39" width="17" height="17"/><rect class="m-air" x="233" y="39" width="17" height="17"/><rect class="m-air" x="250" y="39" width="17" height="17"/><rect class="m-air" x="267" y="39" width="17" height="17"/><rect class="m-air" x="284" y="39" width="17" height="17"/><rect class="m-air" x="301" y="39" width="17" height="17"/><rect class="m-air" x="318" y="39" width="17" height="17"/><rect class="m-air" x="335" y="39" width="17" height="17"/><rect class="m-air" x="352" y="39" width="17" height="17"/><rect class="m-air" x="369" y="39" width="17" height="17"/><rect class="m-air" x="386" y="39" width="17" height="17"/><rect class="m-air" x="403" y="39" width="17" height="17"/><rect class="m-air" x="420" y="39" width="17" height="17"/><rect class="m-air" x="437" y="39" width="17" height="17"/><rect class="m-air" x="454" y="39" width="17" height="17"/><rect class="m-air" x="471" y="39" width="17" height="17"/><rect class="m-air" x="488" y="39" width="17" height="17"/><rect class="m-air" x="505" y="39" width="17" height="17"/><rect class="m-air" x="522" y="39" width="17" height="17"/><rect class="m-air" x="539" y="39" width="17" height="17"/><rect class="m-air" x="556" y="39" width="17" height="17"/><rect class="m-air" x="573" y="39" width="17" height="17"/><rect class="m-air" x="46" y="56" width="17" height="17"/><rect class="m-air" x="63" y="56" width="17" height="17"/><rect class="m-air" x="80" y="56" width="17" height="17"/><rect class="m-air" x="97" y="56" width="17" height="17"/><rect class="m-air" x="114" y="56" width="17" height="17"/><rect class="m-air" x="131" y="56" width="17" height="17"/><rect class="m-air" x="148" y="56" width="17" height="17"/><rect class="m-air" x="165" y="56" width="17" height="17"/><rect class="m-air" x="182" y="56" width="17" height="17"/><rect class="m-air" x="199" y="56" width="17" height="17"/><rect class="m-air" x="216" y="56" width="17" height="17"/><rect class="m-air" x="233" y="56" width="17" height="17"/><rect class="m-air" x="250" y="56" width="17" height="17"/><rect class="m-air" x="267" y="56" width="17" height="17"/><rect class="m-air" x="284" y="56" width="17" height="17"/><rect class="m-air" x="301" y="56" width="17" height="17"/><rect class="m-air" x="318" y="56" width="17" height="17"/><rect class="m-air" x="335" y="56" width="17" height="17"/><rect class="m-air" x="352" y="56" width="17" height="17"/><rect class="m-air" x="369" y="56" width="17" height="17"/><rect class="m-air" x="386" y="56" width="17" height="17"/><rect class="m-air" x="403" y="56" width="17" height="17"/><rect class="m-air" x="420" y="56" width="17" height="17"/><rect class="m-air" x="437" y="56" width="17" height="17"/><rect class="m-air" x="454" y="56" width="17" height="17"/><rect class="m-air" x="471" y="56" width="17" height="17"/><rect class="m-air" x="488" y="56" width="17" height="17"/><rect class="m-air" x="505" y="56" width="17" height="17"/><rect class="m-air" x="522" y="56" width="17" height="17"/><rect class="m-air" x="539" y="56" width="17" height="17"/><rect class="m-air" x="556" y="56" width="17" height="17"/><rect class="m-air" x="573" y="56" width="17" height="17"/><rect class="m-air" x="46" y="73" width="17" height="17"/><rect class="m-air" x="63" y="73" width="17" height="17"/><rect class="m-air" x="80" y="73" width="17" height="17"/><rect class="m-air" x="97" y="73" width="17" height="17"/><rect class="m-air" x="114" y="73" width="17" height="17"/><rect class="m-air" x="131" y="73" width="17" height="17"/><rect class="m-air" x="148" y="73" width="17" height="17"/><rect class="m-air" x="165" y="73" width="17" height="17"/><rect class="m-air" x="182" y="73" width="17" height="17"/><rect class="m-air" x="199" y="73" width="17" height="17"/><rect class="m-air" x="216" y="73" width="17" height="17"/><rect class="m-air" x="233" y="73" width="17" height="17"/><rect class="m-air" x="250" y="73" width="17" height="17"/><rect class="m-air" x="267" y="73" width="17" height="17"/><rect class="m-air" x="284" y="73" width="17" height="17"/><rect class="m-air" x="301" y="73" width="17" height="17"/><rect class="m-air" x="318" y="73" width="17" height="17"/><rect class="m-air" x="335" y="73" width="17" height="17"/><rect class="m-air" x="352" y="73" width="17" height="17"/><rect class="m-air" x="369" y="73" width="17" height="17"/><rect class="m-air" x="386" y="73" width="17" height="17"/><rect class="m-air" x="403" y="73" width="17" height="17"/><rect class="m-air" x="420" y="73" width="17" height="17"/><rect class="m-air" x="437" y="73" width="17" height="17"/><rect class="m-air" x="454" y="73" width="17" height="17"/><rect class="m-air" x="471" y="73" width="17" height="17"/><rect class="m-air" x="488" y="73" width="17" height="17"/><rect class="m-air" x="505" y="73" width="17" height="17"/><rect class="m-soil" x="522" y="73" width="17" height="17"/><rect class="wg" x="522" y="82.5" width="17" height="7.5"/><rect class="m-soil" x="539" y="73" width="17" height="17"/><rect class="wg" x="539" y="85.4" width="17" height="4.6"/><rect class="m-soil" x="556" y="73" width="17" height="17"/><rect class="m-soil" x="573" y="73" width="17" height="17"/><rect class="m-soil" x="46" y="90" width="17" height="17"/><rect class="wg" x="46" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="63" y="90" width="17" height="17"/><rect class="wg" x="63" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="80" y="90" width="17" height="17"/><rect class="wg" x="80" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="97" y="90" width="17" height="17"/><rect class="wg" x="97" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="114" y="90" width="17" height="17"/><rect class="wg" x="114" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="131" y="90" width="17" height="17"/><rect class="wg" x="131" y="94.8" width="17" height="12.2"/><rect class="m-soil" x="148" y="90" width="17" height="17"/><rect class="m-air" x="165" y="90" width="17" height="17"/><rect class="m-air" x="182" y="90" width="17" height="17"/><rect class="m-air" x="199" y="90" width="17" height="17"/><rect class="m-air" x="216" y="90" width="17" height="17"/><rect class="m-air" x="233" y="90" width="17" height="17"/><rect class="m-air" x="250" y="90" width="17" height="17"/><rect class="m-air" x="267" y="90" width="17" height="17"/><rect class="m-soil" x="284" y="90" width="17" height="17"/><rect class="m-soil" x="301" y="90" width="17" height="17"/><rect class="m-soil" x="318" y="90" width="17" height="17"/><rect class="wg" x="318" y="102.4" width="17" height="4.6"/><rect class="m-soil" x="335" y="90" width="17" height="17"/><rect class="wg" x="335" y="99.5" width="17" height="7.5"/><rect class="m-soil" x="352" y="90" width="17" height="17"/><rect class="wg" x="352" y="96.6" width="17" height="10.4"/><rect class="m-soil" x="369" y="90" width="17" height="17"/><rect class="wg" x="369" y="93.7" width="17" height="13.3"/><rect class="m-air" x="386" y="90" width="17" height="17"/><rect class="m-air" x="403" y="90" width="17" height="17"/><rect class="m-air" x="420" y="90" width="17" height="17"/><rect class="m-air" x="437" y="90" width="17" height="17"/><rect class="m-air" x="454" y="90" width="17" height="17"/><rect class="m-air" x="471" y="90" width="17" height="17"/><rect class="m-soil" x="488" y="90" width="17" height="17"/><rect class="wg" x="488" y="93.7" width="17" height="13.3"/><rect class="m-soil" x="505" y="90" width="17" height="17"/><rect class="wg" x="505" y="96.6" width="17" height="10.4"/><rect class="m-soil" x="522" y="90" width="17" height="17"/><rect class="wg" x="522" y="99.5" width="17" height="7.5"/><rect class="m-soil" x="539" y="90" width="17" height="17"/><rect class="wg" x="539" y="102.4" width="17" height="4.6"/><rect class="m-soil" x="556" y="90" width="17" height="17"/><rect class="m-soil" x="573" y="90" width="17" height="17"/><rect class="m-soil" x="46" y="107" width="17" height="17"/><rect class="wg" x="46" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="63" y="107" width="17" height="17"/><rect class="wg" x="63" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="80" y="107" width="17" height="17"/><rect class="wg" x="80" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="97" y="107" width="17" height="17"/><rect class="wg" x="97" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="114" y="107" width="17" height="17"/><rect class="wg" x="114" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="131" y="107" width="17" height="17"/><rect class="wg" x="131" y="115.5" width="17" height="8.5"/><rect class="m-soil" x="148" y="107" width="17" height="17"/><rect class="m-soil" x="165" y="107" width="17" height="17"/><rect class="m-soil" x="182" y="107" width="17" height="17"/><rect class="m-soil" x="199" y="107" width="17" height="17"/><rect class="m-soil" x="216" y="107" width="17" height="17"/><rect class="m-soil" x="233" y="107" width="17" height="17"/><rect class="m-air" x="250" y="107" width="17" height="17"/><rect class="m-soil" x="267" y="107" width="17" height="17"/><rect class="m-soil" x="284" y="107" width="17" height="17"/><rect class="m-soil" x="301" y="107" width="17" height="17"/><rect class="m-soil" x="318" y="107" width="17" height="17"/><rect class="wg" x="318" y="119.4" width="17" height="4.6"/><rect class="m-soil" x="335" y="107" width="17" height="17"/><rect class="wg" x="335" y="116.5" width="17" height="7.5"/><rect class="m-soil" x="352" y="107" width="17" height="17"/><rect class="wg" x="352" y="113.6" width="17" height="10.4"/><rect class="m-soil" x="369" y="107" width="17" height="17"/><rect class="wg" x="369" y="110.7" width="17" height="13.3"/><rect class="m-air" x="386" y="107" width="17" height="17"/><rect class="wo" x="386" y="107.0" width="17" height="17.0"/><rect class="m-air" x="403" y="107" width="17" height="17"/><rect class="wo" x="403" y="107.0" width="17" height="17.0"/><rect class="m-air" x="420" y="107" width="17" height="17"/><rect class="wo" x="420" y="107.0" width="17" height="17.0"/><rect class="m-air" x="437" y="107" width="17" height="17"/><rect class="wo" x="437" y="107.0" width="17" height="17.0"/><rect class="m-air" x="454" y="107" width="17" height="17"/><rect class="wo" x="454" y="107.0" width="17" height="17.0"/><rect class="m-air" x="471" y="107" width="17" height="17"/><rect class="wo" x="471" y="107.0" width="17" height="17.0"/><rect class="m-soil" x="488" y="107" width="17" height="17"/><rect class="wg" x="488" y="110.7" width="17" height="13.3"/><rect class="m-soil" x="505" y="107" width="17" height="17"/><rect class="wg" x="505" y="113.6" width="17" height="10.4"/><rect class="m-soil" x="522" y="107" width="17" height="17"/><rect class="wg" x="522" y="116.5" width="17" height="7.5"/><rect class="m-soil" x="539" y="107" width="17" height="17"/><rect class="wg" x="539" y="119.4" width="17" height="4.6"/><rect class="m-soil" x="556" y="107" width="17" height="17"/><rect class="m-soil" x="573" y="107" width="17" height="17"/><rect class="m-soil" x="46" y="124" width="17" height="17"/><rect class="m-soil" x="63" y="124" width="17" height="17"/><rect class="m-soil" x="80" y="124" width="17" height="17"/><rect class="m-soil" x="97" y="124" width="17" height="17"/><rect class="m-soil" x="114" y="124" width="17" height="17"/><rect class="m-soil" x="131" y="124" width="17" height="17"/><rect class="m-soil" x="148" y="124" width="17" height="17"/><rect class="m-soil" x="165" y="124" width="17" height="17"/><rect class="m-soil" x="182" y="124" width="17" height="17"/><rect class="m-soil" x="199" y="124" width="17" height="17"/><rect class="m-soil" x="216" y="124" width="17" height="17"/><rect class="m-soil" x="233" y="124" width="17" height="17"/><rect class="m-air" x="250" y="124" width="17" height="17"/><rect class="m-soil" x="267" y="124" width="17" height="17"/><rect class="m-soil" x="284" y="124" width="17" height="17"/><rect class="m-soil" x="301" y="124" width="17" height="17"/><rect class="m-soil" x="318" y="124" width="17" height="17"/><rect class="wg" x="318" y="136.4" width="17" height="4.6"/><rect class="m-soil" x="335" y="124" width="17" height="17"/><rect class="wg" x="335" y="133.5" width="17" height="7.5"/><rect class="m-soil" x="352" y="124" width="17" height="17"/><rect class="wg" x="352" y="130.6" width="17" height="10.4"/><rect class="m-soil" x="369" y="124" width="17" height="17"/><rect class="wg" x="369" y="127.7" width="17" height="13.3"/><rect class="m-air" x="386" y="124" width="17" height="17"/><rect class="wo" x="386" y="124.0" width="17" height="17.0"/><rect class="m-air" x="403" y="124" width="17" height="17"/><rect class="wo" x="403" y="124.0" width="17" height="17.0"/><rect class="m-air" x="420" y="124" width="17" height="17"/><rect class="wo" x="420" y="124.0" width="17" height="17.0"/><rect class="m-air" x="437" y="124" width="17" height="17"/><rect class="wo" x="437" y="124.0" width="17" height="17.0"/><rect class="m-air" x="454" y="124" width="17" height="17"/><rect class="wo" x="454" y="124.0" width="17" height="17.0"/><rect class="m-air" x="471" y="124" width="17" height="17"/><rect class="wo" x="471" y="124.0" width="17" height="17.0"/><rect class="m-soil" x="488" y="124" width="17" height="17"/><rect class="wg" x="488" y="127.7" width="17" height="13.3"/><rect class="m-soil" x="505" y="124" width="17" height="17"/><rect class="wg" x="505" y="130.6" width="17" height="10.4"/><rect class="m-sand" x="522" y="124" width="17" height="17"/><rect class="wg" x="522" y="133.5" width="17" height="7.5"/><rect class="m-sand" x="539" y="124" width="17" height="17"/><rect class="wg" x="539" y="136.4" width="17" height="4.6"/><rect class="m-sand" x="556" y="124" width="17" height="17"/><rect class="m-sand" x="573" y="124" width="17" height="17"/><rect class="m-sand" x="46" y="141" width="17" height="17"/><rect class="m-sand" x="63" y="141" width="17" height="17"/><rect class="m-sand" x="80" y="141" width="17" height="17"/><rect class="m-sand" x="97" y="141" width="17" height="17"/><rect class="m-sand" x="114" y="141" width="17" height="17"/><rect class="m-sand" x="131" y="141" width="17" height="17"/><rect class="m-sand" x="148" y="141" width="17" height="17"/><rect class="m-soil" x="165" y="141" width="17" height="17"/><rect class="m-soil" x="182" y="141" width="17" height="17"/><rect class="m-soil" x="199" y="141" width="17" height="17"/><rect class="m-soil" x="216" y="141" width="17" height="17"/><rect class="m-soil" x="233" y="141" width="17" height="17"/><rect class="m-air" x="250" y="141" width="17" height="17"/><rect class="m-soil" x="267" y="141" width="17" height="17"/><rect class="m-sand" x="284" y="141" width="17" height="17"/><rect class="m-sand" x="301" y="141" width="17" height="17"/><rect class="m-sand" x="318" y="141" width="17" height="17"/><rect class="wg" x="318" y="153.4" width="17" height="4.6"/><rect class="m-sand" x="335" y="141" width="17" height="17"/><rect class="wg" x="335" y="150.5" width="17" height="7.5"/><rect class="m-sand" x="352" y="141" width="17" height="17"/><rect class="wg" x="352" y="147.6" width="17" height="10.4"/><rect class="m-sand" x="369" y="141" width="17" height="17"/><rect class="wg" x="369" y="144.7" width="17" height="13.3"/><rect class="m-air" x="386" y="141" width="17" height="17"/><rect class="wo" x="386" y="141.0" width="17" height="17.0"/><rect class="m-air" x="403" y="141" width="17" height="17"/><rect class="wo" x="403" y="141.0" width="17" height="17.0"/><rect class="m-air" x="420" y="141" width="17" height="17"/><rect class="wo" x="420" y="141.0" width="17" height="17.0"/><rect class="m-air" x="437" y="141" width="17" height="17"/><rect class="wo" x="437" y="141.0" width="17" height="17.0"/><rect class="m-air" x="454" y="141" width="17" height="17"/><rect class="wo" x="454" y="141.0" width="17" height="17.0"/><rect class="m-air" x="471" y="141" width="17" height="17"/><rect class="wo" x="471" y="141.0" width="17" height="17.0"/><rect class="m-sand" x="488" y="141" width="17" height="17"/><rect class="wg" x="488" y="144.7" width="17" height="13.3"/><rect class="m-sand" x="505" y="141" width="17" height="17"/><rect class="wg" x="505" y="147.6" width="17" height="10.4"/><rect class="m-sand" x="522" y="141" width="17" height="17"/><rect class="wg" x="522" y="150.5" width="17" height="7.5"/><rect class="m-sand" x="539" y="141" width="17" height="17"/><rect class="wg" x="539" y="153.4" width="17" height="4.6"/><rect class="m-sand" x="556" y="141" width="17" height="17"/><rect class="m-sand" x="573" y="141" width="17" height="17"/><rect class="m-sand" x="46" y="158" width="17" height="17"/><rect class="m-sand" x="63" y="158" width="17" height="17"/><rect class="m-sand" x="80" y="158" width="17" height="17"/><rect class="m-sand" x="97" y="158" width="17" height="17"/><rect class="m-sand" x="114" y="158" width="17" height="17"/><rect class="m-sand" x="131" y="158" width="17" height="17"/><rect class="m-sand" x="148" y="158" width="17" height="17"/><rect class="m-sand" x="165" y="158" width="17" height="17"/><rect class="m-sand" x="182" y="158" width="17" height="17"/><rect class="m-sand" x="199" y="158" width="17" height="17"/><rect class="m-sand" x="216" y="158" width="17" height="17"/><rect class="m-sand" x="233" y="158" width="17" height="17"/><rect class="m-air" x="250" y="158" width="17" height="17"/><rect class="m-sand" x="267" y="158" width="17" height="17"/><rect class="m-sand" x="284" y="158" width="17" height="17"/><rect class="m-sand" x="301" y="158" width="17" height="17"/><rect class="m-sand" x="318" y="158" width="17" height="17"/><rect class="wg" x="318" y="170.4" width="17" height="4.6"/><rect class="m-sand" x="335" y="158" width="17" height="17"/><rect class="wg" x="335" y="167.5" width="17" height="7.5"/><rect class="m-sand" x="352" y="158" width="17" height="17"/><rect class="wg" x="352" y="164.6" width="17" height="10.4"/><rect class="m-sand" x="369" y="158" width="17" height="17"/><rect class="wg" x="369" y="161.7" width="17" height="13.3"/><rect class="m-air" x="386" y="158" width="17" height="17"/><rect class="wo" x="386" y="158.0" width="17" height="17.0"/><rect class="m-air" x="403" y="158" width="17" height="17"/><rect class="wo" x="403" y="158.0" width="17" height="17.0"/><rect class="m-air" x="420" y="158" width="17" height="17"/><rect class="wo" x="420" y="158.0" width="17" height="17.0"/><rect class="m-air" x="437" y="158" width="17" height="17"/><rect class="wo" x="437" y="158.0" width="17" height="17.0"/><rect class="m-air" x="454" y="158" width="17" height="17"/><rect class="wo" x="454" y="158.0" width="17" height="17.0"/><rect class="m-air" x="471" y="158" width="17" height="17"/><rect class="wo" x="471" y="158.0" width="17" height="17.0"/><rect class="m-sand" x="488" y="158" width="17" height="17"/><rect class="wg" x="488" y="161.7" width="17" height="13.3"/><rect class="m-sand" x="505" y="158" width="17" height="17"/><rect class="wg" x="505" y="164.6" width="17" height="10.4"/><rect class="m-sand" x="522" y="158" width="17" height="17"/><rect class="wg" x="522" y="167.5" width="17" height="7.5"/><rect class="m-sand" x="539" y="158" width="17" height="17"/><rect class="wg" x="539" y="170.4" width="17" height="4.6"/><rect class="m-sand" x="556" y="158" width="17" height="17"/><rect class="m-sand" x="573" y="158" width="17" height="17"/><rect class="m-sand" x="46" y="175" width="17" height="17"/><rect class="m-sand" x="63" y="175" width="17" height="17"/><rect class="m-air" x="80" y="175" width="17" height="17"/><rect class="wo" x="80" y="186.1" width="17" height="5.9"/><rect class="m-air" x="97" y="175" width="17" height="17"/><rect class="wo" x="97" y="186.1" width="17" height="5.9"/><rect class="m-air" x="114" y="175" width="17" height="17"/><rect class="wo" x="114" y="186.1" width="17" height="5.9"/><rect class="m-air" x="131" y="175" width="17" height="17"/><rect class="wo" x="131" y="188.9" width="17" height="3.1"/><rect class="m-air" x="148" y="175" width="17" height="17"/><rect class="m-air" x="165" y="175" width="17" height="17"/><rect class="m-air" x="182" y="175" width="17" height="17"/><rect class="m-air" x="199" y="175" width="17" height="17"/><rect class="m-air" x="216" y="175" width="17" height="17"/><rect class="m-air" x="233" y="175" width="17" height="17"/><rect class="m-air" x="250" y="175" width="17" height="17"/><rect class="m-sand" x="267" y="175" width="17" height="17"/><rect class="m-sand" x="284" y="175" width="17" height="17"/><rect class="m-sand" x="301" y="175" width="17" height="17"/><rect class="m-sand" x="318" y="175" width="17" height="17"/><rect class="wg" x="318" y="187.4" width="17" height="4.6"/><rect class="m-sand" x="335" y="175" width="17" height="17"/><rect class="wg" x="335" y="184.5" width="17" height="7.5"/><rect class="m-sand" x="352" y="175" width="17" height="17"/><rect class="wg" x="352" y="181.6" width="17" height="10.4"/><rect class="m-sand" x="369" y="175" width="17" height="17"/><rect class="wg" x="369" y="178.7" width="17" height="13.3"/><rect class="m-sand" x="386" y="175" width="17" height="17"/><rect class="wg" x="386" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="403" y="175" width="17" height="17"/><rect class="wg" x="403" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="420" y="175" width="17" height="17"/><rect class="wg" x="420" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="437" y="175" width="17" height="17"/><rect class="wg" x="437" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="454" y="175" width="17" height="17"/><rect class="wg" x="454" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="471" y="175" width="17" height="17"/><rect class="wg" x="471" y="175.8" width="17" height="16.1"/><rect class="m-sand" x="488" y="175" width="17" height="17"/><rect class="wg" x="488" y="178.7" width="17" height="13.3"/><rect class="m-sand" x="505" y="175" width="17" height="17"/><rect class="wg" x="505" y="181.6" width="17" height="10.4"/><rect class="m-sand" x="522" y="175" width="17" height="17"/><rect class="wg" x="522" y="184.5" width="17" height="7.5"/><rect class="m-sand" x="539" y="175" width="17" height="17"/><rect class="wg" x="539" y="187.4" width="17" height="4.6"/><rect class="m-sand" x="556" y="175" width="17" height="17"/><rect class="m-sand" x="573" y="175" width="17" height="17"/><rect class="m-sst" x="46" y="192" width="17" height="17"/><rect class="m-sst" x="63" y="192" width="17" height="17"/><rect class="m-sst" x="80" y="192" width="17" height="17"/><rect class="m-sst" x="97" y="192" width="17" height="17"/><rect class="m-sst" x="114" y="192" width="17" height="17"/><rect class="m-sst" x="131" y="192" width="17" height="17"/><rect class="m-sst" x="148" y="192" width="17" height="17"/><rect class="m-sst" x="165" y="192" width="17" height="17"/><rect class="m-sst" x="182" y="192" width="17" height="17"/><rect class="m-sst" x="199" y="192" width="17" height="17"/><rect class="m-sst" x="216" y="192" width="17" height="17"/><rect class="m-sst" x="233" y="192" width="17" height="17"/><rect class="m-sst" x="250" y="192" width="17" height="17"/><rect class="m-sst" x="267" y="192" width="17" height="17"/><rect class="m-sst" x="284" y="192" width="17" height="17"/><rect class="m-sst" x="301" y="192" width="17" height="17"/><rect class="m-sst" x="318" y="192" width="17" height="17"/><rect class="wg" x="318" y="208.7" width="17" height="0.3"/><rect class="m-sst" x="335" y="192" width="17" height="17"/><rect class="wg" x="335" y="205.8" width="17" height="3.2"/><rect class="m-sst" x="352" y="192" width="17" height="17"/><rect class="wg" x="352" y="202.9" width="17" height="6.1"/><rect class="m-sst" x="369" y="192" width="17" height="17"/><rect class="wg" x="369" y="200.0" width="17" height="9.0"/><rect class="m-sst" x="386" y="192" width="17" height="17"/><rect class="wg" x="386" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="403" y="192" width="17" height="17"/><rect class="wg" x="403" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="420" y="192" width="17" height="17"/><rect class="wg" x="420" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="437" y="192" width="17" height="17"/><rect class="wg" x="437" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="454" y="192" width="17" height="17"/><rect class="wg" x="454" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="471" y="192" width="17" height="17"/><rect class="wg" x="471" y="197.1" width="17" height="11.9"/><rect class="m-sst" x="488" y="192" width="17" height="17"/><rect class="wg" x="488" y="200.0" width="17" height="9.0"/><rect class="m-sst" x="505" y="192" width="17" height="17"/><rect class="wg" x="505" y="202.9" width="17" height="6.1"/><rect class="m-sst" x="522" y="192" width="17" height="17"/><rect class="wg" x="522" y="205.8" width="17" height="3.2"/><rect class="m-sst" x="539" y="192" width="17" height="17"/><rect class="wg" x="539" y="208.7" width="17" height="0.3"/><rect class="m-sst" x="556" y="192" width="17" height="17"/><rect class="m-sst" x="573" y="192" width="17" height="17"/><rect class="m-sst" x="46" y="209" width="17" height="17"/><rect class="m-sst" x="63" y="209" width="17" height="17"/><rect class="m-sst" x="80" y="209" width="17" height="17"/><rect class="m-sst" x="97" y="209" width="17" height="17"/><rect class="m-sst" x="114" y="209" width="17" height="17"/><rect class="m-sst" x="131" y="209" width="17" height="17"/><rect class="m-sst" x="148" y="209" width="17" height="17"/><rect class="m-sst" x="165" y="209" width="17" height="17"/><rect class="m-sst" x="182" y="209" width="17" height="17"/><rect class="m-sst" x="199" y="209" width="17" height="17"/><rect class="m-sst" x="216" y="209" width="17" height="17"/><rect class="m-sst" x="233" y="209" width="17" height="17"/><rect class="m-sst" x="250" y="209" width="17" height="17"/><rect class="m-sst" x="267" y="209" width="17" height="17"/><rect class="m-sst" x="284" y="209" width="17" height="17"/><rect class="m-sst" x="301" y="209" width="17" height="17"/><rect class="m-sst" x="318" y="209" width="17" height="17"/><rect class="wg" x="318" y="225.7" width="17" height="0.3"/><rect class="m-sst" x="335" y="209" width="17" height="17"/><rect class="wg" x="335" y="222.8" width="17" height="3.2"/><rect class="m-sst" x="352" y="209" width="17" height="17"/><rect class="wg" x="352" y="219.9" width="17" height="6.1"/><rect class="m-sst" x="369" y="209" width="17" height="17"/><rect class="wg" x="369" y="217.0" width="17" height="9.0"/><rect class="m-sst" x="386" y="209" width="17" height="17"/><rect class="wg" x="386" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="403" y="209" width="17" height="17"/><rect class="wg" x="403" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="420" y="209" width="17" height="17"/><rect class="wg" x="420" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="437" y="209" width="17" height="17"/><rect class="wg" x="437" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="454" y="209" width="17" height="17"/><rect class="wg" x="454" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="471" y="209" width="17" height="17"/><rect class="wg" x="471" y="214.1" width="17" height="11.9"/><rect class="m-sst" x="488" y="209" width="17" height="17"/><rect class="wg" x="488" y="217.0" width="17" height="9.0"/><rect class="m-sst" x="505" y="209" width="17" height="17"/><rect class="wg" x="505" y="219.9" width="17" height="6.1"/><rect class="m-sst" x="522" y="209" width="17" height="17"/><rect class="wg" x="522" y="222.8" width="17" height="3.2"/><rect class="m-sst" x="539" y="209" width="17" height="17"/><rect class="wg" x="539" y="225.7" width="17" height="0.3"/><rect class="m-sst" x="556" y="209" width="17" height="17"/><rect class="m-sst" x="573" y="209" width="17" height="17"/><rect class="m-sst" x="46" y="226" width="17" height="17"/><rect class="m-sst" x="63" y="226" width="17" height="17"/><rect class="m-sst" x="80" y="226" width="17" height="17"/><rect class="m-sst" x="97" y="226" width="17" height="17"/><rect class="m-sst" x="114" y="226" width="17" height="17"/><rect class="m-sst" x="131" y="226" width="17" height="17"/><rect class="m-sst" x="148" y="226" width="17" height="17"/><rect class="m-sst" x="165" y="226" width="17" height="17"/><rect class="m-sst" x="182" y="226" width="17" height="17"/><rect class="m-sst" x="199" y="226" width="17" height="17"/><rect class="m-sst" x="216" y="226" width="17" height="17"/><rect class="m-sst" x="233" y="226" width="17" height="17"/><rect class="m-sst" x="250" y="226" width="17" height="17"/><rect class="m-sst" x="267" y="226" width="17" height="17"/><rect class="m-sst" x="284" y="226" width="17" height="17"/><rect class="m-sst" x="301" y="226" width="17" height="17"/><rect class="m-sst" x="318" y="226" width="17" height="17"/><rect class="wg" x="318" y="242.7" width="17" height="0.3"/><rect class="m-sst" x="335" y="226" width="17" height="17"/><rect class="wg" x="335" y="239.8" width="17" height="3.2"/><rect class="m-sst" x="352" y="226" width="17" height="17"/><rect class="wg" x="352" y="236.9" width="17" height="6.1"/><rect class="m-sst" x="369" y="226" width="17" height="17"/><rect class="wg" x="369" y="234.0" width="17" height="9.0"/><rect class="m-sst" x="386" y="226" width="17" height="17"/><rect class="wg" x="386" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="403" y="226" width="17" height="17"/><rect class="wg" x="403" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="420" y="226" width="17" height="17"/><rect class="wg" x="420" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="437" y="226" width="17" height="17"/><rect class="wg" x="437" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="454" y="226" width="17" height="17"/><rect class="wg" x="454" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="471" y="226" width="17" height="17"/><rect class="wg" x="471" y="231.1" width="17" height="11.9"/><rect class="m-sst" x="488" y="226" width="17" height="17"/><rect class="wg" x="488" y="234.0" width="17" height="9.0"/><rect class="m-sst" x="505" y="226" width="17" height="17"/><rect class="wg" x="505" y="236.9" width="17" height="6.1"/><rect class="m-sst" x="522" y="226" width="17" height="17"/><rect class="wg" x="522" y="239.8" width="17" height="3.2"/><rect class="m-sst" x="539" y="226" width="17" height="17"/><rect class="wg" x="539" y="242.7" width="17" height="0.3"/><rect class="m-sst" x="556" y="226" width="17" height="17"/><rect class="m-sst" x="573" y="226" width="17" height="17"/><rect class="m-clay" x="46" y="243" width="17" height="17"/><rect class="m-clay" x="63" y="243" width="17" height="17"/><rect class="m-clay" x="80" y="243" width="17" height="17"/><rect class="m-clay" x="97" y="243" width="17" height="17"/><rect class="m-clay" x="114" y="243" width="17" height="17"/><rect class="m-clay" x="131" y="243" width="17" height="17"/><rect class="m-clay" x="148" y="243" width="17" height="17"/><rect class="m-clay" x="165" y="243" width="17" height="17"/><rect class="m-clay" x="182" y="243" width="17" height="17"/><rect class="m-clay" x="199" y="243" width="17" height="17"/><rect class="m-clay" x="216" y="243" width="17" height="17"/><rect class="m-clay" x="233" y="243" width="17" height="17"/><rect class="m-clay" x="250" y="243" width="17" height="17"/><rect class="m-clay" x="267" y="243" width="17" height="17"/><rect class="m-clay" x="284" y="243" width="17" height="17"/><rect class="m-clay" x="301" y="243" width="17" height="17"/><rect class="m-clay" x="318" y="243" width="17" height="17"/><rect class="m-clay" x="335" y="243" width="17" height="17"/><rect class="m-clay" x="352" y="243" width="17" height="17"/><rect class="m-clay" x="369" y="243" width="17" height="17"/><rect class="m-clay" x="386" y="243" width="17" height="17"/><rect class="m-clay" x="403" y="243" width="17" height="17"/><rect class="m-clay" x="420" y="243" width="17" height="17"/><rect class="m-clay" x="437" y="243" width="17" height="17"/><rect class="m-clay" x="454" y="243" width="17" height="17"/><rect class="m-clay" x="471" y="243" width="17" height="17"/><rect class="m-clay" x="488" y="243" width="17" height="17"/><rect class="m-clay" x="505" y="243" width="17" height="17"/><rect class="m-clay" x="522" y="243" width="17" height="17"/><rect class="m-clay" x="539" y="243" width="17" height="17"/><rect class="m-clay" x="556" y="243" width="17" height="17"/><rect class="m-clay" x="573" y="243" width="17" height="17"/><rect class="m-gran" x="46" y="260" width="17" height="17"/><rect class="m-gran" x="63" y="260" width="17" height="17"/><rect class="m-gran" x="80" y="260" width="17" height="17"/><rect class="m-gran" x="97" y="260" width="17" height="17"/><rect class="m-gran" x="114" y="260" width="17" height="17"/><rect class="m-gran" x="131" y="260" width="17" height="17"/><rect class="m-gran" x="148" y="260" width="17" height="17"/><rect class="m-gran" x="165" y="260" width="17" height="17"/><rect class="m-gran" x="182" y="260" width="17" height="17"/><rect class="m-gran" x="199" y="260" width="17" height="17"/><rect class="m-gran" x="216" y="260" width="17" height="17"/><rect class="m-gran" x="233" y="260" width="17" height="17"/><rect class="m-gran" x="250" y="260" width="17" height="17"/><rect class="m-gran" x="267" y="260" width="17" height="17"/><rect class="m-gran" x="284" y="260" width="17" height="17"/><rect class="m-gran" x="301" y="260" width="17" height="17"/><rect class="m-gran" x="318" y="260" width="17" height="17"/><rect class="m-gran" x="335" y="260" width="17" height="17"/><rect class="m-gran" x="352" y="260" width="17" height="17"/><rect class="m-gran" x="369" y="260" width="17" height="17"/><rect class="m-gran" x="386" y="260" width="17" height="17"/><rect class="m-gran" x="403" y="260" width="17" height="17"/><rect class="m-gran" x="420" y="260" width="17" height="17"/><rect class="m-gran" x="437" y="260" width="17" height="17"/><rect class="m-gran" x="454" y="260" width="17" height="17"/><rect class="m-gran" x="471" y="260" width="17" height="17"/><rect class="m-gran" x="488" y="260" width="17" height="17"/><rect class="m-gran" x="505" y="260" width="17" height="17"/><rect class="m-gran" x="522" y="260" width="17" height="17"/><rect class="m-gran" x="539" y="260" width="17" height="17"/><rect class="m-gran" x="556" y="260" width="17" height="17"/><rect class="m-gran" x="573" y="260" width="17" height="17"/><rect class="m-gran" x="46" y="277" width="17" height="17"/><rect class="m-gran" x="63" y="277" width="17" height="17"/><rect class="m-gran" x="80" y="277" width="17" height="17"/><rect class="m-gran" x="97" y="277" width="17" height="17"/><rect class="m-gran" x="114" y="277" width="17" height="17"/><rect class="m-gran" x="131" y="277" width="17" height="17"/><rect class="m-gran" x="148" y="277" width="17" height="17"/><rect class="m-gran" x="165" y="277" width="17" height="17"/><rect class="m-gran" x="182" y="277" width="17" height="17"/><rect class="m-gran" x="199" y="277" width="17" height="17"/><rect class="m-gran" x="216" y="277" width="17" height="17"/><rect class="m-gran" x="233" y="277" width="17" height="17"/><rect class="m-gran" x="250" y="277" width="17" height="17"/><rect class="m-gran" x="267" y="277" width="17" height="17"/><rect class="m-gran" x="284" y="277" width="17" height="17"/><rect class="m-gran" x="301" y="277" width="17" height="17"/><rect class="m-gran" x="318" y="277" width="17" height="17"/><rect class="m-gran" x="335" y="277" width="17" height="17"/><rect class="m-gran" x="352" y="277" width="17" height="17"/><rect class="m-gran" x="369" y="277" width="17" height="17"/><rect class="m-gran" x="386" y="277" width="17" height="17"/><rect class="m-gran" x="403" y="277" width="17" height="17"/><rect class="m-gran" x="420" y="277" width="17" height="17"/><rect class="m-gran" x="437" y="277" width="17" height="17"/><rect class="m-gran" x="454" y="277" width="17" height="17"/><rect class="m-gran" x="471" y="277" width="17" height="17"/><rect class="m-gran" x="488" y="277" width="17" height="17"/><rect class="m-gran" x="505" y="277" width="17" height="17"/><rect class="m-gran" x="522" y="277" width="17" height="17"/><rect class="m-gran" x="539" y="277" width="17" height="17"/><rect class="m-gran" x="556" y="277" width="17" height="17"/><rect class="m-gran" x="573" y="277" width="17" height="17"/><line class="blk" x1="46" y1="22" x2="46" y2="294"/><line class="tl" x1="63" y1="22" x2="63" y2="294"/><line class="tl" x1="80" y1="22" x2="80" y2="294"/><line class="tl" x1="97" y1="22" x2="97" y2="294"/><line class="tl" x1="114" y1="22" x2="114" y2="294"/><line class="tl" x1="131" y1="22" x2="131" y2="294"/><line class="tl" x1="148" y1="22" x2="148" y2="294"/><line class="tl" x1="165" y1="22" x2="165" y2="294"/><line class="blk" x1="182" y1="22" x2="182" y2="294"/><line class="tl" x1="199" y1="22" x2="199" y2="294"/><line class="tl" x1="216" y1="22" x2="216" y2="294"/><line class="tl" x1="233" y1="22" x2="233" y2="294"/><line class="tl" x1="250" y1="22" x2="250" y2="294"/><line class="tl" x1="267" y1="22" x2="267" y2="294"/><line class="tl" x1="284" y1="22" x2="284" y2="294"/><line class="tl" x1="301" y1="22" x2="301" y2="294"/><line class="blk" x1="318" y1="22" x2="318" y2="294"/><line class="tl" x1="335" y1="22" x2="335" y2="294"/><line class="tl" x1="352" y1="22" x2="352" y2="294"/><line class="tl" x1="369" y1="22" x2="369" y2="294"/><line class="tl" x1="386" y1="22" x2="386" y2="294"/><line class="tl" x1="403" y1="22" x2="403" y2="294"/><line class="tl" x1="420" y1="22" x2="420" y2="294"/><line class="tl" x1="437" y1="22" x2="437" y2="294"/><line class="blk" x1="454" y1="22" x2="454" y2="294"/><line class="tl" x1="471" y1="22" x2="471" y2="294"/><line class="tl" x1="488" y1="22" x2="488" y2="294"/><line class="tl" x1="505" y1="22" x2="505" y2="294"/><line class="tl" x1="522" y1="22" x2="522" y2="294"/><line class="tl" x1="539" y1="22" x2="539" y2="294"/><line class="tl" x1="556" y1="22" x2="556" y2="294"/><line class="tl" x1="573" y1="22" x2="573" y2="294"/><line class="blk" x1="590" y1="22" x2="590" y2="294"/><line class="blk" x1="46" y1="22" x2="590" y2="22"/><line class="tl" x1="46" y1="39" x2="590" y2="39"/><line class="tl" x1="46" y1="56" x2="590" y2="56"/><line class="tl" x1="46" y1="73" x2="590" y2="73"/><line class="tl" x1="46" y1="90" x2="590" y2="90"/><line class="tl" x1="46" y1="107" x2="590" y2="107"/><line class="tl" x1="46" y1="124" x2="590" y2="124"/><line class="tl" x1="46" y1="141" x2="590" y2="141"/><line class="blk" x1="46" y1="158" x2="590" y2="158"/><line class="tl" x1="46" y1="175" x2="590" y2="175"/><line class="tl" x1="46" y1="192" x2="590" y2="192"/><line class="tl" x1="46" y1="209" x2="590" y2="209"/><line class="tl" x1="46" y1="226" x2="590" y2="226"/><line class="tl" x1="46" y1="243" x2="590" y2="243"/><line class="tl" x1="46" y1="260" x2="590" y2="260"/><line class="tl" x1="46" y1="277" x2="590" y2="277"/><line class="blk" x1="46" y1="294" x2="590" y2="294"/><rect class="awake" x="48" y="24" width="132" height="132"/><text class="awt" x="52" y="36">awake</text><rect class="awake" x="320" y="24" width="132" height="132"/><text class="awt" x="324" y="36">awake</text><rect class="awake" x="320" y="160" width="132" height="132"/><text class="awt" x="324" y="172">awake</text><text class="mut small" x="40" y="94" text-anchor="end">sky</text><text class="mut small" x="165" y="187" text-anchor="middle">a tunnel, dug</text><text class="mut small" x="428.5" y="69" text-anchor="middle">a river</text><text class="mut small" x="97" y="69" text-anchor="middle">rain</text><rect class="m-soil sw" x="46" y="316" width="12" height="12"/><text class="mut small" x="62" y="326">soil</text><rect class="m-sand sw" x="104.8" y="316" width="12" height="12"/><text class="mut small" x="120.8" y="326">sand and gravel</text><rect class="m-sst sw" x="242.8" y="316" width="12" height="12"/><text class="mut small" x="258.8" y="326">sandstone</text><rect class="m-clay sw" x="337.6" y="316" width="12" height="12"/><text class="mut small" x="353.6" y="326">clay</text><rect class="m-gran sw" x="396.40000000000003" y="316" width="12" height="12"/><text class="mut small" x="412.40000000000003" y="326">granite</text><rect class="m-air sw" x="476.80000000000007" y="316" width="12" height="12"/><text class="mut small" x="492.80000000000007" y="326">open (air)</text><rect class="m-soil" x="46" y="338" width="12" height="12"/><rect class="wg" x="46" y="343" width="12" height="7"/><text class="mut small" x="62" y="348">water in the ground (its height: the share of the pores)</text><rect class="m-air" x="376" y="338" width="12" height="12"/><rect class="wo" x="376" y="341" width="12" height="9"/><text class="mut small" x="392" y="348">open water</text><line class="blk" x1="46" y1="366" x2="68" y2="366"/><text class="mut small" x="74" y="370">a block: 8 by 8 tiles</text><rect class="awake" x="236" y="360" width="22" height="12"/><text class="mut small" x="264" y="370">awake: its water moved more than a thousandth of a tile in the last 1.5 s</text></svg>
+<figcaption>Figure 1. An illustration, not a measurement: a slice of ground, 32 by 16 tiles, with made-up water. Rain has wet the soil at the left; the river’s water has seeped into the sand round it; a little stands in the tunnel. Only the blocks marked awake are stepped. In the world measured below, about 259 blocks of 2,912 were awake (9%).</figcaption>
+</figure>
+<p>The kind of ground decides how water moves through it. Its <b>pores</b> are the share of a tile that can hold water; its <b>flow</b> how fast water moves through those pores in a step; and what <b>clings</b> is the share of the pores water stays in, and does not drain from. Clay, shale, granite, masonry and timber have no pores: water stops at them.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">ground</th><th>pores</th><th>flow (a step)</th><th>clings</th></tr></thead><tbody>
+<tr><td class="l">open (air)</td><td>1.00</td><td>0.900</td><td>0</td></tr>
+<tr><td class="l">sand and gravel</td><td>0.35</td><td>0.035</td><td>0.08</td></tr>
+<tr><td class="l">soil</td><td>0.45</td><td>0.010</td><td>0.30</td></tr>
+<tr><td class="l">sandstone</td><td>0.22</td><td>0.005</td><td>0.15</td></tr>
+<tr><td class="l">limestone</td><td>0.15</td><td>0.018</td><td>0.10</td></tr>
+<tr><td class="l">clay, shale, granite, masonry, timber</td><td>0</td><td>0</td><td>0</td></tr>
+</tbody></table></div>
+<p class="note">From <code>World.ground</code> in <code>world/rules/World.hz</code> (the page divides its pores and clinging by 100, its flow by 1,000). Roots speed the flow: by 1.5 times their number (0 to 3) going down, twice going across.</p>
+<p><b>A step of the water is two passes and a tail.</b> The passes, down and then across, are this report’s subject; they were 88% to 93% of the speed run’s steps in <a href="../068/"><code class="ref"><b>^report(</b>68<b>)</b></code></a>, before blocks slept sooner. The tail holds the rivers at their level, runs the villages’ pumps, now and then rains, and dries the surface; it has its own Hazel twin, <code>Rivers.hz</code>, and takes little next to the passes (0.003 ms a step in the page’s JavaScript, in <a href="../072/"><code class="ref"><b>^report(</b>72<b>)</b></code></a>).</p>
+<p><b>A block sleeps when its water settles.</b> A tile whose water moves more than a thousandth of a tile in a step keeps its block awake, and the block beside, over or under it when the tile is on the block’s edge, for 90 steps (1.5 s). Digging, the rain, a river’s level and the pumps wake blocks too, and a world just made or loaded wakes every block for 300 steps. Asleep, a block is skipped whole. (A thousandth since 0.0.151, by Matthew’s choice from <a href="../069/"><code class="ref"><b>^report(</b>69<b>)</b></code></a>: “Yes, a thousandth”.)</p>
+
+<h2 id="js">2. The original, in JavaScript<a class="anchor" href="#js" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="js" title="copy this section's address">copy link</button></h2>
+<p><b>The page’s passes (<code>waterPasses</code> in <code>world/app.js</code>) are two loops over the world’s typed arrays: each reads a tile only as far as it needs, and writes the water in place, two numbers a move.</b> Nothing is made in a step: no object, no array.</p>
+<h3 id="down">Down<a class="anchor" href="#down" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="down" title="copy this section's address">copy link</button></h3>
+<p><b>Water seeps from a tile into the tile under it: as much as is free above what clings, as fast as the slower ground lets it, and no more than there is room for below.</b> The rows go from the bottom up, so that water moved down into a row this step is not moved again: in a step, water goes down at most one tile.</p>
+<figure class="fig"><svg viewBox="0 0 640 300" role="img" aria-label="Down: a tile of soil over a tile of sand; the free water above what clings seeps into the room below"><rect class="m-soil lite" x="40" y="28" width="120" height="120"/><rect class="m-sand lite" x="40" y="156" width="120" height="120"/><rect class="wg" x="40" y="64.0" width="120" height="84.0"/><rect class="wg" x="40" y="252.0" width="120" height="24.0"/><line class="cling" x1="40" y1="112.0" x2="160" y2="112.0"/><text class="lbl small" x="46" y="126.0">clings: 0.30</text><text class="grp" x="46" y="44">A, soil</text><text class="grp" x="46" y="172">B, sand</text><text class="lbl small" x="46" y="78.0">water 0.70</text><text class="lbl small" x="46" y="268">water 0.20</text><path class="brk" d="M168 64.0 h6 V112.0 h-6"/><text class="lbl small" x="178" y="92.0">free</text><path class="brk" d="M168 156 h6 V252.0 h-6"/><text class="lbl small" x="178" y="208.0">room</text><path class="arrow-w" d="M100.0 102.0 C 130.0 152, 130.0 166, 100.0 186"/><text class="wt" x="130.0" y="158">q</text><text class="grp" x="250" y="40">free</text><text class="lbl" x="296" y="40">(water − clings) × pores of A</text><text class="mut" x="296" y="56">(0.70 − 0.30) × 0.45 = 0.18</text><text class="grp" x="250" y="76">room</text><text class="lbl" x="296" y="76">(1 − water of B) × pores of B</text><text class="mut" x="296" y="92">(1 − 0.20) × 0.35 = 0.28</text><text class="grp" x="250" y="112">k</text><text class="lbl" x="296" y="112">the slower ground’s flow, × (1 + 1.5 a root), at most 1</text><text class="mut" x="296" y="128">lesser(0.010, 0.035) = 0.010</text><text class="grp" x="250" y="148">q</text><text class="lbl" x="296" y="148">lesser(free × k, room)</text><text class="mut" x="296" y="164">lesser(0.0018, 0.28) = 0.0018</text><text class="grp" x="250" y="184">A</text><text class="lbl" x="296" y="184">water − q ÷ pores of A, as a 32-bit float</text><text class="mut" x="296" y="200">0.70 − 0.0018 ÷ 0.45 = 0.696</text><text class="grp" x="250" y="220">B</text><text class="lbl" x="296" y="220">water + q ÷ pores of B, as a 32-bit float</text><text class="mut" x="296" y="236">0.20 + 0.0018 ÷ 0.35 = 0.205</text><text class="grp" x="250" y="256">wake</text><text class="lbl" x="296" y="256">q more than a thousandth of a tile?</text><text class="mut" x="296" y="272">yes: the blocks round A stay awake</text></svg>
+<figcaption>Figure 2. An illustration with made-up amounts: a tile of soil over a tile of sand, one tile’s turn in the pass down, its numbers worked through. Every tile’s new water is stored as a 32-bit float, since <code>wat</code> is a <code>Float32Array</code>.</figcaption>
+</figure>
+<pre class="code">for (let r = WH - 2; r &gt;= from; r--) {                      // the rows, from the bottom up
+  for (let bc = 0; bc &lt; WBC; bc++) { if (WK[rb + bc] &lt; fr) continue;   // a sleeping block: skipped whole
+    for (let c = c0; c &lt; cEnd; c++) { const a = base + c, wa = W[a]; if (wa &lt;= 0.0005) continue;   // a dry tile: one test
+      const ma = M[a], pa = P[ma]; if (pa === 0) continue;
+      const b = a + WW, mb = M[b], pb = P[mb]; if (pb === 0) continue;
+      const free = (wa - CL[ma]) * pa; if (free &lt;= 0) continue;
+      const room = (1 - W[b]) * pb; if (room &lt;= 0.0001) continue;
+      const fa = F[ma], fb = F[mb], ra = RT[a], kk = (fa &lt; fb ? fa : fb) * (ra ? 1 + ra * 1.5 : 1), k = kk &lt; 1 ? kk : 1;
+      const fk = free * k, qv = fk &lt; room ? fk : room;
+      W[a] -= qv / pa; W[b] += qv / pb;                      // in place, rounded to 32 bits by the array
+      if (qv &gt; eps) { wakeNear(c, r, wt); if (edge) wakeNear(c, r + 1, wt); } } } }</pre>
+<h3 id="across">Across<a class="anchor" href="#across" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="across" title="copy this section's address">copy link</button></h3>
+<p><b>Then each row, from the top down, block by block in the pass’s way: each tile with water to spare gives to the tile after it, the way the pass goes, then to the tile before it, half the difference, as fast as the slower ground lets it.</b> A tile gives nothing across while the tile under it has room (its water goes down instead), and ground gives to an open tile only when it is nearly full itself, so a tunnel fills from soaked ground and not from damp. The pass turns each step, left to right and then right to left, so that no side is favoured. The tiles either side of a block take water from its edge tiles but do not give in that block’s turn.</p>
+<figure class="fig"><svg viewBox="0 0 640 356" role="img" aria-label="Across: a row of a block, each giving tile giving to the next tile the way the pass goes, then to the one before"><text class="grp" x="40" y="22">this step the pass goes →</text><text class="mut" x="250" y="22">(the next step ←: the way turns each step)</text><rect class="blkr" x="91" y="48" width="438" height="150"/><text class="mut small" x="96" y="42">the block’s 8 tiles in this row: they give</text><rect class="m-soil lite" x="42" y="70" width="50" height="120"/><rect class="wg" x="42" y="142.0" width="50" height="48.0"/><text class="mut small" x="67.0" y="206" text-anchor="middle">0.40</text><rect class="m-soil lite" x="96" y="70" width="50" height="120"/><rect class="wg" x="96" y="79.6" width="50" height="110.4"/><text class="mut small" x="121.0" y="206" text-anchor="middle">0.92</text><rect class="m-soil lite" x="150" y="70" width="50" height="120"/><rect class="wg" x="150" y="84.4" width="50" height="105.6"/><text class="mut small" x="175.0" y="206" text-anchor="middle">0.88</text><rect class="m-soil lite" x="204" y="70" width="50" height="120"/><rect class="wg" x="204" y="124.0" width="50" height="66.0"/><text class="mut small" x="229.0" y="206" text-anchor="middle">0.55</text><rect class="m-soil lite" x="258" y="70" width="50" height="120"/><rect class="wg" x="258" y="73.6" width="50" height="116.4"/><text class="mut small" x="283.0" y="206" text-anchor="middle">0.97</text><rect class="m-sand lite" x="312" y="70" width="50" height="120"/><rect class="wg" x="312" y="154.0" width="50" height="36.0"/><text class="mut small" x="337.0" y="206" text-anchor="middle">0.30</text><rect class="m-sand lite" x="366" y="70" width="50" height="120"/><rect class="wg" x="366" y="115.6" width="50" height="74.4"/><text class="mut small" x="391.0" y="206" text-anchor="middle">0.62</text><rect class="m-sand lite" x="420" y="70" width="50" height="120"/><rect class="wg" x="420" y="118.0" width="50" height="72.0"/><text class="mut small" x="445.0" y="206" text-anchor="middle">0.60</text><rect class="m-sand lite" x="474" y="70" width="50" height="120"/><rect class="wg" x="474" y="76.0" width="50" height="114.0"/><text class="mut small" x="499.0" y="206" text-anchor="middle">0.95</text><rect class="m-air lite" x="528" y="70" width="50" height="120"/><rect class="wo" x="528" y="166.0" width="50" height="24.0"/><text class="mut small" x="553.0" y="206" text-anchor="middle">0.20</text><text class="mut small" x="42" y="224">takes only</text><text class="mut small" x="528" y="224">takes only</text><text class="mut small" x="532" y="84">open</text><path class="arrow-w" d="M283.0 230 v26"/><text class="lbl small" x="291.0" y="244">held: the tile under it has room,</text><text class="lbl small" x="291.0" y="258">so its water goes down, not across</text><rect class="giver" x="365" y="69" width="52" height="122"/><path class="arrow-g" d="M395.0 107.6 q 27.0 -34 50 0"/><text class="grp" x="414.0" y="81.6">1</text><path class="arrow-g" d="M387.0 107.6 q -27.0 -48 -50 6"/><text class="grp" x="360.0" y="69.6">2</text><text class="lbl small" x="40" y="286">Tile 0.62’s turn: 1, to the next tile the way the pass goes (0.60: drier by more than</text><text class="lbl small" x="40" y="302">a hundredth), then 2, to the tile before it (0.30). Each gives half the difference × the lesser</text><text class="lbl small" x="40" y="318">pores × k (the slower flow ÷ 2, × 2 with roots, at most 1). Ground gives to an open tile only when</text><text class="lbl small" x="40" y="334">it is nearly full itself (0.9 or more); the last tile here is open, and takes only from the 0.95.</text></svg>
+<figcaption>Figure 3. An illustration with made-up amounts: a row of one block in the pass across, with the tile either side. The highlighted tile gives first to the tile the pass goes to, then to the tile it came from, each move reading the water as the move before it left it.</figcaption>
+</figure>
+<p>Their arithmetic is the same, to the bit, as the passes of 0.0.149 (kept as <code>waterPassesRef</code>, for the tests alone); 0.0.150 held the world’s arrays and the ground’s tables in locals and wrote <code>Math.min</code> as comparisons. The save check compares all three every push: every tile’s water and every block’s waking, after 20 steps.</p>
+
+<h2 id="hazel">3. The version in Hazel<a class="anchor" href="#hazel" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="hazel" title="copy this section's address">copy link</button></h2>
+<p><b><code>Water.hz</code> says the same rules as two functions from a block’s row to its answers: <code>down</code> maps each tile, over the tile under it, to their new water; <code>across</code> walks the row as a list, each giving tile giving to the next and the one before. The page calls them for each awake block’s row, each pass, and writes the answers back: every tile’s water the same as the JavaScript’s, to the bit.</b> It is off unless chosen (⚙️ Advanced, “💧 the water in Hazel”, or <code>?water=hazel</code>), and was written for measuring (Matthew, 2026-11-27: “let’s also have a hazel version of water, off by default, that we can turn on to profile and measure for reports”; <a href="https://matthewhammer.org/hazel/dashboard/#ticket-904"><code class="ref"><b>^ticket(</b>904<b>)</b></code></a>).</p>
+<h3 id="the-page-s-side-a-call-for-each-awake-block-s-ro">The page’s side: a call for each awake block’s row<a class="anchor" href="#the-page-s-side-a-call-for-each-awake-block-s-ro" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="the-page-s-side-a-call-for-each-awake-block-s-ro" title="copy this section's address">copy link</button></h3>
+<p><b>The page’s Hazel path (<code>waterPassesHazel</code>) walks the rows and blocks as the JavaScript does, and for each awake block’s row it makes an object for each tile, calls Hazel, and writes every tile’s answer back.</b> For down, eight objects of eight fields (<code>wa, wb, pa, pb, fa, fb, cl, root</code>: the tile’s water and the water under it, both grounds’ pores and flow, what clings, the roots); for across, ten of seven (the block’s eight and the tile either side). The converters made for each function’s declared type check every field’s type on the way in and every answer’s on the way out, and copy nothing: a page’s array of plain records crosses as a segment of itself (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-909"><code class="ref"><b>^ticket(</b>909<b>)</b></code></a>).</p>
+<figure class="fig"><svg viewBox="0 0 640 540" role="img" aria-label="One row of one awake block, down: in the page’s JavaScript, and through Water.hz"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ahd" d="M0 0 L10 5 L0 10 z"/></marker></defs><text class="grp" x="16" y="20">The page’s JavaScript</text><text class="grp" x="330" y="20">Through Water.hz (?water=hazel)</text><rect class="fb fpage" x="16" y="32" width="290" height="70" rx="6"/><text class="grp" x="26" y="50">for each of the block’s 8 tiles</text><text class="lbl small" x="26" y="67">wat[a] ≤ 0.0005? on to the next tile:</text><text class="lbl small" x="26" y="82">45% of the tiles handed over stop here</text><rect class="fb fpage" x="16" y="122" width="290" height="86" rx="6"/><text class="grp" x="26" y="140">the tests and q</text><text class="lbl small" x="26" y="157">mat[a], PORES, CLING, wat[b] …: read from</text><text class="lbl small" x="26" y="172">typed arrays and the ground’s tables, as</text><text class="lbl small" x="26" y="187">far as the tile gets</text><rect class="fb fpage" x="16" y="228" width="290" height="70" rx="6"/><text class="grp" x="26" y="246">written in place</text><text class="lbl small" x="26" y="263">wat[a] −= q ÷ pores; wat[b] += q ÷ pores</text><text class="lbl small" x="26" y="278">(a Float32Array: stored as 32 bits)</text><rect class="fb fpage" x="16" y="318" width="290" height="54" rx="6"/><text class="grp" x="26" y="336">the blocks round it woken</text><text class="lbl small" x="26" y="353">if q &gt; 0.001</text><line class="arrow" x1="160" y1="102" x2="160" y2="120"/><line class="arrow" x1="160" y1="208" x2="160" y2="226"/><line class="arrow" x1="160" y1="298" x2="160" y2="316"/><rect class="fb fpage" x="330" y="32" width="294" height="70" rx="6"/><text class="grp" x="340" y="50">the page: 8 objects</text><text class="lbl small" x="340" y="67">{wa, wb, pa, pb, fa, fb, cl, root}: 8 fields</text><text class="lbl small" x="340" y="82">read from 5 arrays and 3 tables, each tile</text><rect class="fb fcross" x="330" y="118" width="294" height="56" rx="6"/><text class="grp" x="340" y="136">crossing in: checked, not copied</text><text class="lbl small" x="340" y="153">64 fields’ types; the array as a segment</text><rect class="fb fcomp" x="330" y="190" width="294" height="86" rx="6"/><text class="grp" x="340" y="208">Water.down, compiled: map</text><text class="lbl small" x="340" y="225">for each tile: a record “still”, then</text><text class="lbl small" x="340" y="240">the tests, each read behind a guard;</text><text class="lbl small" x="340" y="255">an answer record where water moves</text><rect class="fb fcross" x="330" y="292" width="294" height="56" rx="6"/><text class="grp" x="340" y="310">crossing out: checked; memo links</text><text class="lbl small" x="340" y="327">24 fields’ types; a symbol link each way</text><rect class="fb fpage" x="330" y="364" width="294" height="70" rx="6"/><text class="grp" x="340" y="382">the page: written back</text><text class="lbl small" x="340" y="399">16 floats into wat, every tile’s, moved</text><text class="lbl small" x="340" y="414">or not; the blocks round it woken</text><line class="arrow" x1="477" y1="102" x2="477" y2="116"/><line class="arrow" x1="477" y1="174" x2="477" y2="188"/><line class="arrow" x1="477" y1="276" x2="477" y2="290"/><line class="arrow" x1="477" y1="348" x2="477" y2="362"/><text class="mut small" x="16" y="458">Across is the same in both, with 10 cells of 7 fields (the block’s 8 and one either side) and answers of 2.</text><rect class="fb fpage" x="16" y="478" width="14" height="14" rx="3"/><text class="mut small" x="36" y="489">the page (world/app.js)</text><rect class="fb fcross" x="216" y="478" width="14" height="14" rx="3"/><text class="mut small" x="236" y="489">the converters</text><rect class="fb fcomp" x="416" y="478" width="14" height="14" rx="3"/><text class="mut small" x="436" y="489">the compiled Water.hz</text><text class="mut small" x="16" y="514">A call for each awake block’s row, each pass: 4,143 calls a step in the state measured (figure 7).</text></svg>
+<figcaption>Figure 4. An illustration: one row of one awake block in the pass down, in the page’s JavaScript (left) and through <code>Water.hz</code> (right), as Gnome world 0.0.163 does it. The colours are the places the profile in figure 8 times.</figcaption>
+</figure>
+<h3 id="down-a-map">Down: a map<a class="anchor" href="#down-a-map" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="down-a-map" title="copy this section's address">copy link</button></h3>
+<pre class="code">let down : [(wa = Float, wb = Float, pa = Float, pb = Float, fa = Float, fb = Float, cl = Float, root = Int)]
+           -&gt; [(wa = Float, wb = Float, moved = Bool)] = fun ts -&gt;
+  map(ts, fun t -&gt;
+    let still = (wa = t.wa, wb = t.wb, moved = false) in
+    if t.wa &lt;=. 0.0005 || t.pa &lt;=. 0. || t.pb &lt;=. 0. then still
+    else (let free = (t.wa -. t.cl) *. t.pa in
+      if free &lt;=. 0. then still
+      else (let room = (1. -. t.wb) *. t.pb in
+        if room &lt;=. 0.0001 then still
+        else (let kk = lesser(t.fa, t.fb) *. (if t.root &gt; 0 then 1. +. float_of_int(t.root) *. 1.5 else 1.) in
+          let k = (if kk &lt;. 1. then kk else 1.) in
+          let fk = free *. k in
+          let qv = (if fk &lt;. room then fk else room) in
+          (wa = f32(t.wa -. qv /. t.pa), wb = f32(t.wb +. qv /. t.pb), moved = qv &gt;. 0.001)))))</pre>
+<p><b>The tests and arithmetic are the JavaScript’s, line for line; what differs is what goes in and comes out.</b> Every tile handed over gets an answer, a new record, where the JavaScript writes nothing for a tile whose water does not move; and the record <code>still</code> is made before the first test, for every tile, since a <code>let</code> is evaluated where it stands. There is no 32-bit array in Hazel, so <code>f32</code> rounds an answer to 24 bits of mantissa as the page’s array would, by Veltkamp’s split (<code>t = x × 536870913; t − (t − x)</code>), which gave the same as <code>Math.fround</code> on 25 million amounts of these kinds.</p>
+<h3 id="across-a-walk-with-two-lists">Across: a walk with two lists<a class="anchor" href="#across-a-walk-with-two-lists" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="across-a-walk-with-two-lists" title="copy this section's address">copy link</button></h3>
+<p><b><code>across</code> cannot write a tile’s water in place, so it walks the row as two lists, the tiles done (nearest first) and the tiles to come, and remakes the tiles each move changes.</b> A giving tile gives to the head of the tiles to come and to the head of the tiles done, each a new record in a new cell; the tile itself goes onto the tiles done as a new record. At the end the tiles done are the row backwards, and <code>backward</code> turns them round.</p>
+<figure class="fig"><svg viewBox="0 0 640 412" role="img" aria-label="Across in Hazel: one tile’s turn, before and after, as two lists; the cells it makes new, and the records it makes and drops"><text class="grp" x="16" y="30">Before x’s turn: the tiles done, nearest first, and the tiles to come</text><text class="mut small" x="16" y="57">done</text><text class="mut small" x="596" y="57">rest</text><rect class="cell nb" x="226" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="249.0" y="57" text-anchor="middle">z</text><line class="arrow" x1="226" y1="53" x2="208" y2="53"/><rect class="cell" x="160" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="183.0" y="57" text-anchor="middle">…</text><line class="arrow" x1="160" y1="53" x2="142" y2="53"/><rect class="cell" x="94" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="117.0" y="57" text-anchor="middle">…</text><rect class="cell me" x="296" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="319.0" y="57" text-anchor="middle">x</text><rect class="cell nb" x="366" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="389.0" y="57" text-anchor="middle">y</text><line class="arrow" x1="412" y1="53" x2="430" y2="53"/><rect class="cell" x="432" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="455.0" y="57" text-anchor="middle">…</text><line class="arrow" x1="478" y1="53" x2="496" y2="53"/><rect class="cell" x="498" y="40" width="46" height="26" rx="4"/><text class="lbl small" x="521.0" y="57" text-anchor="middle">…</text><text class="lbl small" x="140" y="96">x gives 1, to y, then 2, to z; nothing is written in place:</text><text class="grp" x="16" y="126">After: three new records, each in a new cell; z and y are left for the collector</text><text class="mut small" x="16" y="153">done</text><text class="mut small" x="596" y="153">rest</text><rect class="cell new" x="226" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="249.0" y="153" text-anchor="middle">x′</text><line class="arrow" x1="226" y1="149" x2="208" y2="149"/><rect class="cell new" x="160" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="183.0" y="153" text-anchor="middle">z′</text><line class="arrow" x1="160" y1="149" x2="142" y2="149"/><rect class="cell" x="94" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="117.0" y="153" text-anchor="middle">…</text><rect class="cell new" x="366" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="389.0" y="153" text-anchor="middle">y′</text><line class="arrow" x1="412" y1="149" x2="430" y2="149"/><rect class="cell" x="432" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="455.0" y="153" text-anchor="middle">…</text><line class="arrow" x1="478" y1="149" x2="496" y2="149"/><rect class="cell" x="498" y="136" width="46" height="26" rx="4"/><text class="lbl small" x="521.0" y="153" text-anchor="middle">…</text><text class="grp" x="16" y="208">Made and dropped on the way, seven more:</text><rect class="cell tmp" x="16" y="218" width="81" height="26" rx="4"/><text class="mut small" x="56" y="235" text-anchor="middle">x’s ground</text><rect class="cell tmp" x="103" y="218" width="81" height="26" rx="4"/><text class="mut small" x="143" y="235" text-anchor="middle">y’s ground</text><rect class="cell tmp" x="190" y="218" width="81" height="26" rx="4"/><text class="mut small" x="230" y="235" text-anchor="middle">give’s answer</text><rect class="cell tmp" x="277" y="218" width="81" height="26" rx="4"/><text class="mut small" x="317" y="235" text-anchor="middle">the move’s</text><rect class="cell tmp" x="364" y="218" width="81" height="26" rx="4"/><text class="mut small" x="404" y="235" text-anchor="middle">z’s ground</text><rect class="cell tmp" x="451" y="218" width="81" height="26" rx="4"/><text class="mut small" x="491" y="235" text-anchor="middle">give’s answer</text><rect class="cell tmp" x="538" y="218" width="81" height="26" rx="4"/><text class="mut small" x="578" y="235" text-anchor="middle">the move’s</text><text class="mut small" x="16" y="262">A tile’s ground: its pores, flow, roots and whether it is open. A move’s answer: the water, the list, moved.</text><rect class="fb fcomp" x="16" y="284" width="608" height="88" rx="6"/><text class="grp" x="28" y="306">A tile that gives to a tile either side: 13 new objects. Any other tile: 1, its cell on done.</text><text class="lbl small" x="28" y="326">And for every tile: a record from the first map, a segment object each step along the mapped list,</text><text class="lbl small" x="28" y="342">and a record and a cell from backward, which turns done the right way round at the end.</text><text class="mut small" x="28" y="360">The page’s loop makes none: it writes two numbers into wat.</text><rect class="cell new" x="16" y="386" width="22" height="16" rx="3"/><text class="mut small" x="44" y="398">new</text><rect class="cell nb" x="90" y="386" width="22" height="16" rx="3"/><text class="mut small" x="118" y="398">a neighbour of x, given to</text><rect class="cell tmp" x="290" y="386" width="22" height="16" rx="3"/><text class="mut small" x="318" y="398">made, used once, dropped</text></svg>
+<figcaption>Figure 5. An illustration of <code>across</code> in <code>Water.hz</code>: a tile’s turn, and the objects it makes, counted from the compiled code (Gnome world 0.0.163’s <code>rules-aot.json</code>).</figcaption>
+</figure>
+<h3 id="what-hazel-jit-makes-of-it">What hazel-jit makes of it<a class="anchor" href="#what-hazel-jit-makes-of-it" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="what-hazel-jit-makes-of-it" title="copy this section's address">copy link</button></h3>
+<p><b>Compiled, <code>down</code>’s function of a tile is JavaScript of the same shape: the same tests and arithmetic on numbers, a plain object for each record; but each field read goes through a guard, and each function counts a step.</b> Here is the compiled function of a tile, from Gnome world’s <code>rules-aot.json</code>, its names shortened, the guard of the first read written out and the rest written <code>⟨t.wa⟩</code>:</p>
+<pre class="code">(a) =&gt; {
+  if (--$R.fuel &lt; 0 || (($R.fuel &amp; 16383) === 0 &amp;&amp; performance.now() &gt; $R.deadline)) $R.out();   // a step counted
+  let t, still, free, room, kk, k, fk, qv;
+  return (t = a,
+    still = {"wa": (t !== null &amp;&amp; typeof t === "object" &amp;&amp; t["wa"] !== undefined &amp;&amp; t.$h === undefined
+                    ? t["wa"] : $R.dot(t, "wa")),                // a guarded read
+             "wb": ⟨t.wb⟩, "moved": false},                       // made for every tile
+    (⟨t.wa⟩ &lt;= 0.0005 || (⟨t.pa⟩ &lt;= 0 || ⟨t.pb⟩ &lt;= 0)) ? still
+    : (free = (⟨t.wa⟩ - ⟨t.cl⟩) * ⟨t.pa⟩, free &lt;= 0 ? still
+    : (room = (1 - ⟨t.wb⟩) * ⟨t.pb⟩, room &lt;= 0.0001 ? still
+    : (kk = lesser.$d(⟨t.fa⟩, ⟨t.fb⟩) * (⟨t.root⟩ &gt; 0 ? 1 + $R.b["float_of_int"](⟨t.root⟩) * 1.5 : 1), …
+       {"wa": f32(⟨t.wa⟩ - qv / ⟨t.pa⟩), "wb": f32(⟨t.wb⟩ + qv / ⟨t.pb⟩), "moved": qv &gt; 0.001}))))); }</pre>
+<p>The guard is how compiled code reads a field without knowing the value’s type: a record is a plain object, but a value of another shape (a tuple read by label, a list cell) is read by the runtime’s <code>$R.dot</code>. The whole <code>Water</code> module has 89 guarded reads and 9 step counts. <code>across</code>’s <code>walk</code> and <code>backward</code> call themselves in tail position, so each is a loop (<code>for (;;)</code>), but a turn of the loop still counts a step, and each step along the mapped list makes a new segment object (<code>$R.tls</code>). And since <code>walk</code> and <code>backward</code> are defined inside <code>across</code>, each call of <code>across</code> makes them anew: four functions (each with its direct form) and two arrays of what they close over, three properties set on each wrapper (<code>$R.fn</code>).</p>
+
+<h2 id="measured">4. The jit against JavaScript<a class="anchor" href="#measured" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="measured" title="copy this section's address">copy link</button></h2>
+<p><b>On a GitHub runner, after the save check’s tour, a step of the water took 0.235 ms in the page’s JavaScript and 4.63 ms through <code>Water.hz</code> compiled: 19.7 times as long.</b> That is 1.4% of a 60 fps frame’s 16.7 ms against 28%. Two save checks on other tours, 0.0.162’s and 0.0.163’s, measured 30.8 and 24.6 times; the ratio moves with how much of the world is awake and how wet it is, and with the runner.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">run</th><th class="l">Gnome world</th><th class="l">the state</th><th>JavaScript</th><th>Water.hz, compiled</th><th>×</th></tr></thead><tbody>
+<tr><td class="l">world save check 46275371392</td><td class="l">0.0.162</td><td class="l">after its tour</td><td>0.175 ms</td><td>5.39 ms</td><td>30.8</td></tr>
+<tr><td class="l">world save check 46312132638</td><td class="l">0.0.163</td><td class="l">after its tour, 20,700 steps</td><td>0.36 ms</td><td>8.86 ms</td><td>24.6</td></tr>
+<tr><td class="l">water profile 46313894938</td><td class="l">0.0.163</td><td class="l">after its tour, 14,400 steps</td><td>0.235 ms</td><td>4.63 ms</td><td>19.7</td></tr>
+</tbody></table></div>
+<p class="note">Each is <code>WorldTest.waterSame(20)</code>: 20 steps of the passes from one state, the state put back after each way. The save checks’ are one round each; the profile’s the median of 9.</p>
+<h3 id="four-versions-one-step">Four versions, one step<a class="anchor" href="#four-versions-one-step" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="four-versions-one-step" title="copy this section's address">copy link</button></h3>
+<p><b>Between the page’s loop and the compiled Hazel, two versions in JavaScript split the gap, each behind the same per-block calls and each giving every tile’s water to the bit.</b> The second is plain JavaScript behind the calls: each tile’s arithmetic on the objects the page hands over, answers in new objects; it is what the calls cost with nothing else behind them. The third is <code>Water.hz</code> written by hand in JavaScript, shape for shape: a record for each tile (and <code>still</code> made before the tests), <code>across</code>’s row as a linked list walked with two lists, new records and cells for each change, turned round at the end, <code>f32</code> by Veltkamp’s split; without guards, step counts or converters.</p>
+<figure class="fig"><svg viewBox="0 0 640 330" role="img" aria-label="The water, a step, four ways: medians with the fastest and slowest of 9 rounds"><line class="grid" x1="250.0" y1="26" x2="250.0" y2="232"/><text class="mut small" x="250.0" y="250" text-anchor="middle">0 ms</text><line class="grid" x1="306.957928802589" y1="26" x2="306.957928802589" y2="232"/><text class="mut small" x="306.957928802589" y="250" text-anchor="middle">1 ms</text><line class="grid" x1="363.915857605178" y1="26" x2="363.915857605178" y2="232"/><text class="mut small" x="363.915857605178" y="250" text-anchor="middle">2 ms</text><line class="grid" x1="420.873786407767" y1="26" x2="420.873786407767" y2="232"/><text class="mut small" x="420.873786407767" y="250" text-anchor="middle">3 ms</text><line class="grid" x1="477.83171521035604" y1="26" x2="477.83171521035604" y2="232"/><text class="mut small" x="477.83171521035604" y="250" text-anchor="middle">4 ms</text><line class="grid" x1="534.789644012945" y1="26" x2="534.789644012945" y2="232"/><text class="mut small" x="534.789644012945" y="250" text-anchor="middle">5 ms</text><text class="grp" x="8" y="48">1</text><text class="lbl small" x="24" y="40">the page’s JavaScript (waterPasses)</text><rect class="bar-js" x="250" y="32" width="13.4" height="20"/><line class="whisk" x1="262.8" y1="42" x2="270.8" y2="42"/><text class="lbl small" x="269.4" y="28">0.235 ms</text><text class="grp" x="8" y="98">2</text><text class="lbl small" x="24" y="90">plain JavaScript</text><text class="mut small" x="24" y="105">behind the page’s per-block calls</text><rect class="bar-plain" x="250" y="82" width="82.9" height="20"/><line class="whisk" x1="328.9" y1="92" x2="526.5" y2="92"/><text class="lbl small" x="338.9" y="78">1.46 ms, 6.2×</text><text class="grp" x="8" y="148">3</text><text class="lbl small" x="24" y="140">Water.hz written by hand in JavaScript,</text><text class="mut small" x="24" y="155">behind the page’s per-block calls</text><rect class="bar-shaped" x="250" y="132" width="209.0" height="20"/><line class="whisk" x1="390.7" y1="142" x2="628.0" y2="142"/><text class="lbl small" x="465.0" y="128">3.67 ms, 15.6×</text><text class="grp" x="8" y="198">4</text><text class="lbl small" x="24" y="190">Water.hz compiled by hazel-jit,</text><text class="mut small" x="24" y="205">behind the page’s per-block calls</text><rect class="bar-hazel" x="250" y="182" width="264.0" height="20"/><line class="whisk" x1="491.5" y1="192" x2="628.0" y2="192"/><text class="lbl small" x="520.0" y="178">4.63 ms, 19.7×</text><text class="mut small" x="8" y="272">The steps between: 2 − 1 = 1.22 ms, the calls and the objects they take; 3 − 2 = 2.21 ms, Hazel’s</text><text class="mut small" x="8" y="287">shape of the rules; 4 − 3 = 0.96 ms, what compiling adds to that shape.</text><text class="mut small" x="8" y="302">Bars: the median of 9 rounds of 20 steps from one state; lines: the fastest to the slowest round</text><text class="mut small" x="8" y="317">(cut at the edge).</text></svg>
+<figcaption>Figure 6. Gnome world 0.0.163, its rules compiled ahead of time (<code>rules-aot.json</code>, fa3c219b49), on a GitHub runner (Intel Xeon 6975P-C, Chrome 158, headless), run 46313894938: the water’s two passes a step, four ways, after the save check’s tour. Every round of every way gave every tile’s water and every block’s waking the same as the passes of 0.0.149.</figcaption>
+</figure>
+<h3 id="what-the-calls-hand-over">What the calls hand over<a class="anchor" href="#what-the-calls-hand-over" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="what-the-calls-hand-over" title="copy this section's address">copy link</button></h3>
+<p><b>A step, the Hazel path made 4,143 calls and handed over 16,566 tiles to <code>down</code> and 20,698 cells to <code>across</code>; the page’s loop stops at its first test for 45% of those tiles, and gets past every test for 23%.</b> Water moved more than a thousandth of a tile at 230 tiles going down and 78 going across.</p>
+<figure class="fig"><svg viewBox="0 0 640 272" role="img" aria-label="A step: the tiles handed over, the tiles the page’s loop does more than look at, and the tiles whose water moves enough to wake"><text class="grp" x="8" y="32">down</text><rect class="cwh" x="100" y="24" width="240.1" height="16"/><text class="lbl small" x="346.1" y="36">16,566 tiles handed over</text><rect class="cdry" x="100" y="46" width="108.0" height="16"/><text class="lbl small" x="214.0" y="58">7,452 dry: the loop stops at once</text><rect class="cwork" x="100" y="68" width="56.2" height="16"/><text class="lbl small" x="162.2" y="80">3,877 past every test: q</text><rect class="cmov" x="100" y="90" width="3.3" height="16"/><text class="lbl small" x="109.3" y="102">230 moved more than 0.001</text><text class="grp" x="8" y="138">across</text><rect class="cwh" x="100" y="130" width="300.0" height="16"/><text class="lbl small" x="406.0" y="142">20,698 cells handed over</text><rect class="cwork" x="100" y="152" width="79.6" height="16"/><text class="lbl small" x="185.6" y="164">5,494 tiles that give</text><rect class="cmov" x="100" y="174" width="1.5" height="16"/><text class="lbl small" x="107.5" y="186">78 moved more than 0.001</text><text class="mut small" x="8" y="214">A step, the mean of 20 from the state measured: 2,071 calls of down, 2,072 of across</text><text class="mut small" x="8" y="229">(about 259 awake blocks of 2,912).</text></svg>
+<figcaption>Figure 7. Gnome world 0.0.163, run 46313894938, the same state as figure 6: what the Hazel path hands over in a step, and what the page’s own loop does with the same tiles (counted behind the calls, with the page’s tests).</figcaption>
+</figure>
+<h3 id="where-the-hazel-path-s-time-goes">Where the Hazel path’s time goes<a class="anchor" href="#where-the-hazel-path-s-time-goes" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="where-the-hazel-path-s-time-goes" title="copy this section's address">copy link</button></h3>
+<p><b>A CPU profile of the Hazel path puts 1.71 ms of its 4.84 ms a step in the page’s own code, 1.59 ms in the compiled <code>Water.hz</code>, 0.94 ms in the converters and 0.59 ms in the runtime; the collector takes 0.89 ms more.</b> The page’s share (35%) is making the objects it hands over, reading the answers and writing them back; the converters’ (19%) is checking each field and keeping the memo’s links (0.55 ms); the runtime’s (12%) is walking and mapping lists, most of it <code>tls</code> (0.36 ms), a new segment object for each step along a list.</p>
+<figure class="fig"><svg viewBox="0 0 640 445" role="img" aria-label="The Hazel path’s time a step, by place and by function, from a CPU profile"><text class="grp" x="16" y="18">A step of the Hazel path: 4.84 ms in its functions, and the collector’s 0.89 ms</text><rect class="ppage" x="16.0" y="30" width="155.3" height="24"/><rect class="pcomp" x="171.3" y="30" width="144.9" height="24"/><rect class="pcross" x="316.2" y="30" width="85.5" height="24"/><rect class="prt" x="401.7" y="30" width="53.4" height="24"/><rect class="pgc" x="461.1" y="30" width="74.6" height="24"/><rect class="ppage" x="16" y="66" width="12" height="12"/><text class="lbl small" x="34" y="76">the page: 1.71 ms</text><rect class="pcomp" x="226" y="66" width="12" height="12"/><text class="lbl small" x="244" y="76">the compiled Water.hz: 1.59 ms</text><rect class="pcross" x="436" y="66" width="12" height="12"/><text class="lbl small" x="454" y="76">the converters: 0.94 ms</text><rect class="prt" x="16" y="86" width="12" height="12"/><text class="lbl small" x="34" y="96">the runtime: 0.59 ms</text><rect class="pgc" x="226" y="86" width="12" height="12"/><text class="lbl small" x="244" y="96">the collector: 0.89 ms</text><text class="grp" x="16" y="136">By function, ms a step</text><text class="lbl small" x="16" y="159">walk (across’s loop)</text><rect class="pcomp" x="250" y="149" width="260.0" height="13"/><text class="mut small" x="516.0" y="160">0.58</text><text class="lbl small" x="16" y="178">across’s first map, a tile</text><rect class="pcomp" x="250" y="168" width="97.7" height="13"/><text class="mut small" x="353.7" y="179">0.22</text><text class="lbl small" x="16" y="197">down’s map, a tile</text><rect class="pcomp" x="250" y="187" width="96.8" height="13"/><text class="mut small" x="352.8" y="198">0.22</text><text class="lbl small" x="16" y="216">across</text><rect class="pcomp" x="250" y="206" width="96.6" height="13"/><text class="mut small" x="352.6" y="217">0.21</text><text class="lbl small" x="16" y="235">backward</text><rect class="pcomp" x="250" y="225" width="72.5" height="13"/><text class="mut small" x="328.5" y="236">0.16</text><text class="lbl small" x="16" y="254">give</text><rect class="pcomp" x="250" y="244" width="64.5" height="13"/><text class="mut small" x="320.5" y="255">0.14</text><text class="lbl small" x="16" y="273">the rest</text><rect class="pcomp" x="250" y="263" width="28.4" height="13"/><text class="mut small" x="284.4" y="274">0.06</text><text class="lbl small" x="16" y="292">$mo: the answer’s memo link</text><rect class="pcross" x="250" y="282" width="180.5" height="13"/><text class="mut small" x="436.5" y="293">0.40</text><text class="lbl small" x="16" y="311">each element’s check</text><rect class="pcross" x="250" y="301" width="133.1" height="13"/><text class="mut small" x="389.1" y="312">0.30</text><text class="lbl small" x="16" y="330">$mi: the argument’s memo</text><rect class="pcross" x="250" y="320" width="67.8" height="13"/><text class="mut small" x="323.8" y="331">0.15</text><text class="lbl small" x="16" y="349">IN, the arguments</text><rect class="pcross" x="250" y="339" width="31.4" height="13"/><text class="mut small" x="287.4" y="350">0.07</text><text class="lbl small" x="16" y="368">OUT, the answer</text><rect class="pcross" x="250" y="358" width="9.9" height="13"/><text class="mut small" x="265.9" y="369">0.02</text><text class="lbl small" x="16" y="387">tls: a list’s next segment</text><rect class="prt" x="250" y="377" width="161.0" height="13"/><text class="mut small" x="417.0" y="388">0.36</text><text class="lbl small" x="16" y="406">ln_map: map over a list</text><rect class="prt" x="250" y="396" width="83.3" height="13"/><text class="mut small" x="339.3" y="407">0.19</text><text class="lbl small" x="16" y="425">the rest</text><rect class="prt" x="250" y="415" width="19.8" height="13"/><text class="mut small" x="275.8" y="426">0.04</text></svg>
+<figcaption>Figure 8. Gnome world 0.0.163, run 46313894938, the same state: a CPU profile of 8 rounds of 20 steps of the Hazel path (Chrome’s sampling profiler, a sample each 50 µs), each sample’s time put to the function it was in, a step. A function the compiled code inlined is counted in its own place. The collector’s time is not in any function. The JavaScript passes timed alongside make nothing; <code>waterSame</code> copies the world’s water four times a round; the Hazel path makes about 250,000 objects a step (counted from the compiled code and figure 7), so most of the collector’s work is likely the path’s.</figcaption>
+</figure>
+<p><b>The calls alone, on the very inputs the path handed over, take 2.96 ms a step compiled, 1.49 ms written by hand in Hazel’s shape and 0.71 ms in plain JavaScript.</b> A call of <code>down</code> on eight tiles takes 0.34 µs compiled against 0.15 µs plain; a call of <code>across</code> on ten cells 1.09 µs against 0.19 µs (0.56 µs by hand in Hazel’s shape). The rest of each way’s time is the page making the objects and writing back, and the collector.</p>
+
+<h2 id="why">5. What makes the gap<a class="anchor" href="#why" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="why" title="copy this section's address">copy link</button></h2>
+<p><b>The Hazel path works on every tile it is handed, where the page’s loop works only where there is water; and it makes new values, where the loop writes four bytes in place.</b> The arithmetic is the same, and costs next to nothing either way: <code>f32</code> and <code>lesser</code> together take 0.04 ms of the 4.63 ms. The gap is in five differences.</p>
+<ol>
+<li><b>Work for each tile handed over, not for each tile with water.</b> The page’s loop leaves a dry tile after one read and one comparison (45% of the tiles in awake blocks going down). The Hazel path pays for every tile of every awake block: an object of eight fields made by the page, its fields checked crossing in, a record (<code>still</code>) made by the compiled code, its answer checked crossing out, and two floats written back, moved or not.</li>
+<li><b>A call for each block’s row.</b> 4,143 calls a step, each with its fixed costs: the arguments gathered, the converters entered, the memo looked up on the page’s array and linked on the answer (<code>$mi</code> and <code>$mo</code>, 0.55 ms a step together), a <code>try</code> round the call for the slow path. With plain JavaScript behind the same calls, rung 2 of figure 6, the calls and their objects take 1.22 ms, 28% of the gap.</li>
+<li><b>Values, not places.</b> Hazel has no array to write into; a step of <code>Water.hz</code> makes its answers as new values. Going down, that is a record or two a tile; going across, 13 objects for each tile that gives and one for each that does not, a segment object each step along the mapped list, and a record and a cell for each tile turned round at the end. In all, about 250,000 objects a step. Written by hand in JavaScript with the same shape, rung 3, that costs 2.21 ms more, 50% of the gap; and collecting the objects is likely most of the collector’s 0.89 ms.</li>
+<li><b>What compiling adds to the shape.</b> Each field read goes through a guard; each call and each turn of a loop counts a step against the fuel; a list’s next segment is made by the runtime (<code>$R.tls</code>); the converters check each field. And <code>across</code> makes its two helpers, closures, on each of its 2,072 calls a step. Over the same shape written by hand, rung 4, that is 0.96 ms, 22% of the gap.</li>
+<li><b>The layout of the data.</b> The page keeps the world in typed arrays, a kind of ground in a byte and its properties in tables of ten; the Hazel path gets the same facts copied into each tile’s object, eight numbers where the loop reads what it needs. This is part of rungs 2 and 3: the page reads five arrays and three tables to make each object, needed or not.</li>
+</ol>
+<p><b>Where this points.</b> The first two differences are the interface’s, and the page could pay less for them by calling once for a whole row or for all the awake blocks, and by handing over only the tiles with water. The third is Hazel’s: a pass that updates a row in place needs a mutable array, or a compiler that sees a list made and consumed in one place and keeps it as an array. The fourth is the compiler’s, and two trials already address parts of it: counting steps only where a run can be long (<code>trial/911-jit-costs</code>, not merged), and dropping guards where types show a value is a record (<a href="../072/"><code class="ref"><b>^report(</b>72<b>)</b></code></a>, next steps). None of these is done here: this report measures the water as Gnome world 0.0.163 runs it.</p>
+
+<h2 id="method">6. How this was measured<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p><b>Every number above but the two save checks’ is from one run on one GitHub runner: Gnome world as the page runs it, driven over Chrome’s DevTools protocol, in the state the save check’s tour leaves.</b></p>
+<div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
+<tr><td>Gnome world 0.0.163</td><td>hazeljs-examples main 9cd6ecc. Its rules from <code>world/rules-aot.json</code>, compiled ahead of time by hazel-jit with build.hazel.org/hazeljs at fa3c219b49 (2026-11-29 14:54 UTC, the world aot job): the page’s <code>?water=hazel</code> path, as a player would run it.</td></tr>
+<tr><td>The profile job</td><td>hazeljs-examples <code>trial/914-water-profile</code> c275a0a: 0.0.163 and three new files, <code>node/water-profile.mjs</code>, <code>node/water-profile-page.js</code> and <code>.github/workflows/water-profile.yml</code>; nothing of the page changed. Run 46313894938: Intel Xeon 6975P-C, Node 22.23.5, Chrome 158 headless.</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>The state</b>: the save check’s tour (the girl, the speed run digging), 14,400 steps until it had dug 150 tiles, found things and gems, felled a tree and it rained; the world as it was then.</li>
+<li><b>The ladder</b> (figure 6): each way swapped in as the rules’ <code>water_down</code> and <code>water_across</code> behind the page’s own <code>waterPassesHazel</code>, then <code>WorldTest.waterSame(20)</code>, which runs 20 steps of the passes of 0.0.149, of the page’s and of the way, from the same state, puts the state back after each, and compares every tile’s water and every block’s waking. 9 rounds, the four ways in turn in each; medians, with the fastest and slowest round.</li>
+<li><b>The census</b> (figure 7): a round with plain JavaScript behind the calls, counting what each call is handed and how far the page’s tests get for each tile; and the inputs kept for <b>the calls alone</b>, each way over all of them, the median of 7.</li>
+<li><b>The profile</b> (figure 8): Chrome’s sampling profiler at 50 µs over 8 rounds of <code>waterSame(20)</code> with the compiled rules; a sample counted to the Hazel path when <code>waterPassesHazel</code> is on its stack, and placed by its own function: the page’s script, a converter (each function’s wrapper in <code>rules-aot.json</code>), the runtime, or the compiled program (named by where each function starts in the saved program). The profile’s own cost makes its step a little longer than the ladder’s (4.84 ms against 4.63).</li>
+<li><b>The illustrations</b> (figures 1 to 5) are drawn from the code, with made-up amounts; the counts of objects in figure 5 are read from the compiled code.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/073/data"><code>073/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 73,
+ "title": "The Water, a Step",
+ "blurb": "Gnome world’s water seeps down and spreads across its ground, an awake block of tiles at a time. Compiled by hazel-jit, Water.hz takes 19.7 times the page’s JavaScript a step (20 to 31 times over three runs). Four versions, every tile’s water the same to the bit, split the gap: 28% is handing each block’s row over as fresh objects, 50% is Hazel’s shape of the rules (a new record for each tile, a row as a list), 22% is what compiled code adds to that shape written by hand.",
+ "builds": {
+  "gnome": "Gnome world 0.0.163 (hazeljs-examples main 9cd6ecc), its rules from world/rules-aot.json, compiled ahead of time by hazel-jit with build.hazel.org/hazeljs at fa3c219b49 (2026-11-29 14:54 UTC); the page's ?water=hazel path",
+  "profile": "hazeljs-examples trial/914-water-profile c275a0a: 0.0.163 and node/water-profile.mjs, node/water-profile-page.js, .github/workflows/water-profile.yml; nothing of the page changed"
+ },
+ "runs": {
+  "profile": "water-profile.yml run 46313894938 (Intel Xeon 6975P-C, Chrome 158 headless)",
+  "save-0.0.162": "world-save.yml run 46275371392",
+  "save-0.0.163": "world-save.yml run 46312132638"
+ },
+ "files": [
+  "data/meta.json",
+  "data/tables.json",
+  "data/water-profile.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "1. The water, a step",
+   "section_id": "overview",
+   "columns": [
+    "ground",
+    "pores",
+    "flow (a step)",
+    "clings"
+   ],
+   "rows": [
+    [
+     "open (air)",
+     "1.00",
+     "0.900",
+     "0"
+    ],
+    [
+     "sand and gravel",
+     "0.35",
+     "0.035",
+     "0.08"
+    ],
+    [
+     "soil",
+     "0.45",
+     "0.010",
+     "0.30"
+    ],
+    [
+     "sandstone",
+     "0.22",
+     "0.005",
+     "0.15"
+    ],
+    [
+     "limestone",
+     "0.15",
+     "0.018",
+     "0.10"
+    ],
+    [
+     "clay, shale, granite, masonry, timber",
+     "0",
+     "0",
+     "0"
+    ]
+   ]
+  },
+  {
+   "section": "4. The jit against JavaScript",
+   "section_id": "measured",
+   "columns": [
+    "run",
+    "Gnome world",
+    "the state",
+    "JavaScript",
+    "Water.hz, compiled",
+    "×"
+   ],
+   "rows": [
+    [
+     "world save check 46275371392",
+     "0.0.162",
+     "after its tour",
+     "0.175 ms",
+     "5.39 ms",
+     "30.8"
+    ],
+    [
+     "world save check 46312132638",
+     "0.0.163",
+     "after its tour, 20,700 steps",
+     "0.36 ms",
+     "8.86 ms",
+     "24.6"
+    ],
+    [
+     "water profile 46313894938",
+     "0.0.163",
+     "after its tour, 14,400 steps",
+     "0.235 ms",
+     "4.63 ms",
+     "19.7"
+    ]
+   ]
+  },
+  {
+   "section": "6. How this was measured",
+   "section_id": "method",
+   "columns": [
+    "build",
+    "what it is"
+   ],
+   "rows": [
+    [
+     "Gnome world 0.0.163",
+     "hazeljs-examples main 9cd6ecc. Its rules from world/rules-aot.json, compiled ahead of time by hazel-jit with build.hazel.org/hazeljs at fa3c219b49 (2026-11-29 14:54 UTC, the world aot job): the page’s ?water=hazel path, as a player would run it."
+    ],
+    [
+     "The profile job",
+     "hazeljs-examples trial/914-water-profile c275a0a: 0.0.163 and three new files, node/water-profile.mjs, node/water-profile-page.js and .github/workflows/water-profile.yml; nothing of the page changed. Run 46313894938: Intel Xeon 6975P-C, Node 22.23.5, Chrome 158 headless."
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/073/data"
+}
+</script>
+<!-- report-data: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-badge { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  .hl-badge[hidden] { display: none; }
+  @media print { .hl-badge, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"88gpwa":["0cd1b9f7-48fe-4816-bec6-ef95352a75ee"],"1nki49k":["64f3f7c0-f71b-4600-9d4a-a84c6b877a11"],"sdg2kc":["d274ff43-b091-41d4-9585-34c3f9025814"],"kyjvow":["2a0b1202-f7a9-400c-ba10-8869cf519b27"],"1s9zqt0":["6b0ce5ce-fd4f-4f56-ae3b-a4b7ce6adf9d"],"188ls6g":["6dfa3f78-ab47-4f5c-8d99-c593257d8d7c"],"1a3rx9c":["7ff639eb-8a90-4c92-844d-5ac7274cb48f"],"1bmv3kj":["27aa4901-d833-41fb-ace8-e483c68dbf30"],"gthzic":["93764148-a95a-465c-bb17-f89774f5352c"],"5bmoli":["f57dd6b9-a094-4e5c-9acc-cc6d0bf6be19"],"1rikfl6":["a5a42a5e-f6ce-49be-9b6e-760956373b4a"],"ht2l05":["0da4c5d7-052b-4d53-9e0b-0dabae5700fb"],"gomzrq":["e44fb1ee-5d0f-4ad4-9001-c2c84c424e61"],"1jyqktq":["2a018cf3-c9cd-4fa9-b417-1770afb63701"],"1g6rc14":["fe3cb4b2-2f29-4cd9-ad92-036f321d57b2"],"162xd65":["e1b3a5a5-568c-45bf-b073-a6fdf14bef47"],"fzmofa":["1efcfc43-f078-4505-832d-a1f660c7c3bb"],"1notapg":["78d72449-b435-450e-9802-beae2590a02e"],"m1vjys":["e6cb0c2a-0636-4c07-b799-57c525d215c9"],"1icst4o":["9ce618a6-b66e-47c6-9f07-ee7a6b426405"],"hrt6ka":["5fd695b3-ebc7-4579-b1eb-91758c0e896a"],"1rh2se8":["6a1106a5-05db-43a2-93c2-5ba6e587049d"],"10krmp3":["7a03d6da-70b8-4fcf-aff4-436eeb61381a"],"1uwujmo":["e04ab065-cda9-4367-8ca9-1cabb00d7717"],"tqb73e":["319788c6-f6c2-4f73-a632-6c108bbb0b8e"],"fwtvqx":["43e2c579-a231-49f4-ab0f-e0be9365aaa9"],"3jdzbc":["07fb02df-c102-4049-95d2-8f09ef7804b2"],"16hbv66":["9a410c0f-1f81-41fb-8bf1-92a4789c1b81"],"b2yril":["15d9feb1-81e1-419a-9069-f7cf1d86e1a7"],"17gjwji":["71640807-28c9-4841-8e6d-f5df7caa2462"],"1rlenla":["221ae248-a88e-49d3-a23f-b000c9562109"],"1wzac25":["382ec0ba-edde-4fa4-9f89-73b31c50234c"],"r0hvkf":["27a4bc86-8f7d-4a90-9cb0-dee1584c05b2"],"1c5kcha":["0d587a19-15b5-4b0e-9f5c-7f45f665a6b1"],"7idw86":["43114529-8718-48d2-8f85-45d21eee85f9"],"1q9344u":["63b85d65-8d57-45b2-a3ad-3ba6338e3091"],"epw9f3":["17946e7e-1adc-4856-8626-c5e266e15512","bea05ee7-d624-48b9-9187-ffd7b97c0390","d8b062b1-0f2a-47a1-910f-cc75aa074f80","0ac2e113-133d-450d-bfd5-cf88a5a17b96"],"vxy7qh":["21116323-0c7e-4aac-bca0-bc118304ab69"],"1sswgcv":["3c65ed2b-f606-4b42-b80a-c5edced2132f"],"tpfir5":["198efb38-3c8c-4b38-9f17-d978523baf23"],"uol04z":["d77f20d5-0093-49bf-a7b3-6a20bd37952e"],"2w15oi":["263c249d-bcc4-4209-8434-1ae2fe7f3592"],"1stkqgg":["8d2e50cc-76a3-4b6f-a9ad-c8fee99a47f3"],"1qpvpp4":["7810230d-5ecf-4194-a34e-de566aa65ee7"],"1reyfw0":["2a7b0c6b-21c3-4fba-8e1c-460cf0fb9f97"],"1yayssw":["d47b9398-ee6c-47b6-a4e8-1d4ce37434de"],"1sj005v":["c9430ce6-2444-4dc2-8bbf-05888a865d1c"],"tpcd96":["d9a3fe56-af36-4eec-8791-892cee94ae65"],"uei8y1":["cd9519f0-8b27-42cd-be9a-60e50ce4937c","384485b1-9768-402c-91b7-524b366dfbf0"],"49p7jt":["71d5c143-6b9a-4852-b428-c78ecefbce41"],"1ohyw5c":["452a0613-6129-49df-a4ba-756f0c5239ad"],"v8h20y":["73a32628-c53d-472c-963a-4edc2e538602"],"1i6a66z":["2590715c-83f4-4fc2-a4df-931659c7932a"],"ipmic2":["49b9fb33-6fe7-422a-863c-d5693e8116dd"],"12ilqrg":["be0ee584-9acc-4bcb-9371-f25799c11780"],"33mo1m":["39e404bc-e523-4545-9ccf-61436fda889e"],"13xcbu9":["7eae17aa-80a6-4e77-bedf-4d1a0d7fdb35"],"16kyese":["6089f793-c55d-4e7b-9989-fee8c1e7f61e"],"1kkm3pe":["b2813cdb-9eda-4446-b9ea-fa899e91ffae"],"o9le97":["1fd1965e-5269-4a02-98d8-a3bab8e2c010"],"f01wr6":["1881c3f9-21cb-4bd3-b068-ed1587de93c2"],"6bdf38":["2a57d708-2b59-4a0f-bb88-138439d3e539"],"ffbf1r":["82aa05cd-6569-4b65-8afa-3b1390678ac1"],"196hn30":["c536daa8-046d-4efe-8dfc-067486b5efd2"],"1560qnh":["bc591255-6e0b-4b44-b27a-edbd8e827e36"],"nddlfd":["ef3b37e9-1d9f-4936-8c42-a968178a6c82"],"1a86thl":["00addb21-cfe3-4b98-95ac-93b3cc49c30b"],"1vi2i7":["13e1452b-1d01-40c3-b04b-db972bc93445"],"s1po1s":["3857f00e-fd33-4081-bae7-59408d1755ab"],"f66tth":["3c538fbc-b44a-42d7-a908-b07c44f169eb"],"1ogcn8w":["d5d955fc-f017-42d0-8201-288100d43e9a"],"vl6qfd":["4f3597ff-92c2-4722-8f5e-fff292ecb7ea"],"1vxbibd":["03055837-ce00-4284-a895-47d12c164d53"],"qs4dwy":["5c459c3e-6e45-4441-978c-aac2031810bf"],"1rgwhea":["fd57b826-0a4f-477c-b787-be0d5b42c6fb"],"7fzvfu":["f7c7bf9f-a9b3-4bbd-86e5-b8596b31e7d9"],"pl1uk2":["25ccada4-6314-48ca-9128-3922b3596422"],"1eyhr52":["be6de41c-2d80-412d-8dfb-99f50728af9d"],"d2ee5c":["64323bc0-6fd3-4748-a649-96c8898820c2"],"1wt4kde":["68995bd5-650d-418b-927d-c74c99d1206f"],"1k1a5q4":["82f3fd28-4de1-4cd8-b926-fd4ac9081b21"],"9gqxi5":["9f69c490-8809-4c91-9212-88390aceb94f"],"1h0yl0":["357f1d03-8a51-4528-8154-2769d179a041"],"10hrvud":["fc5f112b-0626-48c3-9b13-df5329226fdb"],"k42r33":["0f236ce1-fe41-4e40-b9e8-0640723c493c"],"1s1jyvt":["17e4d839-dfc8-4589-94b1-9a8017e55ea1"],"g08bwm":["07f1678b-78d5-4486-ab43-2b8a0a9dca4c"],"ecb4ml":["6373dad0-a713-457e-84c2-2dd71228ceda"],"kd23oc":["e0b9ad57-ad76-42b9-a823-1859dad7d21d"],"s49fy5":["c616bc68-3153-4727-9034-e60e9ee7ec10"],"1c8eelh":["946d1742-cb42-4c9b-ae22-f25052bc4f75"],"a7dlpg":["22ab962c-526d-4c8b-b906-24d2fb6bffc9"],"17ta6sg":["c92ca580-85f4-4636-9c5a-07c9e6db03c3"],"ko20td":["046dbb73-4185-44d2-99f0-74a17f3c8299"],"10ujrek":["c839ec74-b29a-4d15-8cd7-c0a6d54ae8a6"],"vba7q8":["5cddad1c-1dcd-460c-b829-1be290189b21"],"j8b74s":["6d792b7e-3d9e-433e-9017-d482db7986b4"],"1t8q6dg":["8087b78a-5773-41ba-b160-49f96cf0ceeb"],"1udgdhh":["9eb58425-2fa7-4a9f-a6c5-eace3da405ac"],"lr4512":["f439fae5-51ac-444a-8205-95e83385586b"],"dg1tdz":["ba8a943c-4793-4829-bba5-4a5e8e428273"],"dtqbnt":["1ff00b1e-c3d0-4ce0-8646-17c24594f294"],"1ih3zlm":["3b8db9fe-f493-4e74-800a-7434b687ccff"],"slsvhy":["94b1b657-6333-4368-9d9d-2dd76fc1b370"],"bvjc22":["da3f409b-58a5-4652-a5d7-9acf297b07bc"],"1jy69cz":["c64ec994-f22d-446d-bce6-fae5bc6a2e99"],"pfddvt":["201a9342-734c-4e9a-8460-a1e889c9fd5b"],"sczm2y":["9dd5f0c7-818b-4553-8f68-86fa1cdc8d26"],"e0bxob":["b99fb840-975c-4244-84c4-f796017c9571"],"13zk9b1":["0063e91b-6aac-4220-a078-765948a33627"],"zfmpn8":["8a2faf11-355b-4eec-b318-e42f25030e45"],"1rk4diz":["9e4ca248-482a-4422-815f-b08f4ac69d76"],"h9eati":["4abed5d6-fcf1-4293-883e-552a9f96d912"],"1r7z9re":["13130ac1-efcd-4fbc-8c4a-4b296c704813"],"9ptkwg":["388cca8f-691c-46da-83d7-7cabcba1e184"],"1c10zlz":["b3d54352-542e-46bc-844d-11b01f5824d1"],"zpmbc7":["4450647b-0e35-474a-897c-033f891c132c","80b7088a-b1c5-4f28-a1da-c53f356791b0"],"18hk107":["2052d611-2fbd-44cc-9117-dca395b12654"],"19pul8m":["2391d495-8524-4e7f-9e0c-c2349e40074b"],"e5axif":["d5cb4f04-c2dc-4c63-b5bf-907ee084d954"],"132oz7n":["03aa5d6a-00a8-4150-bef3-dd04bb6df448"],"1mg8bbl":["09190e31-fa09-463c-9221-99e1dbeeee91"],"1umlait":["514af17d-e218-4c67-b113-f9040157a9af"],"mu2pp5":["d2dad350-5660-41de-bebe-db4655e4b876"],"1ppdhyk":["319ea2d3-f4fa-4b67-9314-efa854a44832"],"15q2598":["0c58be34-52a6-4ea4-a197-256bec98be44"],"18lak0b":["94f44a98-968e-4f7f-a1fd-8a4dcfd7574d"],"1thwhfu":["84986b7c-0655-4257-afa8-df0cb491bfda"],"cclex7":["cc4179d9-dc38-4f7c-8f54-ee336ed7de52"],"x71sr7":["1145bf15-a7ea-487e-a6b5-05f3459d8ffa"],"lt5fg8":["e8206f0f-4c6a-436c-ab69-66e4d18b039c"],"sisj3f":["aa468222-ef9a-41e8-8fe3-83ca3763921b"],"ngawp2":["6baf19fb-c19a-4c15-b9d3-0e9acb4f272b"],"ed9t8w":["7a0d3ee3-0188-44d6-8a57-607c6e19e506"],"1ml8gpd":["57017011-fd1d-4133-adbd-0bacc188d5f6"],"1dkpbo0":["f57a7687-b4df-475b-a658-ec78a307c091"],"10udgem":["3ae52389-7e7d-4934-8233-cbbe6e0b126c"],"18u7v3m":["0ba28f5b-ccfb-43be-a656-f714e6d09199"],"13ct0y":["4061e771-38b3-42b3-a4e6-a8ac102dd771"],"vb8fdg":["adc5f3e5-eab1-4324-8bc0-539b88e66489"],"1s0dpol":["df7b254b-bfd7-4c53-b661-03773fdb5046"],"ei77ie":["b99f00e9-e632-4acb-91d2-6eb623cc650e"],"7v5dre":["dcd6288d-b534-4f69-a9da-01e3981f1057"],"uimrig":["676599a1-d344-4740-b7b5-78a234a7b0e8"],"evelma":["1c411433-9131-4ba0-9948-5bd4d5ee487a"],"ad51gh":["cabad801-1af5-440b-9770-f965633f2a60"],"1to0fy9":["7fe7328b-116e-4874-bec0-d7b88246e31b"],"15ytwl9":["26d7e8d7-ccca-4427-8ed9-f03ad417061d"],"l7t8l6":["c3acbb83-f936-4a28-b55f-5778f1a0270f"],"1ec2cyl":["d9c2e083-ac57-4f31-a471-7471d9c84944"],"5s5mt9":["d50ca987-a593-4a32-b61d-0200625a93f1"],"irnqm4":["24200caa-5f6d-4a7c-a722-bdcc653fbc3e"],"1ppvny7":["ff27aa66-f2fe-4d6b-8ced-7f5b63cf941a"],"194xq0q":["cbc7623c-c4b2-4db7-85d5-efb463d8191f"],"1wxzyqh":["440d81da-955b-44b5-9945-accbe8044854"],"16tpd14":["55551c21-1f77-4e82-bd9d-5d1756afc215"],"kdu4f1":["aa6bc851-c7ca-41d0-abb3-2a80714522fd"],"1c2i4cq":["c22d99d5-faa6-418b-9d93-6475c9ef69ea"],"1t8b559":["ad730111-a278-4365-93c3-9726f2a22c10"],"15up5x8":["a936014c-c57a-4860-b564-5228dab15efb"],"w2bhiq":["0c4bd151-8269-4dfa-9c61-c33f7fd460dd"],"1kgmer8":["34ccf2ff-8fc0-488e-b12d-2a8cf3fca337"],"115qs94":["3370292c-5055-4f7d-8b97-465f95f3e632"],"1mg5e38":["73810798-7449-45eb-86e3-ecc45de744f3"],"14busen":["5d0acefe-674d-4c5c-9707-2fa4985f753a"],"1g29jmb":["bc7e9707-2e53-4ee2-a6a5-79543826a474"],"1nt16se":["312f6cc1-3ed7-4406-9d51-7c5a12b2441b"],"10eguyi":["663c6a5e-619e-47dc-85d1-33780ffc5528"],"1fmxbdl":["339b59a5-b86d-4449-8f24-fa384a848f67"],"v1l6nj":["65a650f1-2404-4e7a-9fc2-4b26e965fbe9"],"1g5f1e8":["6e00f4de-b73f-4001-9b42-01fddf578d42"],"u2hwgz":["37024e2d-3edd-4abf-9691-ef499589791f"],"82o1y3":["531fa53c-d945-454c-99ec-6029e078ced0"],"7nw5vp":["fc7785e4-7b31-4755-a0c7-081cd6a8c8f6"],"oxo3qy":["b8096553-7cba-4656-aeb3-47f25d0b9905"],"1i9vvkz":["55671057-a325-4daf-b045-4f457bdf2a2b"],"7t8kn4":["727a4c62-871e-4fe6-ac3a-6e1325cd2ad0"],"6lc4ln":["40d8b2da-3a79-4a7d-95e1-177717e7da32"],"yxn20u":["b5948b7d-bdc3-4e7f-bf70-8566a089da8b"],"1dpwrkm":["a8ce6908-c29e-4c0b-b79c-bcd1d9ab363e"],"fr57zu":["08848390-ea49-4656-aeca-5bb762a32857"],"k114u7":["2e5b601f-1656-4838-8952-29215d2cb085"],"1qjf6au":["1e16bebb-d1fa-44c5-9367-82c04b8ea1d4"],"1h1atov":["5954c116-16b4-4098-91e0-23c65a8829a8"],"1b10yes":["946f9d0f-6348-4351-91ae-dfe2dd6eb889"],"gp89l7":["a356419f-4346-4f7e-bcdd-50cd77b6a3f8"],"13wv8xj":["abf2c97e-9696-4ebb-81df-e1647c8f1520"],"1jpx20l":["af8bf301-8e75-4e34-9af4-96f0a1c2634d"],"11s8bjw":["d75d552e-9186-47d2-bbd2-85c78f4e05b1"],"viiru":["29ebbd76-0dbc-4929-9248-d056c1edd70a"],"1bhl9l3":["c17b7fba-1f07-455d-b475-284d57dd5aab"],"1wtdfwv":["f2db3d4f-c662-434b-8edf-b19c48cabf4f"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span>; ' +
+    'again, <span class="hl-chip" data-hl="2">post discussion</span>; again, not highlighted. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights"; badge.hidden = true; document.body.append(badge);
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}"><span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.length - pre;
+    badge.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion`;
+  }
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim()) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = (cur + 1) % 3;
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      const b = e.target.closest(".hl-copy"), done = () => { b.textContent = "📋 Copied"; setTimeout(() => { b.textContent = "📋 Copy the list"; }, 1500); };
+      try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (err) { /* no clipboard here */ }
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    const first = main.querySelector(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); if (!first) return;
+    first.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
