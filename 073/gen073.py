@@ -331,8 +331,69 @@ def fig_census():
     o.append('</svg>')
     return "".join(o)
 
+# ======================================================================================================================
+# Figure 9: the proposal: a cell is a place in the page's array, not an object (an illustration)
+def strip(o, x, y, n, label, marks=(), below=False):
+    o.append(f'<text class="mut small" x="{x}" y="{y + 36 if below else y - 6}">{E(label)}</text>')
+    for i in range(n):
+        cls = "cell nb" if i in marks else "cell"
+        o.append(f'<rect class="{cls}" x="{x + i * 22}" y="{y}" width="20" height="20" rx="2"/>')
+def fig_cells():
+    o = ['<svg viewBox="0 0 640 446" role="img" aria-label="Today a row is handed over as objects and written back; with cells, an action reads and writes the page’s array in place">']
+    o.append('<text class="grp" x="16" y="20">Today: a row handed over</text><text class="grp" x="336" y="20">With cells: an action on the page’s arrays</text>')
+    strip(o, 16, 44, 12, "wat, the page’s Float32Array", marks=(3, 4, 5, 6))
+    for i in range(4):
+        o.append(f'<rect class="fb fpage" x="{16 + i * 70}" y="96" width="62" height="34" rx="4"/><text class="mut small" x="{47 + i * 70}" y="117" text-anchor="middle">8 fields</text>')
+        o.append(f'<line class="arrow" x1="{16 + (3 + i) * 22 + 10}" y1="66" x2="{47 + i * 70}" y2="94"/>')
+    o.append('<rect class="fb fcomp" x="16" y="150" width="272" height="34" rx="4"/><text class="lbl small" x="152" y="171" text-anchor="middle">Water.down: a new record for each tile</text>')
+    o.append('<line class="arrow" x1="152" y1="132" x2="152" y2="148"/>')
+    for i in range(4):
+        o.append(f'<rect class="fb fcomp" x="{16 + i * 70}" y="204" width="62" height="34" rx="4"/><text class="mut small" x="{47 + i * 70}" y="225" text-anchor="middle">3 fields</text>')
+    o.append('<line class="arrow" x1="152" y1="186" x2="152" y2="202"/>')
+    strip(o, 16, 274, 12, "written back into wat, every tile", marks=(3, 4, 5, 6), below=True)
+    for i in range(4): o.append(f'<line class="arrow" x1="{47 + i * 70}" y1="240" x2="{16 + (3 + i) * 22 + 10}" y2="272"/>')
+    # right: in place
+    strip(o, 336, 44, 12, "wat, the page’s Float32Array", marks=(4, 9))
+    xa, xb = 336 + 4 * 22 + 10, 336 + 9 * 22 + 10
+    o.append(f'<path class="arrow-w" d="M{xa} 104 V70"/><path class="arrow-w" d="M{xb} 104 V70"/>')
+    o.append(f'<text class="wt" x="{xa + 6}" y="92">a</text><text class="wt" x="{xb + 6}" y="92">b</text>')
+    o.append('<rect class="fb fcomp" x="336" y="106" width="288" height="92" rx="6"/>')
+    code = ["let wa <- wat[a] in", "…", "wat[a] := wa -. q /. pa;", "wat[b] := wb +. q /. pb"]
+    for i, t in enumerate(code): o.append(f'<text class="lbl small mono" x="348" y="{128 + i * 18}">{E(t)}</text>')
+    o.append('<text class="lbl small" x="336" y="220">A cell is the array and an index, two JS values:</text><text class="lbl small" x="336" y="235">no object is made for it. The page calls once</text>')
+    o.append('<text class="lbl small" x="336" y="250">a step, with its arrays; a dry tile costs a read</text><text class="lbl small" x="336" y="265">and a test, as in the page’s loop.</text>')
+    rows = [("get(cell(wat, a))", "wat[a]"), ("set(cell(wat, a), v)", "wat[a] = v (rounded to 32 bits by the array)"),
+            ("then(m, fun x -> e)", "const x = …m…; …e…"), ("each(i, j, fun c -> m)", "for (let c = i; c < j; c++) { …m… }"),
+            ("a self tail call in an action", "a turn of a loop")]
+    o.append('<text class="grp" x="16" y="336">What the jit would write for each, in an action</text>')
+    for i, (a, b) in enumerate(rows):
+        o.append(f'<text class="lbl small mono" x="16" y="{358 + i * 17}">{E(a)}</text><text class="mut small mono" x="250" y="{358 + i * 17}">{E(b)}</text>')
+    o.append('</svg>')
+    return "".join(o)
+
+# ======================================================================================================================
+# Figure 10: the page by part, and the rules in Hazel (sizes in the source; not a measurement of time)
+PAGE = [("drawing", 380341, "pd"), ("stepping the world", 146729, "ps"), ("devices, saves, settings", 97459, "pi"),
+        ("building the world, levels", 55669, "pb"), ("the speed run’s bot", 41453, "pr"), ("setup", 6376, "pi")]
+def fig_page():
+    tot = sum(v for _, v, _ in PAGE); hz = 167963; sc = 600 / tot
+    o = ['<svg viewBox="0 0 640 214" role="img" aria-label="Gnome world’s page, its 729 kB of JavaScript by part, against its 168 kB of rules in Hazel">']
+    o.append('<text class="grp" x="16" y="18">world/app.js: 729 kB of JavaScript (its parts in proportion)</text>')
+    x = 16
+    for name, v, cls in PAGE:
+        o.append(f'<rect class="{cls}" x="{x:.1f}" y="28" width="{v * sc - 1.5:.1f}" height="24"/>'); x += v * sc
+    for i, (name, v, cls) in enumerate(PAGE[:5]):
+        lx, ly = 16 + (i % 3) * 210, 74 + (i // 3) * 18
+        o.append(f'<rect class="{cls}" x="{lx}" y="{ly - 10}" width="12" height="12"/><text class="lbl small" x="{lx + 18}" y="{ly}">{E(name)}: {v / 1000:,.0f} kB</text>')
+    o.append(f'<text class="grp" x="16" y="134">world/rules/*.hz: {hz / 1000:,.0f} kB of Hazel, in 17 modules</text>')
+    o.append(f'<rect class="pcomp" x="16" y="144" width="{hz * sc:.1f}" height="24"/>')
+    o.append(f'<text class="mut small" x="{24 + hz * sc:.1f}" y="161">World 56 kB (the plan, the gnome’s step), Folk 20, Plan 16, Bird 12, 13 more</text>')
+    o.append('<text class="mut small" x="16" y="196">Sizes of the source at hazeljs-examples main 9cd6ecc (0.0.163), comments included; not a measure of time.</text>')
+    o.append('</svg>')
+    return "".join(o)
+
 FIG = {"fig_world": fig_world(), "fig_down": fig_down(), "fig_across": fig_across(), "fig_paths": fig_paths(), "fig_lists": fig_lists(),
-       "fig_ladder": fig_ladder(), "fig_profile": fig_profile(), "fig_census": fig_census()}
+       "fig_ladder": fig_ladder(), "fig_profile": fig_profile(), "fig_census": fig_census(), "fig_cells": fig_cells(), "fig_page": fig_page()}
 FIG.update(N)
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
@@ -371,7 +432,7 @@ EXTRA = """
   svg .grid { stroke: var(--line); } svg .whisk { stroke: var(--muted); stroke-width: 1.2; }
   svg .bar-js { fill: var(--js); } svg .bar-plain { fill: var(--fpage); } svg .bar-shaped { fill: var(--frt); } svg .bar-hazel { fill: var(--fcomp); }
   svg .ppage { fill: var(--fpage); } svg .pcomp { fill: var(--fcomp); } svg .pcross { fill: var(--fcross); } svg .prt { fill: var(--frt); } svg .pgc { fill: var(--fgc); }
-  svg .cwh { fill: var(--muted); opacity: 0.55; } svg .cdry { fill: var(--sand); } svg .cwork { fill: var(--w); } svg .cmov { fill: var(--awake); }
+  svg .cwh { fill: var(--muted); opacity: 0.55; } svg .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; } svg .pd { fill: var(--fpage); } svg .ps { fill: var(--w); } svg .pi { fill: var(--fgc); } svg .pb { fill: var(--sand); } svg .pr { fill: var(--frt); } svg .cdry { fill: var(--sand); } svg .cwork { fill: var(--w); } svg .cmov { fill: var(--awake); }
   pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-size: 0.82em; line-height: 1.45; }
 """
 # the water's arrow marker, for figures 2 and 3
