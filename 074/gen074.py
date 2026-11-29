@@ -17,6 +17,7 @@ updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=
 E = lambda s: html.escape(str(s), quote=True)
 P1 = json.load(open(os.path.join(DATA, "cells-profile-1.json")))
 HAND = json.load(open(os.path.join(DATA, "node-hand.json")))
+RUNS = [json.load(open(os.path.join(DATA, f"cells-profile-{i}.json"))) for i in (1, 2, 3)]
 L, CEN, PA = P1["ladder"], P1["census"]["perStep"], P1["profileAct"]
 def f(x, d=2): return f"{x:,.{d}f}"
 def n0(x): return f"{x:,.0f}"
@@ -126,6 +127,20 @@ def fig_hand():
     o.append('<text class="mut small" x="8" y="206">Node 22 on the laptop, a made-up world of 128 by 64 tiles, the median of 7 rounds of 200 steps; each to the bit.</text>')
     o.append('</svg>')
     return "".join(o)
+
+# ---- the three runs, a table
+def t_runs():
+    rows = []
+    for r, hz_c in zip(RUNS, ["ed9eb5ba5a", "0e0c31b954", "0fa3abd9cd (merged)"]):
+        L_ = r["ladder"]; j = L_["js"]["median"]
+        rows.append(f'<tr><td class="l">{r["run"]}</td><td class="l">{hz_c}</td><td>{r["tour"]["steps"]:,}</td><td>{j:.3f}</td>'
+                    f'<td>{L_["hazel"]["median"]:.2f} ({L_["hazel"]["median"] / j:.1f}×)</td><td>{L_["act"]["median"]:.2f} ({L_["act"]["median"] / j:.1f}×)</td>'
+                    f'<td>{L_["act"]["min"]:.2f}</td><td>{r["profileAct"]["totalMs"] / 160:.2f}</td><td>{sum(L_["differ"].values())}</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">run</th><th class="l">Hazel trial</th><th>tour steps</th><th>the page, ms</th>'
+            '<th>Water.hz, ms</th><th>the action, ms</th><th>its fastest round</th><th>its own rounds (profile)</th><th>differ</th></tr></thead><tbody>'
+            + "".join(rows) + '</tbody></table></div>')
+N["t_runs"] = t_runs()
+N["merged_build_s"] = f'{RUNS[2]["act"]["ms"] / 1000:.1f}'
 
 FIG = {"fig_mode": fig_mode(), "fig_ladder": fig_ladder(), "fig_act_profile": fig_act_profile(), "fig_hand": fig_hand()}
 FIG.update(N)
