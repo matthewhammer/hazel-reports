@@ -18,6 +18,7 @@ def load(f):
 B = load("bench-floats.json"); GR = load("gnome-runner.json"); GP = load("gnome-pane.json"); META = load("builds.json") or {}
 gm = lambda xs: math.exp(sum(math.log(x) for x in xs) / len(xs)) if xs else float("nan")
 def ms(x): return "–" if x is None else (f"{x:,.0f}" if x >= 100 else f"{x:.1f}" if x >= 10 else f"{x:.2f}" if x >= 1 else f"{x:.3f}")
+def dur(x): return "–" if x is None else (f"{x / 60000:,.0f} min" if x >= 600000 else f"{x / 1000:,.0f} s" if x >= 10000 else f"{ms(x)} ms")
 def times(x): return "–" if x is None else (f"{x:,.0f}×" if x >= 100 else f"{x:.1f}×" if x >= 10 else f"{x:.2f}×")
 def way(g, nums, w):
     try: d = B["games"][g][nums][w]; return d.get("ms")
@@ -95,7 +96,7 @@ def t_gnome():
         it = pane.get(key, {}) if key else {}
         ih, ij = it.get("interp"), it.get("jit")
         h_ = (f'<tr><td class="l">{E(name)}</td><td>{ms(js)} {unit}</td><td>{ms(hz)} {unit}</td><td>{times(hz / js) if js and hz else "–"}</td>'
-              f'<td>{(ms(ih) + " ms") if ih is not None else "–"}</td><td>{times(ih / ij) if ih and ij else "–"}</td><td class="l">{E(default)}</td></tr>')
+              f'<td>{dur(ih)}</td><td>{times(ih / ij) if ih and ij else "–"}</td><td class="l">{E(default)}</td></tr>')
         return h_
     G = GR
     h += row("the water, a step", G["water_ms_step"]["js"], G["water_ms_step"]["hazel"], "ms", "water", "JavaScript (⚙️ Advanced: Hazel)")
@@ -125,7 +126,8 @@ pc_ratios = [p["hazel_us"] / p["js_us"] for p in GR["pieces"]]
 pane = (GP or {}).get("rows", {})
 def pane_ratio(k):
     r = pane.get(k, {}); return (r.get("interp") / r.get("jit")) if r.get("interp") and r.get("jit") else None
-pane_rs = [x for x in (pane_ratio(k) for k in pane) if x]
+pane_rs = [x for x in (pane_ratio(k) for k in pane if k != "order") if x]
+PO = pane.get("order", {})
 N = {
  "updated": updated,
  "jit_js": f"{gmv(R_JIT_JS):.1f}", "jit_js_lo": f"{R_JIT_JS[lo(R_JIT_JS)]:.1f}", "jit_js_lo_g": NAMES[lo(R_JIT_JS)], "jit_js_hi": f"{R_JIT_JS[hi(R_JIT_JS)]:.0f}", "jit_js_hi_g": NAMES[hi(R_JIT_JS)],
@@ -136,12 +138,14 @@ N = {
  "jit_js_int_j": f"{gmv(RJ_JS_I):.1f}", "jit_js_flt_j": f"{gmv(RJ_JS_F):.1f}",
  "g_water_x": f"{GRw['hazel'] / GRw['js']:.0f}", "g_order_x": f"{GRp['orderHazel'] / GRp['orderJS']:.1f}", "g_pc_lo": f"{min(pc_ratios):.1f}", "g_pc_hi": f"{max(pc_ratios):.1f}",
  "g_int_x": (f"{min(pane_rs):,.0f} to {max(pane_rs):,.0f}" if pane_rs else "(still being measured)"),
+ "g_order_int_min": (f"{PO['interp'] / 60000:,.0f}" if PO.get("interp") else "?"), "g_order_int_jit": (f"{PO['jit']:.0f}" if PO.get("jit") else "?"),
+ "g_order_int_x": (f"{PO['interp'] / PO['jit']:,.0f}" if PO.get("interp") and PO.get("jit") else "?"),
 }
 FIG = {"t_games": t_games(), "t_numbers": t_numbers(), "t_gnome": t_gnome()}
 
 T = {}
 T["gn_short"] = (f"compiled, a creature’s or a flight’s step takes {N['g_pc_lo']} to {N['g_pc_hi']} times its JavaScript twin’s, the water {N['g_water_x']} times and the planning {N['g_order_x']}; "
-                 f"interpreted, {N['g_int_x']} times the jit’s; what runs by default is a small part of a frame.")
+                 f"interpreted, {N['g_int_x']} times the jit’s, and the planning’s order {N['g_order_int_min']} minutes, {N['g_order_int_x']} times; what runs by default is a small part of a frame.")
 T["ex_short"] = (f"compiled, the 14 games take {N['jit_js']} times plain JavaScript (geometric mean; {N['jit_js_lo']} to {N['jit_js_hi']}); interpreted, {N['int_jit']} times the jit; "
                  "every answer the same as before, in Floats.")
 T["nb_short"] = (f"in Floats the games take {N['fi_jit']} of their Int time compiled, {N['fi_int']} interpreted: small whole numbers are the exact helpers’ fast path. "
@@ -149,11 +153,12 @@ T["nb_short"] = (f"in Floats the games take {N['fi_jit']} of their Int time comp
 T["fuel_line"] = "Gnome world’s order of things: 32.8 ms as compiled, 26.8 ms with the check taken out by hand, ^report(71)"
 T["sec_gnome"] = (
  f"<p><b>Compiled, Gnome world’s Hazel takes {N['g_pc_lo']} to {N['g_pc_hi']} times its JavaScript twin’s time for a creature’s or a flight’s step, and more where it handles much data at once: "
- f"{N['g_water_x']} times for a step of the water, {N['g_order_x']} times for the speed run’s planning. Interpreted, the pieces take {N['g_int_x']} times the jit’s time. "
+ f"{N['g_water_x']} times for a step of the water, {N['g_order_x']} times for the speed run’s planning. Interpreted, the pieces take {N['g_int_x']} times the jit’s time, "
+ f"and the speed run’s order of 12 things took {N['g_order_int_min']} minutes, against {N['g_order_int_jit']} ms with the jit: {N['g_order_int_x']} times, far past any game’s ratio, and not explained yet. "
  "What Gnome world runs in Hazel by default (the gnome’s step, the flights, the ride, the boulders, the pickups, the wind and the wild creatures) is a small part of a frame: the gnome’s step "
  "takes 0.015 ms against 0.010 in JavaScript, and a frame’s drawing, in JavaScript, 8.5 ms.</b> The JavaScript and the jit on a GitHub runner, in the save check of 0.0.162 (its rules compiled "
  "ahead of time by the hazeljs build); the interpreter in the Claude app’s browser pane on the laptop, hidden and so slower than a runner, against the jit in the same pane on the same calls, as "
- "few as one to five, so its ratio is rough:</p>\n" + FIG["t_gnome"] +
+ "few as one to five, the jit’s the median of three rounds, so its ratio is rough:</p>\n" + FIG["t_gnome"] +
  "\n<p>Every piece gives the page’s own answers, compiled and interpreted: the save check compares each with its JavaScript twin call by call, and the pane’s test hooks do the same. "
  "Why the gap is largest for the water, the way and the planning is ^report(71)’s finding (<a href=\"../071/#why\">#why</a>): how the data is held and handed over, not the arithmetic. "
  "The water calls Hazel 4,600 times a step with fresh records each time; the way and the planning keep trees where JavaScript keeps arrays. "
@@ -165,9 +170,10 @@ T["sec_examples"] = (
  "Each game’s own run (a game of moves, a hand, a deal, 600 frames of the robot playing) is recorded once and replayed by each way, three rounds, on one GitHub runner a game "
  "(hazeljs-examples <code>bench/floats</code>, run 46279716223, with the library of <code>trial/912-interp-aliases</code>, whose jit is the hazeljs branch’s):</p>\n" + FIG["t_games"] +
  "\n<ul>"
- f"<li><b>Ahead of time.</b> The pages still run each game’s <code>compiled.js</code>, compiled from its Int rules by the jit of 11-19. That file takes {N['aot_jit']} times as long as today’s jit, compiling as the program is built "
+ f"<li><b>Ahead of time.</b> The jit in these tables is today’s: the hazeljs branch’s, compiling as the program is built. The pages run slower than that. They still run each game’s <code>compiled.js</code>, "
+ f"compiled from its Int rules by the jit of 11-19, which takes {N['aot_jit']} times as long as today’s jit "
  "(geometric mean): records as objects, direct calls, loops for self tail calls and lists as segments came after it. The next step for the pages is Gnome world’s: rules compiled ahead of time by today’s library, "
- "checked against the rules’ text, kept in a file the page loads.</li>"
+ "checked against the rules’ text, kept in a file the page loads. One change is in neither: counting steps only where a run can be long (<code>trial/911-jit-costs</code>, 0.906 of the jit’s time on these games, in Ints), not merged yet.</li>"
  f"<li><b>Fresh state.</b> A page that builds its state fresh at each call pays more for crossing: with every argument a fresh copy, the runs take {N['fresh']} times as long (geometric mean; the jit-only run below).</li>"
  "<li><b>The spread.</b> Pinball is nearly at JavaScript’s speed: its time is floating-point physics, the same arithmetic in both. The games furthest from it walk lists and make records where "
  "their JavaScript twins index arrays and write in place, as Gnome world’s water and planning do.</li>"
@@ -188,17 +194,20 @@ T["sec_numbers"] = (
  "The difference is in the crossing, how a returned list or record is taken in again, not in the arithmetic. It is not explained yet. In the pane, interleaved in one page, its Floats took 1.3 ms against 1.4 in Ints.</li>"
  "<li><b>Gnome world, where Floats paid</b> (^report(71)): an insect’s step 4.7 µs to 0.37; the planning’s order, compiled alone, 41 ms to 30.</li>"
  "<li><b>Checkers</b> keeps its sides’ pieces as bit sets up to 2<sup>32</sup>. As Ints they crossed to the page cut to 32 bits by the library and were widened again by hand; as Floats they cross whole.</li></ul>"
- "<p><b>Three traps, found writing the examples in Floats (^ticket(912)).</b></p><ul>"
+ "<p><b>Four traps, found writing the examples in Floats (^ticket(912)).</b></p><ul>"
  "<li><code>float_mod</code> is not the same in the interpreter and the jit. The interpreter computes it as the fraction of a / b times b (BuiltinsBase.re), which is inexact unless b is a power of two: "
  "<code>float_mod(7., 3.)</code> is 1.0000000000000004 there, 1 compiled (JavaScript’s <code>%</code>). The examples use <code>a - floor(a / b) * b</code>, exact in both for whole numbers under 2<sup>53</sup>. "
  "Astrology’s older <code>float_mod(x, 360.)</code> differs slightly between the two.</li>"
  "<li><code>string_of_float</code> writes 3 as “3.”, and the jit does not compile it, so a program that uses it runs interpreted. A whole number is written <code>string_of_int(int_of_float(x))</code>.</li>"
  "<li>The library’s interpreter read a parameter typed by a type alias (<code>let robot : Game -&gt; Float</code>, <code>type Game = (…)</code>) as untyped, every whole number an <code>Int</code>, "
- "and stopped on <code>Int 1 == 1.</code>. Elaboration drops type aliases, so the fix (<code>trial/912-interp-aliases</code>, 4cf718671c then 75f06dc1a8) reads them from the program as written.</li></ul>")
+ "and stopped on <code>Int 1 == 1.</code>. Elaboration drops type aliases, so the fix (<code>trial/912-interp-aliases</code>, 4cf718671c then 75f06dc1a8) reads them from the program as written.</li>"
+ "<li>Every page but Snake and Gnome world interprets edited rules, and <code>?interpreted</code>, with hazeljs 0.0.4 from npm, which reads every whole number from JavaScript as an <code>Int</code>, whatever type the rules declare. "
+ "There, in Floats, the Petri net refused all of 100 events (in Ints it fired them in 366 ms) and the Tarot’s “Choice” spread stuck; the I Ching and astrology, whose pages hand Hazel only fractions, tags and text, ran as in Ints. "
+ "So the Float rules wait on a branch (<code>floats</code>) for the pages’ interpreter to read arguments by their declared type, as the library of <code>trial/912-interp-aliases</code> does.</li></ul>")
 T["in_short"] = (
  f"After the jit, Hazel runs as JavaScript, and in the examples it takes about {N['jit_js']} times their plain JavaScript’s time (the 14 games, geometric mean; from {N['jit_js_lo']} to {N['jit_js_hi']} times); "
  f"the interpreter takes about {N['int_jit']} times the jit’s. Gnome world’s compiled pieces take {N['g_pc_lo']} to {N['g_pc_hi']} times their twins’ for a step, more where data is handed over in bulk "
- f"(the water {N['g_water_x']} times). Every example is now written in Floats with every answer the same, and that changed the games’ compiled time little ({N['fi_jit']} of the Int time), "
+ f"(the water {N['g_water_x']} times). Every example is now written in Floats with every answer the same (on a branch, until the pages’ interpreter reads arguments by type), and that changed the games’ compiled time little ({N['fi_jit']} of the Int time), "
  "because their integers are small; it paid in Gnome world, where they were not. After the jit, values are JavaScript’s own forms (lists as cells or array segments, records as objects); "
  "computation is JavaScript functions and calls, self tail calls as loops, matches as chains of tests, plus checks: a fuel step at each function, guards on record reads, exact integers. "
  "Next for values: let the interpreter carry the jit’s forms as a foreign value, taken apart only where it is read, so mixed mode converts nothing a compiled function passes to another. "
@@ -215,7 +224,7 @@ T["sec_method"] = (
  "in the same process changed the jit’s times after it (the first run, 46278627992, made with the library before the alias fix, had its Float processes slowed throughout, plain JavaScript too, and is not used).</li>"
  "<li><b>Gnome world</b>: the JavaScript and the jit from the save check of 0.0.162 (run 46275371392); the interpreter in the browser pane (Gnome world at <code>?test&amp;interpreted&amp;libat=trial/912-interp-aliases</code>, "
  "its rules built interpreted in 32 s), through the page’s test hooks (<code>riversSame</code>, <code>folkSame</code>, <code>waterSame</code>, <code>waySame</code>, <code>planSame</code>), each comparing Hazel with the page’s JavaScript; "
- "the jit in the same pane, the same hooks and counts.</li>"
+ "the jit in the same pane, the same hooks and counts, compiled as the page loaded (28 s), the median of three rounds. Both gave the JavaScript’s answers at every call.</li>"
  "<li><b>The Float rewrite</b>: six helper agents, one set of games each, from a brief of facts checked first in the pane (<code>use Float in</code>, literals by the type they meet, the Int-only builtins, "
  "exact quotients); every example then type-checked and compiled whole under the jit in the pane, Snake’s robot games compared state by state with compiled.js (1,800 steps), and the bench’s answers above. "
  "The readings and the games again by <code>compare-compiled</code> and each example’s own node check (the bench’s checks job, {checks}).</li>"
@@ -257,7 +266,7 @@ def thumb(mode):
 for name, mode in [("thumb-light.svg", "light"), ("thumb-dark.svg", "dark"), ("thumb.svg", "auto")]: open(os.path.join(HERE, "img", name), "w").write(thumb(mode))
 meta = {"title": TITLE, "blurb": DESC, "builds": META,
         "runs": {"games": "hazeljs-examples bench/floats run 46279716223; bench/floats-jit run 46280141721", "gnome": "world-save.yml run 46275371392 (0.0.162); the browser pane for the interpreter"},
-        "files": ["data/bench-floats.json", "data/bench-floats-jit.json", "data/gnome-runner.json", "data/gnome-pane.json", "data/builds.json", "parse_bench.py", "gen072.py"]}
+        "files": ["data/bench-floats.json", "data/bench-floats-jit.json", "data/gnome-runner.json", "data/gnome-pane.json", "data/checks.json", "data/builds.json", "parse_bench.py", "gen072.py"]}
 json.dump(meta, open(os.path.join(DATA, "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 072/index.html;", updated)
 for k in sorted(N): print(f"  {k}: {N[k]}")
