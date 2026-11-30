@@ -1,0 +1,165 @@
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · report 075 · Drawing in Hazel, part one · 2026-11-30, revised {{updated}} MST · <span class="wip">work in progress</span> · after report 074</p>
+<h1>Gnome World’s Drawing in Hazel, Part One: the Sky</h1>
+<p class="sub">Matthew, 2026-11-28, ^ticket(908): “when you are ready, let’s start to port the drawing code from JS to Hazel. … Let’s do things one component at a time, and measure the time difference for drawing everything in JS vs everything (we can) in Hazel, as we go.” Then, 2026-11-30: “Yes, start 908.” Two choices were already his: the drawing’s vocabulary is typed, its types declared in a preamble; its numbers are Floats, written under <code>use Float in</code>, which hazel-jit compiles to JavaScript’s own arithmetic. And ^report(74)’s rule holds here: every number is measured against Gnome world all in JavaScript, on the same state, end to end and then the component alone.</p>
+
+<h2 id="outline">Outline</h2>
+<ol class="outline">
+<li><a href="#baseline">The baseline: Gnome world, all in JavaScript</a>: the app every number is a ratio to, what a frame of it draws, and the three builds this report measures.</li>
+<li><a href="#sky">The sky, the first component</a>: what it draws, from what, and how often; why it comes first.</li>
+<li><a href="#ways">The two ways</a>: one Hazel module says the sky as a display list the page paints, or as an action that writes a command buffer the page replays.</li>
+<li><a href="#pixels">The pixel check</a>: {{pix_all_same}}, the sky alone and whole frames, both ways.</li>
+<li><a href="#end-to-end">End to end: whole frames</a>: {{frx_act_span}} times the all-JavaScript frame with the command buffer, as close as the all-JavaScript frame is to itself; {{frx_list_span}} times with the display list.</li>
+<li><a href="#component">The sky alone</a>: {{skx_act_span}} and {{skx_list_span}} times the all-JavaScript sky; Hazel’s own part {{skcx_act_span}} and {{skcx_list_span}} times JavaScript’s own computing.</li>
+<li><a href="#profiles">Where the time goes, by script</a>: the compiled sky, Hazel’s runtime, the converters, the collector, the page and the canvas.</li>
+<li><a href="#next">What the next components would need</a>: a larger vocabulary, the world’s arrays as they are, the drawing’s own state; and the steps after this one.</li>
+<li><a href="#method">How this was measured</a>, with every build named.</li>
+</ol>
+
+<h2 id="baseline">1. The baseline: Gnome world, all in JavaScript</h2>
+<p><b>The baseline is ^report(74)’s: Gnome world with ⚡ on and every Hazel switch off, so every rule the game steps through is the page’s JavaScript. Its drawing is the page’s JavaScript too, all of it, about 311,000 characters of canvas code, but for one part: the roots and threads, which Hazel grows once as the view first nears them (<code>World.roots</code>, <code>World.threads</code>) and the page keeps and strokes.</b> Every time in this report is a ratio to that app’s on the same state: a whole frame to its frame, and the sky to its sky.</p>
+<p>A frame of it, <code>draw()</code> in <code>world/app.js</code>, paints back to front: the sky (this report’s component), then the trees, bushes and mushrooms from pictures painted once and kept, the great trees, the ground’s tiles a tile at a time with their flecks, the roots, the rooms’ walls and the tunnels, the caves, the surface’s grass and water, the houses, the creatures, and the words over the picture. Its state is the world’s (the tiles in typed arrays, the creatures in records), the camera, and the page’s clock.</p>
+<p>This report measures three builds of one page, from one saved world, switched between by the check (<code>?sky=js</code>, <code>list</code> or <code>act</code> on a page):</p>
+<div class="wrap"><table><thead><tr><th>build</th><th>the sky drawn by</th><th>the rest of the frame</th></tr></thead><tbody>
+<tr><td><b>1 · all JavaScript</b></td><td><code>skyLayerJS</code>: the page’s sky code since 0.0.125, moved whole out of <code>draw()</code> into a function of its own, line for line</td><td rowspan="3">the all-JavaScript app’s, the same in all three</td></tr>
+<tr><td><b>2 · display list</b></td><td><code>Sky.shapes</code>, compiled by hazel-jit in the page: a list of shapes, which the page paints (<code>skyPaintList</code>)</td></tr>
+<tr><td><b>3 · command buffer</b></td><td><code>Sky.paint</code>, an action compiled in hazel-jit’s action mode: numbers written into the page’s <code>Float32Array</code>, which the page replays (<code>skyPaintBuf</code>)</td></tr>
+</tbody></table></div>
+<p>All three run on Hazel’s <code>trial/915-cells-speed</code> library (1b6ff6fef0, ^report(74)’s faster action mode), since builds 2 and 3 need its arrays and actions; build 1 touches no Hazel while it draws. A control page on the pages’ own library (<code>rules-aot.json</code>, no <code>?libat</code>) draws build 1’s frames in the same times (section 5).</p>
+
+<h2 id="sky">2. The sky, the first component</h2>
+<p><b>The sky is the frame’s first layer: a gradient, the sun, 1,320 clouds at four depths and two far hills, drawn every frame behind everything else. It is about seventy lines of the page’s JavaScript, it reads only the view, the camera, the storm, the clouds’ drift and the world’s seed, and it writes nothing but the canvas; here it is {{share_sky}}% of a whole frame’s time.</b></p>
+<figure class="fig">{{fig_layers}}
+<figcaption>Figure 1. An illustration, not a measurement: the sky’s layers, back to front, as <code>skyLayerJS</code> draws them every frame (hazeljs-examples <code>trial/908-drawing</code>; the drawing’s colours are the page’s own, the clouds sketched). The counts are the page’s (<code>CLOUD_DEPTHS</code>: 190, 340 and 370 fair clouds; 420 in the storm’s deck). Each cloud is a picture the page paints once for its shape and width, fair or stormy, and keeps (<code>cloudArt</code>), as it keeps the trees’; what a frame does is decide which pictures go where, at what opacity, and outline the hills.</figcaption>
+</figure>
+<p>Why the sky first, from the code. Its per-frame work is plain and bounded: every fair cloud is looked at once for each depth’s pass (the page filters its list of 900 by depth three times) and the storm’s 420 once more in a storm; each hill is a polygon with a corner every 8 pixels across the view, two sines a corner. It is self-contained: the drift’s update (the wind and the clock) stays in <code>draw()</code> just before it, and the parts that come by the page’s random numbers, the lightning and the flights of birds up high, are separate functions just after it, left in JavaScript. And it needs only four kinds of shape. The trees, 121,000 characters, are painted once into pictures, so a frame only places them; the ground’s tiles need the world’s arrays; the creatures need transforms and a dozen kinds of shape (section 8).</p>
+<div class="wrap"><table><thead><tr><th>what the sky is drawn from</th><th>where it comes from</th><th>how often</th></tr></thead><tbody>
+<tr><td>the clouds: 1,320, each its start, depth, span, shape, size and speed</td><td>the world’s seed: the page’s <code>skyClouds</code>, or Hazel’s <code>Sky.clouds</code>, number for number</td><td>once a world</td></tr>
+<tr><td>the view’s size and a tile’s size in pixels</td><td>the canvas (800 by 450 here, 32 pixels a tile: 25 by 14 tiles)</td><td>every frame</td></tr>
+<tr><td>the camera, the world’s tile at the view’s top left</td><td>following the gnome (fixed here, for the check)</td><td>every frame</td></tr>
+<tr><td>how stormy, 0 to 1</td><td>the rain’s own time (<code>S.rain</code>), coming on over a second and a half</td><td>every frame</td></tr>
+<tr><td>the drift</td><td>the wind (<code>S.windNow</code>) and the clock, summed in <code>draw()</code></td><td>every frame</td></tr>
+</tbody></table></div>
+<figure class="fig">{{fig_place}}
+<figcaption>Figure 2. An illustration with made-up amounts, in the page’s own formula (<code>drawSkyClouds</code>, and Hazel’s <code>cx</code>): where one cloud is drawn. Every fair cloud of a depth is put through these steps for that depth’s pass, every frame, in both the JavaScript and the Hazel; most fail the test and draw nothing.</figcaption>
+</figure>
+<p>The three scenes measured, each from the same saved world with the camera fixed over the gnome’s column (the save after the save check’s tour, {{tour_steps}} steps of the speed run; seed {{seed}}):</p>
+{{t_census}}
+<p class="note">Clouds looked at: every cloud of the world, once in the pass of its depth (the storm’s deck only in a storm). Cloud pictures drawn: those in view; in a storm each fair cloud is drawn twice, fair and stormy over it. Shapes and numbers: what Hazel hands the page in each way, for the first frame of the scene.</p>
+{{pictures}}
+<p class="note">Pictures from the run: the sky alone, drawn by build 3 onto a canvas of its own, and the whole frame by build 1, in each scene (the job’s artifact, <code>pictures/</code>; every pixel of each the same in all three builds, section 4).</p>
+
+<h2 id="ways">3. The two ways</h2>
+<p><b>The sky is written once in Hazel, <code>world/draw/Sky.hz</code>: seven definitions, its numbers Floats under <code>use Float in</code>, its types in a preamble of the drawing’s own (<code>world/draw/preamble.hz</code>). Two of them hand the sky to the page: <code>shapes</code>, a display list the page paints, and <code>paint</code>, an action that writes the same shapes as numbers into a <code>Float32Array</code> the page made once, which the page replays. The rest are plain Float functions both call: where a cloud is, its width, a hill’s outline, a colour’s mix; and <code>clouds</code>, the clouds from the seed.</b></p>
+<figure class="fig">{{fig_ways}}
+<figcaption>Figure 3. An illustration of the two ways (build 2 above, build 3 below): the gradient’s and the sun’s numbers are a frame’s up in the sky, the cloud’s and the hill’s made up; the counts are the census’s (section 2). Either way the page then makes the same canvas calls as <code>skyLayerJS</code>, in the same order, with the same colours and opacities.</figcaption>
+</figure>
+<p>The vocabulary, typed, in the drawing’s preamble:</p>
+<pre class="code">type Colour = (r = Float, g = Float, b = Float) in
+type View = (w = Float, h = Float, s = Float, x = Float, y = Float, storm = Float, drift = Float) in
+type Cloud = (par = Float, x = Float, y = Float, span = Float, shape = Float, size = Float, spd = Float, w = Float, a = Float, storm = Bool) in
+type Sky = (fair = [Cloud], storm = [Cloud]) in
+type Fade = (top = Colour, bottom = Colour) in
+type Round = (x = Float, y = Float, rad = Float, fill = Colour, alpha = Float) in
+type Puff = (shape = Float, w = Float, storm = Bool, x = Float, y = Float, alpha = Float) in
+type Poly = (fill = Colour, pts = [Float]) in
+type Shape = + Gradient(Fade) + Disc(Round) + CloudAt(Puff) + Polygon(Poly) in</pre>
+<p>A cloud in the display list, made back to front and turned round at the end (<code>put</code>, inside <code>shapes</code>):</p>
+<pre class="code">let put : ([Shape], Cloud) -&gt; [Shape] = fun (acc, c) -&gt;
+  (let x = cx(v, c) in
+    let y = c.y - v.y * c.par in
+    if x &lt; 0 - c.w * 1.4 - 2 || x &gt; wide || y &lt; 0 - 5 || y &gt; deep then acc
+    else (let w = width(c) in
+      let px = round(x * v.s) in
+      let py = round(y * v.s) in
+      if c.storm then CloudAt((shape = c.shape, w = w, storm = true, x = px, y = py, alpha = st)) :: acc
+      else …))</pre>
+<p>The same cloud in the command buffer (<code>pass</code>, inside <code>paint</code>), the places in the buffer <code>Int</code>s, the values Floats:</p>
+<pre class="code">each(0, length(cs), fun i -&gt;
+  (let c = nth(cs, i) in
+    …
+          let n &lt;- at[0] in
+          if c.storm then (buf[n] := 3.; buf[n + 1] := c.shape; buf[n + 2] := w; buf[n + 3] := 1.;
+                           buf[n + 4] := px; buf[n + 5] := py; buf[n + 6] := st; at[0] := n + 7)
+          else …))</pre>
+<p>What writing it taught, each now in <code>Sky.hz</code>’s comments:</p>
+<ul>
+<li><b><code>m; e</code> runs <code>m</code> only when <code>m</code> is, by its form, a call of an action builtin.</b> A step that is an <code>if</code>, or a call of an action of one’s own (<code>pass</code>, <code>hill</code>), is evaluated and dropped, not run: the first version wrote the gradient and, in a storm, the near clouds’ stormy pictures, and nothing else (the call check of section 4 caught it in every view). Written <code>let _ &lt;- m in e</code>, it runs. Hazel’s syntax decides by form (<code>ActSugar.is_action</code>); by type it would have been right.</li>
+<li><b>Under <code>use Float in</code>, <code>n + 1</code> is a Float sum, and a Float is no index.</b> So the places in the buffer are written outside it, and the values inside <code>(use Float in …)</code>; the display list, which has no places, is under <code>use Float in</code> whole.</li>
+<li><b>A 32-bit buffer is fine for what the canvas takes, not for what the sky is made from.</b> Chrome takes a point, a picture’s place and an opacity as 32-bit floats anyway, so the buffer’s rounding changes no pixel (section 4); but the clouds’ starts and speeds are doubles, and rounded to 32 bits they would move, so the clouds cross as a list of records in both ways, not as a <code>Float32Array</code>.</li>
+<li><b>A constructor reaches the page as <code>{tag, value}</code></b>, not as compiled code holds it (<code>{$c, $v}</code>); the page’s replay reads <code>tag</code>.</li>
+</ul>
+
+<h2 id="pixels">4. The pixel check</h2>
+<p><b>{{pix_all_same_cap}}. In {{pix_comp_frames}} frames of the sky alone (three scenes, six drifts each) and in a whole frame of each scene, neither Hazel way differs from all JavaScript in a single pixel ({{pix_pixels}} pixels a frame, every channel compared: {{pix_comp_differ}} differ, the largest difference {{pix_comp_max}}). The all-JavaScript frame drawn twice is the same too, so a frame is drawn the same each time and the check would see a difference of one.</b></p>
+{{t_pixels}}
+<p>How, on the runner (<code>node/sky-frames-page.js</code>): the sky alone is drawn three ways onto three canvases of its own, the page’s size, from the same view, camera, storm and drift, and each read back whole (<code>getImageData</code>). A whole frame is drawn by <code>draw()</code> on the page’s canvas with the sky each way, from the same state: the frame’s clock (the page’s <code>performance.now</code> is tied to its frame), the clouds’ drift, the lightning and the birds put back as they were, and the page’s random numbers the same sequence each time; each scene is drawn 160 times first, so that the pictures near the view are painted, the roots grown, and whatever a frame eases toward has come to rest before the frames compared (below).</p>
+<p class="note">A frame must be drawn the same each time for the whole-frame check to mean anything. The second run (46446339561) found 18 pixels on the land differing by up to 3 between the all-JavaScript frame and every frame drawn after it, the all-JavaScript frame drawn again among them: a great tree’s hollow eases open or shut by 15% each time a frame is drawn, and a dozen draws had not let it come to rest. The check now draws each scene 160 times before comparing, and every frame since is the same (the table above).</p>
+<p>And the calls, before any browser (<code>node/sky-check.mjs</code>, in Node, in the same job and on the laptop): the page’s own sky code, cut from <code>world/app.js</code> between two markers and run as it is, against Hazel’s two ways, on a canvas that writes down every call with the colour and opacity it is drawn in. In {{ck_views}} views (three view sizes, seven heights, three storms, three places across), {{ck_calls}} drawing calls in all: <b>the display list makes the same calls in all {{ck_list}}, number for number</b>; the command buffer the same in all {{ck_buf32}} as 32-bit floats, which is how Chrome takes them ({{ck_buf}} the same as doubles). And <code>Sky.clouds</code> gives every number of the page’s <code>skyClouds</code> to the bit, for {{ck_seeds}} seeds (1,320 clouds, ten numbers each; {{ck_seed_differ}} differ).</p>
+
+<h2 id="end-to-end">5. End to end: whole frames</h2>
+<p><b>Whole frames take {{fr_js_span}} ms on the runner in the all-JavaScript app (build 1). With the sky in Hazel they take {{frx_act_span}} times as long with the command buffer (build 3), as close as the all-JavaScript frame comes to itself when it is measured again last ({{frx_again_span}} times); and {{frx_list_span}} times with the display list (build 2), what its sky adds.</b> The sky is {{share_sky}}% of a frame; what the Hazel ways add to it (section 6) is {{share_act}}% of a frame with the command buffer and {{share_list}}% with the display list.</p>
+<figure class="fig">{{fig_frames}}
+<figcaption>Figure 4. Builds 1, 2 and 3 (hazeljs-examples <code>trial/908-drawing</code> {{commit}}; Hazel <code>trial/915-cells-speed</code> {{hazel}}), the sky-frames job’s run {{run}} on a GitHub runner ({{cpu}}, Chrome {{chrome}}, headless): whole frames, 800 by 450 pixels, from the saved world, the camera fixed in each scene; ms a frame, the median of {{rounds}} rounds of {{frames}} frames, each frame’s drawing finished inside its time; the whisker, the fastest and slowest round. Each build’s rounds in a block of their own, the collector run before each block, in the order 1, 3, 2, 1 again.</figcaption>
+</figure>
+{{t_frames}}
+<p class="note">At these times every frame leaves most of a 60 fps frame (16.7 ms) free: the all-JavaScript app’s land scene, the slowest, runs at {{fps_land_js}} with nothing else to do. The frames here are drawn by a headless Chrome on the runner, whose canvas is drawn by the processor (no graphics card): finishing the drawing is most of a frame (section 7), and a browser on a laptop or a tablet will divide a frame differently. The control, the all-JavaScript app on the pages’ own program (<code>rules-aot.json</code>, compiled by the <code>hazeljs</code> branch’s library) rather than Hazel’s trial: {{ctl_land_frame}} ms a frame on the land (build 1 here: {{fr_land_js}}), {{ctl_storm_frame}} in the storm ({{fr_storm_js}}).</p>
+
+<h2 id="component">6. The sky alone</h2>
+<p><b>The sky alone takes {{sk_js_span}} ms a frame in the all-JavaScript app, nearly all of it the canvas’s: its calls and finishing the drawing. With the command buffer it takes {{skx_act_span}} times as long, {{skd_act_span}} ms more; with the display list {{skx_list_span}} times, {{skd_list_span}} ms more. Hazel’s own part, its call from the page with the converters, is {{skcx_act_span}} times JavaScript’s own computing with the command buffer and {{skcx_list_span}} times with the display list.</b> The page’s replay is the canvas’s part, the same calls as the JavaScript’s, and takes the JavaScript’s time less its computing.</p>
+<figure class="fig">{{fig_sky}}
+<figcaption>Figure 5. Builds 1, 2 and 3, run {{run}} (as figure 4): the sky alone on the page’s canvas, ms a frame, the median of {{rounds}} rounds of {{frames}} frames, each frame’s drawing finished inside its time. Each way’s own computing is measured in a loop of its own: build 1’s with its canvas a stub (each call to it does nothing), builds 2 and 3 the Hazel call alone; the rest of each bar is the whole less that part.</figcaption>
+</figure>
+{{t_sky}}
+<p class="note">JavaScript’s own computing, with the canvas a stub, still makes a gradient object and calls a method for each drawing call that does nothing; its true share is a little less. Hazel’s part includes the converters that carry the view and the clouds in (the clouds are the same list each frame, made once from the seed) and, for the display list, the list out. JavaScript’s own computing includes the bookkeeping of <code>cloudArt</code>’s pictures (the last used kept last), which in the Hazel ways comes in the page’s replay.</p>
+
+<h2 id="profiles">7. Where the time goes, by script</h2>
+<p><b>Profiled, Hazel’s part is mostly the compiled sky itself, and {{p_cx_share}}% of that is one function, where a cloud is (<code>cx</code>, called for every cloud in its depth’s pass); the compiled sky alone takes {{p_comp_x}} times the JavaScript’s own computing, and the converters at the call ({{p_conv_share}}% of Hazel’s part), the collector and Hazel’s runtime take the command buffer’s part to {{p_act_x}} times. The display list’s extra is the cost of making it: its cells and records, <code>fold_left</code>’s calls through the runtime, the collector, and the list out to the page. Drawn, every way’s sky is mostly the canvas finishing the drawing, the same in all three.</b></p>
+<figure class="fig">{{fig_prof_compute}}
+<figcaption>Figure 6. Builds 1, 2 and 3, run {{run}}: the storm’s scene, each way’s own computing alone (build 1 with its canvas a stub; builds 2 and 3 the Hazel call), 21 rounds of {{frames}} frames under Chrome’s sampling profiler (a sample each 50 µs), each sample’s time put to the script it is in.</figcaption>
+</figure>
+{{t_prof_compute}}
+{{t_split}}
+<p><b>By hand, what is left.</b> Hazel’s part as the page compiled it (the command buffer’s action, the job kept its text), with each cost taken out by hand, against the all-JavaScript sky’s own computing, in Node on the laptop (<code>drivers/hand_variants.mjs</code>; not a build of the page, and no converters, since Node calls the compiled function directly): as compiled it takes {{hand_as}} times the JavaScript’s own computing in the storm and on the land; with <code>float_mod</code>, <code>round</code>, <code>floor</code>, <code>sin</code> and <code>float_max</code> called as JavaScript’s own rather than through the builtins’ table, {{hand_builtins}}; with each field read unguarded too, {{hand_fields}}; with a cloud read from its list in place rather than by <code>nth</code>’s call, {{hand_nth}}; and with no step counted, {{hand_steps}}. Every variant’s buffer is the page’s compiled one’s, number for number, in {{hand_views}} views. So the compiled sky is near the JavaScript already in Node, and what keeps it off in the page is mostly what Node leaves out here: the converters at the call, the view’s record made for it, and the collector.</p>
+{{t_hand}}
+<figure class="fig">{{fig_prof_frame}}
+<figcaption>Figure 7. The same run: whole frames on the land, six rounds of {{frames}} frames of each build, by script. “The drawing finished” is <code>getImageData</code> of one pixel after each frame, in which the canvas does its drawing.</figcaption>
+</figure>
+{{t_prof_frame}}
+<p class="note">How the scripts are told apart (<code>node/sky-frames.mjs</code>): by the script a sample’s function is in. The page is <code>world/app.js</code>; Hazel’s library, <code>hazel-lib.js</code>; the code the library evaluates is told by its text (the compiled sky by its own definitions’ names, <code>mix$</code> and <code>hill_y$</code>; the runtime by its first definition; a converter by its head, <code>(function (f, slow)</code>; the world’s rules, compiled when the page loaded, by being the other program); the canvas’s own work is native code, <code>getImageData</code> apart from the rest. The check’s own loop and the browser’s “(program)” are left out. The compiled sky’s samples are put to the Hazel function they are in by <code>drivers/split_profiles.py</code>, from the compiled text the job kept. The job also profiles the sky alone, drawn, but its loops differ from way to way (a Hazel way’s round times its call, its replay and both together; JavaScript’s, the whole and its own computing), so those profiles are in the data and not drawn here.</p>
+
+<h2 id="next">8. What the next components would need</h2>
+<p><b>The sky needed four kinds of shape, a picture the page keeps, a list made once from the seed, and nothing written back. The rest of the drawing needs a larger vocabulary, the world’s arrays handed over as they are, and its own state written back; and the measure that decides it is the one this report found for the sky: the canvas is most of a frame, so what Hazel adds is a small share of it, once Hazel’s part is near JavaScript’s own computing.</b></p>
+<div class="wrap"><table><thead><tr><th>component</th><th>a frame’s work</th><th>what Hazel would need</th></tr></thead><tbody>
+<tr><td>the ground’s tiles, walls, tunnels and the surface</td><td>every tile in view (about 27 by 16), a square or a slope, flecks by a hash, grass and topsoil along the land</td><td>the world’s arrays (<code>mat</code>, <code>bg</code>, <code>shape</code>, <code>wat</code>) handed over as they are, as the water’s action takes them (^report(74)); a rectangle and a path; a command buffer, as it is all numbers</td></tr>
+<tr><td>trees, bushes, great trees, houses</td><td>pictures painted once and kept; a frame places them</td><td>placing pictures, as <code>CloudAt</code> does; painting a picture once (limbs, leaf pads) is a display list of curves, made once, where speed matters less</td></tr>
+<tr><td>creatures: the gnome, villagers, birds, rabbits, frogs, beavers, bats, fish</td><td>each its pose from the rules’ state, drawn with a dozen calls</td><td>transforms (save, translate, scale, restore), ellipses, arcs, quadratic curves, strokes with a width and cap, colours with an opacity, radial gradients: several times the sky’s vocabulary</td></tr>
+<tr><td>caves, the lightning, birds up high</td><td>by the page’s random numbers; the bats and fish move as they are drawn</td><td>the page’s random numbers handed in, as <code>Folk.hz</code> takes them, and the creatures’ state written back (^report(74)’s writable fields)</td></tr>
+<tr><td>the words over the picture</td><td>text, measured</td><td>text and its measure: the page’s to keep</td></tr>
+</tbody></table></div>
+<ol>
+<li><b>The ground’s tiles next, as a command buffer on the world’s own arrays</b>: the largest per-frame drawing after the sky that is all numbers; it would measure an action reading the page’s <code>Uint8Array</code>s and writing a buffer, as the water’s does.</li>
+<li><b>A shared drawing vocabulary in the drawing’s preamble</b>: rectangles, paths (move, line, curve, close), ellipses and arcs, strokes, transforms pushed and popped, radial gradients, colours with an opacity; and in the command buffer, colours by a palette the page keeps rather than as three numbers, so the replay makes no colour text.</li>
+<li><b><code>m; e</code> by type</b>: the action syntax runs <code>m</code> first when <code>m</code>’s type is an action, not only when its form is a builtin’s call (section 3); a change to Hazel’s trial.</li>
+<li><b>Places under <code>use Float in</code></b>: a way to write an index inside a Float region (Int-typed operands left Int, or an index operator), so an action that writes numbers reads as one piece.</li>
+<li><b>The compiled sky’s own costs, and the call’s</b>: each field read guarded, a list’s element read by a call (<code>nth</code>), the Float builtins through the builtins’ table, a step counted at each function’s start (section 7: by hand they take Hazel’s part from {{hand_as}} times the JavaScript’s own computing to {{hand_steps}} in Node); and at the page’s call, the converters and the collector, which in the page keep Hazel’s part at {{skcx_act_span}} times. ^report(74)’s list of what is left in an action’s gap, met again.</li>
+<li><b>The same frames on the laptop’s browsers and the iPad</b>, where a graphics card draws the canvas and the canvas’s share of a frame changes; with the pixel check, as here.</li>
+</ol>
+
+<h2 id="method">9. How this was measured</h2>
+<div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
+<tr><td>Hazel <code>trial/915-cells-speed</code></td><td>hazelgrove/hazel 1b6ff6fef0 (^report(74)): arrays, cells and actions as builtins, action mode with its <code>Int</code> sums written inline and its reads and writes tested by value; its library at build.hazel.org/trial/915-cells-speed, which a page’s <code>?libat=trial/915-cells-speed</code> loads. No change to Hazel was needed.</td></tr>
+<tr><td>hazeljs-examples <code>trial/908-drawing</code></td><td>{{commit10}}, from <code>trial/916-js-baseline</code> (fda3207, ^report(74)’s all-JavaScript app): <code>world/draw/preamble.hz</code> and <code>world/draw/Sky.hz</code>; in <code>world/app.js</code>, the sky moved whole from <code>draw()</code> into <code>skyLayerJS</code>, and <code>SKYH</code>, <code>skyBuild</code> (the module built in the page by <code>Hazel.jitProgram</code>, {{build_ms}} ms on the runner), <code>skyLayer</code>, <code>skyPaintList</code>, <code>skyPaintBuf</code>, <code>?sky=js|list|act</code> and test hooks; <code>node/sky-check.mjs</code>, <code>node/sky-frames.mjs</code>, <code>node/sky-frames-page.js</code> and the job <code>sky-frames.yml</code>, on every push to <code>trial/908-**</code>. Gnome world’s save check (<code>world-save.yml</code>, run 46445294614) passed on the branch’s first push, which changed <code>world/app.js</code>; the later pushes changed only the checks.</td></tr>
+<tr><td>builds 1, 2, 3</td><td>one page of that commit on that library, the sky switched by the check: <code>skyLayerJS</code>; <code>Sky.shapes</code> and <code>skyPaintList</code>; <code>Sky.paint</code> and <code>skyPaintBuf</code>.</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>The run</b>: the sky-frames job’s run {{run}} on a GitHub runner ({{cpu}}, 4 processors, Chrome {{chrome}} headless, Node 22). First the call check in Node (<code>node/sky-check.mjs</code>, on the library downloaded fresh). Then <code>node/sky-frames.mjs</code>: the save check’s tour in a page of its own ({{tour_steps}} steps: the girl, three hearts, the speed run until it had dug, found things and gems, a beaver had felled a tree and it rained), the world saved by 💾’s own code; a page on the trial library with the save loaded, every rule the page’s JavaScript, the view 800 by 450 at 32 pixels a tile, its own frames stopped and its clock tied to its frame; <code>Sky.hz</code> built in the page; the census, the pixels, the times and the profiles, in that order; then the control page.</li>
+<li><b>The times</b>: a round is {{frames}} frames timed as a whole on the page’s real clock, whose grain is 0.1 ms in a page that is not cross-origin isolated, divided by {{frames}}; each frame’s drawing finished inside its time (<code>getImageData</code> of one pixel, without which the canvas would put its drawing off). Each build’s rounds come in a block of their own after three rounds to warm it, with the collector run before the block (<code>HeapProfiler.collectGarbage</code>), and the display list, which makes objects, last; whole frames end with build 1 again, whose difference from its first block is the noise between blocks. The figure is the median of {{rounds}} rounds; the tables give the fastest and slowest. A whole frame’s clock moves a sixtieth of a second each frame, so the clouds drift and the world’s animations play; the same random numbers each round.</li>
+<li><b>The profiles</b>: Chrome’s sampling profiler, a sample each 50 µs, over a block of each build of its own (21 rounds of Hazel’s part alone; six of the sky alone; six of whole frames), each sample’s self time put to its script (section 7).</li>
+<li><b>Three runs, three kinds of runner</b>: the job ran on each push to the branch, and GitHub gave it a different processor each time. The times differ from runner to runner by up to three times; the ratios to the all-JavaScript app do not, much. The figures plot the last ({{run}}); the first had 11 rounds of 40 frames and no profile of Hazel’s part alone; the second compared the land’s whole frames after a dozen draws (section 4).</li>
+</ul>
+{{t_runs}}
+<ul>
+<li><b>The data</b>: the last run’s <code>result.json</code> (<code>data/sky-frames.json</code>, staged by <code>drivers/stage_run.py</code>), its call check’s (<code>data/sky-check.json</code>), its profiles put to scripts and functions (<code>data/profile-split.json</code>, by <code>drivers/split_profiles.py</code>), its runner (<code>data/machine.txt</code>); the three runs’ summaries (<code>data/runs.json</code>); the hand variants in Node (<code>data/node-hand.json</code>, by <code>drivers/hand_variants.mjs</code>, Node {{hand_node}} on the laptop); the pictures in <code>img/</code>, as WebP. Each run’s artifact (<code>sky-frames</code>) also has the save, the profiles and the compiled sky’s text.</li>
+</ul>
+</main></body>
