@@ -269,10 +269,40 @@ if SPLIT:
               "p_comp_x": f'{bs(pa, "the compiled sky (Hazel's program)") / bs(pj, "the page (world/app.js)"):.2f}',
               "p_act_x": f'{hz_part(pa) / js_own:.2f}', "p_list_x": f'{hz_part(pl) / js_own:.2f}'})
 N["run1"], N["run2"] = (str(RUNS[0]["run"]), str(RUNS[1]["run"])) if len(RUNS) >= 2 else ("", "")
+# ---- section 8: inside cx (Matthew, 2026-11-30: "which function?", then "please add these details ... as a new section")
+import figs075cx as FCX
+CX_DECK, CX_FAIR = 420, 900   # (Sky.clouds: the storm's deck; the fair clouds at three depths, 190 + 340 + 370)
+CX_CALLS = {"storm": CX_FAIR + CX_DECK, "land": CX_FAIR}
+def cx_frames(name): return (len((R["profiles"].get(name) or {}).get("rounds") or []) + 1) * R["frames"]   # (each profile's block: one warming round and its rounds)
+def t_cx():
+    if not SPLIT or "functions" not in SPLIT: return ""
+    rows = []
+    for k in ("storm", "land"):
+        for w in ("act", "list"):
+            n = f"{k}-compute-{w}"; fns = SPLIT["functions"].get(n) or {}; tot = sum(fns.values()); fr = cx_frames(n); cx = fns.get("cx", 0)
+            rest = "; ".join(f"{E(f)} {v / tot * 100:.0f}%" for f, v in list(fns.items()) if f != "cx" and v / tot >= 0.005)
+            rows.append(f'<tr><td class="l">{E(SCN[k])}</td><td class="l">{E(WAY[w])}</td><td><b>{cx:.1f}</b></td><td>{cx / tot * 100:.0f}%</td><td>{cx / fr * 1000:.1f}</td><td>{CX_CALLS[k]:,}</td><td>{cx / fr / CX_CALLS[k] * 1e6:.0f}</td><td class="l">{rest}</td></tr>')
+    for k in ("storm", "land"):
+        n = f"{k}-compute-js"; pj = SPLIT[n]["byScript"].get("the page (world/app.js)", 0); fr = cx_frames(n)
+        rows.append(f'<tr><td class="l">{E(SCN[k])}</td><td class="l">1 · all JavaScript: the whole sky’s own computing</td><td>{pj:.1f}</td><td></td><td>{pj / fr * 1000:.1f}</td><td></td><td></td><td class="l">the page’s samples, every part of its sky</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">scene</th><th class="l">profile of the computing alone</th><th>cx’s own samples, ms</th><th>of the compiled sky’s</th><th>µs a frame</th><th>calls a frame</th><th>ns a call</th><th class="l">the compiled sky’s other functions</th></tr></thead><tbody>'
+            + "".join(rows) + '</tbody></table></div>')
+if SPLIT and "functions" in SPLIT:
+    _f = lambda n, fn="cx": (SPLIT["functions"].get(n) or {}).get(fn, 0)
+    _pf = lambda k: _f(f"{k}-compute-act") / cx_frames(f"{k}-compute-act") * 1000   # (µs a frame)
+    _js = lambda k: SPLIT[f"{k}-compute-js"]["byScript"].get("the page (world/app.js)", 0) / cx_frames(f"{k}-compute-js") * 1000
+    N.update({"cx_us_storm": f"{_pf('storm'):.0f}", "cx_us_land": f"{_pf('land'):.0f}",
+              "cx_ns_storm": f"{_pf('storm') / CX_CALLS['storm'] * 1000:.0f}", "cx_ns_land": f"{_pf('land') / CX_CALLS['land'] * 1000:.0f}",
+              "cx_js_us_storm": f"{_js('storm'):.0f}", "cx_js_us_land": f"{_js('land'):.0f}",
+              "cx_of_js_storm": f"{_pf('storm') / _js('storm') * 100:.0f}", "cx_of_js_land": f"{_pf('land') / _js('land') * 100:.0f}",
+              "cx_share_land": f"{100 * _f('land-compute-act') / sum((SPLIT['functions'].get('land-compute-act') or {}).values()):.0f}",
+              "cx_calls_storm": f"{CX_CALLS['storm']:,}", "cx_calls_land": f"{CX_CALLS['land']:,}", "cx_frames": f"{cx_frames('storm-compute-act'):,}"})
+    FIG_CX = FCX.fig_cx(CX_CALLS["storm"], CX_CALLS["land"], _pf("storm") / CX_CALLS["storm"] * 1000)
+else: FIG_CX = '<p class="note">(not in this run)</p>'
 FIG = {"t_hand": t_hand(), "t_runs": t_runs(), "fig_layers": F.fig_layers(), "fig_place": F.fig_place(), "fig_ways": F.fig_ways(cen["sky"]), "pictures": pictures(), "fig_frames": fig_frames(), "fig_sky": fig_sky(),
        "fig_prof_compute": fig_prof("compute", "storm"), "fig_prof_frame": fig_prof("frame", "land"),
        "t_frames": t_frames(), "t_sky": t_sky(), "t_pixels": t_pixels(), "t_census": t_census(),
-       "t_prof_compute": t_prof("compute", "storm"), "t_prof_frame": t_prof("frame", "land"), "t_split": t_split()}
+       "t_prof_compute": t_prof("compute", "storm"), "t_prof_frame": t_prof("frame", "land"), "t_split": t_split(), "t_cx": t_cx(), "fig_cx": FIG_CX}
 FIG.update(N)
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
@@ -315,7 +345,7 @@ META = {
   "measures": "ms a frame: a round of N frames timed as a whole on the page's real clock (performance.now, 0.1 ms grain), divided by N; each frame's drawing finished inside its time (getImageData of one pixel); the median of the rounds. Whole frames: draw() and its finishing, the frame's clock a sixtieth of a second on each. The sky alone: skyLayerJS, or Hazel's call and the page's replay, on the page's canvas. Own computing: JavaScript's sky with its canvas a stub, or Hazel's call alone. Pixels: getImageData of each, every channel of every pixel compared.",
 }
 json.dump({"title": TITLE, "blurb": DESC, "builds": META, "machine": MACHINE, "runs": {"sky-frames": f"sky-frames.yml run {RUN} (hazeljs-examples {COMMIT[:10]}); the earlier runs in data/runs.json", "node-hand": "drivers/hand_variants.mjs on the laptop, Node " + (HAND or {}).get("node", "?") + ": not a build of the page"},
-           "files": ["data/sky-frames.json", "data/sky-check.json", "data/profile-split.json", "data/node-hand.json", "data/runs.json", "data/machine.txt", "drivers/stage_run.py", "drivers/split_profiles.py", "drivers/hand_variants.mjs", "gen075.py", "figs075.py"]},
+           "files": ["data/sky-frames.json", "data/sky-check.json", "data/profile-split.json", "data/node-hand.json", "data/runs.json", "data/machine.txt", "drivers/stage_run.py", "drivers/split_profiles.py", "drivers/hand_variants.mjs", "gen075.py", "figs075.py", "figs075cx.py"]},
           open(os.path.join(DATA, "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 075/index.html;", updated)
 for k in sorted(N): print(f"  {k}: {N[k]}")
