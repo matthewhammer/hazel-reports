@@ -55,8 +55,9 @@ def tokens(text, lang):
 def lang_of(attrs, text):
     m = re.search(r'data-lang="(\w+)"', attrs)
     if m: return "js" if m.group(1) in ("js", "javascript") else "hazel"
-    hz = len(re.findall(r"#[^#\n]+#|\blet\b[^\n=]*=[^\n]*\bin\b|\bfun\b|<-|:=|use Float in|\btype\b \w+ =", text))
-    js = len(re.findall(r"=>|\bconst\b|\bfunction\b|;\s*$|===|//|\breturn\b", text, re.M))
+    # (a case's arms are => in Hazel too, so => counts for neither)
+    hz = len(re.findall(r"#[^#\n]+#|\bin\s*$|\bfun\b|\bthen\b|\bcase\b|\bend\b|\blet \w+ :|[-+*/<>]\.|<-|:=|use Float in|\btype\b \w+ =", text, re.M))
+    js = len(re.findall(r"\bconst\b|\bfunction\b|\bvar\b|;\s*$|===|!==|//|\breturn\b|[{}]", text, re.M))
     return "js" if js > hz else "hazel"
 
 def colour(inner, lang):
@@ -76,9 +77,15 @@ def add(path):
     s = open(path, encoding="utf-8").read()
     s = re.sub(re.escape(B) + r".*?" + re.escape(E), "", s, flags=re.S)
     n = {"hazel": 0, "js": 0}
+    # (a listing may hold two languages, a paragraph each: Hazel, a blank line, then the JavaScript it compiles to; so each
+    # paragraph is told and coloured on its own, unless the block says its language)
     def one(m):
-        inner = OURS.sub(r"\1", m.group(2)); text = html.unescape(re.sub(r"<[^>]+>", "", inner)); lang = lang_of(m.group(1), text); n[lang] += 1
-        return m.group(1) + colour(inner, lang) + m.group(3)
+        inner = OURS.sub(r"\1", m.group(2)); fixed = re.search(r'data-lang="(\w+)"', m.group(1)); out = []; langs = set()
+        for i, part in enumerate(re.split(r"(\n[ \t]*\n)", inner)):
+            if i % 2 or not part.strip(): out.append(part); continue
+            lang = lang_of(m.group(1), html.unescape(re.sub(r"<[^>]+>", "", part))); langs.add(lang); out.append(colour(part, lang))
+        for l in (langs if not fixed else {lang_of(m.group(1), "")}): n[l] += 1
+        return m.group(1) + "".join(out) + m.group(3)
     s = PRE.sub(one, s)
     if n["hazel"] or n["js"]: s = s.replace("</head>", STYLE + "\n</head>", 1)
     open(path, "w", encoding="utf-8").write(s)
