@@ -444,12 +444,21 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
   }));
 })();
 </script>
+
 <!-- highlights: begin -->
 <style>
   .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
   @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
   .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
   .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
   .hl-s[data-hl] code { background: transparent; color: inherit; }
   .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
   #highlights h2 { margin-top: 56px; }
@@ -460,10 +469,11 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
   .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
   .hl-gone { color: var(--muted, GrayText); font-style: italic; }
   .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
-  .hl-badge { position: fixed; right: 14px; bottom: 14px; z-index: 40; padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif;
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
     text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
-  .hl-badge[hidden] { display: none; }
-  @media print { .hl-badge, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
 </style>
 <script>
 /* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
@@ -472,9 +482,9 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
   "use strict";
   const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
   const main = document.querySelector("main") || document.body;
-  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.theme-toggle";
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
   const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
-  const NAMES = { 1: "pre discussion", 2: "post discussion" };
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
   const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
   const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
@@ -489,7 +499,9 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
   // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
   // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
   const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
-  const TEXT = new Map(), ORDER = [], seen = new Map();
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"14ncdwg":["3811e9ca-b7e3-4739-b8fa-cda12ea1a029"],"8m3uej":["944ebdd1-19af-4ab5-bd1d-ee849c31c7bd"],"aj7e3l":["79474399-d4ba-4a18-b387-914fb672fb4b"],"wuutdv":["6a2a6aa7-a7f0-4bcc-b379-862f89ce590f"],"1nhyzqm":["d99e9850-4b97-4880-ae6c-e9118b121acd"],"8pkkxy":["5e30a029-956d-48b4-984d-b1600a54f5ff"],"3pd73":["5294bd75-9a56-49a5-972a-9a0676f8e007"],"9eszau":["0877e170-ed8e-4cef-890a-094f4aa59a30"],"nqmmi6":["7d9bb2cd-2445-462f-a5e6-58f04cd6cbe3"],"efwnq4":["3ee220ed-fffc-4873-978c-6c120c23b07d"],"vgi0uk":["adcd8f3d-55aa-4d4d-8a58-670c0f7f2d04"],"1i3w3ju":["f30d2250-a557-4b19-b134-e13191ff2538"],"f9vgt1":["ba324944-5bec-4674-9853-d9cc6244f9fe"],"plu5kl":["5fd87513-9cd3-4d84-835e-d9f83ac15650"],"1dq6i4t":["7fdfac3a-3099-4aca-b8bb-3dac3b3a5a96"],"19hmrz5":["df0411b6-04d1-469b-a388-29a0bf3b5337"],"1b5bacn":["b8bf77fd-f833-47e8-ba5a-0780aa87af5a"],"ezvv42":["3474bd29-6f82-4e0f-bfb5-86870d633487"],"6ubvsx":["89d44aaf-5b5a-4cc2-9dc0-f04291b10a44"],"1qw78gb":["cfe37273-79af-4d9f-969f-a1e0a491e620"],"101x4w4":["5bf440fb-95d8-45bb-b6c8-195aeb954bbc"],"11jnwot":["a2c23564-27fa-44ea-9be3-4eecfc848000"],"dlxun7":["e86942b9-c6e5-44de-86d4-5c86382d1a98"],"11zk1cg":["f5c51905-0e39-4027-ac9a-fba2d6266c3d"],"ojy6wt":["a82c02dd-0d22-4584-b37f-d1eaa4d4c96f"],"dby8y8":["28b663cf-8510-479b-b217-cc897800034b"],"1yurtcq":["995771a3-d30e-4913-87ca-b6cf235d7e51"],"1kw9t8e":["505fc8bb-e405-4206-aa1a-a72c0a884d15"],"5bmoli":["b27ce5d6-00de-4e4e-afac-a4008f802d65"],"10gejfl":["6605329d-33e8-4154-a622-a76931e2b6a7"],"1ecx4m7":["34ffde5a-1c85-42df-9dcc-50eb73259bc7"],"w1qvdw":["0fd8f8c4-90f0-4b66-b55e-5ce1563ab412"],"3rnplh":["b92dda14-d4f5-44c2-9e1e-e62f54dde5ad"],"10o5tg0":["8b552eb9-2fa9-455c-8872-3f27375f3556"],"czufyu":["7f0a6eae-417a-4469-861a-5128162e500b"],"eu76zw":["750aac74-f547-4148-a828-40d9d41047ea"],"18uxaqg":["d0a05b35-ac5d-46fd-922c-d6c1c666d157"],"1gts2ua":["9e459d51-729b-4ea1-a76f-4584748d75c4"],"a10kkb":["fc655a18-07e7-4601-9d86-ce7c58498901"],"nbwl4w":["e13c1abf-7f2e-49c0-9224-d747cb39e3b8"],"ocsjgg":["933b7c1d-5d8d-4b3d-be24-3c2441c6f619"],"13fxrax":["48d0ba54-647f-4f9d-9bf9-8c01a8d1dbee"],"1szy518":["3505bcce-4226-48db-9fd5-be06fcf54b06"],"gs9kzq":["fd7db0c9-d89a-4fb9-bf42-cb0d7eb9fcfc"],"1o2bf4h":["9a331d32-065f-420a-b88a-af8ef2695a1c"],"146w7c":["70c42247-03ff-4abd-93f2-182996cd39bf"],"szi9cm":["f81bd4fa-daf0-4469-b4e7-bdcc1c726ee4"],"lvz1s4":["eedf6bc5-14a9-453d-bde2-e30ca4074e87"],"wjz6v1":["015ccb14-44c4-4fc8-9943-4b6df4c344a3"],"2uut4b":["46af5791-389d-458b-a901-ea87b8a60032","04755b48-f630-4c9a-ad5c-2bd06466c42f"],"e2ebal":["58a67f64-4206-4818-8580-857eb137b820"],"1b8f87m":["888e31be-a3cf-40e6-b5e1-9e0b5cffd0bd"],"1fdquz0":["ecc04698-4554-4fce-abcb-b395908118e2"],"t9c8il":["232f1340-68dc-428b-b142-bab5c34cd640"],"b9g04y":["f33c1f91-c164-4460-a6a4-7e08d17d1eef"],"6jmsxs":["107e4f4a-25ca-45c1-bc2c-5a5c87ce5454"],"yruqhz":["006af9b7-5385-4ea0-9aab-b8f71d526f03"],"1a6lbbo":["d2343e4c-828d-47c7-999b-a840edf9a95b"],"1rv5p6e":["ccdfcaf8-08e7-4d03-b147-ab0da309790c"],"opo8pf":["9d6c7c12-bfc9-4293-b39c-008fb5642747"],"5dwhy5":["81bfb6c3-4a5d-4dd6-8d44-debefc9f1911"],"1t889cs":["849fdf7e-a938-46b8-aa38-1feaef743658"],"i6fsz":["6f025639-c45e-4236-8d36-4ac6454b4525"],"1ygrf13":["4d00bfb0-2e60-44c9-82c7-b369a0a31416"],"1d29zz":["6a22ff0c-c0e1-4d48-8964-ea347196feb7"],"fefue2":["94b040b3-43d7-4342-a19a-a3274aa91714"],"mihbo4":["37ba485d-c07c-4f5d-ae83-f2d8ca953a35"],"hioz82":["a63dbe93-66b3-49cf-bd40-a97e06466478"],"1tnc0yv":["ffcc8952-a9b3-436a-adc6-c98eb378616d"],"1lma9nj":["2ed537c7-ba67-4a5e-a42c-fe308f9a4950"],"1gh0t1a":["131bbca3-5448-4263-b732-4ebbced0a0aa"],"1ks6yp9":["a36bb58c-fbb6-4fb6-a5c8-7a0865fcfbfc"],"xi2y4p":["aa806235-f1c9-4182-8052-80d17abbe28d"],"1849ec7":["493699d3-5e38-4f93-9b1c-4fc1e28b3fd1"],"uzctpt":["6c750028-8370-4efe-a4ec-ff3ce3b6fc5d"],"13p2egv":["5ff79dc1-2dd3-4608-9895-f5b9e38730b9"],"g0z597":["77060be5-d564-43d0-bd02-bb23cb958f06"],"7cbfbd":["befd3f02-f920-49a6-a7d5-86973f518477"],"u3m7x4":["eef05842-4693-4066-888d-38ccb9496bdd"],"sa9xyp":["86fe0400-fa7e-4359-bb7f-a7a0d1c2bbf3"],"1qfhcth":["7b2c8992-c0a0-4b59-8f0c-bae61ed3a0cf"],"1lrq71z":["6903858e-82eb-4d43-b1e2-7f298562f1c6"],"3exya6":["402d04f6-707a-4b07-b99e-c76a31bb7910"],"1blbxdd":["887dad2a-3a1e-4b3d-a85c-574679595967"],"1fcqbma":["f7e82e81-fd55-424a-8ea6-6575ba04753a"],"12ez6dg":["df58f655-cbf4-4122-ac1e-3802f46111f7"],"1l1ha0h":["78e673a0-0381-49ee-9ee9-e78caf73d2bb"],"rnl9ao":["92d9f157-f968-400f-b6c1-f7b58da9d777"],"14aucez":["5f2b3926-db16-4b8f-9340-1d193e9bdd80"],"vj779b":["14eb1d4a-9a0b-4455-bb77-212242668c4b"],"1icqobr":["ffc08d0e-142e-4867-94e3-22b840f8d990"],"1k5of05":["328afbc6-5236-4264-b3ac-b61884912c8a"],"mfryzj":["7755a978-b0b7-4084-969f-9d1c432bc89c"],"1tgyppa":["2ad8bd44-8f85-4c14-8790-29ecf92818ce"],"1epvhqn":["e4911b1b-5cba-44ac-af58-694799a19a16"],"1vgyixs":["ba2818b6-192f-473c-b326-bda446f85ef5"],"pf3ymj":["5df8a7cd-fce5-4280-a3b0-ef1eb2b5d62b"],"689fo0":["4cbde92f-c799-4b21-be86-f8eeac13fcea"],"nxvjmc":["3a7a5858-5c73-4b4f-91a4-0e828ee5882e"],"1v1ufp":["35965d3a-af52-4708-844d-07d9d7360d02"],"139i6iu":["e9e6fa3f-e051-44c7-894d-6c831b8581a4"],"1afezi3":["3a2ea1e2-d7a0-4566-803a-384f25e57bbb"],"x5774q":["b34b5d0b-eac5-4040-8140-2c6259e725c3"],"1bs53lw":["d782ed28-0ac3-4dd3-b184-e0d7c7012997"],"up12oq":["7d1df4d4-3b9e-43e7-9d1c-67a211bde2c4"],"13nadc0":["360453b9-d7ca-4ca7-aba7-0160651b8058"],"a6udcs":["4214e131-2512-41c1-9ab3-79b7dde9cf5d"],"z29qjy":["7fd65af7-f2af-4be3-815f-a8611a14cdab"],"ghfuwv":["f3967dcb-aab3-47be-9a37-f4072ef2ce9a"],"1pon7gb":["17a89ff4-f5d2-4de4-a69a-4c88fbd4970b"],"14h8x5f":["fe2f7925-395d-483b-803a-2cd2af4a25f8"],"k2wdty":["acb61114-44be-48e1-8277-cab68b0e05de"],"1n9sm6x":["4ab66b89-4c2a-46f7-a907-3f7f97211b52"],"1kzkvtm":["76e77a60-28e7-4ac6-bd33-1a63de07079f"],"1m724ru":["8e4c6920-f1d1-4e1e-b5e5-2a9330666d34"],"1qz0bu3":["ee1c8597-c8c7-4dff-a4d6-a63eb43de7b8"],"1o7tz45":["f5af4e58-44b9-4418-b399-d7a27305fbac"],"1yj7cdu":["76671776-ec86-46de-84e7-74a4d9913652"],"2au7fp":["25cfd40d-c7b0-4bba-bf6b-306f15723f45"],"94orfb":["e7ce5a9e-680a-475d-9c8c-1b12c65650d1"],"1p0ikvp":["789234fb-ced1-43d1-a624-b605e8d5bbe1"],"mxtose":["65191c0f-321a-40c2-ae9b-7703c534b1bb"],"148ljjj":["16542bb0-f2ae-4e54-8495-46455d0f98a2"],"9ng13t":["e2f00731-82e6-4e4b-9e1e-a0307c4b0556"],"16c5dtp":["3a62a2a0-9014-4d36-b0bc-2d4531d80c3d"],"1vpaohn":["1602a82b-99f0-4083-bbc5-3c9bbe773d65"],"1e9x5a4":["9fd1fb5f-b0e9-416c-81da-65dd573da7d8"],"1ffjl2d":["9bb6de2f-bbd0-4f8d-9148-282a2a26b427"],"17mysdc":["23d55ca9-b0e0-47ac-9b80-0e92517398c6"],"104jhf3":["ea931700-506d-47e1-a12b-0f3fe8479d4a"],"1a2bdx4":["1b3f05a8-d293-481b-8db1-7c5b0ff7ebab"],"132rh6u":["25a00703-5f8d-4d3a-9eaf-af52c11ac70a"],"khoza3":["11af5cde-9d11-4755-aea2-d0004f10903b"],"t6yrvr":["18a81e11-591f-458b-b997-dd1290941ed1"],"4qmnuf":["821f9c14-8d36-40ef-b103-45c2d86dfd53"],"1mors3m":["3a195fa3-4a44-4a6d-9870-0b46a71ecfd7"],"bmgcul":["73fab17c-b748-46d2-a150-9f37dc920c5e"],"1chy3bk":["eef308c7-c2b3-470b-b61d-e842adac8963"],"1kmoxfh":["8afd018e-a1f7-48b8-b964-1df8fa7a620d"],"rzgceg":["5c7e8af1-2c08-4020-88af-f71f15640730"],"ylpwij":["a1992a9d-597d-443e-b3f9-6d9882411b43"],"1gwarn1":["29a3dfc8-7077-4af9-9f56-bc3c3fc26b9a"],"n9u1re":["283a3af9-6a26-40ce-9f93-bf9103d86b8f"],"1tr3oq0":["47f9e517-d370-4aaa-9f35-0a56df12d285"],"1ddhklk":["144567b5-952f-46df-811b-85afa101b646"],"yxcant":["92ccfe45-6708-4f0a-aad9-806b407ae826"],"1ubftzo":["12d8b6ea-79ba-44d9-b363-7097508a69a0"],"rsbrtu":["0db5a82a-4700-4c20-bae8-5423e7fa5da2"],"1fe8qvu":["0829473c-f788-4a06-8e1f-cad9cf7a956a"],"zbkt3f":["141f5006-02f2-4f2c-b3af-24754085da99"],"b30azl":["0b574753-0fd7-442e-bf08-a57949050314"],"fmqv5k":["a9e0a2cb-f394-4684-a2c3-3c8e6a85fe85"],"nj3kjp":["f513e19f-c895-4d66-b373-93622f0876da"],"1kh7ccy":["a0be8fb2-9dcd-4ac0-899a-4a1b7b744c48"],"f9dmal":["6ad58bce-154e-4c6c-9a97-268d964ae3af"],"3bbo8m":["09f67d2e-7ea1-4ff8-8d24-f8d3f969859c"],"1gu5l8r":["9953ea22-d249-4df4-a035-2a490c437607"],"hibl5j":["beeb1dd5-687e-4bbc-ba32-0a3963186606"],"1jr0y04":["d9d49d04-4ba2-423f-b302-6fe7657ddbbc"],"1c370wy":["7a5ee691-4b2a-4fd3-9396-08a691843f07"],"swgj92":["5f06d253-3043-4e82-9a8e-3c974ff19c8d"],"1mj4c1v":["3634ad8a-b2bc-4de2-bbf1-ac953aa19c95"],"lbv5tm":["fe25c523-4fd0-43eb-ad28-b0ed27729bcc"],"1v9oqn9":["8d19dba4-0450-4918-90e1-a15c037b98b9"],"f20fqh":["32d0b606-4ae9-43f7-a004-1a0c2e4b2634"],"1xhjwam":["6a18e31e-f9bb-48e2-9e2b-bdbf4632b05c"],"62j1cx":["2918b3f7-1935-4633-a68d-684c6dc1a3fa"],"o0dnvd":["de534f58-f3e7-4f9c-8ce9-7b25f76d3671"],"3oifbh":["e5e8d9ca-d1c8-45ee-a973-f8e9c28aab42"],"s7i88b":["2ead885b-3c76-480d-ac86-0a3c41e1cac5"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
   for (const [b, nodes] of groups) {
     const full = nodes.map(n => n.data).join(""), cuts = [0];
     END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
@@ -499,7 +511,9 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
       let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
       const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
       const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
-      const id = h + (k ? "-" + k : ""); sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
     }
     // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
     let off = 0;
@@ -519,16 +533,26 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
   }
   const rank = new Map(ORDER.map((id, i) => [id, i]));
   let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
   // 4. the list at the end, and a badge that goes to it
   const sec = document.createElement("section"); sec.id = "highlights";
-  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span>; ' +
-    'again, <span class="hl-chip" data-hl="2">post discussion</span>; again, not highlighted. Kept in this browser, for this report.</p>' +
-    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (discussed); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
   const dataEl = main.querySelector('script[type="application/json"]');
   if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
-  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights"; badge.hidden = true; document.body.append(badge);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  dock.append(dockAgent, badge); document.body.append(dock);
   const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2))
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
     .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
   function paint() {
     for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
@@ -536,31 +560,92 @@ if (location.hash) { const t = document.getElementById(location.hash.slice(1)); 
     box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
       return `<li data-id="${esc(id)}"><span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
       : '<p class="hl-gone">None yet.</p>';
-    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.length - pre;
-    badge.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion`;
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "");
+    navChips();
   }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip"; a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.textContent = firstWords(t); a.title = `${NAMES[marks[id].s]}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: discussed).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
   // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
   main.addEventListener("click", e => {
     if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
-    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim()) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
     const sp = e.target.closest(".hl-s"); if (!sp) return;
-    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = (cur + 1) % 3;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
     if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
     save(); paint();
   });
   sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
     if (e.target.closest(".hl-copy")) {
       const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
-      const b = e.target.closest(".hl-copy"), done = () => { b.textContent = "📋 Copied"; setTimeout(() => { b.textContent = "📋 Copy the list"; }, 1500); };
-      try { navigator.clipboard.writeText(text).then(done, () => {}); } catch (err) { /* no clipboard here */ }
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
       return;
     }
     if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
     const li = e.target.closest("li[data-id]"); if (!li) return;
-    const first = main.querySelector(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); if (!first) return;
-    first.scrollIntoView({ behavior: "smooth", block: "center" });
-    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(li.dataset.id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
-    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+    goTo(li.dataset.id);
   });
   addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
   paint();
