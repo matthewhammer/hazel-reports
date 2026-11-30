@@ -313,14 +313,14 @@ body = body.replace("{{part_water}}", open(os.path.join(HERE, "parts", "water.ht
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
 body = body.replace("{{updated}}", updated)
 left = re.findall(r"\{\{(\w+)\}\}", body); assert not left, left
-TITLE = "Gnome World’s Drawing in Hazel: Seven Parts, from the Sky to the Rooms"
+TITLE = "Gnome World’s Drawing in Hazel: Eight Parts, from the Sky to the Ladders"
 GN = GR.N
-DESC = (f"Seven components of Gnome world’s drawing ported from JavaScript to Hazel, the sky, the ground, the open water, the walls, the tunnels, the land’s top and the rooms, each drawing every pixel the same as Gnome world all in JavaScript, and each now a choice in the game’s Hazel/JS Balance. "
+DESC = (f"Eight components of Gnome world’s drawing ported from JavaScript to Hazel, the sky, the ground, the open water, the walls, the tunnels, the land’s top, the rooms, and the ladders, platforms, hatches and rope bridges, each drawing every pixel the same as Gnome world all in JavaScript, and each now a choice in the game’s Hazel/JS Balance. "
         f"What makes them fast is Hazel’s new arrays, cells and actions: the drawing reads the world’s own arrays in place and writes the canvas’s calls into the page’s own Float32Array, with no list copied either way. "
         f"The sky, written two ways, takes {N['skx_act_span']} times the all-JavaScript sky’s time as a command buffer an action writes into the page’s Float32Array, and {N['skx_list_span']} times as a display list. "
         f"The ground’s tiles, an action reading the world’s own arrays and writing the canvas’s calls as numbers, takes {GN['gx_act_land_under']} times; whole frames with the ground and the sky in Hazel, {GN['gfx_both_span']} times. "
         f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table."
-        f" The open water, the third, takes 1.02 to 1.13 times the all-JavaScript water’s time; the walls, pictures the page keeps placed by Hazel, 1.03 to 1.045 times; the tunnels, 1.04 to 1.05 times; the land’s top, 1.22 times, and porting it found a bug in the page’s topsoil colour; the rooms, 1.07 times.")
+        f" The open water, the third, takes 1.02 to 1.13 times the all-JavaScript water’s time; the walls, pictures the page keeps placed by Hazel, 1.03 to 1.045 times; the tunnels, 1.04 to 1.05 times; the land’s top, 1.22 times, and porting it found a bug in the page’s topsoil colour; the rooms, 1.07 times; the ladders and bridges, 0.014 ms more a frame.")
 EXTRA = EXTRA73 + F.EXTRA + """
   svg .bar-hzc { fill: var(--fcomp); }
 """
@@ -353,6 +353,7 @@ META = {
   "build 3": "the same page, the sky by Sky.paint (an action writing a Float32Array command buffer, compiled in action mode) replayed by skyPaintBuf",
   "build 4": f"the same page at hazeljs-examples trial/908-drawing {GR.G['commit'][:10]}, the ground by Ground.paint (an action on the world's arrays mat and shape as they are, writing the canvas's calls as numbers into a Float32Array) replayed by replayCalls; the sky the page's",
   "build 5": "build 4's ground and build 3's sky",
+  "build 11": "hazeljs-examples 0.0.186 (main 93dc75b, measured on trial/908-ports): the fixtures by Fixtures.paint (pi handed in), replayed by replayCalls, on the default library (hazelgrove/hazel 09051be2fa); node/fixtures-check.mjs, node/fixtures-frames.mjs",
   "build 10": "hazeljs-examples 0.0.185 (main 7a9d619, measured on trial/908-ports): the rooms by Rooms.paint, the page's drawThing by number with whole numbers (call 25), replayed by replayCalls; on the default library (hazelgrove/hazel 09051be2fa); node/rooms-check.mjs, node/rooms-frames.mjs",
   "build 9": "hazeljs-examples 0.0.184 (main 992ca92, measured on trial/908-ports): the land's top by Surface.paint, replayed by replayCalls (calls 19 to 24 added), the topsoil's colour fixed in both ways; on the default library (hazelgrove/hazel 09051be2fa); node/surface-check.mjs, node/surface-frames.mjs",
   "build 8": "hazeljs-examples 0.0.183 (main 1b7607f, measured on trial/908-ports): the tunnels by Tunnels.paint (two passes, the page's roots between, the edges' pictures placed by number) replayed by replayCalls, on the default library (hazelgrove/hazel 09051be2fa); node/tunnels-check.mjs, node/tunnels-frames.mjs",
