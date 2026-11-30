@@ -315,7 +315,7 @@ left = re.findall(r"\{\{(\w+)\}\}", body); assert not left, left
 TITLE = "Gnome World’s Drawing in Hazel: the Sky and the Ground"
 GN = GR.N
 DESC = (f"The first two components of Gnome world’s drawing ported from JavaScript to Hazel, each drawing every pixel the same as Gnome world all in JavaScript. "
-        f"The sky, written two ways (a display list; a command buffer an action writes into the page’s Float32Array), takes {N['skx_act_span']} and {N['skx_list_span']} times the all-JavaScript sky’s time. "
+        f"The sky, written two ways, takes {N['skx_act_span']} times the all-JavaScript sky’s time as a command buffer an action writes into the page’s Float32Array, and {N['skx_list_span']} times as a display list. "
         f"The ground’s tiles, an action reading the world’s own arrays and writing the canvas’s calls as numbers, takes {GN['gx_act_land_under']} times; whole frames with the ground and the sky in Hazel, {GN['gfx_both_span']} times. "
         f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table.")
 EXTRA = EXTRA73 + F.EXTRA + """
