@@ -11,12 +11,13 @@
 <li><a href="#gap">What is left in the gap</a>: the loops themselves, with a step counted at each turn, each index checked, and integers exact; taken out by hand, the rest is about 2.5 times the page’s loop in Node.</li>
 <li><a href="#typed">Typed cells and actions</a>: <code>Cell(T)</code> and <code>Act(T)</code>, a new form of type with parameters; annotations check, and an <code>Act(Float)</code> comes out to a page as a number. The fast parser does not know the form yet, so a module that writes it takes the slow one: 17 s to build the water, not 0.4.</li>
 <li><a href="#interp">The interpreter at the page</a>: a page’s typed arrays copied into interpreted code and back; interpreted, compiled and the page’s loop give the same water, to the bit, the interpreter at about 1.1 s a step.</li>
-<li><a href="#next">Not yet</a>: the syntax, the fast parser for typed actions, mutable fields, <code>run</code> with its scope, resuming after a hole.</li>
+<li><a href="#syntax">The syntax</a>: <code>let x &lt;- m in e</code>, <code>a[i]</code>, <code>a[i] := v</code> and <code>m; e</code>, read into the same builtin calls, so compiled the same; the water written with it is the page’s loop to the letter, to the bit and as fast. Typed and with the syntax together, a module does not build yet: each half needs a different parser.</li>
+<li><a href="#next">Not yet</a>: the fast parser for typed actions, mutable fields, <code>run</code> with its scope, resuming after a hole.</li>
 <li><a href="#method">How this was measured</a>, with every build named.</li>
 </ol>
 
 <div class="summary">
-<p><b>In short.</b> Steps 1 and 2 of ^report(73)’s proposal are built as builtins, with no change to Hazel’s grammar: a page’s <code>Float32Array</code>, <code>Uint8Array</code> and <code>Int32Array</code> cross as themselves (<code>Floats32</code>, <code>Bytes</code>, <code>Ints32</code>); <code>cell(a, i)</code> names an element; <code>get</code>, <code>set</code>, <code>pure</code>, <code>bind</code> and <code>each</code> build actions, which the interpreter runs in order and hazel-jit compiles to statements on the arrays themselves. The first CI round type-checked and deployed. Gnome world’s two passes of the water, written as one action (<code>WaterAct.hz</code>, the page’s loop line for line), give every tile’s water and every block’s waking the same as the page’s, to the bit, in {{act}} ms a step: {{x_act}} times the page’s {{js}} ms, where <code>Water.hz</code> took {{x_hz}} times, and {{hz_act}} times as fast as it. The action makes no objects (the collector’s time in its profile: {{pa_gc}} ms). What is left is in the loops themselves: a step counted at each turn, each index checked, exact integers. Since, on branches of their own and merged back: typed <code>Cell(T)</code> and <code>Act(T)</code>, which check annotations but send a module to the slow parser; and a page’s arrays into interpreted code, where interpreted, compiled and the page’s loop agree to the bit.</p>
+<p><b>In short.</b> Steps 1 and 2 of ^report(73)’s proposal are built as builtins, with no change to Hazel’s grammar: a page’s <code>Float32Array</code>, <code>Uint8Array</code> and <code>Int32Array</code> cross as themselves (<code>Floats32</code>, <code>Bytes</code>, <code>Ints32</code>); <code>cell(a, i)</code> names an element; <code>get</code>, <code>set</code>, <code>pure</code>, <code>bind</code> and <code>each</code> build actions, which the interpreter runs in order and hazel-jit compiles to statements on the arrays themselves. The first CI round type-checked and deployed. Gnome world’s two passes of the water, written as one action (<code>WaterAct.hz</code>, the page’s loop line for line), give every tile’s water and every block’s waking the same as the page’s, to the bit, in {{act}} ms a step: {{x_act}} times the page’s {{js}} ms, where <code>Water.hz</code> took {{x_hz}} times, and {{hz_act}} times as fast as it. The action makes no objects (the collector’s time in its profile: {{pa_gc}} ms). What is left is in the loops themselves: a step counted at each turn, each index checked, exact integers. Since, on branches of their own and merged back: typed <code>Cell(T)</code> and <code>Act(T)</code>, which check annotations but send a module to the slow parser; a page’s arrays into interpreted code, where interpreted, compiled and the page’s loop agree to the bit; and the syntax, <code>let wa &lt;- wat[a] in</code> and <code>wat[a] := v;</code>, which reads as the page’s loop and compiles the same.</p>
 </div>
 
 <h2 id="built">1. What is built</h2>
@@ -102,19 +103,38 @@
 <li><b>Merged</b>, the boundary had to learn <code>Act(T)</code> as an action, where it had known the abstract <code>Act</code> (0fa3abd9cd): the two branches merged without a conflict and still disagreed, which only a test that crossed both would show.</li>
 </ul>
 
-<h2 id="next">7. Not yet</h2>
+<h2 id="syntax">7. The syntax</h2>
+<p><b>The proposal’s syntax is read into the builtin calls (branch <code>trial/915-cells-syntax</code>, c26d703cee and 64103fa616, merged as f873539270): <code>let p &lt;- m in e</code> is <code>bind(m, fun p -&gt; e)</code>, <code>a[i]</code> is <code>get(cell(a, i))</code>, <code>a[i] := v</code> is <code>set(cell(a, i), v)</code>, and <code>m; e</code> is <code>bind(m, fun _ -&gt; e)</code> when <code>m</code> is an action by its form; action mode compiles them as it compiles the calls, so the water written with it gives every tile the same, to the bit, as fast as without.</b> In Node on the made-up world, 3.2 to 3.9 times the page’s loop, as the calls written out (3.1 to 3.5). A part of the pass down, as it now reads:</p>
+<pre class="code">each(c0, c_end, fun c -&gt;
+  let a = base + c in
+  let wa &lt;- wat[a] in
+  if wa &lt;=. 0.0005 then pure(())
+  else (let ma &lt;- mat[a] in
+    …
+    wat[a] := wa -. qv /. pa;
+    wat[b] := wb +. qv /. pb;
+    if qv &gt;. eps then … else pure(()))</pre>
+<ul>
+<li><b>How</b>: three new forms in the editor’s grammar (<code>let … &lt;- … in</code>, a postfix <code>[…]</code> at application’s precedence, <code>:=</code> at <code>||</code>’s) and the same in the fast parser, read into calls of the builtins themselves (not of names a program could rebind: a program’s own <code>set</code> does not change what <code>:=</code> means), and printed back as written. No new kind of term: the interpreter and hazel-jit see the calls.</li>
+<li><b><code>m; e</code> is by form only.</b> Hazel’s <code>;</code> evaluates its left side and drops it, so an action a program’s own function returns, <code>w(5); e</code>, is still dropped without a word (a test pins it); <code>let _ &lt;- w(5) in e</code> runs it. A rule by type would go in the statics, and catch only what is annotated.</li>
+<li><b>In the editor</b>, <code>a[i]</code> and <code>:=</code> can be typed; <code>let x &lt;-</code> cannot yet (typing <code>let</code> still makes <code>let = in</code>); it comes in as text, from the library, a paste or a saved file.</li>
+<li><b>Typed and with the syntax, a module does not build yet.</b> The fast parser knows the syntax but not <code>Act(())</code> in a type; the slow, recovering parser, which a module falls back to, knows <code>Act(())</code> but not <code>let x &lt;-</code>. So <code>WaterAct.hz</code> typed builds slowly (section 5), and typed with the syntax does not build at all. The fast parser is learning <code>Name(T)</code> in a type next.</li>
+<li><b>The merge</b>: one conflict, in the jit’s tests, where both branches added tests at the same place; kept both.</li>
+</ul>
+
+<h2 id="next">8. Not yet</h2>
 <p><b>The rest of the proposal, in the order it will be tried.</b></p>
 <ol>
-<li><b>Syntax</b> (step 4): <code>let x &lt;- m in e</code>, <code>a[i] := v</code> and <code>m; e</code> for actions; on its own branch, <code>trial/915-cells-syntax</code>, in progress.</li>
-<li><b>The fast parser</b> for <code>Name(T)</code> in a type (section 5), so a typed module builds in a fraction of a second again.</li>
+<li><b>The fast parser</b> for <code>Name(T)</code> in a type (sections 5 and 7), so a typed module builds in a fraction of a second again, and typed code with the syntax builds at all: in progress.</li>
+<li><b>Typing <code>let x &lt;-</code> in the editor</b>, and a rule for <code>m; e</code> by type.</li>
 <li><b>Step 5</b>: a record’s mutable fields as cells; <code>run</code> with a scope its type keeps arrays from leaving; resuming after a hole is filled, from a store kept for it.</li>
 <li><b>The costs in section 4</b>: no step counted in an <code>each</code> over a fixed range, indices checked once per loop where they can be, and a known action-returning function such as <code>wake_near</code> called directly rather than through a function of nothing.</li>
 </ol>
 
-<h2 id="method">8. How this was measured</h2>
+<h2 id="method">9. How this was measured</h2>
 <div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
 <tr><td>Hazel <code>trial/915-cells</code></td><td>hazelgrove/hazel, from the <code>hazeljs</code> branch (75f06dc1a8, the alias fix and hazel-jit 36ba048732): 0179ea01f0, arrays, cells and actions as builtins, action mode, the converters, six agreement tests; ed9eb5ba5a, <code>peek</code> and <code>size</code> compiled inline. Its library at build.hazel.org/trial/915-cells, where a page’s <code>?libat=trial/915-cells</code> loads it.</td></tr>
-<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>.</td></tr>
+<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>; f873539270: the merge of <code>trial/915-cells-syntax</code> (c26d703cee, 64103fa616, section 7).</td></tr>
 <tr><td>hazeljs-examples <code>trial/915-cells</code></td><td>282097e, from <code>trial/914-water-profile</code> (main 9cd6ecc, 0.0.163, and ^report(73)’s profile job): <code>node/WaterAct.hz</code>; Gnome world’s test hook <code>waterSameWith(passes)</code>, which runs any passes from the state and compares them to the bit as <code>waterSame</code> does; <code>cells-profile.yml</code>, the profile job with the page on the trial’s library.</td></tr>
 </tbody></table></div>
 <ul>
