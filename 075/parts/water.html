@@ -1,0 +1,58 @@
+<h2 id="water">13. Part three: the open water</h2>
+<p><b>The third component is the water in the open: the rivers, the caves’ pools and the flooded tunnels, drawn over everything in them so what is under the water shows through, bluer. In Hazel it is <code>world/draw/OpenWater.hz</code>, an action like the ground’s: it reads the world’s own arrays in place (each tile’s kind, its slope, its water, 0 to 1) and writes the canvas’s calls into the page’s <code>Float32Array</code>. It draws every pixel the same as the JavaScript, and the water alone takes 1.02 to 1.06 times the JavaScript’s time.</b></p>
+<p>Each tile in view is one of three cases, as the page’s <code>waterLayerJS</code> has them (Figure 13):</p>
+<ul>
+<li><b>Under a full tile</b>: the whole tile is water, one rectangle.</li>
+<li><b>A surface</b>: the water up to its height in the tile, its top a curve of two waves. They run the way the wind blows, higher and quicker the stronger it is. The edge is a light line, white in a strong wind where a third wave peaks.</li>
+<li><b>A slope</b>: a wedge of water, as high as the water beside it (or full under a full tile), clipped to the slope’s triangle.</li>
+</ul>
+<figure class="fig">
+<svg viewBox="0 0 640 210" width="640" height="210" role="img" aria-label="Three tiles of water: a full tile, a surface of waves with its light edge, and a slope's wedge clipped to its triangle">
+<style>.wt{fill:var(--fg,#1f2328);font:13px system-ui,sans-serif}.wm{fill:var(--muted,#5b6470);font:11px system-ui,sans-serif}</style>
+<g transform="translate(40,30)">
+<rect x="0" y="0" width="140" height="140" fill="#c9b18f" stroke="#8a6a44"/>
+<rect x="0" y="0" width="140" height="140" fill="rgba(40,120,210,0.45)"/>
+<text class="wt" x="70" y="166" text-anchor="middle">under a full tile</text>
+<text class="wm" x="70" y="182" text-anchor="middle">fillRect, the whole tile</text>
+</g>
+<g transform="translate(250,30)">
+<rect x="0" y="0" width="140" height="140" fill="#dfe8ef" stroke="#8a6a44"/>
+<path d="M0 140 L0 62 Q18 52 35 60 Q52 70 70 58 Q88 46 105 56 Q122 66 140 57 L140 140 Z" fill="rgba(40,120,210,0.45)"/>
+<path d="M0 62 Q18 52 35 60 Q52 70 70 58 Q88 46 105 56 Q122 66 140 57" fill="none" stroke="rgba(220,240,255,0.95)" stroke-width="3"/>
+<line x1="150" y1="57" x2="160" y2="57" stroke="#5b6470"/><text class="wm" x="164" y="61">height × tile</text>
+<text class="wt" x="70" y="166" text-anchor="middle">a surface</text>
+<text class="wm" x="70" y="182" text-anchor="middle">five points of two waves, then its edge</text>
+</g>
+<g transform="translate(470,30)">
+<rect x="0" y="0" width="140" height="140" fill="#dfe8ef" stroke="#8a6a44"/>
+<path d="M0 0 L140 0 L140 140 Z" fill="#c9b18f"/>
+<rect x="0" y="70" width="140" height="70" fill="rgba(40,120,210,0.25)" stroke="#3a78c8" stroke-dasharray="4 3"/>
+<path d="M0 0 L140 0 L140 140 Z" fill="none" stroke="#1f2328" stroke-width="1.5"/>
+<path d="M70 70 L140 70 L140 140 Z" fill="rgba(40,120,210,0.6)"/>
+<text class="wt" x="70" y="166" text-anchor="middle">a slope (its shape 2)</text>
+<text class="wm" x="70" y="182" text-anchor="middle">save, clip to the triangle, fillRect, restore</text>
+</g>
+</svg>
+<figcaption>Figure 13. An illustration of the three cases, made up, not drawn by the page: a tile under a full one; a surface, its top two waves through five points and its light edge; and a slope, whose water is a rectangle as high as the water beside it (dashed) clipped to the slope’s triangle. In the page the water’s blue is <code>rgba(40,120,210,0.45)</code> over what is behind it.</figcaption>
+</figure>
+<p>The waves’ height at a share <code>q</code> of the way across tile <code>c</code>, in Hazel as the page computes it, number for number:</p>
+<pre class="code" data-lang="hazel">let wave : (Float, Float, Float, Int, Float) -> Float = fun (top, amp, ph, c, q) -> use Float in
+  top + amp * sin((float_of_int(c) + q) * 1.9 + ph) + amp * 0.4 * sin((float_of_int(c) + q) * 4.3 + ph * 1.7);</pre>
+<p>What the water needed that the ground did not:</p>
+<ul>
+<li><b>Three more of the canvas’s calls in the buffer</b>: 14 save, 15 clip, 16 restore, for the slopes’ wedges. Clipping as the page clips, not working out the wedge’s polygon, keeps the edges’ anti-aliasing the same to the pixel.</li>
+<li><b>The page’s clock and the wind</b>, handed in with the view (<code>WetView</code>’s <code>now</code> and <code>wind</code>), so the waves move as the page’s do.</li>
+<li><b>Its sums of an Int and a Float written apart</b>: under <code>use Float in</code>, <code>c + 1</code> is a Float sum, so <code>float_of_int(c + 1)</code> is a type error; it is written <code>float_of_int(c) + 1</code>, the same number. (Section 15’s “places under <code>use Float in</code>”.)</li>
+</ul>
+
+<h2 id="water-times">14. The water’s pixels and times</h2>
+<p><b>Every pixel the same, and the water alone at 1.02 to 1.06 times the JavaScript’s time. Hazel’s own computing is about 0.03 ms of the 0.44 to 0.46 ms a frame; the rest is the canvas’s painting, which both ways do alike.</b></p>
+<ul>
+<li><b>Call by call, in Node</b> (<code>node/water-check.mjs</code>): the page’s own <code>waterLayerJS</code> and Hazel’s buffer replayed, onto a canvas that writes down every call, over a made-up world with rivers, pools, slopes beside water and part-full tiles. 64 views (4 tile sizes, 4 places, 4 winds and clocks), 1,388 calls: 12 slopes’ wedges, 444 surfaces (78 white-capped), 464 rectangles. The same in all 64 as the canvas takes numbers, 32-bit floats; in 20 to the last bit of a 64-bit float.</li>
+<li><b>Pixel by pixel, in Chrome</b> (<code>node/water-frames.mjs</code>, on a GitHub runner): the six views of the game’s world with the most water in sight, each drawn whole both ways at three winds and clocks. In the first run 16 of the 18 frames were the same in every pixel; in the other two the all-JavaScript frame drawn again differed from itself by exactly as much, because what eases as a view first comes (a great tree’s hollow) had not settled. The check now draws each view twice before it compares, and in the second run all 18 are the same in every pixel.</li>
+<li><b>The water alone, timed in Chrome</b>, two runs: 0.436 and 0.435 ms a frame all JavaScript; 0.461 and 0.441 ms in Hazel (its buffer written, then replayed), 1.06 and 1.02 times; Hazel’s writing of the buffer alone 0.034 and 0.031 ms. Each the median of five rounds of 200 frames, the view with the most water, 29 pixels a tile.</li>
+</ul>
+<p class="note">Build 6: Gnome world 0.0.181, measured on the branch <code>trial/908-ports</code> of hazeljs-examples before it went to <code>main</code>; Hazel’s library the page loads, <code>build.hazel.org/hazeljs</code>, from hazelgrove/hazel <code>09051be2fa</code> (#2857, with #2859 and #2873); headless Chrome on a GitHub runner, as in sections 4 to 12.</p>
+
+<h2 id="in-game">In the game: the drawing in Hazel, a choice at a time</h2>
+<p><b>Since Gnome world 0.0.180 the sky and the ground drawn by Hazel are choices in ⚙️ Hazel/JS Balance, and since 0.0.181 the open water too.</b> Each is kept on the device, built the first time it is chosen by the library the page already loads (no trial library needed any more: the hazeljs branch’s build, and npm’s 0.0.16, have the arrays, cells and actions), and stays the page’s JavaScript if it does not build. Their checks run on GitHub on every change to the drawing.</p>

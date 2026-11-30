@@ -309,15 +309,18 @@ FIG.update(N)
 FIG.update(GR.entries(FG))
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
 body = body.replace("{{part_ground}}", open(os.path.join(HERE, "parts", "ground.html"), encoding="utf-8").read())
+body = body.replace("{{part_water}}", open(os.path.join(HERE, "parts", "water.html"), encoding="utf-8").read())   # (part three, 2026-11-30)
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
 body = body.replace("{{updated}}", updated)
 left = re.findall(r"\{\{(\w+)\}\}", body); assert not left, left
-TITLE = "Gnome World’s Drawing in Hazel: the Sky and the Ground"
+TITLE = "Gnome World’s Drawing in Hazel: the Sky, the Ground and the Water"
 GN = GR.N
-DESC = (f"The first two components of Gnome world’s drawing ported from JavaScript to Hazel, each drawing every pixel the same as Gnome world all in JavaScript. "
+DESC = (f"The first three components of Gnome world’s drawing ported from JavaScript to Hazel, the sky, the ground and the open water, each drawing every pixel the same as Gnome world all in JavaScript, and each now a choice in the game’s Hazel/JS Balance. "
+        f"What makes them fast is Hazel’s new arrays, cells and actions: the drawing reads the world’s own arrays in place and writes the canvas’s calls into the page’s own Float32Array, with no list copied either way. "
         f"The sky, written two ways, takes {N['skx_act_span']} times the all-JavaScript sky’s time as a command buffer an action writes into the page’s Float32Array, and {N['skx_list_span']} times as a display list. "
         f"The ground’s tiles, an action reading the world’s own arrays and writing the canvas’s calls as numbers, takes {GN['gx_act_land_under']} times; whole frames with the ground and the sky in Hazel, {GN['gfx_both_span']} times. "
-        f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table.")
+        f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table."
+        f" The open water, the third, takes 1.02 to 1.06 times the all-JavaScript water’s time.")
 EXTRA = EXTRA73 + F.EXTRA + """
   svg .bar-hzc { fill: var(--fcomp); }
 """
@@ -350,6 +353,7 @@ META = {
   "build 3": "the same page, the sky by Sky.paint (an action writing a Float32Array command buffer, compiled in action mode) replayed by skyPaintBuf",
   "build 4": f"the same page at hazeljs-examples trial/908-drawing {GR.G['commit'][:10]}, the ground by Ground.paint (an action on the world's arrays mat and shape as they are, writing the canvas's calls as numbers into a Float32Array) replayed by replayCalls; the sky the page's",
   "build 5": "build 4's ground and build 3's sky",
+  "build 6": "hazeljs-examples 0.0.181 (main 4261bbb, measured on trial/908-ports): the open water by OpenWater.paint (an action on mat, shape and wat as they are) replayed by replayCalls, on the default library build.hazel.org/hazeljs (hazelgrove/hazel 09051be2fa); node/water-check.mjs, node/water-frames.mjs",
   "measures": "ms a frame: a round of N frames timed as a whole on the page's real clock (performance.now, 0.1 ms grain), divided by N; each frame's drawing finished inside its time (getImageData of one pixel); the median of the rounds. Whole frames: draw() and its finishing, the frame's clock a sixtieth of a second on each. The sky alone: skyLayerJS, or Hazel's call and the page's replay, on the page's canvas. Own computing: JavaScript's sky with its canvas a stub, or Hazel's call alone. Pixels: getImageData of each, every channel of every pixel compared.",
 }
 json.dump({"title": TITLE, "blurb": DESC, "builds": META, "machine": MACHINE, "runs": {"sky-frames": f"sky-frames.yml run {RUN} (hazeljs-examples {COMMIT[:10]}); the earlier runs in data/runs.json", "ground-frames": f"ground-frames.yml run {GR.G['run']} (hazeljs-examples {GR.G['commit'][:10]}); its first run {GR.G.get('failedRun')} stopped: Ground.hz did not build in Chrome", "node-hand": "drivers/hand_variants.mjs on the laptop, Node " + (HAND or {}).get("node", "?") + ": not a build of the page"},
