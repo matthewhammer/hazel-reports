@@ -313,14 +313,14 @@ body = body.replace("{{part_water}}", open(os.path.join(HERE, "parts", "water.ht
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
 body = body.replace("{{updated}}", updated)
 left = re.findall(r"\{\{(\w+)\}\}", body); assert not left, left
-TITLE = "Gnome World’s Drawing in Hazel: Ten Parts, from the Sky to the Chimneys’ Smoke"
+TITLE = "Gnome World’s Drawing in Hazel: Eleven Parts, from the Sky to the Rivers’ Plants"
 GN = GR.N
-DESC = (f"Ten components of Gnome world’s drawing ported from JavaScript to Hazel, the sky, the ground, the open water, the walls, the tunnels, the land’s top, the rooms, the ladders, platforms, hatches and rope bridges, the beavers’ lodges and dams, and the village’s works, each drawing every pixel the same as Gnome world all in JavaScript, and each now a choice in the game’s Hazel/JS Balance. "
+DESC = (f"Eleven components of Gnome world’s drawing ported from JavaScript to Hazel, the sky, the ground, the open water, the walls, the tunnels, the land’s top, the rooms, the ladders, platforms, hatches and rope bridges, the beavers’ lodges and dams, the village’s works, and the rivers’ plants, each drawing every pixel the same as Gnome world all in JavaScript, and each now a choice in the game’s Hazel/JS Balance. "
         f"What makes them fast is Hazel’s new arrays, cells and actions: the drawing reads the world’s own arrays in place and writes the canvas’s calls into the page’s own Float32Array, with no list copied either way. "
         f"The sky, written two ways, takes {N['skx_act_span']} times the all-JavaScript sky’s time as a command buffer an action writes into the page’s Float32Array, and {N['skx_list_span']} times as a display list. "
         f"The ground’s tiles, an action reading the world’s own arrays and writing the canvas’s calls as numbers, takes {GN['gx_act_land_under']} times; whole frames with the ground and the sky in Hazel, {GN['gfx_both_span']} times. "
         f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table."
-        f" The open water, the third, takes 1.02 to 1.13 times the all-JavaScript water’s time; the walls, pictures the page keeps placed by Hazel, 1.03 to 1.045 times; the tunnels, 1.04 to 1.05 times; the land’s top, 1.22 times, and porting it found a bug in the page’s topsoil colour; the rooms, 1.07 times; the ladders and bridges, 0.014 ms more a frame; the lodges and dams, 1.03 times; the village’s works and its smoke, 1.05 times.")
+        f" The open water, the third, takes 1.02 to 1.13 times the all-JavaScript water’s time; the walls, pictures the page keeps placed by Hazel, 1.03 to 1.045 times; the tunnels, 1.04 to 1.05 times; the land’s top, 1.22 times, and porting it found a bug in the page’s topsoil colour; the rooms, 1.07 times; the ladders and bridges, 0.014 ms more a frame; the lodges and dams, 1.03 times; the village’s works and its smoke, 1.05 times; the rivers’ plants, 1.20 times.")
 EXTRA = EXTRA73 + F.EXTRA + """
   svg .bar-hzc { fill: var(--fcomp); }
 """
@@ -353,6 +353,7 @@ META = {
   "build 3": "the same page, the sky by Sky.paint (an action writing a Float32Array command buffer, compiled in action mode) replayed by skyPaintBuf",
   "build 4": f"the same page at hazeljs-examples trial/908-drawing {GR.G['commit'][:10]}, the ground by Ground.paint (an action on the world's arrays mat and shape as they are, writing the canvas's calls as numbers into a Float32Array) replayed by replayCalls; the sky the page's",
   "build 5": "build 4's ground and build 3's sky",
+  "build 14": "hazeljs-examples 0.0.189 (main 65affc7, measured on trial/908-ports): the rivers' plants by Plants.paint (calls 32 to 37: line cap, bezier, translate, rotate, a lotus's place told back), replayed by replayCalls; each drawing module built with only the preamble's types it names (preambleFor); on the default library (hazelgrove/hazel 09051be2fa); node/plants-check.mjs, node/plants-frames.mjs",
   "build 13": "hazeljs-examples 0.0.188 (main 1d97cf7, measured on trial/908-ports): the village's works by Works.paint, the porches, ducts' caps, pipes and beams and the smoke (calls 28 to 31: arc, ellipse, a fill fading down, the smoke's grey by its age), replayed by replayCalls, on the default library (hazelgrove/hazel 09051be2fa); node/works-check.mjs, node/works-frames.mjs",
   "build 12": "hazeljs-examples 0.0.187 (main 1a97c05, measured on trial/908-ports): the lodges and dams by Lodges.paint, the lodges' kept pictures by number (call 26), the logs as rounded rectangles (call 27), replayed by replayCalls, on the default library (hazelgrove/hazel 09051be2fa); node/lodges-check.mjs, node/lodges-frames.mjs",
   "build 11": "hazeljs-examples 0.0.186 (main 93dc75b, measured on trial/908-ports): the fixtures by Fixtures.paint (pi handed in), replayed by replayCalls, on the default library (hazelgrove/hazel 09051be2fa); node/fixtures-check.mjs, node/fixtures-frames.mjs",
