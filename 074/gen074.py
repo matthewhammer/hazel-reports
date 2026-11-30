@@ -616,7 +616,7 @@ TITLE = "Cells and Actions in Hazel, Prototyped"
 DESC = (f"Report 73’s proposal, built on a trial branch of Hazel: arrays that cross as themselves, cells and actions as builtins, "
         f"the interpreter running an action in order and hazel-jit compiling one to loops on the page’s arrays. Gnome world’s water, "
         f"written as one action, gives every tile the same water as the all-JavaScript app, to the bit, in {N['before_x']} times its water step, and {N['speed_x']} times on a faster action mode "
-        f"(Water.hz compiled: {N['x_hz']} times), and makes no objects. Against Gnome world all in JavaScript, the speed run from one save takes {N['e2e_x_s2']} times as long with every piece in Hazel, "
+        f"(Water.hz, called a block’s row at a time: {N['x_hz']} times in the same rounds), and makes no objects. Against Gnome world all in JavaScript, the speed run from one save takes {N['e2e_x_s2']} times as long with every piece in Hazel, "
         f"{N['e2e_x_s4']} times with the water as an action; with every check out, the action is still {N['speed_nochecks']} times the JavaScript, half for where its arrays come from and half for the shape of the code the jit writes. Since: typed Cell(T) and Act(T), a page’s arrays in interpreted code, and the syntax (let x <- m in, a[i] := v), each merged, and writes undone when an action stops at a hole, writable record fields, and run with a scope the statics check, with its three leaks.")
 EXTRA = EXTRA73 + """
   svg .hl.fpage { fill: var(--fpage); } svg .hl.fcross { fill: var(--fcross); } svg .hl.fcomp { fill: var(--fcomp); }

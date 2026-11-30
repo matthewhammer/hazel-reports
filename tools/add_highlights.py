@@ -3,12 +3,17 @@
 going forward"). Each sentence of the report's text takes a click, and cycles through three states:
   not highlighted (as it starts);
   pre discussion, yellow: a bookmark, to discuss with Cyrus or the team;
-  post discussion, grey: discussed.
+  post discussion, grey: a secondary emphasis, still to discuss (Matthew, 2026-11-30: "I'm using 'post discussion' as
+    'secondary emphasis, pre discussion'");
 A shift-click marks it, or unmarks it, as a fourth (Matthew, 2026-11-30: "another color in the system: pink for sections that
 need to be revised ... shift-click creates a pink highlight, meaning that I want you to revise, remove or expand that section,
 depending on context"):
   to revise, pink: for the agent to revise, remove or expand, as fits.
-Each highlighted sentence's first words are also a chip in the nav's outline of the page (nav.js's "on this page"), under the
+Each highlighted thing has a visited dot (Matthew, 2026-11-30: "a 'visited' bullet/dot for each highlighted thing that gets reset
+with an on-screen button. I'll use that for 'visited' during my meetings with Cyrus, or the team"): open until it is visited,
+filled after, on its sentence, its chip and its line in the list; going to it from its chip or its line visits it, a click on
+the dot toggles it, and ↺ Reset visited (over the page, and in the list) clears them all; kept in this browser, apart from the
+highlights. Each highlighted sentence's first words are also a chip in the nav's outline of the page (nav.js's "on this page"), under the
 section it is in, in order (Matthew, 2026-11-30); and a button copies them all as a message for the agent ("copy highlighted
 sentences for agent": each with its section, its state and its UUID, and what each state asks).
 What is highlighted stays so after a reload: kept in this browser's storage (localStorage), for this report's address. At the
@@ -51,6 +56,12 @@ BLOCK = B + r'''
   #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
   #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
   #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
   #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
   .hl-s[data-hl] code { background: transparent; color: inherit; }
   .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
@@ -134,16 +145,23 @@ BLOCK = B + r'''
   // 4. the list at the end, and a badge that goes to it
   const sec = document.createElement("section"); sec.id = "highlights";
   sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
-    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (discussed); again, not highlighted. ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
     'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
     'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
-    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-clear">Clear all</button></p>';
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
   const dataEl = main.querySelector('script[type="application/json"]');
   if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
   const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
   const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
   const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
-  dock.append(dockAgent, badge); document.body.append(dock);
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
   const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
     .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
@@ -151,10 +169,13 @@ BLOCK = B + r'''
     for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
     const ids = listed(), box = sec.querySelector(".hl-list");
     box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
-      return `<li data-id="${esc(id)}"><span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
       : '<p class="hl-gone">None yet.</p>';
     const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
-    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "");
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
     navChips();
   }
   // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
@@ -189,13 +210,17 @@ BLOCK = B + r'''
     for (const [r, ids] of byLi) {
       const box = document.createElement("div"); box.className = "hl-nav";
       for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
-        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.textContent = firstWords(t); a.title = `${NAMES[marks[id].s]}: ${t}`; box.append(a); }
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
       if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
     }
   }
-  document.addEventListener("click", e => { const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); });
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
   function goTo(id) {
     const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
     f.scrollIntoView({ behavior: "smooth", block: "center" });
     const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
     setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
@@ -208,14 +233,14 @@ BLOCK = B + r'''
     const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
     const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
     const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
-      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: discussed).`,
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
       "In the order they appear, under their sections; each with its id in the report's sentences.json."];
     let cur, n = 0; const gone = [];
     for (const id of ids) {
       const sp = first(id); if (!sp) { gone.push(id); continue; }
       const h = sectionOf(sp, heads);
       if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
-      out.push(`${++n}. [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
     }
     if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
     return out.join("\n");
