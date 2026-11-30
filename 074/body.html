@@ -13,7 +13,8 @@
 <li><a href="#interp">The interpreter at the page</a>: a page’s typed arrays copied into interpreted code and back; interpreted, compiled and the page’s loop give the same water, to the bit, the interpreter at about 1.1 s a step.</li>
 <li><a href="#syntax">The syntax</a>: <code>let x &lt;- m in e</code>, <code>a[i]</code>, <code>a[i] := v</code> and <code>m; e</code>, read into the same builtin calls, so compiled the same; the water written with it is the page’s loop to the letter, to the bit and as fast. Typed and with the syntax together, the water builds in 0.38 s and gives every tile the same, to the bit.</li>
 <li><a href="#holes">An action with a hole</a>: a run that stopped at a hole left its writes behind, so the program run again with the hole filled gave a different answer than the complete program; now each evaluation and each page call undoes its writes if a run in it stopped. Compiled code on a page’s own arrays cannot be undone yet.</li>
-<li><a href="#next">Not yet</a>: mutable fields and <code>run</code> with its scope (on a branch of their own now).</li>
+<li><a href="#fields">Writable fields, and <code>run</code> with a scope</a>: <code>obj(r)</code> gives a record a place in the store and <code>field(o, "x")</code> is a cell, compiled to <code>o["x"]</code> on the page’s own object; <code>run_in</code> keeps a scope’s arrays in it by type, but <code>?</code>, the plain <code>cell</code> and Hazel’s explicit type arguments leave it weak.</li>
+<li><a href="#next">Not yet</a>, and what the prototype says of the proposal.</li>
 <li><a href="#method">How this was measured</a>, with every build named.</li>
 </ol>
 
@@ -138,20 +139,43 @@
 <li><b>Tests</b>: five evaluator tests (the three places a hole can be, the incremental evaluator, a stopped run leaving the store as it was), a page test and mixed mode’s; all of CI green.</li>
 </ul>
 
-<h2 id="next">9. Not yet</h2>
-<p><b>The rest of the proposal, in the order it will be tried.</b></p>
+<h2 id="fields">9. Writable fields, and <code>run</code> with a scope</h2>
+<p><b>A record that can be written is an <code>Obj(T)</code>: <code>obj(r)</code> copies the record into the store, <code>field(o, "x")</code> is the cell of one field, read and written as any cell, and <code>fields(o)</code> reads the record back; compiled, a field is <code>o["x"]</code> of the object itself, and a page’s object declared <code>Obj(T)</code> is written in place (branch <code>trial/915-cells-fields</code>, 02646f0511, 008ae07b26, 98d7d2d824, merged).</b> <code>let o = obj((x = 1, y = 2)) in run_act(field(o, "x") := 5; let y &lt;- get(field(o, "y")) in field(o, "y") := y + 10; fields(o))</code> gives <code>(x = 5, y = 12)</code>, interpreted and compiled. A million steps of a compiled action on a page’s object of three fields took 27 ms in Node.</p>
+<ul>
+<li><b>A copy, not the record</b>: compiled code’s <code>obj(r)</code> makes a shallow copy, so the record <code>r</code> stays the value it was, as in the interpreter; a page’s own object, declared <code>Obj(T)</code>, is not copied.</li>
+<li><b>No <code>o.x</code></b>: <code>o.x</code> is already a projection, and the parser cannot tell an <code>Obj</code> from a record; a field is named by a string.</li>
+<li><b>Merged with section 8’s transactions</b>, a field written before a hole was not put back: the log knew arrays only. Each write’s undoing is now a function, an array’s element or an object’s field, and a field’s write counts as a use of the store (68ea271bd7; its test, 67bfa2e669).</li>
+<li><b>A field holds a hole</b>: a field takes any value, so <code>field(o, "y") := ?</code> stores the hole and the run goes on, where an array’s element, a number, stops the run at it. The first test of the undo assumed otherwise and failed for it.</li>
+</ul>
+<p><b><code>run</code> with a scope is <code>run_in : forall a -&gt; (forall s -&gt; ST(s, a)) -&gt; a</code>, with arrays and cells of a scope (<code>Floats32In(s)</code>, <code>CellIn(s, T)</code>) and its own <code>pure_in</code>, <code>bind_in</code>, <code>floats32_in</code>, <code>get_in</code> and <code>set_in</code>: the statics reject an array of the scope as its answer, and the scope named outside it; but it can be got round three ways.</b> Hazel’s builtins can carry a polymorphic type (their type variables quantified when the context is made), and the interpreter now steps a builtin applied to a type to the builtin, erasing the type as the jit does.</p>
+<div class="wrap"><table><thead><tr><th>program</th><th>the statics</th></tr></thead><tbody>
+<tr><td><code>run_in@&lt;Float&gt;(typfun s -&gt; floats32_in@&lt;s&gt;(2))</code></td><td>rejected: “Expecting type ST(s, Float) but got inconsistent type ST(s, Floats32In(s))”</td></tr>
+<tr><td><code>run_in@&lt;Floats32In(s)&gt;(…)</code></td><td>rejected: “Type variable s is not bound”</td></tr>
+<tr><td><code>run_in@&lt;?&gt;(…)</code>, an array as the answer</td><td>accepted: the types are gradual</td></tr>
+<tr><td><code>cell(a, 0)</code> of a scope’s array, out of it</td><td>accepted: the plain <code>cell</code> takes any array, as <code>?</code></td></tr>
+</tbody></table></div>
+<p class="note">And Hazel never infers a type argument, so every call in a scope names its types: <code>bind_in@&lt;s&gt;@&lt;A&gt;@&lt;B&gt;(m, k)</code>. Closing the second hole needs one array type that carries its scope and its element’s type, <code>Array(s, T)</code>, in place of the five builtin names; the third, inference of type arguments, which Hazel does not have.</p>
+
+<h2 id="next">10. What the prototype says of the proposal, and what is not done</h2>
+<p><b>Every step of ^report(73)’s proposal now has a working prototype on one branch, and every way of running the water agrees with the page to the bit; the prize is smaller than the proposal guessed, and each risk it named was met, two of them as bugs the prototype found.</b></p>
+<ul>
+<li><b>The prize</b>: the proposal expected the water as an action at 1.2 to 2.7 times the page’s loop; it is 3.8 to 6.0 times by the median of the five ways’ rounds and about 3.1 to 3.3 by its fastest round, against <code>Water.hz</code>’s 24 to 27. What is left is in the loops: a step counted, each index checked, exact integers (section 4).</li>
+<li><b>The size</b>: each step was a branch of a few hundred lines, every one green on GitHub in one to three rounds; the typed form was as large as the rest of step 2, as the proposal’s table had it in its own row.</li>
+<li><b>The risks</b>: two implementations of one meaning agree, to the bit, on every test and on the water three ways; gradual types let a scope leak (section 9), as the proposal warned; live programming needed transactions, since a run stopped at a hole left its writes (section 8); a typed-array’s rules are now Hazel’s (rounding, wrapping, an index out of range stops); and branches that merged without a conflict still disagreed, twice. It remains a change to the language, and Cyrus’s call.</li>
+</ul>
+<p><b>Not done, in the order it would be tried.</b></p>
 <ol>
-<li><b>Mutable fields and <code>run</code>’s scope</b> (branch <code>trial/915-cells-fields</code>): in progress.</li>
+<li><b>A scope that holds</b>: one array type with its scope and element type, and type arguments inferred, or the scope left to the gradual types’ limits (section 9).</li>
 <li><b>Compiled code’s writes to a page’s arrays, undone when it stops</b> (section 8).</li>
 <li><b>Typing <code>let x &lt;-</code> in the editor</b>, and a rule for <code>m; e</code> by type.</li>
 <li><b>Step 5</b>: a record’s mutable fields as cells; <code>run</code> with a scope its type keeps arrays from leaving; resuming after a hole is filled, from a store kept for it.</li>
-<li><b>The costs in section 4</b>: no step counted in an <code>each</code> over a fixed range, indices checked once per loop where they can be, and a known action-returning function such as <code>wake_near</code> called directly rather than through a function of nothing.</li>
+<li><b>The costs in section 4</b>: indices checked once per loop where they can be, integers in plain arithmetic where they are small, and a known action-returning function such as <code>wake_near</code> called directly rather than through a function of nothing (<code>each</code> counts its steps once in 1,024 turns since 0e0c31b954).</li>
 </ol>
 
-<h2 id="method">10. How this was measured</h2>
+<h2 id="method">11. How this was measured</h2>
 <div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
 <tr><td>Hazel <code>trial/915-cells</code></td><td>hazelgrove/hazel, from the <code>hazeljs</code> branch (75f06dc1a8, the alias fix and hazel-jit 36ba048732): 0179ea01f0, arrays, cells and actions as builtins, action mode, the converters, six agreement tests; ed9eb5ba5a, <code>peek</code> and <code>size</code> compiled inline. Its library at build.hazel.org/trial/915-cells, where a page’s <code>?libat=trial/915-cells</code> loads it.</td></tr>
-<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>; f873539270: the merge of <code>trial/915-cells-syntax</code> (c26d703cee, 64103fa616, section 7); 385c2ee255 (from 7e23b5dab2): the fast parser reads <code>Name(T)</code> in a type; 7aa1af6243 (from <code>trial/915-cells-holes</code>, section 8): transactions.</td></tr>
+<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>; f873539270: the merge of <code>trial/915-cells-syntax</code> (c26d703cee, 64103fa616, section 7); 385c2ee255 (from 7e23b5dab2): the fast parser reads <code>Name(T)</code> in a type; 7aa1af6243 (from <code>trial/915-cells-holes</code>, section 8): transactions; 602f9706b2, the merge of <code>trial/915-cells-fields</code> (section 9), and 68ea271bd7 and 67bfa2e669, its fields in the transactions.</td></tr>
 <tr><td>hazeljs-examples <code>trial/915-cells</code></td><td>282097e, from <code>trial/914-water-profile</code> (main 9cd6ecc, 0.0.163, and ^report(73)’s profile job): <code>node/WaterAct.hz</code>; Gnome world’s test hook <code>waterSameWith(passes)</code>, which runs any passes from the state and compares them to the bit as <code>waterSame</code> does; <code>cells-profile.yml</code>, the profile job with the page on the trial’s library.</td></tr>
 </tbody></table></div>
 <ul>
