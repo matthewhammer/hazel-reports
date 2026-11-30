@@ -15,6 +15,8 @@ import html, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); DATA = os.path.join(HERE, "data")
 sys.path.insert(0, HERE)
 import figs075 as F
+import figs075g as FG
+import ground075 as GR
 s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
 g73 = open(os.path.join(ROOT, "073", "gen073.py"), encoding="utf-8").read(); i = g73.index('EXTRA = """'); EXTRA73 = g73[i + 11: g73.index('"""', i + 12)]
 updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
@@ -304,15 +306,18 @@ FIG = {"t_hand": t_hand(), "t_runs": t_runs(), "fig_layers": F.fig_layers(), "fi
        "t_frames": t_frames(), "t_sky": t_sky(), "t_pixels": t_pixels(), "t_census": t_census(),
        "t_prof_compute": t_prof("compute", "storm"), "t_prof_frame": t_prof("frame", "land"), "t_split": t_split(), "t_cx": t_cx(), "fig_cx": FIG_CX}
 FIG.update(N)
+FIG.update(GR.entries(FG))
 body = open(os.path.join(HERE, "body.html"), encoding="utf-8").read()
+body = body.replace("{{part_ground}}", open(os.path.join(HERE, "parts", "ground.html"), encoding="utf-8").read())
 for k, v in FIG.items(): body = body.replace("{{" + k + "}}", str(v))
 body = body.replace("{{updated}}", updated)
 left = re.findall(r"\{\{(\w+)\}\}", body); assert not left, left
-TITLE = "Gnome World’s Drawing in Hazel, Part One: the Sky"
-DESC = (f"The first component of Gnome world’s drawing ported from JavaScript to Hazel: the sky’s gradient, sun, clouds at three depths, far hills and storm deck, "
-        f"written in Hazel two ways, as a display list the page paints and as a command buffer an action writes into the page’s Float32Array. Both draw every pixel the same as Gnome world all in JavaScript. "
-        f"The sky alone takes {N['skx_act_span']} times the all-JavaScript sky’s time with the command buffer and {N['skx_list_span']} times with the display list (Hazel’s own part {N['skcx_act_span']} and {N['skcx_list_span']} times JavaScript’s own computing); "
-        f"whole frames, {N['frx_act_span']} and {N['frx_list_span']} times, while all JavaScript measured twice differs by {N['frx_again_span']} times.")
+TITLE = "Gnome World’s Drawing in Hazel: the Sky and the Ground"
+GN = GR.N
+DESC = (f"The first two components of Gnome world’s drawing ported from JavaScript to Hazel, each drawing every pixel the same as Gnome world all in JavaScript. "
+        f"The sky, written two ways (a display list; a command buffer an action writes into the page’s Float32Array), takes {N['skx_act_span']} and {N['skx_list_span']} times the all-JavaScript sky’s time. "
+        f"The ground’s tiles, an action reading the world’s own arrays and writing the canvas’s calls as numbers, takes {GN['gx_act_land_under']} times; whole frames with the ground and the sky in Hazel, {GN['gfx_both_span']} times. "
+        f"Hazel’s own part is what is off: {N['skcx_act_span']} times JavaScript’s own computing for the sky, {GN['g_px_land']} to {GN['g_px_under']} for the ground, {GN['g_fm_share']}% of that one builtin, float_mod, called through the builtins’ table.")
 EXTRA = EXTRA73 + F.EXTRA + """
   svg .bar-hzc { fill: var(--fcomp); }
 """
@@ -326,14 +331,15 @@ def thumb(mode):
     base = ".h{fill:#1f2328;font:700 15px system-ui,sans-serif}.m{fill:#5b6470;font:10px system-ui,sans-serif}.k{fill:#1f2328;font:700 11px system-ui,sans-serif}.a{fill:#2e9e5b}.d{fill:#6d28d9}.e{fill:#eb6834}.c1{fill:#b9c8db}.c2{fill:#fff}.s{fill:#5fa8e0}"
     dark = ".h{fill:#e8e6e3}.m{fill:#a2a9b3}.k{fill:#e8e6e3}.a{fill:#4ade80}.d{fill:#c4b5fd}.e{fill:#fb923c}"
     style = base + ("\n" + dark if mode == "dark" else "\n@media (prefers-color-scheme: dark) {" + dark + "}" if mode == "auto" else "")
-    k = "storm"; sc = 150 / sky(k, "list", "whole"); out = []
-    for i, (w, cls, lab) in enumerate([("js", "a", "all JavaScript"), ("list", "d", "Hazel, a display list"), ("act", "e", "Hazel, a command buffer")]):
-        y = 74 + i * 34; v = sky(k, w, "whole")
-        out.append(f'<text class="m" x="16" y="{y - 4}">{lab}</text><rect class="{cls}" x="16" y="{y}" width="{v * sc:.1f}" height="12"/><text class="k" x="{22 + v * sc:.1f}" y="{y + 10}">{v / sky(k, "js", "whole"):.2f}×</text>')
+    out = []; rows = [("the sky, all JavaScript", "a", 1.0), ("the sky in Hazel", "e", sky("storm", "act", "whole") / sky("storm", "js", "whole")),
+                      ("the ground, all JavaScript", "a", 1.0), ("the ground in Hazel", "e", GR.gl("under", "act") / GR.gl("under", "js"))]
+    for i, (lab, cls, x) in enumerate(rows):
+        y = 62 + i * 30 + (8 if i >= 2 else 0); w = 150 * x / 1.2
+        out.append(f'<text class="m" x="16" y="{y - 4}">{lab}</text><rect class="{cls}" x="16" y="{y}" width="{w:.1f}" height="11"/><text class="k" x="{22 + w:.1f}" y="{y + 10}">{x:.2f}×</text>')
     cl = '<g transform="translate(232 40)"><circle class="c1" cx="20" cy="22" r="13"/><circle class="c1" cx="40" cy="18" r="17"/><circle class="c1" cx="60" cy="24" r="11"/><rect class="c1" x="10" y="26" width="58" height="9"/><circle class="c2" cx="18" cy="19" r="10"/><circle class="c2" cx="38" cy="14" r="13"/><circle class="c2" cx="58" cy="21" r="8"/></g>'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">\n<style>{style}\n</style>\n'
-            '<text class="h" x="16" y="26">Gnome world’s sky in Hazel</text>\n<text class="m" x="16" y="42">the sky alone, a frame, against all JavaScript</text>\n'
-            + cl + "".join(out) + '\n<text class="m" x="16" y="186">every pixel the same, both ways</text>\n</svg>\n')
+            '<text class="h" x="16" y="26">Gnome world’s drawing in Hazel</text>\n<text class="m" x="16" y="42">the sky and the ground, a frame, against all JavaScript</text>\n'
+            + cl + "".join(out) + '\n<text class="m" x="16" y="192">every pixel the same</text>\n</svg>\n')
 os.makedirs(os.path.join(HERE, "img"), exist_ok=True)
 for name, mode in [("thumb-light.svg", "light"), ("thumb-dark.svg", "dark"), ("thumb.svg", "auto")]: open(os.path.join(HERE, "img", name), "w").write(thumb(mode))
 META = {
@@ -342,10 +348,12 @@ META = {
   "build 1": "all JavaScript: the page with ⚡ (every rule the page's JavaScript) and every Hazel switch off; the sky by skyLayerJS",
   "build 2": "the same page, the sky by Sky.shapes (a display list, compiled by hazel-jit in the page) painted by skyPaintList",
   "build 3": "the same page, the sky by Sky.paint (an action writing a Float32Array command buffer, compiled in action mode) replayed by skyPaintBuf",
+  "build 4": f"the same page at hazeljs-examples trial/908-drawing {GR.G['commit'][:10]}, the ground by Ground.paint (an action on the world's arrays mat and shape as they are, writing the canvas's calls as numbers into a Float32Array) replayed by replayCalls; the sky the page's",
+  "build 5": "build 4's ground and build 3's sky",
   "measures": "ms a frame: a round of N frames timed as a whole on the page's real clock (performance.now, 0.1 ms grain), divided by N; each frame's drawing finished inside its time (getImageData of one pixel); the median of the rounds. Whole frames: draw() and its finishing, the frame's clock a sixtieth of a second on each. The sky alone: skyLayerJS, or Hazel's call and the page's replay, on the page's canvas. Own computing: JavaScript's sky with its canvas a stub, or Hazel's call alone. Pixels: getImageData of each, every channel of every pixel compared.",
 }
-json.dump({"title": TITLE, "blurb": DESC, "builds": META, "machine": MACHINE, "runs": {"sky-frames": f"sky-frames.yml run {RUN} (hazeljs-examples {COMMIT[:10]}); the earlier runs in data/runs.json", "node-hand": "drivers/hand_variants.mjs on the laptop, Node " + (HAND or {}).get("node", "?") + ": not a build of the page"},
-           "files": ["data/sky-frames.json", "data/sky-check.json", "data/profile-split.json", "data/node-hand.json", "data/runs.json", "data/machine.txt", "drivers/stage_run.py", "drivers/split_profiles.py", "drivers/hand_variants.mjs", "gen075.py", "figs075.py", "figs075cx.py"]},
+json.dump({"title": TITLE, "blurb": DESC, "builds": META, "machine": MACHINE, "runs": {"sky-frames": f"sky-frames.yml run {RUN} (hazeljs-examples {COMMIT[:10]}); the earlier runs in data/runs.json", "ground-frames": f"ground-frames.yml run {GR.G['run']} (hazeljs-examples {GR.G['commit'][:10]}); its first run {GR.G.get('failedRun')} stopped: Ground.hz did not build in Chrome", "node-hand": "drivers/hand_variants.mjs on the laptop, Node " + (HAND or {}).get("node", "?") + ": not a build of the page"},
+           "files": ["data/ground-frames.json", "data/ground-check.json", "drivers/stage_ground.py", "ground075.py", "figs075g.py", "parts/ground.html", "data/sky-frames.json", "data/sky-check.json", "data/profile-split.json", "data/node-hand.json", "data/runs.json", "data/machine.txt", "drivers/stage_run.py", "drivers/split_profiles.py", "drivers/hand_variants.mjs", "gen075.py", "figs075.py", "figs075cx.py"]},
           open(os.path.join(DATA, "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 075/index.html;", updated)
 for k in sorted(N): print(f"  {k}: {N[k]}")

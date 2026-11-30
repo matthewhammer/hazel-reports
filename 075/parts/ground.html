@@ -1,0 +1,76 @@
+<h2 id="ground">9. Part two: the ground</h2>
+<p><b>The ground is the frame’s tiles of earth and rock: every tile of ground in view filled in its kind’s colour at its depth, two dark flecks placed by a hash of where it is, its kind’s own marks, and a slope’s tile a triangle with its diagonal drawn faintly. It is about twenty lines of the page’s JavaScript, it reads the world’s own arrays (what is in each tile, its slope, the land’s surface as made), and here it is {{g_share}}% of a whole frame’s time, more the deeper the view.</b> Matthew, after part one: “Yes, next component.”</p>
+<figure class="fig">{{fig_tile}}
+<figcaption>Figure 8. An illustration, drawn in the page’s own formulas (<code>groundCol</code>, <code>groundLayerJS</code>) at 32 pixels a tile and shown three times as large: six tiles, their places made up, their colours, flecks and marks the page’s for those places and depths. The flecks are drawn darker here than the page’s faint ones (12%, 10%, 14% black or cream) so they can be seen.</figcaption>
+</figure>
+<p>Why the ground next, from section 13’s list as part one left it: after the sky it is the largest drawing a frame does that is all numbers, and it is the first that needs the world’s state as the rules keep it, the tiles in typed arrays, which ^report(74)’s actions were made to take as they are. Each frame looks at every tile in view (about 29 by 18 here, a tile more each side than the view), skips the air, masonry and timber (the walls, tunnels and rooms are later layers), and draws each tile of ground with one fill and, unless it is a slope, two to five small rectangles, which go into three paths filled once at the end.</p>
+<p>Three scenes, from one saved world (the save check’s tour, {{g_tour}} steps of the speed run; seed {{g_seed}}), the camera fixed over the gnome’s column:</p>
+{{t_gcensus}}
+<p class="note">Tiles in view: the columns and rows <code>draw()</code> works out, a tile more each side of the 25 by 14 the view shows. Flecks and marks: the rectangles added to the three paths. Numbers: what Hazel writes into the buffer for the frame, four bytes each (at most {{g_kb_max}} KB here).</p>
+{{g_pictures}}
+<p class="note">Pictures from the run: the ground alone, drawn by build 1 onto a canvas of its own (the air left clear), and the whole frame by build 1, in each scene (the job’s artifact, <code>pictures/</code>; every pixel of each the same in builds 4 and 5, section 11). Under the land the camera is at the village under the gnome, whose rooms and walls are drawn over the rock.</p>
+
+<h2 id="ground-way">10. The ground as an action on the world’s arrays</h2>
+<p><b>The ground in Hazel is <code>world/draw/Ground.hz</code>, two definitions the page calls and four it uses: <code>colours</code>, an action that makes the table of colours once, every kind at every depth, as the page’s <code>groundCol</code> fills its cache as it goes; and <code>paint</code>, an action that reads the world’s arrays as the page keeps them and writes the canvas’s own calls as numbers into a <code>Float32Array</code>, which the page replays with one switch (<code>replayCalls</code>). The calls are the canvas’s, not the ground’s: fill a rectangle, move, line, fill, stroke, a rectangle into one of three paths. So the buffer is the start of a vocabulary any component can write.</b></p>
+<figure class="fig">{{fig_flow}}
+<figcaption>Figure 9. An illustration of the way: the page’s arrays into <code>Ground.paint</code> as they are, the action’s loop over the tiles in view, its numbers into the buffer, the page’s replay. The tile’s numbers are the page’s for a tile of sand at 4 rows down, its place made up; the count is the census’s for the land (section 9).</figcaption>
+</figure>
+<p>A tile of ground, in <code>paint</code> (the places in the buffer <code>Int</code>s, the values Floats under <code>use Float in</code>, each written as the page writes it, in the same order, so that each is the same double):</p>
+<pre class="code">each(v.r0, v.r1 + 1, fun r -&gt;
+  each(v.c0, v.c1 + 1, fun c -&gt;
+    (let i = r * ww + c in
+      let m &lt;- mat[i] in
+      if m &lt; 1 || m &gt; 7 then pure(())
+      else (let sf &lt;- surf[c] in
+        let d = r - sf in
+        let col &lt;- cols[m * 256 + (if d &lt; 0 then 0 else if d &gt; 255 then 255 else d)] in
+        let sk &lt;- shape[i] in
+        …
+        let n &lt;- at[0] in
+        let _ &lt;- (buf[n] := 1.; buf[n + 1] := float_of_int(col)) in
+        if sk == 0 then
+          (let hsh = float_mod(float_of_int(c * 73 + r * 151), 97.) in
+            let _ &lt;- (buf[n + 2] := 5.; buf[n + 3] := x; buf[n + 4] := y; buf[n + 5] := e; buf[n + 6] := e) in
+            let _ &lt;- (buf[n + 7] := 12.; buf[n + 8] := 0.;
+                      buf[n + 9] := (use Float in x + s * (0.15 + float_mod(hsh, 5) * 0.03)); …) in
+            …
+            if m == 3 then (… three marks of sand …; at[0] := n + 37) else …)
+        else (… a slope’s twelve calls …; at[0] := n + 29))))</pre>
+<div class="wrap"><table><thead><tr><th>number</th><th>the canvas’s call</th><th>its numbers</th></tr></thead><tbody>
+<tr><td>1</td><td>the fill colour</td><td>one: red × 65536 + green × 256 + blue (the page makes its <code>rgb(…)</code> text once and keeps it)</td></tr>
+<tr><td>2, 3</td><td>the fill or line colour with an opacity</td><td>red, green, blue, the opacity in thousandths</td></tr>
+<tr><td>4</td><td>the line width</td><td>one</td></tr>
+<tr><td>5</td><td>a filled rectangle</td><td>x, y, width, height</td></tr>
+<tr><td>6 to 11</td><td>a new path; move to; a line to; close it; fill it; draw its line</td><td>none, or x and y</td></tr>
+<tr><td>12, 13</td><td>a rectangle into one of three paths kept to the end; fill one of those</td><td>which, x, y, width, height; which</td></tr>
+</tbody></table></div>
+<p>What writing it taught:</p>
+<ul>
+<li><b>A long run of writes nests as deep as it is long, and the browser’s stack is a megabyte.</b> The first version wrote a tile’s numbers as one run, 38 writes after each other for a tile of sand, and built in Node; the job’s first run ({{g_failed}}) found it would not build in Chrome: <code>Stack_overflow</code>, in the library’s own compiler, the module nested 38 deep in one place. Each call’s numbers are now a group of their own (<code>let _ &lt;- (its writes) in …</code>), so a tile nests about as deep as its longest call, and it builds in the page in {{g_build_ms}} ms (the sky’s module, {{g_sky_build_ms}}). Built in Node on the laptop with its stack set smaller, the ground needs between 0.88 and 0.98 MB and the sky between 0.7 and 0.8: both near the browser’s limit, a risk for every larger module until the compiler nests less.</li>
+<li><b>The page must read its buffer after the call.</b> The page makes the buffer larger when a view needs more (<code>groundCall</code>); a first <code>replayCalls(GRH.buf, groundCall(…))</code> read the old buffer, which JavaScript takes before it makes the call. The call check caught it in one of its 25 views, the first larger than the buffer.</li>
+<li><b>Hazel’s arrays are three kinds</b> (<code>Float32Array</code>, <code>Uint8Array</code>, <code>Int32Array</code>); the land’s surface is the page’s <code>Int16Array</code>, so it is copied into an <code>Int32Array</code> at each call (896 numbers). <code>mat</code> and <code>shape</code> cross as themselves.</li>
+<li><b>A table made once replaces the page’s cache.</b> <code>groundCol</code> mixes a colour the first time a kind and depth are seen and keeps its text; Hazel makes all 1,792 at once ({{g_col_ms}} ms in Node), every one the same as the page’s ({{g_col_differ}} differ), and the page keeps each colour’s text by its number.</li>
+</ul>
+
+<h2 id="ground-times">11. The ground’s pixels and times</h2>
+<p><b>{{g_all_same_cap}}: the ground alone in {{g_views}} views (three scenes, the camera moved across and down by parts of a tile), and whole frames in each scene with the ground in Hazel (build 4) and with the ground and the sky in Hazel (build 5), {{g_pixels}} pixels each, every channel compared. The ground alone takes {{gx_act_land_under}} times the all-JavaScript ground on the land and under it, {{gd_act_land_under}} ms more a frame; whole frames take {{gfx_ground_span}} times as long with the ground in Hazel and {{gfx_both_span}} with the ground and the sky, while all JavaScript measured again comes to {{gfx_again_span}} times itself.</b> Deep down the measure is no finer than its noise: the all-JavaScript ground measured again took {{g_deep_again}} times its first time, and the command buffer {{g_deep_act}}.</p>
+{{t_gpixels}}
+<p>And the calls, before any browser (<code>node/ground-check.mjs</code>, in Node, in the same job): the page’s own ground code, cut from <code>world/app.js</code> between two markers and run as it is with the page’s <code>groundCol</code> and <code>slopeTri</code>, against Hazel’s, over a made-up world with every kind of ground, slopes both ways and depths from far above the land to past 255 rows under it. In {{g_ck_views}} views (five tile sizes, five places), {{g_ck_calls}} drawing calls: the same in all {{g_ck_f32}} as 32-bit floats, which is how Chrome takes a rectangle’s and a path’s numbers ({{g_ck_same}} the same as doubles).</p>
+<figure class="fig">{{fig_gframes}}
+<figcaption>Figure 10. Builds 1, 4 and 5 (hazeljs-examples <code>trial/908-drawing</code> {{g_commit}}; Hazel <code>trial/915-cells-speed</code> 1b6ff6fef0), the ground-frames job’s run {{g_run}} on a GitHub runner ({{g_cpu}}, Chrome {{g_chrome}}, headless): whole frames, 800 by 450 pixels, from the saved world, the camera fixed in each scene; ms a frame, the median of {{g_rounds}} rounds of {{g_frames}} frames, each frame’s drawing finished inside its time; the whisker, the fastest and slowest round. Each build’s rounds in a block of their own, the collector run before each block, in the order 1, 4, 5, 1 again.</figcaption>
+</figure>
+{{t_gframes}}
+<figure class="fig">{{fig_galone}}
+<figcaption>Figure 11. Builds 1 and 4, the same run: the ground alone on the page’s canvas, ms a frame, the median of {{g_rounds}} rounds of {{g_frames}} frames, each frame’s drawing finished inside its time; build 1 measured again after build 4. Each way’s own computing measured in a loop of its own (build 1 with the canvas and its paths stubs; build 4 Hazel’s call alone); the rest of each bar is the whole less that part.</figcaption>
+</figure>
+{{t_galone}}
+<p class="note">The ground’s own computing is small beside the clock: JavaScript’s takes {{g_jsc_span}} µs a frame and Hazel’s part {{g_actc_span}} µs, while a round of {{g_frames}} frames is timed to 0.1 ms, so these medians are a few ticks of the clock each. Section 12 compares them by the profiler’s samples instead.</p>
+
+<h2 id="ground-profile">12. Where the ground’s time goes</h2>
+<p><b>By the profiler’s samples, Hazel’s part takes {{g_px_under}} times JavaScript’s own computing under the land and {{g_px_land}} times on the land, and {{g_fm_share}}% of it is one builtin: <code>float_mod</code>, the hash’s remainders, three or four a tile, each called through the builtins’ table with its two numbers in a new array. With <code>float_of_int</code> and the table’s call of two numbers, the builtins’ table is {{g_table_share}}% of Hazel’s part; the compiled ground itself is {{g_cg_share}}%, the collector {{g_gc_share}}%, the converters at the call {{g_conv_share}}%. In a whole frame all of Hazel’s ground is {{g_hz_frame}}% of the samples.</b></p>
+<figure class="fig">{{fig_gprof}}
+<figcaption>Figure 12. Builds 1 and 4, the same run: under the land, each way’s own computing alone (build 1 with the canvas and its paths stubs; build 4 Hazel’s call), 41 rounds of {{g_frames}} frames under Chrome’s sampling profiler (a sample each 50 µs), each sample’s time put to the function it is in.</figcaption>
+</figure>
+{{t_gprof}}
+<p>The compiled code shows why. A remainder in <code>Ground.hz</code>, <code>float_mod(hsh, 5)</code>, is compiled to <code>$R.c2($R.b["float_mod"], hsh, 5)</code>; the table’s <code>float_mod</code> takes its arguments as one array (<code>([a, b]) =&gt; a % b</code>), so <code>c2</code> makes a new array for each call; and <code>float_of_int(c)</code> is <code>$R.b["float_of_int"](c)</code>, a call of <code>Number</code>. JavaScript’s own is <code>(c * 73 + r * 151) % 97</code>, inline. Two other allocations a tile come from how <code>Ground.hz</code> is written for the browser’s stack: the pair of a <code>let (x, y) = …</code>, and the unit each group of writes gives back (<code>[]</code>).</p>
+<p>What it would take: the jit compiling the Float builtins as JavaScript’s own operators (<code>%</code> for <code>float_mod</code>, nothing for <code>float_of_int</code> on a number), which part one’s hand variants and section 8’s look inside <code>cx</code> already pointed at for the sky (sections 7 and 8); and the unit and a let’s pair not made at all in action mode. By the samples alone, without the table’s calls Hazel’s part would be about {{g_est_x}} times JavaScript’s own computing under the land; an estimate, not a measurement.</p>
