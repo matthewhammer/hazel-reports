@@ -12,7 +12,8 @@
 <li><a href="#typed">Typed cells and actions</a>: <code>Cell(T)</code> and <code>Act(T)</code>, a new form of type with parameters; annotations check, and an <code>Act(Float)</code> comes out to a page as a number. A module that wrote it took the slow parser (17 s to build the water, not 0.4) until the fast parser learned the form (385c2ee255): 0.39 s again.</li>
 <li><a href="#interp">The interpreter at the page</a>: a page’s typed arrays copied into interpreted code and back; interpreted, compiled and the page’s loop give the same water, to the bit, the interpreter at about 1.1 s a step.</li>
 <li><a href="#syntax">The syntax</a>: <code>let x &lt;- m in e</code>, <code>a[i]</code>, <code>a[i] := v</code> and <code>m; e</code>, read into the same builtin calls, so compiled the same; the water written with it is the page’s loop to the letter, to the bit and as fast. Typed and with the syntax together, the water builds in 0.38 s and gives every tile the same, to the bit.</li>
-<li><a href="#next">Not yet</a>: mutable fields, <code>run</code> with its scope, resuming after a hole (each on a branch of its own now).</li>
+<li><a href="#holes">An action with a hole</a>: a run that stopped at a hole left its writes behind, so the program run again with the hole filled gave a different answer than the complete program; now each evaluation and each page call undoes its writes if a run in it stopped. Compiled code on a page’s own arrays cannot be undone yet.</li>
+<li><a href="#next">Not yet</a>: mutable fields and <code>run</code> with its scope (on a branch of their own now).</li>
 <li><a href="#method">How this was measured</a>, with every build named.</li>
 </ol>
 
@@ -122,19 +123,35 @@
 <li><b>The merge</b>: one conflict, in the jit’s tests, where both branches added tests at the same place; kept both.</li>
 </ul>
 
-<h2 id="next">8. Not yet</h2>
+<h2 id="holes">8. An action with a hole</h2>
+<p><b>An action that stopped at a hole left its writes behind: in a page’s call, the program run again with the hole filled answered 2 where the complete program answers 1, and Hazel’s reuse of cached results gave the stopped run’s answer to the filled program (branch <code>trial/915-cells-holes</code>, 98a299773d, 482bf3510f, 7aa1af6243, merged). Now an evaluation, and a page’s call, is a transaction: every write is logged with the value it replaced, and if any run in it stopped, the writes are put back at its end; a part of a program that used arrays is not reused from the cache.</b> Hazel has no resuming from a hole as such: the editor evaluates again from the top, and an incremental evaluator reuses the results of parts that did not change, which is where the stale answer came from.</p>
+<div class="wrap"><table><thead><tr><th>a page’s call, the page’s array <code>[0, 0]</code> to start</th><th>before</th><th>after</th></tr></thead><tbody>
+<tr><td>the program with a hole in an action (interpreted)</td><td>stopped, the page <code>[1, 0]</code></td><td>stopped, the page <code>[0, 0]</code></td></tr>
+<tr><td>the same program with the hole filled, on the same page</td><td>answer 2, <code>[2, 5]</code></td><td>answer 1, <code>[1, 5]</code></td></tr>
+<tr><td>the complete program on a new page</td><td>1, <code>[1, 5]</code></td><td>1, <code>[1, 5]</code></td></tr>
+<tr><td>an index out of range after a write, compiled</td><td><code>[1, 0]</code></td><td><code>[1, 0]</code>: not undone</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>Where the hole is</b> (the value written, an index, the rest of the action, the first action) makes no difference: the run stops there, as the interpreter stops at any hole, and the writes before it are what was left behind.</li>
+<li><b>Compiled code</b> compiles nothing with a hole, so a page’s call with one is interpreted, and undone; but compiled code that writes a page’s arrays in place and then stops (an index out of range) leaves its writes. Undoing them would cost a copy of each array before the call, a log on every write, or an action that holds its writes until it ends.</li>
+<li><b>Coarse, and only at the end</b>: a stop undoes every write in the evaluation or call, a finished run’s too; and code after the stop, in the same evaluation, still sees the writes until the end. The stepper and the worker’s sliced evaluation are not transactions yet.</li>
+<li><b>Tests</b>: five evaluator tests (the three places a hole can be, the incremental evaluator, a stopped run leaving the store as it was), a page test and mixed mode’s; all of CI green.</li>
+</ul>
+
+<h2 id="next">9. Not yet</h2>
 <p><b>The rest of the proposal, in the order it will be tried.</b></p>
 <ol>
-<li><b>Mutable fields and <code>run</code>’s scope</b> (branch <code>trial/915-cells-fields</code>) and <b>resuming after a hole</b> (<code>trial/915-cells-holes</code>): in progress.</li>
+<li><b>Mutable fields and <code>run</code>’s scope</b> (branch <code>trial/915-cells-fields</code>): in progress.</li>
+<li><b>Compiled code’s writes to a page’s arrays, undone when it stops</b> (section 8).</li>
 <li><b>Typing <code>let x &lt;-</code> in the editor</b>, and a rule for <code>m; e</code> by type.</li>
 <li><b>Step 5</b>: a record’s mutable fields as cells; <code>run</code> with a scope its type keeps arrays from leaving; resuming after a hole is filled, from a store kept for it.</li>
 <li><b>The costs in section 4</b>: no step counted in an <code>each</code> over a fixed range, indices checked once per loop where they can be, and a known action-returning function such as <code>wake_near</code> called directly rather than through a function of nothing.</li>
 </ol>
 
-<h2 id="method">9. How this was measured</h2>
+<h2 id="method">10. How this was measured</h2>
 <div class="wrap"><table><thead><tr><th>build</th><th>what it is</th></tr></thead><tbody>
 <tr><td>Hazel <code>trial/915-cells</code></td><td>hazelgrove/hazel, from the <code>hazeljs</code> branch (75f06dc1a8, the alias fix and hazel-jit 36ba048732): 0179ea01f0, arrays, cells and actions as builtins, action mode, the converters, six agreement tests; ed9eb5ba5a, <code>peek</code> and <code>size</code> compiled inline. Its library at build.hazel.org/trial/915-cells, where a page’s <code>?libat=trial/915-cells</code> loads it.</td></tr>
-<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>; f873539270: the merge of <code>trial/915-cells-syntax</code> (c26d703cee, 64103fa616, section 7); 385c2ee255 (from 7e23b5dab2): the fast parser reads <code>Name(T)</code> in a type.</td></tr>
+<tr><td>Hazel <code>trial/915-cells</code>, later</td><td>0e0c31b954: <code>each</code> counts a step once in 1,024 turns. 61b079c0cd and 31aa84f99b: the merges of <code>trial/915-cells-types</code> (51aa333f90, section 5) and <code>trial/915-cells-interp</code> (6cdb38a89d, section 6); 0fa3abd9cd: the boundary knows <code>Act(T)</code>; f873539270: the merge of <code>trial/915-cells-syntax</code> (c26d703cee, 64103fa616, section 7); 385c2ee255 (from 7e23b5dab2): the fast parser reads <code>Name(T)</code> in a type; 7aa1af6243 (from <code>trial/915-cells-holes</code>, section 8): transactions.</td></tr>
 <tr><td>hazeljs-examples <code>trial/915-cells</code></td><td>282097e, from <code>trial/914-water-profile</code> (main 9cd6ecc, 0.0.163, and ^report(73)’s profile job): <code>node/WaterAct.hz</code>; Gnome world’s test hook <code>waterSameWith(passes)</code>, which runs any passes from the state and compares them to the bit as <code>waterSame</code> does; <code>cells-profile.yml</code>, the profile job with the page on the trial’s library.</td></tr>
 </tbody></table></div>
 <ul>
