@@ -5,4 +5,4 @@
 set -e; cd "$(dirname "$0")/.."; P=075/index.html
 python3 075/gen075.py > /dev/null
 python3 tools/add_theme.py $P; python3 tools/add_listen.py $P; python3 tools/report_refs.py $P; python3 tools/link_prs.py $P
-python3 tools/add_steps.py $P; python3 -c 'import sys, builtins; sys.path.insert(0, "tools"); import report_data as r; r.int = lambda x, *a: 75 if x == "075" else builtins.int(x, *a); r.main("075")'; python3 tools/add_anchors.py $P; python3 tools/add_highlights.py $P
+python3 tools/add_steps.py $P; python3 -c 'import sys, builtins; sys.path.insert(0, "tools"); import report_data as r; r.int = lambda x, *a: 75 if x == "075" else builtins.int(x, *a); r.main("075")'; python3 tools/add_anchors.py $P; python3 tools/add_syntax.py $P; python3 tools/add_highlights.py $P

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Syntax highlighting for a report's code listings (Matthew, 2026-11-30: "please use syntax highlighting for code listings.
+please just recall that as a global request, implicit everywhere"). Every <pre class="code ..."> of the page is coloured by its
+tokens: keywords, types and constructors (a capital first), numbers, strings, comments, operators and well-known builtins, in
+colours of the page's light and dark themes (:root[data-theme], else the system's). Its language is the block's data-lang
+("hazel" or "js") or, without one, told by its marks: Hazel's # comments #, let ... in, fun, <-, :=, use Float in; JavaScript's
+=>, const, function, ;, ===, // comments. Only the text between tags is coloured, so a listing's own <b> or <a> stays as it is.
+Idempotent: its spans (class "sx sx-...") and its style (between markers) are taken out and made again.
+
+  python3 tools/add_syntax.py NNN/index.html ..."""
+import html, re, sys
+
+B, E = "<!-- syntax: begin -->", "<!-- syntax: end -->"
+STYLE = B + """<style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+</style>""" + E
+
+HZ_KW = set("let in fun case end if then else type module test rec and or use".split())
+HZ_FN = set(("each pure bind get set cell run_act run_in peek size floats32 bytes ints32 obj field fields nth length fold_left fold_right map filter "
+             "reverse float_mod float_of_int int_of_float round floor ceil sin cos sqrt float_max float_min mod string_of_int").split())
+JS_KW = set(("const let var function return if else for while do break continue new typeof instanceof in of switch case default this null undefined "
+             "true false try catch finally throw class extends async await yield delete void").split())
+JS_FN = set("Math Number String Array Object JSON console performance Float32Array Int32Array Uint8Array Map Set Path2D".split())
+OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
+
+def tokens(text, lang):
+    """the text's tokens: (class or None, text)"""
+    rules = []
+    if lang == "hazel": rules.append(("com", re.compile(r"#[^#\n]*#?")))
+    else: rules += [("com", re.compile(r"//[^\n]*")), ("com", re.compile(r"/\*[\s\S]*?\*/"))]
+    rules += [("str", re.compile(r'"(\\.|[^"\\\n])*"?')), ("str", re.compile(r"'(\\.|[^'\\\n])*'?" if lang == "js" else r"(?!x)x")),
+              ("str", re.compile(r"`[^`]*`?" if lang == "js" else r"(?!x)x")),
+              ("num", re.compile(r"\d+(\.\d*)?([eE][-+]?\d+)?")), ("w", re.compile(r"[A-Za-z_$][A-Za-z0-9_$']*")),
+              ("op", re.compile("|".join(re.escape(o) for o in sorted(OPS, key=len, reverse=True))))]
+    out, i, n = [], 0, len(text)
+    while i < n:
+        for k, rx in rules:
+            m = rx.match(text, i)
+            if m and m.end() > i:
+                w = m.group(0)
+                if k == "w":
+                    kw, fn = (HZ_KW, HZ_FN) if lang == "hazel" else (JS_KW, JS_FN)
+                    k = "kw" if w in kw else "fn" if w in fn else "ty" if w[0].isupper() else None
+                if k == "num" and i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$"): k = None   # (a digit inside a name, as x1)
+                out.append((k, w)); i = m.end(); break
+        else:
+            out.append((None, text[i])); i += 1
+    return out
+
+def lang_of(attrs, text):
+    m = re.search(r'data-lang="(\w+)"', attrs)
+    if m: return "js" if m.group(1) in ("js", "javascript") else "hazel"
+    hz = len(re.findall(r"#[^#\n]+#|\blet\b[^\n=]*=[^\n]*\bin\b|\bfun\b|<-|:=|use Float in|\btype\b \w+ =", text))
+    js = len(re.findall(r"=>|\bconst\b|\bfunction\b|;\s*$|===|//|\breturn\b", text, re.M))
+    return "js" if js > hz else "hazel"
+
+def colour(inner, lang):
+    parts = re.split(r"(<[^>]+>)", inner)
+    out = []
+    for p in parts:
+        if p.startswith("<"): out.append(p); continue
+        for k, w in tokens(html.unescape(p), lang):
+            e = html.escape(w, quote=False)
+            out.append(f'<span class="sx sx-{k}">{e}</span>' if k else e)
+    return "".join(out)
+
+PRE = re.compile(r'(<pre\b[^>]*\bclass="[^"]*\bcode\b[^"]*"[^>]*>)(.*?)(</pre>)', re.S)
+OURS = re.compile(r'<span class="sx sx-\w+">(.*?)</span>', re.S)
+
+def add(path):
+    s = open(path, encoding="utf-8").read()
+    s = re.sub(re.escape(B) + r".*?" + re.escape(E), "", s, flags=re.S)
+    n = {"hazel": 0, "js": 0}
+    def one(m):
+        inner = OURS.sub(r"\1", m.group(2)); text = html.unescape(re.sub(r"<[^>]+>", "", inner)); lang = lang_of(m.group(1), text); n[lang] += 1
+        return m.group(1) + colour(inner, lang) + m.group(3)
+    s = PRE.sub(one, s)
+    if n["hazel"] or n["js"]: s = s.replace("</head>", STYLE + "\n</head>", 1)
+    open(path, "w", encoding="utf-8").write(s)
+    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript")
+
+if __name__ == "__main__":
+    for p in sys.argv[1:]: add(p)
