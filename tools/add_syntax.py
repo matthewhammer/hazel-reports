@@ -18,6 +18,8 @@ STYLE = B + """<style>
 pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
 pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
 pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
 </style>""" + E
 
 HZ_KW = set("let in fun case end if then else type module test rec and or use".split())
@@ -60,18 +62,24 @@ def lang_of(attrs, text):
     js = len(re.findall(r"\bconst\b|\bfunction\b|\bvar\b|;\s*$|===|!==|//|\breturn\b|[{}]", text, re.M))
     return "js" if js > hz else "hazel"
 
-def colour(inner, lang):
+def colour(inner, lang, tag="span"):
     parts = re.split(r"(<[^>]+>)", inner)
     out = []
     for p in parts:
         if p.startswith("<"): out.append(p); continue
         for k, w in tokens(html.unescape(p), lang):
             e = html.escape(w, quote=False)
-            out.append(f'<span class="sx sx-{k}">{e}</span>' if k else e)
+            out.append(f'<{tag} class="sx sx-{k}">{e}</{tag}>' if k else e)
     return "".join(out)
 
 PRE = re.compile(r'(<pre\b[^>]*\bclass="[^"]*\bcode\b[^"]*"[^>]*>)(.*?)(</pre>)', re.S)
 OURS = re.compile(r'<span class="sx sx-\w+">(.*?)</span>', re.S)
+# (code drawn in a figure: an SVG's text set in a monospace class, as the reports' figures of code are; its language told from all
+# of the figure's code lines together, and a line coloured only when it looks like code, so a figure's numbers and labels stay plain)
+SVG = re.compile(r"<svg\b.*?</svg>", re.S)
+TXT = re.compile(r'(<text\b[^>]*\bclass="[^"]*\bmono\b[^"]*"[^>]*>)(.*?)(</text>)', re.S)
+OURS_T = re.compile(r'<tspan class="sx sx-\w+">(.*?)</tspan>', re.S)
+CODELIKE = re.compile(r"[(){}\[\];=<>+*/%,·]")   # (brackets, =, operators, commas: a label such as "120.4 tiles" or "#974b0c" has none)
 
 def add(path):
     s = open(path, encoding="utf-8").read()
@@ -87,9 +95,23 @@ def add(path):
         for l in (langs if not fixed else {lang_of(m.group(1), "")}): n[l] += 1
         return m.group(1) + "".join(out) + m.group(3)
     s = PRE.sub(one, s)
-    if n["hazel"] or n["js"]: s = s.replace("</head>", STYLE + "\n</head>", 1)
+    nf = [0]
+    def fig(m):
+        svg = m.group(0); texts = TXT.findall(svg)
+        if not texts: return svg
+        plain = lambda x: html.unescape(re.sub(r"<[^>]+>", "", OURS_T.sub(r"\1", x)))
+        code = [plain(t[1]) for t in texts if CODELIKE.search(plain(t[1]))]
+        if not code: return svg
+        lang = lang_of("", "\n".join(code)); nf[0] += 1
+        def one_t(t):
+            inner = OURS_T.sub(r"\1", t.group(2))
+            return t.group(1) + (colour(inner, lang, "tspan") if CODELIKE.search(plain(inner)) else inner) + t.group(3)
+        return TXT.sub(one_t, svg)
+    s = SVG.sub(fig, s)
+    n["figures"] = nf[0]
+    if n["hazel"] or n["js"] or n["figures"]: s = s.replace("</head>", STYLE + "\n</head>", 1)
     open(path, "w", encoding="utf-8").write(s)
-    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript")
+    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript, {n['figures']} figures of code")
 
 if __name__ == "__main__":
     for p in sys.argv[1:]: add(p)
