@@ -17,8 +17,8 @@ app = open(os.path.join(REPO, "world/app.js")).read()
 version = json.load(open(os.path.join(REPO, "version.json")))["number"]
 
 # ---- the Hazel files, and world/app.js's size
-code = {"commit": git("rev-parse", "--short=7", "HEAD"), "version": version, "rules": [], "draw": []}
-for kind in ["rules", "draw"]:
+code = {"commit": git("rev-parse", "--short=7", "HEAD"), "version": version, "rules": [], "draw": [], "step": [], "page": []}
+for kind in ["rules", "draw", "step", "page"]:   # (0.0.209 on: the update in world/step, the page in world/page)
     d = os.path.join(REPO, "world", kind)
     for f in sorted(os.listdir(d)):
         if f.endswith(".hz"):
@@ -41,7 +41,7 @@ for k, (i, n) in enumerate(items):
     rows.append((sum(len(x) + 1 for x in lines[i:j]), n, i + 1))
 R=[
  ("page", "the page: HUD, map, menus and the ⚙️ panel, input, the tour, sound, loading", r"(^drawMode$|^touch|^hud|^minimap|map2|[Pp]ad|^typing|^tour|^song|^music|^sound|^status|^drawStatus|^building|^loadLib|^say|^menu|[Dd]ialog|^ride[A-Z]|Pop$|^fit$|^text$|^load$|^frameBody|^drawTalk|^talk|^hush|^speak|^voice|^key|^button|^show|^hide|^banner|^toast|^help|^zine|^volume|^levelOf|^heroPicker|^codeView|^fsAnchor|^buildRulesNow$|^useAotRules$|^restartNow$|^readNote|^loadText|^cellWords|^buildHeads|Note$)"),
- ("twins", "the rules’ JavaScript twins (the ⚡ choice, and the checks that hold them equal)", r"(JS$|Same$|Ref$)"),
+ ("twins", "the rules’ JavaScript twins (the ⚡ choice, and the checks that hold them equal)", r"(JS$|Same$|Ref$|^bouldersStep$)"),   # (0.0.210: bouldersStep is now the JavaScript choice beside step/Boulders.hz)
  ("checks", "saving, restoring, bug reports, the test bot and timing", r"(^restore|[Ss]ave|^digest|^timeSpeedRun|^bot|^snapshot|^bugReport|^noteError|^plain$|^shapeOf|^keep|^kept|^resume|^tmark|^pmark|^TP|^perf)"),
  ("glue", "the page’s side of calling Hazel: building each module, calling it, replaying its buffer, choosing the way", r"(Build$|Call$|^replayCalls$|^preambleFor$|^drawPorts|^rgba?Text$|^hzBox$|Layer$)"),
  ("ported", "drawing ported to Hazel: the JavaScript baseline kept as the other choice, and the glue", r"(LayerJS$|^replayCalls$|^preambleFor$|Build$|Call$|Layer$|^drawPorts|^rgba?Text|^drawRiverUnder$|^drawRiverOver$|^lotus$|^drawCoins$|^drawRainbows$|^drawFlowers$|^drawShroom$|^drawPile$|^drawTreeLadders$|^taper$|^poly$|^plantsRivers$|^darkImg$|^skyPaint|^(drawVillager|drawVillagerProfile|drawBusy|drawRabbit|drawBunnies|drawClover|drawRider|birdBody|drawBird|skyBirds|drawFrog|drawBug|drawWild|squirrelBody|drawSquirrels|drawBeaver|drawBat|drawCaveFish|drawCaves|caveShrooms|stalactite|stalagmite|carpetTop|drawCarpet|drawJelly|gnome|gnomeProfile|gnomeLook|catTail)$)"),
@@ -115,6 +115,9 @@ COMPONENTS = [
   ("villagers, squirrels, insects, hawks", ["rules/Folk.hz"], r"^(folkSame|squirrelsJS|bugsJS|hawkJS)$"),
   ("frogs, flies, birds, rabbits: their minds", ["rules/Frog.hz", "rules/Fly.hz", "rules/Bird.hz", "rules/Bunny.hz"], r"^(frogJS|flyJS|bunnyJS)$"),
   ("the rules’ types", ["rules/preamble.hz"], None)]),
+ ("The update in Hazel (0.0.209 on)", [
+  ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"),
+  ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
  ("The drawing: the land", [
   ("the sky", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
   ("the open water", ["draw/OpenWater.hz"], r"^waterLayerJS$"), ("the walls", ["draw/Walls.hz"], r"^wallsLayerJS$"), ("the tunnels", ["draw/Tunnels.hz"], r"^tunnelsLayerJS$"),
