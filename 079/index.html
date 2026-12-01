@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hazel’s Types for Compiled Code, and Modules II</title>
+<meta name="description" content="The types our compiled Hazel uses: dev’s modules, a preamble, builtin Act, Cell and Obj. Modules II, parts 1 to 3, give one vocabulary module with an abstract buffer, but not shared compiled code, relief from the stack’s limits, or a monad as a library type. What else we’d want.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td.l, table.nums th.l { text-align: left; }
+  pre.code { white-space: pre-wrap; word-break: break-word; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>79<b>)</b></code> · Hazel’s types for compiled code · 2026-12-01, revised 2026-12-01 10:11 MST · <span class="wip">work in progress</span> · after <a href="../078/"><code class="ref"><b>^report(</b>78<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Hazel’s Types for Compiled Code, and Modules II</h1>
+<p class="sub">Matthew, 2026-12-01: “Let’s create a report about the type system we are using for this JIT work, and the npm package. In particular, Cyrus talks about getting Modules II, parts 1--3 merged into dev soon. How much are we limited by not having those module features? What additional module features could and would help (type params for real monad types?) Please survey what we are doing now. What we would do differently, if Modules II parts 1--3 were assumed (e.g., in dev today), and what else we’d want, beyond those features.” <a href="https://matthewhammer.org/hazel/dashboard/#ticket-923"><code class="ref"><b>^ticket(</b>923<b>)</b></code></a>.</p>
+<p><b>In short: our compiled Hazel uses dev’s types and modules as they are, plus builtin type constructors for the cells and actions (<code>Act(T)</code>, <code>Cell(T)</code>, <code>Obj(T)</code>), and works around three things: shared types kept in a preamble, the same helpers copied into every drawing module (12.5% of their lines), and limits from the browser’s stack. Modules II, parts 1 to 3, would give one vocabulary module with a signature and an abstract buffer type, and clearer types; it would not change how each part is built and compiled, nor the stack, and it adds no type parameters, so a monad still cannot be a library type. For that, and for typed host objects, we would want more: type constructors, typed host signatures, and modules compiled once and shared.</b></p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#now">What we use now</a>: dev’s modules, a preamble of types, builtin type constructors, gradual host calls.</li>
+<li><a href="#limits">How much it limits us</a>: the copies, the separate builds, the stack, no user monad, untyped host methods.</li>
+<li><a href="#modules2">Modules II, parts 1 to 3</a>: what each is, and where it stands.</li>
+<li><a href="#with">With parts 1 to 3 in dev</a>: what we would do differently, and what would stay.</li>
+<li><a href="#beyond">Beyond parts 1 to 3</a>: type constructors for real monad types, typed hosts, shared compiled modules.</li>
+<li><a href="#method">How this was made</a>.</li>
+</ol>
+
+<h2 id="now">1. What we use now<a class="anchor" href="#now" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="now" title="copy this section's address">copy link</button></h2>
+<p><b>Our Hazel for the jit (Gnome world’s rules, its drawing, its page and its update) is written for dev’s module system as it is, with Hazel’s arrays, cells and actions on top (<a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>), and compiled by hazel-jit (<a href="https://github.com/hazelgrove/hazel/pull/2859">#2859</a>) through the hazeljs package (<a href="https://github.com/hazelgrove/hazel/pull/2857">#2857</a>). None of Modules II is on those branches.</b></p>
+<ul>
+<li><b>Modules</b>: dev has module items (<code>module M = {…}</code>), and statics lowers them to nested <code>let</code>s and type aliases (<code>ModuleHelpers.re</code>); hazel-jit compiles a module to a tuple of its members. A program is a preamble, its modules, and a tail that names what the page calls: for the rules, a record of 41 entry points (<code>world/app.js</code>), compiled ahead of time; for each drawing part, one function.</li>
+<li><b>Types in a preamble</b>: the types the modules share are <code>type … in</code> lines before them, the drawing’s 129 lines among them; a choice (“Typed, in the preamble”, 11-28), since a module can hold <code>type</code> items. The page hands each module only the types it names (<code>preambleFor</code>): the whole preamble, 31 types then, overflowed the browser’s stack as it built.</li>
+<li><b>Builtin type constructors</b>: <code>Cell(T)</code>, <code>Act(T)</code>, <code>Obj(T)</code>, <code>ST(s, T)</code> are named types the language knows, each with its parameter (<code>Typ.re</code> on <a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>); <code>pure</code>, <code>bind</code>, <code>each</code> are builtins; <code>run_in</code> uses System F’s polymorphism over values. A user cannot write a type with a parameter.</li>
+<li><b>Gradual at the host</b>: <code>call : (?, String, ?) -&gt; Act(?)</code> and <code>callback : (? -&gt; Act(?)) -&gt; ?</code> (<a href="../078/"><code class="ref"><b>^report(</b>78<b>)</b></code></a>); an <code>Obj(T)</code> types an object’s fields, not its methods, so a host with methods only gets a field to be a type.</li>
+<li><b>Aliases recovered by hand</b>: the jit’s converters cross values by their declared types, and elaboration drops aliases, so hazeljs reads them again from the program as written.</li>
+</ul>
+<p class="note">The drawing’s preamble, three of its types:</p><pre class="code" data-lang="hazel"><span class="sx sx-kw">type</span> <span class="sx sx-ty">BirdKind</span> = (l = <span class="sx sx-ty">Float</span>, body = <span class="sx sx-ty">Float</span>, back = <span class="sx sx-ty">Float</span>, belly = <span class="sx sx-ty">Float</span>, head = <span class="sx sx-ty">Float</span>, cap = <span class="sx sx-ty">Float</span>, face = <span class="sx sx-ty">Float</span>, bill = <span class="sx sx-ty">Float</span>, tail = <span class="sx sx-ty">Float</span>, mark = <span class="sx sx-ty">Float</span>, crest = <span class="sx sx-ty">Bool</span>, bars = <span class="sx sx-ty">Bool</span>, hook = <span class="sx sx-ty">Bool</span>) <span class="sx sx-kw">in</span>
+<span class="sx sx-kw">type</span> <span class="sx sx-ty">Bird</span> = (kind = <span class="sx sx-ty">Int</span>, x = <span class="sx sx-ty">Float</span>, y = <span class="sx sx-ty">Float</span>, face = <span class="sx sx-ty">Float</span>, mode = <span class="sx sx-ty">Int</span>, id = <span class="sx sx-ty">Float</span>, hops = <span class="sx sx-ty">Bool</span>, hop = <span class="sx sx-ty">Float</span>, peck = <span class="sx sx-ty">Bool</span>, tilt = <span class="sx sx-ty">Float</span>, level = <span class="sx sx-ty">Float</span>, hen = <span class="sx sx-ty">Bool</span>, dab = <span class="sx sx-ty">Bool</span>, flap = <span class="sx sx-ty">Float</span>) <span class="sx sx-kw">in</span>
+<span class="sx sx-kw">type</span> <span class="sx sx-ty">Canvas</span> = <span class="sx sx-ty">Obj</span>((fillStyle = <span class="sx sx-ty">String</span>, strokeStyle = <span class="sx sx-ty">String</span>, lineWidth = <span class="sx sx-ty">Float</span>, globalAlpha = <span class="sx sx-ty">Float</span>, lineCap = <span class="sx sx-ty">String</span>)) <span class="sx sx-kw">in</span></pre>
+<p class="note">A host object, typed by a field it does not need:</p><pre class="code" data-lang="hazel"><span class="sx sx-kw">type</span> <span class="sx sx-ty">Host</span> = (hz = <span class="sx sx-ty">Bool</span>) <span class="sx sx-kw">in</span>          <span class="sx sx-com"># world/page/preamble.hz: a field only so that Obj(Host) is a type</span>
+… call(page, <span class="sx sx-str">"toggleMap"</span>, ())      <span class="sx sx-com"># world/page/Keys.hz: the method by its name; its answer gradual</span></pre>
+
+<h2 id="limits">2. How much it limits us<a class="anchor" href="#limits" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="limits" title="copy this section's address">copy link</button></h2>
+<p><b>Less in what we can write than in how much we write it, and in how each part is built: the cost is copies and separate builds, not lost meaning.</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">limit</th><th class="l">what it costs today</th><th class="l">from</th></tr></thead><tbody>
+<tr><td class="l">no shared module between programs</td><td class="l">the buffer’s writers copied: <code>w1</code> to <code>w6</code> each in 18 of 26 drawing modules; 494 of 3,964 lines (12.5%) in ten modules or more</td><td class="l">each part its own program; a call into another module costs hazeljs’s build seconds</td></tr>
+<tr><td class="l">each part built on its own</td><td class="l">25 programs built in the page, 16.2 s in all (35 to 1681 ms each), each with its own copy of the runtime’s view of the types</td><td class="l">the same</td></tr>
+<tr><td class="l">the browser’s stack, as a program builds</td><td class="l">about 70 top-level definitions at most (the gnome’s helpers bundled into two tuples to fit); a preamble of 31 types too many; long runs of writes grouped</td><td class="l">the library’s compiler recursing on nested lets</td></tr>
+<tr><td class="l">no type with a parameter</td><td class="l"><code>Act</code>, <code>Cell</code>, <code>Obj</code> builtins; no canvas or step monad of our own; <code>pure</code>/<code>bind</code> only for <code>Act</code></td><td class="l">the type language (no arrow kind)</td></tr>
+<tr><td class="l">untyped host methods</td><td class="l">a method by its name in a string, its answer gradual; mistakes found when the page runs</td><td class="l"><code>call</code>’s design</td></tr>
+</tbody></table></div>
+<p class="note">The gnome’s writers, one binding, to stay under the stack’s ~70 definitions (world/draw/Gnome.hz):</p><pre class="code" data-lang="hazel"><span class="sx sx-kw">let</span> (w1, w2, w3, w5, w6, w7, w8, wp, neg) : ((<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(()), ( …</pre>
+
+<h2 id="modules2">3. Modules II, parts 1 to 3<a class="anchor" href="#modules2" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="modules2" title="copy this section's address">copy link</button></h2>
+<p><b>Three PRs by Alexander Bandukwala (7h3kk1d) to hazelgrove/hazel: part 1 is approved and mergeable, parts 2 and 3 are drafts, all green; part 1 sits on two other drafts, and none is on our branches.</b> (Cyrus’s plan to merge them soon is as Matthew relays it; the PRs’ threads do not record it.)</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">part</th><th class="l">PR, branch</th><th class="l">state</th><th class="l">what it adds</th></tr></thead><tbody>
+<tr><td class="l">1</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2493">#2493</a>, modules-ii/1-sig-types</td><td class="l">open, approved, mergeable; on <a href="https://github.com/hazelgrove/hazel/pull/2732">#2732</a> and <a href="https://github.com/hazelgrove/hazel/pull/2686">#2686</a> (drafts)</td><td class="l">modules as values, not labeled tuples; signatures as types; type members read from outside (<code>M.T</code>); sub-modules; member-by-member checking</td></tr>
+<tr><td class="l">1b</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2794">#2794</a>, modules-ii/path-types</td><td class="l">draft</td><td class="l">types shown by module path (<code>M.x : M.T</code>)</td></tr>
+<tr><td class="l">2</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2494">#2494</a>, modules-ii/2-width-subtyping</td><td class="l">draft</td><td class="l">sealing where a module meets a signature; width subtyping there</td></tr>
+<tr><td class="l">3</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2495">#2495</a>, modules-ii/3-abstract-types</td><td class="l">draft, mergeable</td><td class="l">abstract type members (<code>type T</code>), sealing: opaque types</td></tr>
+</tbody></table></div>
+<p>Not in them: <code>open</code>/<code>include</code> (<a href="https://github.com/hazelgrove/hazel/issues/2260">#2260</a>, <a href="https://github.com/hazelgrove/hazel/issues/2261">#2261</a>), imports, mutually recursive modules, constructors as a module’s members (<a href="https://github.com/hazelgrove/hazel/issues/2243">#2243</a>; ours, <a href="https://github.com/hazelgrove/hazel/pull/2729">#2729</a> and <a href="https://github.com/hazelgrove/hazel/pull/2749">#2749</a>, open). Later parts: functors (<a href="https://github.com/hazelgrove/hazel/pull/2498">#2498</a>), modular implicits (<a href="https://github.com/hazelgrove/hazel/pull/2508">#2508</a>), the standard library as modules (<a href="https://github.com/hazelgrove/hazel/pull/2510">#2510</a>). No part, through the ninth, adds type parameters on a user’s types.</p>
+
+<h2 id="with">4. With parts 1 to 3 in dev<a class="anchor" href="#with" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="with" title="copy this section's address">copy link</button></h2>
+<p><b>We would write the drawing’s vocabulary once, as a module sealed by a signature, its buffer abstract; the entry points as a signature; and types would read by their paths. The builds, the stack and the monads would stay as they are.</b></p>
+<figure class="fig"><svg class="fig" viewBox="0 0 900 380" role="img" aria-label="Now: each drawing part a program of its own, with the preamble's types it names and its own copy of the writers. With Modules II: one vocabulary module, sealed by a signature, the parts reading its members.">
+<text x="8" y="22" font-weight="700">Now: each part a program of its own, its own copy of the writers</text>
+<text class="small" x="8" y="40">26 drawing modules, 3,964 lines; 12.5% of the lines are in 10 modules or more; the page builds 25 programs, 16 s in all</text>
+<rect x="8" y="52" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="17" y="70" font-weight="700">Sky.hz</text><text class="small" x="17" y="86">preambleFor’s types</text><text class="small" x="17" y="100">w1 … w8, wp, el, …</text><text class="small" x="17" y="114">its own drawing</text><text class="small" x="17" y="128">one jitProgram</text><rect x="156" y="52" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="165" y="70" font-weight="700">Ground.hz</text><text class="small" x="165" y="86">preambleFor’s types</text><text class="small" x="165" y="100">w1 … w8, wp, el, …</text><text class="small" x="165" y="114">its own drawing</text><text class="small" x="165" y="128">one jitProgram</text><rect x="304" y="52" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="313" y="70" font-weight="700">Birds.hz</text><text class="small" x="313" y="86">preambleFor’s types</text><text class="small" x="313" y="100">w1 … w8, wp, el, …</text><text class="small" x="313" y="114">its own drawing</text><text class="small" x="313" y="128">one jitProgram</text><rect x="452" y="52" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="461" y="70" font-weight="700">Gnome.hz</text><text class="small" x="461" y="86">preambleFor’s types</text><text class="small" x="461" y="100">w1 … w8, wp, el, …</text><text class="small" x="461" y="114">its own drawing</text><text class="small" x="461" y="128">one jitProgram</text><text x="610" y="104" class="small">… 22 more</text>
+<text x="8" y="196" font-weight="700">With Modules II (parts 1 to 3): one vocabulary, a signature its type, an abstract buffer</text>
+<text class="small" x="8" y="214">the members written once and read as Draw.x; what it does not change: each part still built and compiled on its own, the stack</text>
+<rect x="8" y="232" width="280" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="17" y="250" font-weight="700">module Draw : DRAW</text><text class="small" x="17" y="266">type Colour, type Buf (abstract)</text><text class="small" x="17" y="280">w1 … w8, wp, el, move, …</text><text class="small" x="17" y="294">written once, a signature its type</text><rect x="310" y="232" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="319" y="250" font-weight="700">Sky</text><text class="small" x="319" y="266">Draw.el(…), Draw.Buf</text><text class="small" x="319" y="280">its own drawing</text><text class="small" x="319" y="294">one module</text><rect x="458" y="232" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="467" y="250" font-weight="700">Birds</text><text class="small" x="467" y="266">Draw.el(…), Draw.Buf</text><text class="small" x="467" y="280">its own drawing</text><text class="small" x="467" y="294">one module</text><rect x="606" y="232" width="136" height="92" rx="7" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="615" y="250" font-weight="700">Gnome</text><text class="small" x="615" y="266">Draw.el(…), Draw.Buf</text><text class="small" x="615" y="280">its own drawing</text><text class="small" x="615" y="294">one module</text>
+<text class="small" x="8" y="360">Green: Hazel. A sketch of the structure, not a measurement; the sketch’s names (Draw, DRAW, Buf) are not in the code.</text>
+</svg>
+<figcaption>Figure 1. The drawing’s structure now, and with Modules II: the writers and the shared types in one module, sealed by a signature, the buffer an abstract type. A sketch; its names are not in the code.</figcaption></figure>
+<p class="note">A sketch of the drawing’s vocabulary, in Modules II’s syntax:</p><pre class="code" data-lang="hazel"><span class="sx sx-com"># a sketch, in Modules II's syntax (</span><a href="https://github.com/hazelgrove/hazel/pull/2493"><span class="sx sx-com">#2493</span></a>, <a href="https://github.com/hazelgrove/hazel/pull/2495"><span class="sx sx-com">#2495</span></a>): the drawing's vocabulary once, sealed <span class="sx sx-com">#</span>
+<span class="sx sx-kw">module</span> <span class="sx sx-kw">type</span> <span class="sx sx-ty">DRAW</span> = {
+  <span class="sx sx-kw">type</span> <span class="sx sx-ty">Buf</span>                                    <span class="sx sx-com"># abstract: the page's Float32Array and its cursor, only through Draw</span>
+  <span class="sx sx-kw">type</span> <span class="sx sx-ty">Colour</span> = <span class="sx sx-ty">Float</span>
+  <span class="sx sx-kw">let</span> el : (<span class="sx sx-ty">Buf</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Colour</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(())
+  <span class="sx sx-kw">let</span> move : (<span class="sx sx-ty">Buf</span>, <span class="sx sx-ty">Float</span>, <span class="sx sx-ty">Float</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(())
+}
+<span class="sx sx-kw">module</span> <span class="sx sx-ty">Draw</span> : <span class="sx sx-ty">DRAW</span> = { <span class="sx sx-kw">type</span> <span class="sx sx-ty">Buf</span> = (<span class="sx sx-ty">Floats32</span>, <span class="sx sx-ty">Ints32</span>); <span class="sx sx-kw">type</span> <span class="sx sx-ty">Colour</span> = <span class="sx sx-ty">Float</span>; <span class="sx sx-kw">let</span> el = …; <span class="sx sx-kw">let</span> move = …; … }
+<span class="sx sx-com"># … and a part reads it: Draw.el(buf, u, Draw.brown, …) #</span></pre>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">what we would do differently</th><th class="l">from</th></tr></thead><tbody>
+<tr><td class="l">one <code>Draw</code> module, its types and writers once; each part reads <code>Draw.el</code>, <code>Draw.Colour</code></td><td class="l">type members across modules (part 1)</td></tr>
+<tr><td class="l">the buffer an abstract type, so only the vocabulary writes it; the same for a colour or a host’s handle</td><td class="l">abstract types, sealing (part 3)</td></tr>
+<tr><td class="l">the rules’ 41 entry points as a module sealed by a signature, checked member by member, extra members dropped</td><td class="l">parts 1 and 2</td></tr>
+<tr><td class="l">types and errors that read by path (<code>M.T</code>), per member</td><td class="l">parts 1 and 1b</td></tr>
+</tbody></table></div>
+<p><b>What would stay.</b> Each drawing part would still be its own program, built and compiled on its own, so the vocabulary would be compiled into each, not shared: the copies would leave the source but not the compiled code, unless a module can be compiled once and called from others. Part 1 still elaborates a module into nested <code>let</code>s, so the stack’s ~70 definitions stay, and a vocabulary module counts toward them. <code>Act</code>, <code>Cell</code> and <code>Obj</code> stay builtins. And the work to merge: our <code>Named</code> type form and the jit’s compiling of modules as tuples would move onto part 1’s module values, a conflict not yet measured.</p>
+
+<h2 id="beyond">5. Beyond parts 1 to 3<a class="anchor" href="#beyond" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="beyond" title="copy this section's address">copy link</button></h2>
+<p><b>Four things would change our code more than parts 1 to 3 do: type constructors, so a monad can be a library type; typed host signatures; modules compiled once and shared; and a build that does not recurse on every definition.</b></p>
+<ol>
+<li><b>Type constructors</b> (types with parameters, an arrow kind, type application): <code>Act</code>, <code>ST</code> or a canvas monad written in Hazel, with <code>pure</code> and <code>bind</code> of our own; the cells and actions could then be a library over a few primitives, not builtins.</li>
+<li><b>Typed host signatures</b>: an <code>Obj</code> typed by its methods too (<code>toggleMap : () -&gt; Act(())</code>), or a signature a host object meets, so <code>call</code> is checked, its answer typed; a canvas typed once, for every drawing part.</li>
+<li><b>Modules compiled once and shared</b>: hazel-jit compiling a module once and calling into it from other programs cheaply, so the vocabulary is one compiled module, the 25 builds fewer, and the copies gone from the compiled code too.</li>
+<li><b>A build that does not recurse</b>: elaboration and compiling of a long run of top-level items iterative, so no module needs bundling to fit the stack.</li>
+<li>And smaller: <code>open</code>/<code>include</code> (<a href="https://github.com/hazelgrove/hazel/issues/2260">#2260</a>, <a href="https://github.com/hazelgrove/hazel/issues/2261">#2261</a>), so a part reads <code>el</code>, not <code>Draw.el</code>; constructors as a module’s members (<a href="https://github.com/hazelgrove/hazel/issues/2243">#2243</a>; <a href="https://github.com/hazelgrove/hazel/pull/2729">#2729</a>); functors (<a href="https://github.com/hazelgrove/hazel/pull/2498">#2498</a>), a module over a buffer, as a partial stand-in for type constructors.</li>
+</ol>
+<p class="note">What the first would let us write (not expressible today, nor with parts 1 to 3):</p><pre class="code" data-lang="hazel"><span class="sx sx-com"># what parts 1 to 3 do not give: a type with a parameter, so a monad can be a library type #</span>
+<span class="sx sx-kw">type</span> <span class="sx sx-ty">Canvas</span>(a) = (<span class="sx sx-ty">Ctx</span> <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Act</span>(a))              <span class="sx sx-com"># not expressible: no type parameters on a user type</span>
+<span class="sx sx-kw">let</span> <span class="sx sx-fn">pure</span> : forall a <span class="sx sx-op">-&gt;</span> a <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Canvas</span>(a) = …
+<span class="sx sx-kw">let</span> <span class="sx sx-fn">bind</span> : forall a, b <span class="sx sx-op">-&gt;</span> (<span class="sx sx-ty">Canvas</span>(a), a <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Canvas</span>(b)) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Canvas</span>(b) = …</pre>
+<p class="note">Questions for Cyrus: whether part 1 lands before or after the cells and actions (<a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>), since both change types (<code>Named</code>); whether type constructors are on the plan at all; and whether a module compiled once and shared fits how hazel-jit should meet modules.</p>
+
+<h2 id="method">6. How this was made<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<ul>
+<li><b>The PRs</b>: hazelgrove/hazel <a href="https://github.com/hazelgrove/hazel/pull/2493">#2493</a>, <a href="https://github.com/hazelgrove/hazel/pull/2794">#2794</a>, <a href="https://github.com/hazelgrove/hazel/pull/2494">#2494</a>, <a href="https://github.com/hazelgrove/hazel/pull/2495">#2495</a>, <a href="https://github.com/hazelgrove/hazel/pull/2498">#2498</a>, <a href="https://github.com/hazelgrove/hazel/pull/2508">#2508</a>, <a href="https://github.com/hazelgrove/hazel/pull/2510">#2510</a>, their descriptions and states on 2026-12-01; the branches’ bases against dev and against <a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>, <a href="https://github.com/hazelgrove/hazel/pull/2859">#2859</a>, <a href="https://github.com/hazelgrove/hazel/pull/2857">#2857</a>.</li>
+<li><b>Our code</b>: hazeljs-examples <code>trial/908-ports</code> (world/rules, world/draw, world/page, world/step, world/app.js); Hazel <code>trial/908-call</code> (BuiltinsAct.re, Typ.re, HazelJit.re, ModuleHelpers.re).</li>
+<li><b>The counts</b> (<code>data/counts.json</code>): the drawing modules’ lines, comments left out, and how many modules each line is in; which define each writer; the page’s build of each part, from draw-parts run 46673483737.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/079/data"><code>079/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2243": {"author": "cyrus-", "comments": 0, "created": "2026-04-30T14:38:08Z", "kind": "issues", "state": "open", "title": "Modules don't export datatype constructors", "updated": "2026-04-30T14:38:15Z"}, "hazelgrove/hazel#2260": {"author": "cyrus-", "comments": 0, "created": "2026-05-02T14:29:05Z", "kind": "issues", "state": "open", "title": "Module and signature include", "updated": "2026-05-02T14:29:05Z"}, "hazelgrove/hazel#2261": {"author": "cyrus-", "comments": 0, "created": "2026-05-02T14:29:43Z", "kind": "issues", "state": "open", "title": "module open and local open", "updated": "2026-05-02T14:29:43Z"}, "hazelgrove/hazel#2493": {"author": "7h3kk1d", "comments": 15, "created": "2026-09-05T00:27:34Z", "kind": "pull", "state": "open", "title": "Modules II, part 1: first-class signature types and module values", "updated": "2026-11-10T15:08:02Z", "base": "fix-2478"}, "hazelgrove/hazel#2494": {"author": "7h3kk1d", "comments": 1, "created": "2026-09-05T00:27:36Z", "kind": "pull", "state": "draft", "title": "Modules II, part 2: sealing at explicit coercion sites", "updated": "2026-11-10T15:06:44Z", "base": "modules-ii/path-types"}, "hazelgrove/hazel#2495": {"author": "7h3kk1d", "comments": 1, "created": "2026-09-05T00:27:38Z", "kind": "pull", "state": "draft", "title": "Modules II, part 3: abstract type members, sealing, path types", "updated": "2026-11-10T15:11:19Z", "base": "modules-ii/2-width-subtyping"}, "hazelgrove/hazel#2498": {"author": "7h3kk1d", "comments": 2, "created": "2026-09-05T01:35:16Z", "kind": "pull", "state": "draft", "title": "Modules II, part 4: module-typed functions and generative escape", "updated": "2026-11-10T15:08:51Z", "base": "modules-ii/3-abstract-types"}, "hazelgrove/hazel#2508": {"author": "7h3kk1d", "comments": 1, "created": "2026-09-07T15:09:28Z", "kind": "pull", "state": "draft", "title": "Modules II, part 8: modular implicits (proof of concept, not close to done)", "updated": "2026-11-10T17:59:07Z", "base": "modules-ii/6-nested-expectations"}, "hazelgrove/hazel#2510": {"author": "7h3kk1d", "comments": 1, "created": "2026-09-07T21:23:36Z", "kind": "pull", "state": "draft", "title": "Modules II, part 9: the standard library as modules (proof of concept)", "updated": "2026-11-10T17:59:08Z", "base": "modules-ii/8-modular-implicits"}, "hazelgrove/hazel#2686": {"author": "disconcision", "comments": 2, "created": "2026-10-16T10:01:18Z", "kind": "pull", "state": "draft", "title": "Keep type alias resolution lexical when a name is rebound", "updated": "2026-12-01T12:08:32Z", "base": "dev"}, "hazelgrove/hazel#2729": {"author": "matthewhammer", "comments": 2, "created": "2026-10-23T18:03:12Z", "kind": "pull", "state": "open", "title": "A module's sum types are usable after it: their names and constructors", "updated": "2026-10-30T14:12:58Z", "base": "dev"}, "hazelgrove/hazel#2732": {"author": "7h3kk1d", "comments": 9, "created": "2026-10-26T15:27:33Z", "kind": "pull", "state": "draft", "title": "A type binder that reuses a name in scope is renamed with its scope", "updated": "2026-11-23T15:10:04Z", "base": "fix/type-alias-shadowing"}, "hazelgrove/hazel#2749": {"author": "matthewhammer", "comments": 1, "created": "2026-10-29T18:25:04Z", "kind": "pull", "state": "open", "title": "Tests: a module's sum types at the edges (signatures, shadowing, nesting)", "updated": "2026-10-29T18:33:49Z", "base": "module-exports-ctrs"}, "hazelgrove/hazel#2794": {"author": "7h3kk1d", "comments": 1, "created": "2026-11-03T18:26:42Z", "kind": "pull", "state": "draft", "title": "Modules II, part 1b: types shown through module paths", "updated": "2026-11-10T14:42:38Z", "base": "modules-ii/1-sig-types"}, "hazelgrove/hazel#2857": {"author": "matthewhammer", "comments": 1, "created": "2026-11-23T16:18:27Z", "kind": "pull", "state": "draft", "title": "hazeljs: what the npm package is built from (the library, the editable embed, the font and icons, hazel-jit)", "updated": "2026-11-30T20:17:02Z", "base": "hazel-jit"}, "hazelgrove/hazel#2859": {"author": "matthewhammer", "comments": 1, "created": "2026-11-23T20:00:30Z", "kind": "pull", "state": "open", "title": "hazel-jit: Hazel compiled to JavaScript, its values across, and mixed mode, with agreement tests", "updated": "2026-11-30T19:57:53Z", "base": "cells-and-actions"}, "hazelgrove/hazel#2873": {"author": "matthewhammer", "comments": 0, "created": "2026-11-30T18:48:56Z", "kind": "pull", "state": "open", "title": "Mutable arrays, cells, objects and actions, with syntax for actions", "updated": "2026-11-30T19:55:33Z", "base": "dev"}}, BUILT = "2026-12-01";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 79,
+ "title": "Hazel’s Types for Compiled Code, and Modules II",
+ "blurb": "The types our compiled Hazel uses: dev’s modules, a preamble, builtin Act, Cell and Obj. Modules II, parts 1 to 3, give one vocabulary module with an abstract buffer, but not shared compiled code, relief from the stack’s limits, or a monad as a library type. What else we’d want.",
+ "builds": {
+  "game": "hazeljs-examples trial/908-ports",
+  "hazel": "hazelgrove/hazel trial/908-call (off hazeljs, #2857)"
+ },
+ "files": [
+  "data/counts.json",
+  "data/meta.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "2. How much it limits us",
+   "section_id": "limits",
+   "columns": [
+    "limit",
+    "what it costs today",
+    "from"
+   ],
+   "rows": [
+    [
+     "no shared module between programs",
+     "the buffer’s writers copied: w1 to w6 each in 18 of 26 drawing modules; 494 of 3,964 lines (12.5%) in ten modules or more",
+     "each part its own program; a call into another module costs hazeljs’s build seconds"
+    ],
+    [
+     "each part built on its own",
+     "25 programs built in the page, 16.2 s in all (35 to 1681 ms each), each with its own copy of the runtime’s view of the types",
+     "the same"
+    ],
+    [
+     "the browser’s stack, as a program builds",
+     "about 70 top-level definitions at most (the gnome’s helpers bundled into two tuples to fit); a preamble of 31 types too many; long runs of writes grouped",
+     "the library’s compiler recursing on nested lets"
+    ],
+    [
+     "no type with a parameter",
+     "Act, Cell, Obj builtins; no canvas or step monad of our own; pure/bind only for Act",
+     "the type language (no arrow kind)"
+    ],
+    [
+     "untyped host methods",
+     "a method by its name in a string, its answer gradual; mistakes found when the page runs",
+     "call’s design"
+    ]
+   ]
+  },
+  {
+   "section": "3. Modules II, parts 1 to 3",
+   "section_id": "modules2",
+   "columns": [
+    "part",
+    "PR, branch",
+    "state",
+    "what it adds"
+   ],
+   "rows": [
+    [
+     "1",
+     "#2493, modules-ii/1-sig-types",
+     "open, approved, mergeable; on #2732 and #2686 (drafts)",
+     "modules as values, not labeled tuples; signatures as types; type members read from outside (M.T); sub-modules; member-by-member checking"
+    ],
+    [
+     "1b",
+     "#2794, modules-ii/path-types",
+     "draft",
+     "types shown by module path (M.x : M.T)"
+    ],
+    [
+     "2",
+     "#2494, modules-ii/2-width-subtyping",
+     "draft",
+     "sealing where a module meets a signature; width subtyping there"
+    ],
+    [
+     "3",
+     "#2495, modules-ii/3-abstract-types",
+     "draft, mergeable",
+     "abstract type members (type T), sealing: opaque types"
+    ]
+   ]
+  },
+  {
+   "section": "4. With parts 1 to 3 in dev",
+   "section_id": "with",
+   "columns": [
+    "what we would do differently",
+    "from"
+   ],
+   "rows": [
+    [
+     "one Draw module, its types and writers once; each part reads Draw.el, Draw.Colour",
+     "type members across modules (part 1)"
+    ],
+    [
+     "the buffer an abstract type, so only the vocabulary writes it; the same for a colour or a host’s handle",
+     "abstract types, sealing (part 3)"
+    ],
+    [
+     "the rules’ 41 entry points as a module sealed by a signature, checked member by member, extra members dropped",
+     "parts 1 and 2"
+    ],
+    [
+     "types and errors that read by path (M.T), per member",
+     "parts 1 and 1b"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/079/data"
+}
+</script>
+<!-- report-data: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1q00h1y":["bb78ffa6-2db9-4af5-9f55-e26237f9eb8c"],"1ao5vhi":["cc651a7a-5749-4f3f-a80c-4f1066b9769d"],"9zraou":["f617c0f6-24f4-4fcc-b11e-9b08f7f25a84"],"c8mfd8":["15441bf4-9497-471c-80a3-2790b9f69614"],"1kmzsgm":["b8403f40-34c0-4b14-a142-cf451cd6ae51"],"1nn9yfp":["507620f0-5b12-4ea0-af0c-165d7266074a"],"75ehwu":["cfa47540-effb-4898-895b-a5149373626c"],"175tpmd":["210a9027-a8eb-4c1e-9024-a460dba9fc1e"],"84ckdl":["60a9099c-38b8-43e7-8c11-7ca228bf929a"],"1ndl7p9":["502017ab-d074-4d6a-b5aa-71fd2a7b5e83"],"wwt8qe":["d759b877-1547-4aa1-a86c-0d50e640398b"],"1wforyx":["91733a06-1385-4a54-af4f-a3d801d1546b"],"5kzhzu":["9f7cb4d6-73e5-4a6b-abcb-a3e80a6f84b6"],"2katt1":["7926f5fb-08b7-4ba5-b2f4-521841e456a1"],"92wrij":["11486dec-8d28-44b6-b6a2-d727ef5cfc51"],"wxd9lb":["9743450a-b8ed-4b80-9546-8dfb4eaa41be"],"1u2bby3":["34b1479f-a291-4bf8-8fbc-297ea501a700"],"k2fwxb":["c144e923-f8ac-4fa8-b875-50da973ac697"],"1f8330u":["56dcd5af-5657-47f3-900a-080ee0fb95bc"],"928wts":["814526e2-f59e-496d-9a08-33c004234b62"],"1g7sxbu":["63c80e56-38ef-4559-ad98-67a4f3fe4f61"],"1idr2ne":["177e5f9b-4844-4627-b85c-a170f54e4207"],"gspvxj":["cf7db574-fa50-471f-9542-05f9a634233c"],"1bxz2mw":["e833fb38-9b4f-46e0-af6a-7675fa91b368"],"m1zkjj":["a9560085-aee2-4da3-883e-6bfe98acd0bd"],"j15mox":["255d9ef3-a3a1-47cb-9a0d-1270eecdd40d"],"1rywxvu":["a125920b-f798-4b74-81dd-af0c52e40ae3"],"ixwxke":["347f270f-ac5a-402f-a782-83c690b6680f"],"17a2hye":["4ac1d7a1-243b-4591-a08d-15944eb58ed2"],"1imywp1":["3ac7ab93-6f90-4a19-91e6-3970c1e4aba4"],"e3z3uc":["04d8ccd8-b9db-48e5-8188-06654d960b44"],"1813hi7":["7557c962-ef12-4795-992b-79c178f71625"],"15kc5th":["e33601a6-8783-4d54-b957-acb3180fa124","39154824-679f-4559-8871-fb754f33b320"],"wfo68u":["fe792858-98b2-4a95-9e36-5359dab6ed5b"],"eb6zx4":["6f6cfb81-dda1-4733-aa4b-931092d41ce5"],"bai0j8":["3102752c-1793-4cd5-a99b-e7b793a004e6"],"1ge0pd4":["23f57a3d-f75d-4095-8c1c-5fb3054bcc62"],"8qgz0z":["84b2e164-bbf0-4876-8aa9-1dcb7ef425ce"],"17falvm":["eb3e71a2-846b-4520-b0ed-43d3c0d8a1b8"],"sd74f4":["45b63fda-66c2-4c2c-93bb-d1b67861903e"],"bvrf6i":["3ea55183-a3f0-49df-818c-38d95f1daa9c"],"fcz9a4":["680b6353-a17f-4e1c-bffc-903f4c46cd10"],"q6d25e":["270de6af-d9cc-4645-9ab4-809aeb4ec147"],"f9gglf":["8a9589db-bcad-4879-93b8-5a4ceb351cde"],"12izbel":["ba129c09-8d43-4d93-8c6c-82b6130f22e0"],"1evfsce":["5b055ef3-c2a4-46c2-8826-33965c0361ae"],"1iuwfee":["019446b7-97a7-4887-b05c-c7187a03824d"],"mcq955":["27403753-65f7-463b-b7d6-7a5290a87b45"],"j1c2wy":["d5a0f458-f8da-4f81-af17-a8932daf013d"],"17yqbhd":["79453507-a64e-4511-9171-76eaed2f5fa5"],"1vzagw1":["84adb0f5-07b2-41c0-8813-0fec36e89ee4"],"yjaiac":["cbb3f1fe-fbc4-477a-981c-0cedfa125387"],"1gzl857":["7cf7c4f0-794b-45da-8b83-8ac8c1630d5b"],"xckdti":["399c289f-2dcc-4417-9090-0ad41cda98bc"],"1wyjyrc":["38bf6518-2cf1-4faa-84ea-de898cee2d1a"],"efwnq4":["7187fbfd-26ff-4fa0-b7f2-0a424dc03598"],"1gw45cq":["f78481a4-a88c-4a6c-8efc-84b806c9c947"],"xbm3cg":["05097dd6-72ad-4ae6-95ea-a6cee75cda1a"],"809b4q":["28dbe3d3-e484-44af-b466-fb74eceebf0a"],"uhys0q":["e4a6f48c-0a85-462d-bce0-10f6699052e1"],"1y8x6tc":["3ee2a2bc-88cc-4189-b1a4-0b3d18000772"],"1eckznw":["0e0392a6-96df-4686-aa15-ccf08ee3c551","4acfa12a-79a0-4b57-aff2-0f8f30402967"],"v3toom":["60ed74c4-da36-4008-a34b-71a41f475664"],"f9vgt1":["c7c642de-ebd8-4e04-8c2a-d8441bb098ae"],"yen3zv":["7a89be04-1bd5-4611-a6d0-413c03f70e96"],"fwcail":["63ad43c4-5aab-4ae2-8ed6-5d47c0abaf80"],"ezvv42":["71079ecb-cae6-4fc1-bff2-10d790b28772"],"xnomcv":["65f8bdce-41df-497b-be59-416c7655784e"],"1crkmis":["85868499-6d87-408a-8fe1-6ca49713d8da"],"mdw9o8":["dfc7f067-3f63-449a-ade4-73c5eabd5fc9"],"1oyc7j":["95dd08bf-5c9f-4a96-8516-6cb5f2f66f4f"],"4lvvlf":["2b56b0b3-afc2-49d4-99f6-7cd32b24dc03"],"47uywo":["2397446c-4994-44ff-bcf5-6b9010523ed0"],"zc3kn1":["b6eb9452-a67b-4c7e-9f31-b4a267498a8b"],"1tjjpve":["29a46bad-2944-4dbe-a837-1ef015eba4c8"],"1rh2se8":["46fde6aa-8040-4b4d-aa92-e2f7bd12c31e"],"1tcx2ah":["4c3b43b1-3ec7-43b5-ac59-a25e3a8e5235"],"1iomipx":["6b48f04d-2291-4da1-85e9-5992b9e5a25c"],"8asghf":["d0da0264-e417-45d2-a343-72734e8e8966"],"cep3vr":["6744c3b5-703d-41c8-ac34-82c6cd153a4f"],"1z4e53":["5e41a7ae-e015-4d92-b88d-3200dff3081c"],"wxnjb":["5788e931-c7e6-4e0b-aa0a-a1e40a43375f"],"1xgpfd5":["4a8b43ac-c5fd-4a8e-9740-7b013b91039f"],"1787wgo":["bebaeb2d-b6d2-40c2-a87a-df74dc1c97af"],"1wyk1c":["ff782f38-1e65-45e4-a438-0e46dba31f0f"],"16ay4mt":["3527a62d-2fa9-48c3-b556-5472cd924bd6"],"x0783e":["1e549d89-9abe-4a80-95d6-fa9726f8adb6"],"1awvjzu":["39a03609-d6e6-419a-bd1a-ad33540f93f0"],"1sx9x5j":["1257f1af-6807-49a9-a934-2c8bd42d2f44"],"1scd65l":["e68ae344-41d6-4e9c-b565-f82b94197987"],"1gtml7z":["789b02f3-ffb2-4467-adb9-49a4b72b9907"],"187j4v6":["92e25d56-6e93-4508-bb74-72214f56b794"],"14afuro":["8d38120e-af6d-4f14-9a13-95c980ad6d6d"],"1oxgtxq":["85a4673b-1d3b-4b64-a9cc-0d9196d8b26f"],"7alo9x":["2b58d306-60c0-401d-878e-b4c2d7beb90e"],"q1fci9":["02780028-268f-4e8d-bc76-a956505d73f3"],"1b4fnyc":["c5b202eb-fe7b-48a1-9530-3805cef92ed1"],"123ub8w":["bb22b65b-cea2-4cfb-9ba9-ba70808a2dd7"],"uioa1w":["3deab575-8114-417c-8076-3eb209448ffa"],"1yha1y6":["33291992-5cc8-4a23-82c4-9187d40e8105"],"83q85r":["f59558f9-a540-4d89-9651-873eba2a8fc9"],"128c1tk":["7fd4a078-1896-499f-8acd-7f1648e005ae"],"1d2gfyc":["2b4d2abd-45fd-485f-b525-8434f346b0d5"],"1avmgtb":["c5882e04-11d7-498a-8ae2-dc6dc9410c79"],"1bhl9l3":["a518bb0d-b219-4499-812c-98833ace1eb5"],"f3xqwx":["9c0f734f-5e9a-4e74-88e5-b28fa3bffd26"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
