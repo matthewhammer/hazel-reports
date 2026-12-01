@@ -102,7 +102,9 @@ BLOCK = B + r'''
   }
   // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
   // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
-  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
   // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
   const IDS = /*IDS*/{};
   const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
@@ -309,9 +311,19 @@ def starts(c):   # the script's [\p{Lu}\d^¹²³\p{Extended_Pictographic}] (\d i
     return unicodedata.category(c) == "Lu" or c in "0123456789^¹²³" or pictographic(c)
 
 
+LABEL = re.compile(r"(?:Figure|Table)[" + re.escape(JS_SPACE) + r"]+[0-9]+[a-z]?\.(?=[" + re.escape(JS_SPACE) + r"])")
+
+
+def word(c):   # JavaScript's \b word characters (ASCII)
+    return c.isascii() and (c.isalnum() or c == "_")
+
+
 def cuts(full):   # the script's END regex, matched left to right as RegExp.exec does
     out, p, n = [0], 0, len(full)
     while p < n:
+        if full[p] in "FT" and (p == 0 or not word(full[p - 1])):   # a figure's or a table's label: its own sentence
+            m = LABEL.match(full, p)
+            if m: out.append(m.end()); p = m.end(); continue
         if full[p] in PUNCT:
             j = p
             while j < n and full[j] in PUNCT: j += 1
