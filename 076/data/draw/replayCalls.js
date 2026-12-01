@@ -53,6 +53,27 @@
           if (Math.random() < 0.004 * aw && S.leaves.length < 160) S.leaves.push({ x: b[i + 2] + b[i + 3], y: b[i + 4] + b[i + 5], vy: 0.002, a: Math.random() * 6, life: 0, col: PETAL[b[i + 1]], petal: true });
           i += 6; break; }
         case 25: { const s = RMH.s; drawThing(b[i + 1], (b[i + 2] + b[i + 4] / 10) * s, (b[i + 3] + 4) * s, b[i + 5] / 10 * s); i += 6; break; }   // (0.0.185: a room's thing, the page's drawThing by number; its place in pixels made here from whole numbers, as roomsLayerJS makes it)   // (0.0.185: a room's thing, the page's drawThing by number)
+        case 45: { const gr = ctx.createLinearGradient(b[i + 1] + b[i + 2], b[i + 3] + b[i + 4], b[i + 5] + b[i + 6], b[i + 7] + b[i + 8]), n = b[i + 9];   // (0.0.199, the caverns: 45 a fill fading
+          for (let k = 0; k < n; k++) gr.addColorStop(b[i + 10 + 2 * k] / 1000, rgbText(b[i + 11 + 2 * k]));   // along a line, its ends as two 32-bit floats each, its stops at so
+          ctx.fillStyle = gr; i += 10 + 2 * n; break; }                                                          // many thousandths with a packed colour; 46 a light for the dark,
+        case 46: CAVEFX.lights.push({ x: b[i + 1] + b[i + 2] + b[i + 3], y: b[i + 4] + b[i + 5] + b[i + 6], r: b[i + 7] + b[i + 8] + b[i + 9] }); i += 10; break;   // in tiles, each number as three 32-bit floats, which carry any double exactly; told back into CAVEFX.lights)
+        case 47: ctx.rect(b[i + 1], b[i + 2], b[i + 3], b[i + 4]); i += 5; break;   // (0.0.201, a duck's clip: 47 a rectangle added to the path)
+        case 48: { const n = b[i + 1], d = []; for (let k = 0; k < n; k++) d.push(b[i + 2 + k]); ctx.setLineDash(d); i += 2 + n; break; }   // (0.0.202, a squirrel's tail: 48 a line's dashes)
+        case 49: ctx.fillStyle = `rgba(${b[i + 1]},${b[i + 2]},${b[i + 3]},${(b[i + 5] + b[i + 6]).toFixed(b[i + 4])})`; i += 7; break;   // (0.0.203, a rabbit's shadow: 49 as 22, the opacity as two 32-bit floats, written to so many decimals)
+        case 50: ctx.strokeRect(b[i + 1], b[i + 2], b[i + 3], b[i + 4]); i += 5; break;   // (0.0.204, a villager's cap's patch: 50 a rectangle outlined)
+        case 51: ctx.globalAlpha = b[i + 1] + b[i + 2]; i += 3; break;   // (0.0.205, the rides: 51 an opacity, as a pair)
+        case 52: { const gr = ctx.createRadialGradient(b[i + 1] + b[i + 2], b[i + 3] + b[i + 4], b[i + 5] + b[i + 6], b[i + 7] + b[i + 8], b[i + 9] + b[i + 10], b[i + 11] + b[i + 12]), n = b[i + 13];   // (52 a radial fill
+          for (let k = 0; k < n; k++) gr.addColorStop(b[i + 14 + 2 * k] / 1000, rgbText(b[i + 15 + 2 * k]));   // between two circles, as pairs, its stops packed colours at
+          ctx.fillStyle = gr; i += 14 + 2 * n; break; }                                                          // so many thousandths)
+        case 53: { const x = b[i + 1] + b[i + 2], y = b[i + 3] + b[i + 4], gr = ctx.createRadialGradient(x, y, 0, x, y, b[i + 5] + b[i + 6]), n = b[i + 7];   // (53 a glow, its stops'
+          for (let k = 0; k < n; k++) { const j = i + 8 + 7 * k; gr.addColorStop(b[j] / 1000, `rgba(${b[j + 1]},${b[j + 2]},${b[j + 3]},${b[j + 4] + b[j + 5] + b[j + 6]})`); }   // opacities as the
+          ctx.fillStyle = gr; i += 8 + 7 * n; break; }                                                                                                            // page writes them, three floats each)
+        case 54: { const A = carpetArt; ctx.drawImage(A.cv, b[i + 1], 0, b[i + 2], A.H, b[i + 3], b[i + 4], b[i + 2], A.H); i += 5; break; }   // (54 a strip of the carpet's kept picture)
+        case 55: ctx.arc(b[i + 1], b[i + 2], b[i + 3], b[i + 4], b[i + 5], !!b[i + 6]); i += 7; break;   // (55 an arc, drawn the other way if so)
+        case 56: ctx.strokeStyle = `rgba(${b[i + 1]},${b[i + 2]},${b[i + 3]},${(b[i + 5] + b[i + 6]).toFixed(b[i + 4])})`; i += 7; break;   // (56 as 49, a line's colour)
+        case 57: ctx.lineJoin = b[i + 1] ? "round" : "miter"; i += 2; break;   // (57 a line's join)
+        case 58: catTail(ctx, 4, 9, 1, b[i + 1] + b[i + 2]); i += 3; break;   // (0.0.206, the gnome: 58 the page's cat tail, here, its wag as a pair)
+        case 59: catTail(ctx, -5, 7, -1, b[i + 1] + b[i + 2]); i += 3; break;   // (0.0.207, the gnome from the side: 59 his cat tail, out behind)
         case 24: ctx.strokeStyle = rgbText(b[i + 1]); i += 2; break;
         case 18: { EG = EG || edges(); const k = b[i + 1]; ctx.drawImage(k === 0 ? EG.top : k === 1 ? EG.left : EG.right, b[i + 2], b[i + 3]); i += 4; break; }   // (0.0.183: a tunnel edge's shading)   // (0.0.182: a kept picture placed, the walls')
         default: i = n;
