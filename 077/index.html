@@ -1,0 +1,1308 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gnome World’s Hazel: Its Structure, and the Way to a Livelit</title>
+<meta name="description" content="Gnome world after seventeen parts of its drawing were ported: its Hazel is 3,373 lines in 37 files, the rules (1,418 lines, 42 entry points) and the drawing (1,955 lines, every part pixel for pixel the JavaScript’s). A survey of the 524 functions of JavaScript still in world/app.js: 38.7% is drawing not yet ported (the creatures most of it), 18.5% is JavaScript twins of what is now Hazel, kept as choices and baselines, 15.0% the page’s HUD, menus and input, 7.7% the update around the rules. The shape to move to is Hazel’s model-view-update app (Html.App, on the livelits branch); what it lacks for a game: a canvas node that replays a buffer and keeps pictures, an update that acts on arrays in place, the jit in its runtime. A livelit whose model in the program text is the game’s settings, and the PRs, in order, that get there, with what to expect.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td.l, table.nums th.l { text-align: left; }
+  details.more { margin: 6px 0 12px; } details.more summary { cursor: pointer; color: var(--muted); font-size: 0.92em; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>77<b>)</b></code> · Gnome world, its structure and a livelit · 2026-11-30, revised 2026-11-30 18:09 MST · <span class="wip">work in progress</span> · after <a href="../076/"><code class="ref"><b>^report(</b>76<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Gnome World’s Hazel: Its Structure, and the Way to a Livelit</h1>
+<p class="sub">Matthew, 2026-11-30: “after finishing the ports of the drawing code, let’s look at the remaining JS code, and think about how we can move as much as possible into Hazel, the goal is to....in a later step.... have a livelit for this entire Gnome World game.” And: “moving towards the MVP arch of Hazel would be helpful in the final steps, perhaps?” (the model-view-update shape of Hazel’s apps and livelits, as I read it). And: “when we finish moving as much as possible to Hazel, let’s write a report about the structure of the Hazel code, and how we can open a PR to do this as a livelit, and what to expect.” Then: “do Next in the queue items.” The drawing is not finished (the creatures remain), so this is the report at the halfway mark, the survey with it.</p>
+<p><b>In short: Gnome world’s Hazel is 3,373 lines: the rules, which the game has run on for weeks, and seventeen parts of the drawing, each the same to the pixel as the JavaScript, and most within a quarter of its time. The JavaScript still in the page is 852,138 characters; 38.7% of it is drawing not yet ported, mostly the creatures, and 18.5% is JavaScript kept on purpose as the twin of something now in Hazel. A livelit for the whole game wants Hazel’s model-view-update app with three things it does not have: a canvas node, an update that acts on arrays in place, and the jit. The livelit’s model in the program text is the game’s settings, not the running world.</b></p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#today">Gnome world today</a>: the Hazel, module by module, and the JavaScript, by what it does.</li>
+<li><a href="#survey">The JavaScript still in the page</a>: eight groups, their largest functions, and what moving each would take.</li>
+<li><a href="#shape">The shape now, and the shape to move to</a>: a Hazlet, and Hazel’s model-view-update app.</li>
+<li><a href="#map">Gnome world as an app</a>: each piece of the page and where it goes.</li>
+<li><a href="#gaps">What the app lacks for a game</a>: five gaps, each with its size.</li>
+<li><a href="#livelit">Gnome world as a livelit</a>: two layers, the settings in the text and the running world in memory.</li>
+<li><a href="#prs">The PRs, in order, and what to expect</a>.</li>
+<li><a href="#method">How this was made</a>.</li>
+</ol>
+
+<h2 id="today">1. Gnome world today<a class="anchor" href="#today" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="today" title="copy this section's address">copy link</button></h2>
+<p><b>Gnome world is a Hazlet: a JavaScript page whose rules and, now, most of whose drawing of the land are Hazel programs it calls.</b> (A Hazlet is our word for Hazel inside a JavaScript program’s event handlers, <a href="../037/"><code class="ref"><b>^report(</b>37<b>)</b></code></a>; Messed Up Dress Up was the first.) The rules are 19 files, 1,418 lines, built into one program whose tail names 42 entry points, compiled ahead of time by hazel-jit; the page calls them each step (<a href="../076/"><code class="ref"><b>^report(</b>76<b>)</b></code></a> tours them). The drawing is 18 files, 1,955 lines, a module a part, each an action that reads the world’s arrays in place and writes the canvas’s calls into the page’s own <code>Float32Array</code>, built in the page by the library it loads, and each a choice in ⚙️ Hazel/JS Balance (<a href="../075/"><code class="ref"><b>^report(</b>75<b>)</b></code></a>). The JavaScript is <code>world/app.js</code>, 7,451 lines and 852,138 characters, at Gnome world 0.0.198 (hazeljs-examples 13687e4).</p>
+<figure class="fig"><svg class="fig" viewBox="0 0 900 272" role="img" aria-label="world/app.js by group, share of its characters"><text class="small" x="8" y="18">world/app.js, 852,138 characters in 524 top-level functions, by what each does (the share of the characters)</text><text x="8" y="47">drawing still JavaScript</text><rect x="250" y="34" width="387.0" height="18" rx="3" fill="var(--accent)"/><text class="small" x="643.0" y="47">38.7% · 328k characters · 104 functions</text><text x="8" y="75">JavaScript twins of Hazel</text><rect x="250" y="62" width="82.0" height="18" rx="3" fill="var(--good)"/><text class="small" x="338.0" y="75">8.2% · 69k characters · 39 functions</text><text x="8" y="103">drawing ported: baselines, glue</text><rect x="250" y="90" width="103.0" height="18" rx="3" fill="var(--good)"/><text class="small" x="359.0" y="103">10.3% · 87k characters · 84 functions</text><text x="8" y="131">the page: HUD, menus, input, tour</text><rect x="250" y="118" width="150.0" height="18" rx="3" fill="var(--muted)"/><text class="small" x="406.0" y="131">15.0% · 127k characters · 69 functions</text><text x="8" y="159">saving, checks, the test bot</text><rect x="250" y="146" width="82.0" height="18" rx="3" fill="var(--muted)"/><text class="small" x="338.0" y="159">8.2% · 69k characters · 39 functions</text><text x="8" y="187">update around the rules</text><rect x="250" y="174" width="77.0" height="18" rx="3" fill="var(--warn)"/><text class="small" x="333.0" y="187">7.7% · 65k characters · 55 functions</text><text x="8" y="215">making the world</text><rect x="250" y="202" width="69.0" height="18" rx="3" fill="var(--warn)"/><text class="small" x="325.0" y="215">6.9% · 58k characters · 26 functions</text><text x="8" y="243">everything else</text><rect x="250" y="230" width="51.0" height="18" rx="3" fill="var(--line)"/><text class="small" x="307.0" y="243">5.1% · 43k characters · 108 functions</text></svg>
+<figcaption>Figure 1. <code>world/app.js</code> by group: each of its 524 top-level functions (and the code after each, to the next) sized in characters and put in a group by its name (section 8 has the rules). The two green bars are JavaScript that has a Hazel twin already.</figcaption></figure>
+<details class="more"><summary>the rules, file by file (1,418 lines)</summary><div class="wrap"><table class="nums"><thead><tr><th class="l">file</th><th>lines</th><th>top-level lets</th></tr></thead><tbody><tr><td class="l"><code>World.hz</code></td><td>358</td><td>32</td></tr><tr><td class="l"><code>Folk.hz</code></td><td>149</td><td>10</td></tr><tr><td class="l"><code>Plan.hz</code></td><td>149</td><td>7</td></tr><tr><td class="l"><code>Bird.hz</code></td><td>124</td><td>2</td></tr><tr><td class="l"><code>WaterAct.hz</code></td><td>107</td><td>4</td></tr><tr><td class="l"><code>Path.hz</code></td><td>95</td><td>1</td></tr><tr><td class="l"><code>Frog.hz</code></td><td>91</td><td>1</td></tr><tr><td class="l"><code>Water.hz</code></td><td>49</td><td>5</td></tr><tr><td class="l"><code>Bunny.hz</code></td><td>48</td><td>1</td></tr><tr><td class="l"><code>Jelly.hz</code></td><td>37</td><td>1</td></tr><tr><td class="l"><code>preamble.hz</code></td><td>37</td><td>0</td></tr><tr><td class="l"><code>Fly.hz</code></td><td>33</td><td>1</td></tr><tr><td class="l"><code>Rivers.hz</code></td><td>33</td><td>7</td></tr><tr><td class="l"><code>Pickup.hz</code></td><td>30</td><td>1</td></tr><tr><td class="l"><code>Ride.hz</code></td><td>24</td><td>2</td></tr><tr><td class="l"><code>Tail.hz</code></td><td>22</td><td>1</td></tr><tr><td class="l"><code>Boulder.hz</code></td><td>18</td><td>1</td></tr><tr><td class="l"><code>Wind.hz</code></td><td>11</td><td>1</td></tr><tr><td class="l"><code>water.hz</code></td><td>3</td><td>0</td></tr></tbody></table></div></details>
+<details class="more"><summary>the drawing, file by file (1,955 lines)</summary><div class="wrap"><table class="nums"><thead><tr><th class="l">file</th><th>lines</th><th>top-level lets</th></tr></thead><tbody><tr><td class="l"><code>Plants.hz</code></td><td>390</td><td>35</td></tr><tr><td class="l"><code>Surface.hz</code></td><td>181</td><td>18</td></tr><tr><td class="l"><code>Magic.hz</code></td><td>173</td><td>26</td></tr><tr><td class="l"><code>Fixtures.hz</code></td><td>150</td><td>19</td></tr><tr><td class="l"><code>Flowers.hz</code></td><td>137</td><td>23</td></tr><tr><td class="l"><code>Props.hz</code></td><td>109</td><td>18</td></tr><tr><td class="l"><code>Works.hz</code></td><td>103</td><td>13</td></tr><tr><td class="l"><code>Bits.hz</code></td><td>95</td><td>14</td></tr><tr><td class="l"><code>Sky.hz</code></td><td>95</td><td>7</td></tr><tr><td class="l"><code>Ground.hz</code></td><td>89</td><td>6</td></tr><tr><td class="l"><code>preamble.hz</code></td><td>72</td><td>0</td></tr><tr><td class="l"><code>OpenWater.hz</code></td><td>70</td><td>7</td></tr><tr><td class="l"><code>Lodges.hz</code></td><td>63</td><td>11</td></tr><tr><td class="l"><code>Rooms.hz</code></td><td>59</td><td>10</td></tr><tr><td class="l"><code>Tunnels.hz</code></td><td>59</td><td>6</td></tr><tr><td class="l"><code>Weather.hz</code></td><td>58</td><td>10</td></tr><tr><td class="l"><code>Dark.hz</code></td><td>31</td><td>2</td></tr><tr><td class="l"><code>Walls.hz</code></td><td>21</td><td>3</td></tr></tbody></table></div></details>
+
+<h2 id="survey">2. The JavaScript still in the page<a class="anchor" href="#survey" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="survey" title="copy this section's address">copy link</button></h2>
+<p><b>Of the 852,138 characters, 38.7% is drawing not yet ported, 18.5% is the JavaScript twins of what is already Hazel (kept on purpose), 15.0% is the page around the game, and only 7.7% is the game’s update outside the rules.</b> The drawing is the work left, and most of it is the creatures: the gnome (21k characters, and its profile 12k more), the villagers, Clover the rabbit, the jellyfish, the birds, bugs, frogs and beavers. Then the pictures the page paints once and keeps: the houses (32k), the trees. <code>draw()</code> itself is 30k: the frame’s order, the items’ halos and labels, the gnome’s poses chosen.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">group</th><th>share</th><th>characters</th><th>functions</th><th class="l">the largest</th><th class="l">what moving it would take</th></tr></thead><tbody><tr><td class="l"><b>drawing still JavaScript</b></td><td>38.7%</td><td>328k</td><td>104</td><td class="l"><code>paintHouse</code> 32k, <code>draw</code> 30k, <code>gnome</code> 21k, <code>gnomeProfile</code> 12k, <code>drawThing</code> 12k, <code>drawVillager</code> 10k</td><td class="l">Port, as the seventeen parts were, pixel for pixel; the creatures are the most of it (the gnome alone is 21k characters, two poses), then the kept pictures (houses, trees), then the items and the frame’s own code.</td></tr><tr><td class="l"><b>JavaScript twins of Hazel</b></td><td>8.2%</td><td>69k</td><td>39</td><td class="l"><code>surfaceLayerJS</code> 5k, <code>folkSame</code> 4k, <code>worksLayerJS</code> 3k, <code>groundLayerJS</code> 3k, <code>waterLayerJS</code> 3k, <code>frogJS</code> 2k</td><td class="l">Nothing to port: each is the JavaScript of something already in Hazel, kept as the other choice in ⚙️ Hazel/JS Balance (⚡ for the rules) and as the baseline every measurement is a ratio to. In an app they stay out of it, in the page or the checks.</td></tr><tr><td class="l"><b>drawing ported: baselines, glue</b></td><td>10.3%</td><td>87k</td><td>84</td><td class="l"><code>replayCalls</code> 7k, <code>drawRiverUnder</code> 4k, <code>drawFlowers</code> 4k, <code>drawPortsBuild</code> 4k, <code>drawTreeLadders</code> 3k, <code>lotus</code> 3k</td><td class="l">The JavaScript baselines of the ported drawing and the page’s glue (build, call, replay): the replay becomes the runtime’s canvas node; the baselines stay as the checks’ reference.</td></tr><tr><td class="l"><b>the page: HUD, menus, input, tour</b></td><td>15.0%</td><td>127k</td><td>69</td><td class="l"><code>drawMode</code> 15k, <code>hud</code> 10k, <code>typing</code> 8k, <code>minimap</code> 4k, <code>touchPlace</code> 4k, <code>drawTalk</code> 4k</td><td class="l">The HUD, the map and the menus become the view’s Html; keys, touch and the pad become subscriptions and messages; music needs more than Cmd.PlayTone (a port to the page’s synthesizer).</td></tr><tr><td class="l"><b>saving, checks, the test bot</b></td><td>8.2%</td><td>69k</td><td>39</td><td class="l"><code>bugReport</code> 9k, <code>timeSpeedRun</code> 7k, <code>restore</code> 7k, <code>botStep</code> 5k, <code>mergeSave</code> 4k, <code>digest</code> 3k</td><td class="l">Saving and restoring become the model’s own encoding (a save is a model); the bot and the timing stay in JavaScript, outside the app.</td></tr><tr><td class="l"><b>update around the rules</b></td><td>7.7%</td><td>65k</td><td>55</td><td class="l"><code>hurt</code> 4k, <code>waterPasses</code> 3k, <code>tick</code> 3k, <code>travel</code> 3k, <code>beaversStep</code> 2k, <code>frogStep</code> 2k</td><td class="l">The JavaScript around the Hazel rules each step: hurt, travel, digging, pebbles, the camera, coins, rainbows. Each a small port into update, the rules it calls already Hazel.</td></tr><tr><td class="l"><b>making the world</b></td><td>6.9%</td><td>58k</td><td>26</td><td class="l"><code>build</code> 20k, <code>handMade</code> 6k, <code>makeWild</code> 4k, <code>village</code> 3k, <code>makeVillagers</code> 2k, <code>growLimbs</code> 2k</td><td class="l">Making the world once: build, handMade, the villages, the wild. Already in Hazel in part (World.plan, World.ground, World.village); the rest is init.</td></tr><tr><td class="l"><b>everything else</b></td><td>5.1%</td><td>43k</td><td>108</td><td class="l"><code>houseGeom</code> 1k, <code>bugsHazel</code> 1k, <code>hawkHazel</code> 1k, <code>stripOf</code> 1k, <code>caveLife</code> 0k, <code>strokeLines</code> 0k</td><td class="l">Small helpers, the world’s geometry, constants: they go where their callers go.</td></tr></tbody></table></div>
+<p class="note">The groups are by name, so a few functions sit in a neighbour’s group (the ⚙️ panel’s code follows <code>drawMode</code>, and is counted with the page). The shares move by a point or two with that, not more.</p>
+
+<h2 id="shape">3. The shape now, and the shape to move to<a class="anchor" href="#shape" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="shape" title="copy this section's address">copy link</button></h2>
+<p><b>Now the page owns the state and the loop, and calls Hazel; in the shape to move to, Hazel owns the model and the logic, and the page only passes events in and plays the drawing.</b> Hazel has that shape already, on the livelits branch (<a href="https://github.com/hazelgrove/hazel/pull/2635">hazelgrove/hazel#2635</a>, settled to go into dev): <code>Html.App</code>, an Elm-style app of <code>init</code>, <code>update : (msg, model) → (model, Cmd)</code>, <code>view : model → Html</code> and <code>subs : model → Sub</code>, with subscriptions to animation frames, keys and resizes, and commands for random numbers, tones and delays. The ports so far have moved toward it twice over: each part of the drawing is a view of the world, and where the page’s drawing wrote the game’s state (a lotus’s place, a faded beam forgotten, a petal’s dice), the Hazel draws only and the state is written by the page, as an update would.</p>
+<figure class="fig"><svg class="fig" viewBox="0 0 900 560" role="img" aria-label="Now: the page's JavaScript holds the state and calls Hazel's rules each step and Hazel's drawing each frame. Next: Hazel's app holds the model; update on each message, view each frame; the page only replays the drawing and passes events in.">
+<defs><marker id="ah77" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"/></marker></defs>
+<text x="8" y="20"><tspan font-weight="700">Now, 0.0.198: a Hazlet.</tspan> The page’s JavaScript owns the state and the loop; Hazel answers when called.</text>
+<rect x="8" y="36" width="250" height="150" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="18" y="56"><tspan font-weight="700">the page (world/app.js)</tspan></text><text class="small" x="18" y="72">S: one mutable record, the world’s</text><text class="small" x="18" y="87">state; mat, bg, wat, shape… typed arrays</text><text class="small" x="18" y="102">the loop: requestAnimationFrame</text><text class="small" x="18" y="117">keys, touch, the pad; menus, HUD</text><text class="small" x="18" y="132">sound and music</text>
+<rect x="350" y="36" width="250" height="70" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="360" y="56"><tspan font-weight="700">the rules: 19 files, 1,418 lines</tspan></text><text class="small" x="360" y="72">42 entry points, compiled ahead of time</text>
+<rect x="350" y="116" width="250" height="70" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="360" y="136"><tspan font-weight="700">the drawing: 18 files, 1,955 lines</tspan></text><text class="small" x="360" y="152">each part an action on the arrays</text>
+<rect x="660" y="36" width="232" height="150" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="670" y="56"><tspan font-weight="700">the canvas</tspan></text><text class="small" x="670" y="72">replayCalls: 44 calls by number</text><text class="small" x="670" y="87">pictures the page keeps (trees,</text><text class="small" x="670" y="102">houses, walls, lodges)</text><text class="small" x="670" y="117">the creatures, items, text: still</text><text class="small" x="670" y="132">the page’s own painters</text>
+<line x1="258" y1="66" x2="350" y2="66" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="304.0" y="60.0" text-anchor="middle">tick</text>
+<line x1="258" y1="150" x2="350" y2="150" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="304.0" y="144.0" text-anchor="middle">draw</text>
+<line x1="600" y1="150" x2="660" y2="150" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="630.0" y="144.0" text-anchor="middle">buffer</text>
+<line x1="350" y1="90" x2="258" y2="90" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="304.0" y="106.0" text-anchor="middle">results</text>
+<text x="8" y="222"><tspan font-weight="700">Next: Hazel’s model-view-update app</tspan> (<tspan class="mono">Html.App</tspan>, on the livelits branch).</text>
+<text x="8" y="240">Hazel owns the model and the loop’s logic; the page passes events in and plays the drawing.</text>
+<rect x="8" y="254" width="250" height="160" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="18" y="274"><tspan font-weight="700">Hazel: the model</tspan></text><text class="small" x="18" y="290">the world: records, and the arrays</text><text class="small" x="18" y="305">and cells of hazelgrove/hazel#2873</text><text class="small" x="18" y="320">a seeded random generator</text><text class="small" x="18" y="335">the camera, the HUD’s numbers</text>
+<rect x="350" y="254" width="250" height="76" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="360" y="274"><tspan font-weight="700">Hazel: update</tspan></text><text class="small" x="360" y="290">(msg, model) → model, Cmd</text><text class="small" x="360" y="305">Frame(t) | Key | Pointer | Menu</text>
+<rect x="350" y="340" width="250" height="74" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="360" y="360"><tspan font-weight="700">Hazel: view</tspan></text><text class="small" x="360" y="376">model → Html: the HUD as Html,</text><text class="small" x="360" y="391">the world as one canvas node</text>
+<rect x="660" y="254" width="232" height="160" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="670" y="274"><tspan font-weight="700">the runtime (Hazel’s, in JS)</tspan></text><text class="small" x="670" y="290">Sub: AnimationFrame, keys, resize</text><text class="small" x="670" y="305">Cmd: Random, PlayTone, Delay</text><text class="small" x="670" y="320">a canvas node: replays the buffer,</text><text class="small" x="670" y="335">keeps pictures painted once</text><text class="small" x="670" y="350">(new: not in Html.App yet)</text>
+<line x1="258" y1="290" x2="350" y2="290" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="304.0" y="284.0" text-anchor="middle">the model</text>
+<line x1="600" y1="380" x2="660" y2="380" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="630.0" y="374.0" text-anchor="middle">buffer</text>
+<line x1="660" y1="290" x2="600" y2="290" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/><text class="small" x="630.0" y="284.0" text-anchor="middle">msgs</text>
+<line x1="475" y1="330" x2="475" y2="340" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah77)"/>
+<text class="small" x="8" y="446">Green: Hazel. Plain: JavaScript. Above, the arrows are calls the page makes; below, the runtime’s, as Elm’s are. The ports so far moved the right-hand box’s drawing calls</text>
+<text class="small" x="8" y="462">into Hazel and its state-writing out of the drawing (a lotus’s place, a faded beam, a petal’s dice), which is what the view below needs: a view writes nothing.</text>
+<text class="small" x="8" y="490">An illustration of the structure, not a measurement.</text>
+</svg>
+<figcaption>Figure 2. How a step and a frame run now (above), and in Hazel’s model-view-update app (below). An illustration of the structure: the boxes’ contents are the page’s and the substrate’s own names.</figcaption></figure>
+
+<h2 id="map">4. Gnome world as an app<a class="anchor" href="#map" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="map" title="copy this section's address">copy link</button></h2>
+<p><b>Every piece of the page has a place in the app; three need something the app does not have yet (section 5).</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">now, in the page</th><th class="l">in Hazel’s app</th><th class="l">what it takes</th></tr></thead><tbody><tr><td class="l">the world’s state: <code>S</code>, one record of dozens of fields, and its typed arrays</td><td class="l">the model: a record, its arrays and cells (<a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>) as fields</td><td class="l">the arrays cross with no copy already; the records are what the converters read each call</td></tr><tr><td class="l"><code>tick</code>, 60 a second, calling the rules’ 42 entry points</td><td class="l"><code>update(Frame(t), model)</code></td><td class="l">the rules are Hazel already; the JavaScript around them (8%) moves in</td></tr><tr><td class="l">keys, touch, the pad, the menu’s buttons</td><td class="l"><code>Sub.OnDocumentKeyDown</code>, <code>Attr.on_click</code>, … → messages</td><td class="l">the substrate has keys and pointers; the pad (the Gamepad API) it does not</td></tr><tr><td class="l"><code>draw()</code>: seventeen parts by Hazel, the rest the page’s painters</td><td class="l"><code>view(model)</code>: Html for the HUD, one canvas node for the world</td><td class="l">needs a canvas node that replays a buffer and keeps pictures: the new piece</td></tr><tr><td class="l"><code>Math.random</code>, at many points in a step</td><td class="l">a seeded generator in the model (<code>Cmd.Random</code> is one number a message)</td><td class="l">the rules already take their random numbers handed in</td></tr><tr><td class="l">Web Audio: the music’s synthesizer, the sounds</td><td class="l"><code>Cmd.PlayTone</code>, or a port to the page</td><td class="l">the songs are more than tones: a port</td></tr><tr><td class="l">saving to IndexedDB, restoring</td><td class="l">a save is the model, encoded</td><td class="l">the world-save check already holds the encoding to a digest</td></tr><tr><td class="l">the ⚙️ panel’s choices, Hazel or JavaScript, part by part</td><td class="l">gone in the app: all Hazel; the choices stay in the page version</td><td class="l">the JavaScript twins become the checks’ references</td></tr></tbody></table></div>
+
+<h2 id="gaps">5. What the app lacks for a game<a class="anchor" href="#gaps" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="gaps" title="copy this section's address">copy link</button></h2>
+<p><b>Five gaps, of which three are new code in Hazel (a canvas node, update as an action, the jit in the app’s runtime), one is a design choice (the model is not the program text), and one is a discipline this work already keeps (the stack).</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">gap</th><th class="l">why</th><th class="l">its size</th></tr></thead><tbody><tr><td class="l"><b>A canvas node in the view</b></td><td class="l">Html.App draws Html; a frame of Gnome world is tens of thousands of canvas calls, too many for Html nodes to diff. The view needs one node whose content is a command buffer the runtime replays, the 44 calls this work settled on, and pictures painted once and placed by number (the trees, houses, walls and lodges the page keeps today).</td><td class="l">a new Html node and its runtime, about the size of the page’s replayCalls (7k characters) and its picture caches</td></tr><tr><td class="l"><b>An update that acts on arrays in place</b></td><td class="l">Html.App’s update returns a new model. Gnome world’s model is mostly arrays (896 by 208, 186,368 tiles, an array for each of their kind, background, slope, water, gems…); copying them each step costs more than the step. With <a href="https://github.com/hazelgrove/hazel/pull/2873">#2873</a>’s arrays, cells and actions, update can be an action, <code>(msg, model) → Act(Cmd)</code>, writing the model in place, as the drawing’s actions write the buffer now.</td><td class="l">a change to the App runtime: run update as an action</td></tr><tr><td class="l"><b>The jit in the app’s runtime</b></td><td class="l">The editor runs an App by evaluating it; 60 steps a second of the rules need them compiled. The page compiles the rules ahead of time with hazel-jit (<a href="https://github.com/hazelgrove/hazel/pull/2859">#2859</a>); the App runtime must run compiled code too, or the game is a slideshow in the editor.</td><td class="l">the App runtime calling hazel-jit’s output, as hazeljs does</td></tr><tr><td class="l"><b>The model is not program text</b></td><td class="l">A livelit’s update writes its model into the program text, at each event (PLDI ’21, and Hazel’s livelits). A world of 186,368 tiles changing 60 times a second cannot be text. So the livelit’s model is the game’s settings (seed, level, hero, choices) and maybe a saved world; the running world is the app’s, in memory.</td><td class="l">a design choice, Cyrus’s to make; the two layers below</td></tr><tr><td class="l"><b>The stack, when the editor builds the program</b></td><td class="l">Each drawing part met the browser’s stack: a long chain of binds, or a preamble of 31 types, overflowed it while building, and the parts were split to fit (<a href="../075/"><code class="ref"><b>^report(</b>75<b>)</b></code></a>, parts eleven and fifteen). The whole game as one program in the editor is larger than any one part.</td><td class="l">the same discipline (short functions, only the types used), and the library’s compiler nesting less</td></tr></tbody></table></div>
+<p>What the ports measured says the drawing will not be the cost: each part is within 1.03 to 1.24 times the JavaScript’s time but for two small ones (the ladders, 0.014 ms more a frame; the bits flying, 0.07 ms more), and the parts timed so spend under half a millisecond a frame together in Hazel’s own computing (0.47 ms over eleven parts, each at its own view). The cost will be where the app’s runtime meets the model: converting records each call, as the bits showed (<a href="../075/"><code class="ref"><b>^report(</b>75<b>)</b></code></a>, part fourteen), and evaluating rather than compiling.</p>
+
+<h2 id="livelit">6. Gnome world as a livelit<a class="anchor" href="#livelit" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="livelit" title="copy this section's address">copy link</button></h2>
+<p><b>Two layers: a livelit, <code>^gnome_world</code>, whose model in the program text is the game’s settings, and whose view is the running game, an app with its own model in memory.</b> A livelit’s model is written into the program text at each of its updates, so that undo, save and reload keep it (the livelits’ design, after Omar et al., PLDI 2021). That suits a slider or a colour; it cannot hold a world of 186,368 tiles changing 60 times a second. So:</p>
+<ul>
+<li><b>The livelit’s model</b>: the seed, the level, the hero, the parts in Hazel or JavaScript, the speed; perhaps a saved world, as the page’s save is now, written when the player saves, not each step. Revealed, it reads as a record (read-only, as Cyrus set for livelits, 2026-10-03).</li>
+<li><b>Its view</b>: the app, running: its <code>init</code> builds the world from the livelit’s model, its update runs at each frame, its view draws the canvas and the HUD.</li>
+<li><b>Its expansion</b>: a value of the game for the program around it, for example the world’s summary (points, gems found, the time), a <code>Functional</code> expansion; the program can then compute with a game played in the editor.</li>
+</ul>
+<p>The rules and the drawing stay modules, as now: the livelit’s definition opens them; nothing of their structure changes.</p>
+
+<h2 id="prs">7. The PRs, in order, and what to expect<a class="anchor" href="#prs" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="prs" title="copy this section's address">copy link</button></h2>
+<p><b>Three PRs are open or settled and three are to write; the game itself comes last, as an example in hazel-programs.</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th>#</th><th class="l">PR</th><th class="l">where it is</th><th class="l">what it gives the game</th></tr></thead><tbody><tr><td>1</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2873">hazelgrove/hazel#2873</a>, arrays, cells and actions</td><td class="l">open, for dev; Cyrus reviewing</td><td class="l">the model’s arrays and an update that acts in place</td></tr><tr><td>2</td><td class="l"><a href="https://github.com/hazelgrove/hazel/pull/2859">hazelgrove/hazel#2859</a>, hazel-jit, stacked on it</td><td class="l">open, ready for review</td><td class="l">compiled rules and drawing; the runtime the app needs</td></tr><tr><td>3</td><td class="l">the livelits, with the Html.App substrate, into dev</td><td class="l">settled to land (Cyrus, 2026-11-05); how, in one PR or several, open</td><td class="l">Html, Attr, Cmd, Sub and App; livelits’ definitions</td></tr><tr><td>4</td><td class="l">new: a canvas node for Html.App, with kept pictures</td><td class="l">to write; on the livelits work</td><td class="l">the view of a game; small examples first (the Polygons slides), then Gnome world</td></tr><tr><td>5</td><td class="l">new: the App runtime runs update as an action, compiled</td><td class="l">to write; needs 1 to 4</td><td class="l">60 updates a second over arrays</td></tr><tr><td>6</td><td class="l">new: Gnome world in hazel-programs, an App, and <code>^gnome_world</code>, its livelit</td><td class="l">to write; the game’s Hazel (now 3,373 lines) and what remains</td><td class="l">the example; the livelit’s model is the settings, its view the running game</td></tr></tbody></table></div>
+<p>What to expect:</p>
+<ul>
+<li><b>Size</b>: the game’s Hazel is 3,373 lines now; the drawing left to port is two fifths of the page’s JavaScript, more than all that has been ported, so the game’s Hazel will at least double; the update around the rules adds less. The example would be the largest Hazel program in hazel-programs by far.</li>
+<li><b>Speed</b>: in the page, compiled, each part is near the JavaScript’s time (<a href="../075/"><code class="ref"><b>^report(</b>75<b>)</b></code></a>); whole frames with every part on are not yet measured, and are the next measurement. In the editor the game can keep up only once PR 5 runs the compiled code; until then it is a check of meaning, not of speed.</li>
+<li><b>The checks come along</b>: every part has a call-by-call check in Node and a pixel check in Chrome against the JavaScript; they are how the app version is held to the page’s.</li>
+<li><b>Review</b>: PRs 4 and 5 change the livelits’ substrate, Cyrus’s design; they should come with small examples first (a canvas of polygons, a falling-sand toy over arrays) and the game after.</li>
+<li><b>Risk</b>: the stack when the editor builds a program this large (section 5); the record conversions at the runtime’s boundary; the music, which is more than tones.</li>
+</ul>
+<p class="note">Next in this work, before the PRs: the rest of the drawing (the creatures), then the update around the rules, each held to the JavaScript as the parts were. This report is revised as they land.</p>
+
+<h2 id="method">8. How this was made<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<ul>
+<li><b>The counts</b> (<code>data/code.json</code>): the files of <code>world/rules/</code> and <code>world/draw/</code> at hazeljs-examples 13687e4 (Gnome world 0.0.198), their lines and top-level <code>let</code>s; <code>world/app.js</code>’s size; the rules’ tail, its 42 names.</li>
+<li><b>The survey</b> (<code>data/survey.json</code>): each top-level <code>function</code> or arrow <code>const</code> of <code>world/app.js</code> (two spaces in), from its first line to the next one’s, sized in characters, 524 in all; each put in a group by a pattern on its name, in an order (the twins’ suffixes <code>JS</code>, <code>Same</code>, <code>Ref</code> first, the drawing’s prefixes and suffixes later). A name decides its group, not a reading of its body, hence the note under the table.</li>
+<li><b>The substrate</b>: <code>src/language/builtins/BuiltinsADT.re</code> on <code>integration/livelits-modular-editors</code> (<a href="https://github.com/hazelgrove/hazel/pull/2635">hazelgrove/hazel#2635</a>), its <code>Cmd</code>, <code>Sub</code> and <code>App</code> types, and <code>docs/livelits.md</code> there; dev has neither yet.</li>
+<li><b>The measurements quoted</b> are <a href="../075/"><code class="ref"><b>^report(</b>75<b>)</b></code></a>’s, each with its build.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/077/data"><code>077/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2635": {"author": "matthewhammer", "comments": 4, "created": "2026-10-01T22:50:14Z", "kind": "pull", "state": "draft", "title": "Livelits × modular editors: merge #2469 into the livelits branch", "updated": "2026-11-05T14:58:36Z", "base": "integration/livelits-splicerefs-full"}, "hazelgrove/hazel#2859": {"author": "matthewhammer", "comments": 1, "created": "2026-11-23T20:00:30Z", "kind": "pull", "state": "open", "title": "hazel-jit: Hazel compiled to JavaScript, its values across, and mixed mode, with agreement tests", "updated": "2026-11-30T19:57:53Z", "base": "cells-and-actions"}, "hazelgrove/hazel#2873": {"author": "matthewhammer", "comments": 0, "created": "2026-11-30T18:48:56Z", "kind": "pull", "state": "open", "title": "Mutable arrays, cells, objects and actions, with syntax for actions", "updated": "2026-11-30T19:55:33Z", "base": "dev"}}, BUILT = "2026-11-30";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 77,
+ "title": "Gnome World’s Hazel: Its Structure, and the Way to a Livelit",
+ "blurb": "Gnome world after seventeen parts of its drawing were ported: its Hazel is 3,373 lines in 37 files, the rules (1,418 lines, 42 entry points) and the drawing (1,955 lines, every part pixel for pixel the JavaScript’s). A survey of the 524 functions of JavaScript still in world/app.js: 38.7% is drawing not yet ported (the creatures most of it), 18.5% is JavaScript twins of what is now Hazel, kept as choices and baselines, 15.0% the page’s HUD, menus and input, 7.7% the update around the rules. The shape to move to is Hazel’s model-view-update app (Html.App, on the livelits branch); what it lacks for a game: a canvas node that replays a buffer and keeps pictures, an update that acts on arrays in place, the jit in its runtime. A livelit whose model in the program text is the game’s settings, and the PRs, in order, that get there, with what to expect.",
+ "builds": {
+  "game": "hazeljs-examples 13687e4, Gnome world 0.0.198"
+ },
+ "files": [
+  "data/code.json",
+  "data/meta.json",
+  "data/survey.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "1. Gnome world today",
+   "section_id": "today",
+   "columns": [
+    "file",
+    "lines",
+    "top-level lets"
+   ],
+   "rows": [
+    [
+     "World.hz",
+     "358",
+     "32"
+    ],
+    [
+     "Folk.hz",
+     "149",
+     "10"
+    ],
+    [
+     "Plan.hz",
+     "149",
+     "7"
+    ],
+    [
+     "Bird.hz",
+     "124",
+     "2"
+    ],
+    [
+     "WaterAct.hz",
+     "107",
+     "4"
+    ],
+    [
+     "Path.hz",
+     "95",
+     "1"
+    ],
+    [
+     "Frog.hz",
+     "91",
+     "1"
+    ],
+    [
+     "Water.hz",
+     "49",
+     "5"
+    ],
+    [
+     "Bunny.hz",
+     "48",
+     "1"
+    ],
+    [
+     "Jelly.hz",
+     "37",
+     "1"
+    ],
+    [
+     "preamble.hz",
+     "37",
+     "0"
+    ],
+    [
+     "Fly.hz",
+     "33",
+     "1"
+    ],
+    [
+     "Rivers.hz",
+     "33",
+     "7"
+    ],
+    [
+     "Pickup.hz",
+     "30",
+     "1"
+    ],
+    [
+     "Ride.hz",
+     "24",
+     "2"
+    ],
+    [
+     "Tail.hz",
+     "22",
+     "1"
+    ],
+    [
+     "Boulder.hz",
+     "18",
+     "1"
+    ],
+    [
+     "Wind.hz",
+     "11",
+     "1"
+    ],
+    [
+     "water.hz",
+     "3",
+     "0"
+    ]
+   ]
+  },
+  {
+   "section": "1. Gnome world today",
+   "section_id": "today",
+   "columns": [
+    "file",
+    "lines",
+    "top-level lets"
+   ],
+   "rows": [
+    [
+     "Plants.hz",
+     "390",
+     "35"
+    ],
+    [
+     "Surface.hz",
+     "181",
+     "18"
+    ],
+    [
+     "Magic.hz",
+     "173",
+     "26"
+    ],
+    [
+     "Fixtures.hz",
+     "150",
+     "19"
+    ],
+    [
+     "Flowers.hz",
+     "137",
+     "23"
+    ],
+    [
+     "Props.hz",
+     "109",
+     "18"
+    ],
+    [
+     "Works.hz",
+     "103",
+     "13"
+    ],
+    [
+     "Bits.hz",
+     "95",
+     "14"
+    ],
+    [
+     "Sky.hz",
+     "95",
+     "7"
+    ],
+    [
+     "Ground.hz",
+     "89",
+     "6"
+    ],
+    [
+     "preamble.hz",
+     "72",
+     "0"
+    ],
+    [
+     "OpenWater.hz",
+     "70",
+     "7"
+    ],
+    [
+     "Lodges.hz",
+     "63",
+     "11"
+    ],
+    [
+     "Rooms.hz",
+     "59",
+     "10"
+    ],
+    [
+     "Tunnels.hz",
+     "59",
+     "6"
+    ],
+    [
+     "Weather.hz",
+     "58",
+     "10"
+    ],
+    [
+     "Dark.hz",
+     "31",
+     "2"
+    ],
+    [
+     "Walls.hz",
+     "21",
+     "3"
+    ]
+   ]
+  },
+  {
+   "section": "2. The JavaScript still in the page",
+   "section_id": "survey",
+   "columns": [
+    "group",
+    "share",
+    "characters",
+    "functions",
+    "the largest",
+    "what moving it would take"
+   ],
+   "rows": [
+    [
+     "drawing still JavaScript",
+     "38.7%",
+     "328k",
+     "104",
+     "paintHouse 32k, draw 30k, gnome 21k, gnomeProfile 12k, drawThing 12k, drawVillager 10k",
+     "Port, as the seventeen parts were, pixel for pixel; the creatures are the most of it (the gnome alone is 21k characters, two poses), then the kept pictures (houses, trees), then the items and the frame’s own code."
+    ],
+    [
+     "JavaScript twins of Hazel",
+     "8.2%",
+     "69k",
+     "39",
+     "surfaceLayerJS 5k, folkSame 4k, worksLayerJS 3k, groundLayerJS 3k, waterLayerJS 3k, frogJS 2k",
+     "Nothing to port: each is the JavaScript of something already in Hazel, kept as the other choice in ⚙️ Hazel/JS Balance (⚡ for the rules) and as the baseline every measurement is a ratio to. In an app they stay out of it, in the page or the checks."
+    ],
+    [
+     "drawing ported: baselines, glue",
+     "10.3%",
+     "87k",
+     "84",
+     "replayCalls 7k, drawRiverUnder 4k, drawFlowers 4k, drawPortsBuild 4k, drawTreeLadders 3k, lotus 3k",
+     "The JavaScript baselines of the ported drawing and the page’s glue (build, call, replay): the replay becomes the runtime’s canvas node; the baselines stay as the checks’ reference."
+    ],
+    [
+     "the page: HUD, menus, input, tour",
+     "15.0%",
+     "127k",
+     "69",
+     "drawMode 15k, hud 10k, typing 8k, minimap 4k, touchPlace 4k, drawTalk 4k",
+     "The HUD, the map and the menus become the view’s Html; keys, touch and the pad become subscriptions and messages; music needs more than Cmd.PlayTone (a port to the page’s synthesizer)."
+    ],
+    [
+     "saving, checks, the test bot",
+     "8.2%",
+     "69k",
+     "39",
+     "bugReport 9k, timeSpeedRun 7k, restore 7k, botStep 5k, mergeSave 4k, digest 3k",
+     "Saving and restoring become the model’s own encoding (a save is a model); the bot and the timing stay in JavaScript, outside the app."
+    ],
+    [
+     "update around the rules",
+     "7.7%",
+     "65k",
+     "55",
+     "hurt 4k, waterPasses 3k, tick 3k, travel 3k, beaversStep 2k, frogStep 2k",
+     "The JavaScript around the Hazel rules each step: hurt, travel, digging, pebbles, the camera, coins, rainbows. Each a small port into update, the rules it calls already Hazel."
+    ],
+    [
+     "making the world",
+     "6.9%",
+     "58k",
+     "26",
+     "build 20k, handMade 6k, makeWild 4k, village 3k, makeVillagers 2k, growLimbs 2k",
+     "Making the world once: build, handMade, the villages, the wild. Already in Hazel in part (World.plan, World.ground, World.village); the rest is init."
+    ],
+    [
+     "everything else",
+     "5.1%",
+     "43k",
+     "108",
+     "houseGeom 1k, bugsHazel 1k, hawkHazel 1k, stripOf 1k, caveLife 0k, strokeLines 0k",
+     "Small helpers, the world’s geometry, constants: they go where their callers go."
+    ]
+   ]
+  },
+  {
+   "section": "4. Gnome world as an app",
+   "section_id": "map",
+   "columns": [
+    "now, in the page",
+    "in Hazel’s app",
+    "what it takes"
+   ],
+   "rows": [
+    [
+     "the world’s state: S, one record of dozens of fields, and its typed arrays",
+     "the model: a record, its arrays and cells (#2873) as fields",
+     "the arrays cross with no copy already; the records are what the converters read each call"
+    ],
+    [
+     "tick, 60 a second, calling the rules’ 42 entry points",
+     "update(Frame(t), model)",
+     "the rules are Hazel already; the JavaScript around them (8%) moves in"
+    ],
+    [
+     "keys, touch, the pad, the menu’s buttons",
+     "Sub.OnDocumentKeyDown, Attr.on_click, … → messages",
+     "the substrate has keys and pointers; the pad (the Gamepad API) it does not"
+    ],
+    [
+     "draw(): seventeen parts by Hazel, the rest the page’s painters",
+     "view(model): Html for the HUD, one canvas node for the world",
+     "needs a canvas node that replays a buffer and keeps pictures: the new piece"
+    ],
+    [
+     "Math.random, at many points in a step",
+     "a seeded generator in the model (Cmd.Random is one number a message)",
+     "the rules already take their random numbers handed in"
+    ],
+    [
+     "Web Audio: the music’s synthesizer, the sounds",
+     "Cmd.PlayTone, or a port to the page",
+     "the songs are more than tones: a port"
+    ],
+    [
+     "saving to IndexedDB, restoring",
+     "a save is the model, encoded",
+     "the world-save check already holds the encoding to a digest"
+    ],
+    [
+     "the ⚙️ panel’s choices, Hazel or JavaScript, part by part",
+     "gone in the app: all Hazel; the choices stay in the page version",
+     "the JavaScript twins become the checks’ references"
+    ]
+   ]
+  },
+  {
+   "section": "5. What the app lacks for a game",
+   "section_id": "gaps",
+   "columns": [
+    "gap",
+    "why",
+    "its size"
+   ],
+   "rows": [
+    [
+     "A canvas node in the view",
+     "Html.App draws Html; a frame of Gnome world is tens of thousands of canvas calls, too many for Html nodes to diff. The view needs one node whose content is a command buffer the runtime replays, the 44 calls this work settled on, and pictures painted once and placed by number (the trees, houses, walls and lodges the page keeps today).",
+     "a new Html node and its runtime, about the size of the page’s replayCalls (7k characters) and its picture caches"
+    ],
+    [
+     "An update that acts on arrays in place",
+     "Html.App’s update returns a new model. Gnome world’s model is mostly arrays (896 by 208, 186,368 tiles, an array for each of their kind, background, slope, water, gems…); copying them each step costs more than the step. With #2873’s arrays, cells and actions, update can be an action, (msg, model) → Act(Cmd), writing the model in place, as the drawing’s actions write the buffer now.",
+     "a change to the App runtime: run update as an action"
+    ],
+    [
+     "The jit in the app’s runtime",
+     "The editor runs an App by evaluating it; 60 steps a second of the rules need them compiled. The page compiles the rules ahead of time with hazel-jit (#2859); the App runtime must run compiled code too, or the game is a slideshow in the editor.",
+     "the App runtime calling hazel-jit’s output, as hazeljs does"
+    ],
+    [
+     "The model is not program text",
+     "A livelit’s update writes its model into the program text, at each event (PLDI ’21, and Hazel’s livelits). A world of 186,368 tiles changing 60 times a second cannot be text. So the livelit’s model is the game’s settings (seed, level, hero, choices) and maybe a saved world; the running world is the app’s, in memory.",
+     "a design choice, Cyrus’s to make; the two layers below"
+    ],
+    [
+     "The stack, when the editor builds the program",
+     "Each drawing part met the browser’s stack: a long chain of binds, or a preamble of 31 types, overflowed it while building, and the parts were split to fit (^report(75), parts eleven and fifteen). The whole game as one program in the editor is larger than any one part.",
+     "the same discipline (short functions, only the types used), and the library’s compiler nesting less"
+    ]
+   ]
+  },
+  {
+   "section": "7. The PRs, in order, and what to expect",
+   "section_id": "prs",
+   "columns": [
+    "#",
+    "PR",
+    "where it is",
+    "what it gives the game"
+   ],
+   "rows": [
+    [
+     "1",
+     "hazelgrove/hazel#2873, arrays, cells and actions",
+     "open, for dev; Cyrus reviewing",
+     "the model’s arrays and an update that acts in place"
+    ],
+    [
+     "2",
+     "hazelgrove/hazel#2859, hazel-jit, stacked on it",
+     "open, ready for review",
+     "compiled rules and drawing; the runtime the app needs"
+    ],
+    [
+     "3",
+     "the livelits, with the Html.App substrate, into dev",
+     "settled to land (Cyrus, 2026-11-05); how, in one PR or several, open",
+     "Html, Attr, Cmd, Sub and App; livelits’ definitions"
+    ],
+    [
+     "4",
+     "new: a canvas node for Html.App, with kept pictures",
+     "to write; on the livelits work",
+     "the view of a game; small examples first (the Polygons slides), then Gnome world"
+    ],
+    [
+     "5",
+     "new: the App runtime runs update as an action, compiled",
+     "to write; needs 1 to 4",
+     "60 updates a second over arrays"
+    ],
+    [
+     "6",
+     "new: Gnome world in hazel-programs, an App, and ^gnome_world, its livelit",
+     "to write; the game’s Hazel (now 3,373 lines) and what remains",
+     "the example; the livelit’s model is the settings, its view the running game"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/077/data"
+}
+</script>
+<!-- report-data: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  const END = /[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1rp9kq4":["458a5292-60ef-4177-aa7b-a96d80410dac"],"vwopvt":["2f58e7ea-44b5-4c54-9b30-889a1be64d90"],"1vxu71f":["92ac87c0-30ba-48a4-94e1-a529e45abcdd"],"1aew5l4":["9d3af7be-6ea0-41c5-804f-04f4f9d1aeed"],"y6mdqd":["2a334d6f-c288-4e49-8629-4383af7f0a5a"],"1rwywk3":["c7080cd9-ab4f-4e23-9089-a6cba44c0b03"],"1ij7amm":["3c9794ae-86cc-4fbc-bbd8-c7b5edca1733"],"u7d3zo":["5899f432-2009-4db8-a59c-e03c4441bf97"],"11tda0y":["4ec142b9-a232-4846-8673-4b002bf379b6"],"itr168":["e54fb559-4aeb-4154-a63c-d74f6172c2f0"],"d0zfyi":["b7ea450c-67fa-41c2-ba8c-990ba668605f"],"1vsof3t":["f69bd904-0bfc-4d11-8570-f68c604a3143"],"bb9wb6":["666efda2-e372-41fa-bf4f-eabca1d00a9a"],"1tq6rdk":["6b8307e5-bc12-4d78-8938-9e0b490e07e1"],"nwglx3":["1f836ed5-c762-4a0e-af01-f9016f03f391"],"1dkcz8r":["e2b04955-4383-43d5-9db8-67a0af292b81"],"wxd9lb":["8310be34-5452-4335-bf5b-c16481dfd76f"],"kilgfh":["4f038e72-5c70-46d1-a446-1487d2daaf21"],"17v7cth":["ff2e5202-7414-4d62-98b9-138f45b2bbc4"],"s05nd0":["cc659904-d177-4f2b-8731-ee55d9b7076f"],"1hdv5hz":["f36d90fa-1f81-4848-94c3-e63ff44f5590"],"14k8hzd":["eccf8652-7211-47c8-bec8-af077dbcae68"],"1yl6bdu":["098f5e39-cf22-4122-9162-45ad59cb6e8e"],"1y4336":["cb7606ab-c2c9-4632-af81-f77ecd7bca6f"],"1bf856r":["999aa9b5-2407-4270-909c-bfc5337e8e9f","d3379f03-8fec-420a-a471-922b03bd4347"],"1qod458":["6870180b-1ad7-494e-a28b-ce3700fe202c","05edc5f7-f70f-4ff2-b0b4-144315d89b28"],"vbdx0n":["7399fbf8-13a7-4ecc-ae84-5bd594e1ecd5","9ae4de36-6949-49e3-a842-efed1724af6b"],"tb49ut":["39acb5e9-9679-4f54-b5e5-037fe56e5b79"],"kwrv6f":["8726a393-c369-4c8d-a46e-2b70c2da301f"],"115vjo0":["58845532-c895-44da-a782-fadb29291b4d"],"1hfvl9h":["23e5eca3-d40c-456d-9cfc-1c93e5824aa4"],"swfrgz":["95f8c817-6adb-4a8e-bdb2-d5ab110a1573","eba0a91b-7073-43f4-87dd-7395d157346d"],"7qvd50":["30a6dc34-e35f-4e66-9078-23283cd63ec5","819aa51d-4403-4d96-b037-6f6edae8fda6","c6c98313-db3d-4ad4-a8a8-d6c52733579d"],"1clqswa":["7781f294-a710-4020-8c5a-814adfd41fc5"],"dvxgc6":["70d1d8fd-baed-4e9d-8124-000e4c824cba","2300cd87-8bdc-4b56-ae7b-6988a1a68c70","d90a5c5e-e50b-4164-b37e-891bd018cabd","22b17a5d-8ed9-4921-98fa-16db844d5f78"],"1u109re":["ea1f3f15-d7e3-4e39-a385-c5a783b065f9"],"x2uxh6":["e1fdf723-8508-41b8-886a-6c858d0de1bb"],"f9vgt1":["af4fc5ad-3b1e-4070-b7f1-dd1761f6a108","63592283-6e52-44cb-8c13-518902038938","b20846e1-56ac-4896-b181-75abf632b14c","3d00af38-0cb2-4de3-bb84-180b06cae11a"],"1k59dvk":["943b67be-4fd2-4d80-a52f-6589937e511f"],"scvdop":["dac1ea82-cfb9-432d-b23b-602b1593f119"],"dlxun7":["f77a39b2-1bc2-4b7f-9adf-c20c11ef5f41","b3bc14ff-1e31-4717-93d2-9cb449b40945"],"jc8mmm":["6ff7ab28-95b6-4dc9-9a60-c89cea54472d"],"2huck3":["2667fc33-ac3e-484f-8d87-76f6e69d68aa","6f090091-88d0-44b6-afe9-7fa31fe3f6c5","bdd116be-5ce6-44a0-816a-4a45dec95345"],"efwnq4":["786c49c0-3da4-48d8-835d-5f4b5220f696","e88c3dd6-55c8-46d6-92d3-a116ac14831a","852c59db-e1a0-4710-85eb-ca77928289aa","14621c07-b03f-4e28-a3a2-cb96fb613a39","2c889cac-2723-476c-8c38-51dcdf9cc020","7b43c7bb-f872-48ec-b337-f77018800db3","beca5b5d-66cf-412e-9ed9-93e476a67d9e","7e13c8f6-bad5-42a0-8e96-1513c29f427a","2bca04fb-2f46-4254-9ae1-36b43b8da7e9","dbfc6e83-e186-4dc7-90ba-6cb788e11069"],"1g4xu6x":["b1c3ddf5-3b30-41b4-a9c4-b1d6c3575d83"],"3lsrbz":["fc68df81-bb09-426b-847f-ead4a3c28189"],"2loebo":["291678f0-94d5-4de3-84ef-bdfa9695ee03"],"1479772":["8df2e1bb-2ba4-49be-8be3-3eef64ef6693"],"dby8y8":["730a6663-1890-47e8-8448-95a44a7782cf","50be22d7-0a20-498f-87f1-e446ff1e4b29"],"147gpu9":["a8f320cf-bc3f-4035-81f1-239ab7fdf192"],"14h8sw1":["56450142-8d48-4f48-a60f-6ce4fb7166e2"],"z609pp":["4c1e0a57-b80f-42ba-854d-a16b5a58500b"],"12jtk4v":["e8a26ee1-5a94-43f3-87c0-d8448b8fb8cb","d95d8181-20c0-4eec-b94a-3006d5c5ee21"],"kb9tlz":["c45f13ef-cb6e-4430-b725-459602e5f4fa","15e6eebe-4e2f-40f9-9b86-63b9987acd4c"],"epw9f3":["e18c1d11-3d48-49ad-b34b-ac93e96dcaaa","a72e2b1b-1a95-45e5-be19-211c6ebe0dfd","09634943-06da-40be-ad82-2e345afc3942"],"58qmmy":["a92a9c59-9ad0-46fa-8c8b-0c16f21e6705"],"11fv5cz":["b4d1c858-d252-4b83-9133-cb73184a692e","776cb8b1-95c9-4087-881b-9b27aa6b0e68"],"agbxi6":["d835f291-deb2-4363-a06a-acb346743f29"],"15o0rir":["d4fb19d3-b6a9-4c81-9527-d138ae5f8b3c"],"11pur1y":["fcb979b0-0600-451d-87f6-dcfa700223e1"],"qh17sx":["406b2eb6-c86c-458e-a2ac-a09639a496d9"],"129x3xv":["acb98be8-694a-4ef1-bd74-aeb0a3e3772e"],"jthyb9":["4f518aba-cd4f-4537-9ee3-448378a42fee"],"13xuq3p":["2270f2f4-4f86-46bc-ae90-cfb54a06a314"],"95c63u":["73481402-0bf3-46cb-b6cf-391279019ebc"],"5iyjl8":["6e932ae2-ec3d-47f3-81cf-36832bedca63","07a4dea6-9fcc-453d-ae46-d2c4c6255fa2","c43b7e1e-7d50-4579-bdd2-fd5d2d8c50dd"],"bykczd":["d007fab1-e8c5-4ad8-89fe-d2661ed79d7a"],"80uytz":["1c15b69e-87a9-4107-aad3-b74f509375a6","5a25b8ce-fbb3-4c25-9b50-bb30f0ef80c4"],"1fhrjac":["56bd5adc-4127-4bc4-a4d6-6ef82ad7c613"],"ezvv42":["fdc6b96c-5a80-4bcd-a27f-ea6cfe08ad04","3e8a7395-de9e-48e7-80b5-68c57699cdc1","22bf972b-ad3f-45de-9649-245dff906593"],"11208p1":["1a733c20-7d4c-4db5-8765-0ad3cca1c414"],"1fzvyv7":["f5a6a432-fbe4-41c5-ae1c-6493202d9732"],"133srit":["75c5c2e0-1886-4486-acf1-571acae4f5b2"],"1xxnse8":["e421aebf-94ed-418e-a629-64f4625a1c4b"],"1wufprb":["8d0e165b-7dd5-45b1-b124-83c4266b2b9a"],"5vymfk":["24a58b86-c000-4583-974c-9f6c9c6e0d78"],"1qrcqli":["9eadfa67-300e-434b-8c20-600263da3dab"],"12twbbt":["6ec413d0-ff47-4b2c-8127-93228900cd42","17390e7c-458c-49db-8598-d63b951c00b5"],"bl5uat":["a66e7023-9352-45ea-80cf-83afff9e9dce"],"1w0yvs1":["51d3549d-68c6-4e98-8942-b290c68d74bb"],"5sy5a7":["7ca84adb-3dfb-40e9-89a4-228dd3ba2836"],"m6oee9":["c69e9d9a-2c9f-4deb-8389-5f7d75cf6fa1"],"wsyha6":["8fa77fb6-8b02-4dcd-86e3-315777936b2a"],"13nv4eq":["8c4c0f4a-ac17-4de7-ba2b-4a25366ad724"],"jw00db":["bf8e2d1d-5518-4b1d-9ef7-ac4901f90d5c"],"v4remf":["f8a7a79a-1078-499c-995b-e1114353c18d"],"hxss8n":["7f43fab3-0ded-409c-a42c-f51222adbfe8"],"tgtsgl":["45bc14cb-1e4b-432d-8513-1daa05234683"],"8ku67x":["83ddab83-34d2-4704-ae85-25b7944fb0f8"],"17je747":["1ef20812-33bd-46d8-95a4-8291de043a0c"],"6mwyd4":["c14984bb-5322-4356-b50a-a28a6e7f17f5"],"w0wsge":["5224ccf5-2944-4e76-b2f3-08a12b8d7451"],"1s50ic6":["5fdfae7a-919a-4782-9d3c-ffb5245c19dc"],"16gc9y2":["0acd6bfc-fef4-4571-adac-b394c836ba4d"],"e5x215":["71ebaf6a-2527-4010-bfe0-1bc647b97686","61d47daa-4ac4-4d78-8329-69e53a23942d","48267a9c-926e-4eb3-b04c-5bfa61c782d8"],"13ddjm4":["cf677427-f67a-4572-9009-08327dd82875"],"sy7m3s":["056d0201-35f7-4148-aee4-918a373d1053"],"13xcr02":["a8c25d49-cc4a-40d7-95ca-b76863a78e43"],"13k0q67":["163ed14d-2e8d-41d0-bb38-2e02eb0e9878"],"6cu766":["afda55a6-0f86-456b-9aa9-0b0151197231"],"86955p":["1cb23a54-f91d-494f-a933-749a433ef617"],"1337mx7":["d4deb307-ce46-4ff7-8ee9-19d170aa8a5d","2b113512-8b27-4d9e-9a0d-60d9d87d1a9c"],"1r3ql9s":["6b122f8b-1d00-4568-9437-f5cd806bdc39"],"193knvp":["8937baac-b843-48f6-948b-aca3a0580aa0"],"12t8188":["165b9b11-5c32-444b-bf28-bbefd4f5a268"],"12b8rrn":["26c15832-6037-4059-805d-69477e0254cb"],"11zucqx":["36063494-2053-45ce-9155-e2e57296aa43"],"72qocq":["26bae8d9-e38c-4992-814a-cd4ac45bdd03"],"133vx0s":["28c24869-11f5-4199-900b-0ca35930e711"],"14y21c5":["15983719-19e2-4c08-a82b-03baab98bb9d"],"1fs41a":["eb1a7c39-a68f-46a9-ab17-0c06e9cb8a92"],"1nfomf0":["df282ce6-05dd-4d47-a8e3-099654026690"],"qk5ggc":["bdb33a27-cacc-460e-8ece-4feda4c5b8a7"],"1b3z3nc":["d96148d3-dd57-4e7a-a7f3-638d75db336d"],"141pmu1":["de3cbf82-f3be-4c1c-933d-bfdd4a5bd6ac"],"j84aby":["524b51f4-e67e-4ffe-a62c-1df13f3efb34"],"1nz1e30":["1f701501-8039-4289-abfc-0e388999ee0a"],"1v5uesw":["c4842e29-1ef4-49d7-84da-89cfa5598a0e"],"rglteu":["8acd7032-4382-4a27-a15f-58b81d8f40f1"],"58qy5s":["865f82d9-66d9-421c-8388-c5552dbeb68c"],"17hndwp":["e88fde4b-bea0-49da-9fab-a5e5d99e24ea"],"riwkls":["ef04a7e5-aadd-4e17-abc9-de2d6e9043e7"],"12gl4ss":["5ca69887-9854-48dc-b367-59dcdc81c22c"],"1ndc1vl":["3c5261db-cb3c-4598-878a-6a4b020f7258"],"13m3hus":["fd37807c-d0b0-4c0a-8880-5aad3393352a"],"1s6vray":["ad9de9d4-d203-4c05-941b-8360e75f1317","b29d68c8-4c94-4369-ae4f-0e2c61fde14b"],"1l0xodd":["596f21ed-14d5-4dd8-a86f-65fa493610c6","abc39d55-87c1-4523-b3b1-4cad116efaa7"],"147r6ap":["049d30c4-544f-4046-a198-a6af0c9b915b","6a1808dd-e558-476b-b3bb-d694e256d723"],"nxyu3x":["ac0becfc-3ec6-4954-9471-89f73085472c"],"1rir6v4":["0a3c8450-a894-4e66-a299-73a3691865aa"],"17qbau5":["40611722-ae4d-4ea6-a162-eb178591e6c1"],"k7dqts":["c63dc4e9-ddaf-4ee9-bed2-bfccb872bcd9"],"1fb8u5y":["7e54e6dc-c5ed-44b1-8ce8-adb4090bd1f7"],"41dazl":["4ff94cc1-16fd-4e6b-ac61-3830c1c9441e"],"13egnbd":["ff9a3b4c-438c-4d27-968b-8bb1ed636ad3"],"pst6ow":["bbb919fb-234d-42e0-9dae-72e625611f37"],"xbwizf":["8704a958-f66d-460c-ba96-0eb3460b38e6"],"1jhr6ts":["2c01b4cb-4fe1-484d-b3c4-4486de2a78aa"],"y4ipew":["44b716d9-7420-45e8-95f5-98a666a37d67"],"arl1ic":["82c70a17-daef-4f4c-ae06-fd27df898ee8"],"3ky68g":["51460baa-5cb9-4ec3-9b02-bb240a98d7c6"],"6y602y":["956bc237-87fe-4698-a080-d778336a8d16"],"15lpeos":["eb9d54d6-d7c4-4857-862b-9da5db28a88f"],"1mzxsry":["57f44921-a263-4df9-8d34-959d8a7335bc"],"10vn2d5":["deba4850-58d7-4b32-a51c-a71796924405"],"14zhe71":["96e8a2a6-e992-43d3-82e5-d55cc297a277"],"1sa3u9t":["f175810e-34d0-4c31-9784-d893c8365755"],"2qhimw":["3422714e-9739-4d3f-b8ae-4d7a2e70cdfb"],"1n9yjil":["331726a3-a146-448e-9c08-b39d058038c4"],"11z985b":["69a27a43-d795-440f-99bf-fc0617f577f5"],"ud4du":["f1e11f44-7113-4ae7-9d31-2429fe329863"],"d8rkmv":["5aacdba6-2344-48e9-ad85-dcdaf02122c9"],"1fdolhc":["d614f976-10bf-45dd-a9cc-1e91853629a3"],"toj7r3":["6f7de7c6-3255-420d-b1b7-090c27e704a6"],"1ocebc3":["cf2ce65c-d611-4f5a-bf1d-e6a1bc7a400c"],"11d87mx":["1dd3474f-4d5f-4fc6-a66b-8f7e7ef9370e"],"povp0j":["f4d5db03-8099-490d-881f-6d5f40362b00"],"m4c077":["61d1b17f-a7cd-4021-9c97-03d9f8c06b05"],"17q8xh7":["65da94b6-d9da-4ec0-9a5f-6888dce2c888"],"1vbux1t":["71161ff0-9e86-421d-96b4-cf3e623d6043"],"xqzflo":["7e14e0a4-85c2-412f-891b-550fea3baee0"],"1vgtrlt":["ea39aa41-1ab5-4288-951c-608a0a49cbf9"],"uursxg":["edaef55f-a4ae-4a3e-8e7a-0c1d555f4f8e"],"sgvgam":["e3f86697-c8d1-4bd2-8ab1-8dc1c3c2feb7"],"8hg872":["efb34200-6458-4ddb-bd65-82901099a95c"],"pbev1b":["00599825-194c-41f3-8931-15713c41c953"],"18uyofl":["1410e39b-d47a-4259-a3ca-b695cba02e2e"],"10sy4e5":["aed48e16-456a-4e97-9db3-7f6a965a9dee"],"1510osv":["d9eba983-37fa-47e4-bfb0-35c4c203119b"],"195w9cx":["5b7ac3b1-fc16-4595-8be2-34ee797a2087"],"1vi2i7":["662a3329-2516-45e7-b69d-5390ddc8d1ff"],"fy09mo":["f81dded9-efb0-4d57-8887-0be83053e024"],"1f0jdiz":["09c8ee12-b155-4e43-90c6-a1c31be46a5b"],"3vats8":["023d085e-e2b4-441c-a44e-2f89b2e3ba94"],"r9gp5u":["0a1b90cf-3877-4eca-aa64-11cb87c541ba"],"1oflikf":["93f64bb6-6506-4b54-87b1-648a137b9027"],"doe1zc":["72ccb384-baca-450d-804d-cbaf59e62210"],"1u3u730":["2057832d-a6a4-4385-bc27-5ecb79b0d76e"],"kwswzy":["17f1e41e-2497-4c79-b084-fd6936a44ab3"],"bdlmxp":["bf879708-50a6-4a41-8752-392047eabf7d"],"rrgagp":["16060a28-e40d-4193-86eb-5d929f0d7d7b"],"mfpysc":["20bce25b-ac9b-4af8-9380-608ada6aed7f"],"e5i7m0":["4b54b27f-d404-42f6-a021-3a35b31a5816"],"5xcpy9":["e4f4a738-21d6-408e-ba87-ff427bf6a76f"],"mkxolx":["2ca005da-24ff-47db-8755-1740f3d26061"],"qz6dpj":["19d7e268-4c68-4044-9b03-1799704e6526"],"wrfadd":["0bc05565-9bc4-4a9f-9bd9-bc84511f2ce2"],"1qz3019":["b11572a1-10fb-453c-a18f-23fb6590dacf"],"14450ju":["b487c751-4caa-4c93-a882-6d5990796760"],"1pz9uy":["1a2d9ec5-33ec-4ff4-a747-b75e0b9aa33a"],"eb5iuh":["d6ddf7fe-404f-4cae-8680-26b4f3905a3f"],"5yl705":["eaae73af-2cd2-43b8-81e2-9c6e2ef5c32b"],"np6xac":["ff78c1d3-3f59-4816-a0c4-db19938a3468"],"r7a6k8":["853f0a1c-c169-4fae-b141-e35b515091f6"],"nr88d3":["a320ecb3-65c8-4dbb-a7b4-15cf33b49f86"],"ohrix":["fbf0eb8f-5734-443a-943a-4e2092c17923"],"cq0ym0":["2eb65297-143b-479a-8576-fef50ed9348c"],"eagosp":["9d17e8f5-27d8-4dd7-a7d4-aae8f0e9fe3b"],"17rfu1i":["425e82db-0fec-4138-aa92-717eb3558676"],"14fzpr7":["c840e8dd-210a-4189-a254-93206022ae0f"],"fpdgpg":["b81d46e7-3926-4669-ae7b-48043b2e9ca9"],"1lrvz2o":["aa93f434-bb07-4ac4-91a7-7fa476dc5199"],"1u6w5aa":["2400f911-8017-4e99-b225-cd01bd9a46c4"],"k039an":["99c9a9fb-21c7-4525-a95a-fa03cf1c0e4c"],"6x92k9":["efc6aefe-da87-44ea-8880-42a75e9480a9"],"1kmnuvu":["cc03c648-10a6-48af-a996-734f1569300b"],"2tjuqp":["cbbff1dd-c1bb-458f-9f69-58451db79b78"],"19ewt3t":["f3afce84-6719-442c-9c9c-dd6eabf8b5b4"],"13eihbe":["49ed5ddb-0a7c-41c5-a94f-c3ec2413ab04"],"17w0vtb":["79a7569a-4653-4d9c-942b-8ca3b501c488"],"m2ma00":["60829fcd-d026-4878-b5f5-9f1f9766f3cd"],"cj16i5":["399254ad-576c-4917-8cdb-f25c5aa6fbc9"],"zqob7r":["f5346465-3977-4691-b5a1-24ddd6045847"],"i3ftwq":["e769ca5f-1d7c-4d45-bb32-3481309a250a"],"iupuz0":["954ea7cc-265c-45d6-ae4e-a44218701178"],"1dbyzla":["d7dc9344-b28a-4dd6-835f-c38d3c553cc2"],"1cy1rq8":["d9aa2b72-d02d-403b-9c3c-8c21ac25fdec"],"1ikqu3f":["30964301-27af-4b47-9722-d1bc7e80185e"],"8zewse":["b196fffa-c973-4e69-bad7-272502dbade8"],"1x2dv69":["eeac4a22-9c2c-4895-a011-4757f9113782"],"oy6h0w":["d97e82e2-a144-448c-a02b-439f01586d53"],"2bpa4z":["4efb783a-af6e-4a32-b6a6-6839a3d8852f"],"1k8lndm":["be6214d0-447d-4564-9fe2-42aa6d5ff7fa"],"1hjr4cz":["b4286ad6-4c99-4067-86c1-f97cc4b6b38c"],"1fn6aim":["936f0cc8-7f2b-4c61-b563-b82ce70e7ecc"],"57if2i":["e98747bc-6872-4b7f-8e09-1267b33ab4f9"],"ef10dd":["31bd6663-1cca-477b-8993-5a24e4e7ccba"],"va9kro":["57a3b96a-5f5b-46e8-9373-3b3d03748c24"],"91keka":["78f08205-9d76-405d-969a-9f4e889647b7"],"1pz89y1":["d3827194-d740-4666-bf90-eceed2abfd5f"],"1cbzgdb":["7a3f6214-fca2-41f6-be91-beeac6d4b5a9"],"1qc9ss":["25f2e339-00cb-4368-93de-30304cd96940"],"bdd4t":["59bb6891-9363-4fe7-956e-a3007e83536f"],"1wgqb1z":["5e2dac13-d55e-4218-8770-14718c781379"],"14iabfu":["5ca3e915-40c4-460d-95b7-979dd436e5fa"],"4k344k":["2af90187-d392-4a5c-a07c-967d8a6ccfa9"],"vwd5wm":["0e5fa821-dac2-4140-a373-7a49224efcbd"],"1qwd68u":["4f138a31-239a-49ce-9394-8d44cf3b4c96"],"vcxj98":["392cad51-10a7-4fec-8e4e-da91495704bd"],"11cgfi1":["bc334316-d5fa-497a-a50b-fa4687a08688"],"hhal7r":["ca3467d1-46ec-4d1b-8f0e-1e762b438fd1"],"1nkksir":["d4d6012e-f973-4192-9e25-f8a31018d21b"],"1cxjc8x":["25eb94cc-921a-41a1-8929-d5cac8ccb8b0"],"2fj1q3":["07343f1f-0145-42f8-a27f-0e79f2610b7c"],"1xqspc2":["7b0e3242-b68f-4dd3-b2a6-ef8caa95296a"],"1oypd5q":["ba389797-d712-4e28-a27a-1718829dbd8d"],"8vtgc5":["192df6fc-8f18-47f4-86a4-ac61ab5232ca"],"6vveml":["964ffc4c-bbc0-433b-8321-097fa3d7cb50"],"1lgd1c5":["089f7ad0-82de-4a23-af40-9f43e1fa77c6"],"kzys0n":["00d992bd-0061-4f98-9279-cdeab779f8b2"],"2e068t":["85bd6af2-8f8d-4555-9492-bcf0488597fb"],"1fnezyx":["2468205a-94df-4a09-a22f-2d2bdc87f428"],"1bzg4so":["fd5839b0-13e6-4c3f-88a2-ce6d9aeb4fe5"],"12rldan":["e98325b4-4d14-45d7-8787-e93427c96f38"],"1wb81b6":["3d1b47c4-56db-4763-aa61-bea6b5edc7ea"],"1nz6idq":["5596c394-3c1d-4705-b443-aa973422404c"],"tw6fev":["3cab9be0-5f9e-42de-9fb2-4e251861fcd6"],"7yaawa":["3505a625-9180-492e-80d3-d8c07825940a"],"wnvie3":["635300bc-14e6-418b-826b-258c1863a4d4"],"zc51n":["23c08c05-1c41-4969-baee-3895e099b1df"],"1gy1u0l":["dde45ebb-ec2b-418a-9a5d-8a361d9bd3b2"],"ss0n65":["016c6a5d-2077-4e1d-bfd9-4faceb129a16"],"1rlqwpe":["3f4a95b6-45fb-4aa6-b3c8-cf8a74524a2b"],"1chzh2u":["c70f1cb3-6101-4b52-af9f-71d136a2ee29"],"184i6zc":["e0f3ac51-70eb-44ca-bb03-747c76fe9e67"],"1glbzxv":["1acce5e9-3dc4-47d8-9a1d-f7635605b594"],"17hur3i":["1ad7cc19-e7bd-483b-90c1-58a83222ae6c"],"3l65gi":["730309cd-dde0-4138-ba80-28b147ed90db"],"jw7bqw":["94db8e69-998f-447e-895e-61a56e32b284"],"cjuhvp":["e210750f-b3a0-456f-896f-1cce33ec7edc"],"1wbmrk4":["328de86e-10ba-4d9c-90aa-038eeecc832f"],"prpv9i":["c2e1a55d-c2d6-404e-a214-04b0f6954fd3"],"ko836z":["e225ba2e-fd29-4be1-a7a9-613ede9f3c7e"],"1il4gt3":["0aab8568-8190-4795-827a-9085a55fb2f4"],"z3du82":["be15ad44-82a1-458a-8d50-f251ef6af66e"],"aigt6b":["1abd53bb-c470-4e34-af8e-4e984f2add12"],"1bhl9l3":["4b2587e7-3e23-44b1-a53f-3ee99af45f84"],"2ycpsz":["98ef25eb-c108-4ec6-a8bf-4d45bbec8b07"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
