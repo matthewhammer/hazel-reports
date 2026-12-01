@@ -6,8 +6,9 @@ the final steps, perhaps?"; "when we finish moving as much as possible to Hazel,
 Hazel code, and how we can open a PR to do this as a livelit, and what to expect." Then: "do Next in the queue items."
 
 Writes 077/index.html, data/meta.json and img/thumb*.svg from data/code.json (the Hazel modules and world/app.js, counted at
-hazeljs-examples 13687e4, Gnome world 0.0.198) and data/survey.json (world/app.js's 524 top-level functions, each sized and put in a
-group by its name: the survey)."""
+the commit survey.py counts, Gnome world 0.0.198 at first and 0.0.208 since 2026-12-01), data/survey.json (world/app.js's top-level
+functions, each sized and put in a group by its name: the survey) and data/effects.json (its top-level pieces by what each needs from
+the browser). Revised 2026-12-01, Matthew: "can we update it, and the blurb?"."""
 import html, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -17,6 +18,8 @@ E = lambda s: html.escape(str(s), quote=True)
 NF = lambda n: f"{n:,}"
 CODE = json.load(open(os.path.join(HERE, "data", "code.json")))
 SV = json.load(open(os.path.join(HERE, "data", "survey.json")))
+EF = json.load(open(os.path.join(HERE, "data", "effects.json")))
+NEED = {n["key"]: n for n in EF["needs"]}; ON = {n["key"]: n for n in EF["method_calls_on"]}
 G = {g["key"]: g for g in SV["groups"]}
 RL = sum(x["lines"] for x in CODE["rules"]); DL = sum(x["lines"] for x in CODE["draw"])
 RN = len(CODE["rules"]); DN = len(CODE["draw"])
@@ -51,11 +54,11 @@ def arrow(x1, y1, x2, y2, label="", dy=-6):
             + (f'<text class="small" x="{mx}" y="{my + dy}" text-anchor="middle">{E(label)}</text>' if label else ""))
 FIG2 = f'''<svg class="fig" viewBox="0 0 900 560" role="img" aria-label="Now: the page's JavaScript holds the state and calls Hazel's rules each step and Hazel's drawing each frame. Next: Hazel's app holds the model; update on each message, view each frame; the page only replays the drawing and passes events in.">
 <defs><marker id="ah77" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"/></marker></defs>
-<text x="8" y="20"><tspan font-weight="700">Now, 0.0.198: a Hazlet.</tspan> The page’s JavaScript owns the state and the loop; Hazel answers when called.</text>
+<text x="8" y="20"><tspan font-weight="700">Now, {CODE["version"]}: a Hazlet.</tspan> The page’s JavaScript owns the state and the loop; Hazel answers when called.</text>
 {box(8, 36, 250, 150, "the page (world/app.js)", ["S: one mutable record, the world’s", "state; mat, bg, wat, shape… typed arrays", "the loop: requestAnimationFrame", "keys, touch, the pad; menus, HUD", "sound and music"])}
 {box(350, 36, 250, 70, f"the rules: {RN} files, {NF(RL)} lines", [f"{CODE['entry_points']} entry points, compiled ahead of time"], "hz")}
 {box(350, 116, 250, 70, f"the drawing: {DN} files, {NF(DL)} lines", ["each part an action on the arrays"], "hz")}
-{box(660, 36, 232, 150, "the canvas", ["replayCalls: 44 calls by number", "pictures the page keeps (trees,", "houses, walls, lodges)", "the creatures, items, text: still", "the page’s own painters"])}
+{box(660, 36, 232, 150, "the canvas", [f"replayCalls: {CODE['replay_calls']} calls by number", "pictures the page keeps (trees,", "houses, walls, lodges)", "items, houses, trees, the HUD,", "text: still the page’s painters"])}
 {arrow(258, 66, 350, 66, "tick")}
 {arrow(258, 150, 350, 150, "draw")}
 {arrow(600, 150, 660, 150, "buffer")}
@@ -77,12 +80,12 @@ FIG2 = f'''<svg class="fig" viewBox="0 0 900 560" role="img" aria-label="Now: th
 
 # ---- the groups' table
 WHAT_NEXT = {
-  "drawing": "Port, as the seventeen parts were, pixel for pixel; the creatures are the most of it (the gnome alone is 21k characters, two poses), then the kept pictures (houses, trees), then the items and the frame’s own code.",
+  "drawing": "Port, as the twenty-seven parts were, pixel for pixel: the pictures the page paints once and keeps (the houses, 32k characters; the trees), the items (drawThing), the rooms’ furniture, and the frame’s own code (draw, 30k). The creatures are done.",
   "twins": "Nothing to port: each is the JavaScript of something already in Hazel, kept as the other choice in ⚙️ Hazel/JS Balance (⚡ for the rules) and as the baseline every measurement is a ratio to. In an app they stay out of it, in the page or the checks.",
-  "ported": "The JavaScript baselines of the ported drawing and the page’s glue (build, call, replay): the replay becomes the runtime’s canvas node; the baselines stay as the checks’ reference.",
+  "ported": "The JavaScript baselines of the ported drawing (the creatures’ among them: drawRabbit, birdBody, drawVillager…) and the page’s glue (build, call, replay): the replay becomes the runtime’s canvas node, or goes, if Hazel calls the canvas itself (section 3); the baselines stay as the checks’ reference.",
   "page": "The HUD, the map and the menus become the view’s Html; keys, touch and the pad become subscriptions and messages; music needs more than Cmd.PlayTone (a port to the page’s synthesizer).",
   "checks": "Saving and restoring become the model’s own encoding (a save is a model); the bot and the timing stay in JavaScript, outside the app.",
-  "update": "The JavaScript around the Hazel rules each step: hurt, travel, digging, pebbles, the camera, coins, rainbows. Each a small port into update, the rules it calls already Hazel.",
+  "update": "The JavaScript around the Hazel rules each step: hurt, travel, digging, pebbles, the camera, coins, rainbows. Each a small port into update, the rules it calls already Hazel; most only read the world and write its records, which Hazel’s field cells now do in place (section 3).",
   "making": "Making the world once: build, handMade, the villages, the wild. Already in Hazel in part (World.plan, World.ground, World.village); the rest is init.",
   "other": "Small helpers, the world’s geometry, constants: they go where their callers go.",
 }
@@ -95,26 +98,26 @@ draw_rows = "".join(f'<tr><td class="l"><code>{E(x["file"])}</code></td><td>{x["
 MAP = [("the world’s state: <code>S</code>, one record of dozens of fields, and its typed arrays", "the model: a record, its arrays and cells (#2873) as fields", "the arrays cross with no copy already; the records are what the converters read each call"),
        ("<code>tick</code>, 60 a second, calling the rules’ 42 entry points", "<code>update(Frame(t), model)</code>", "the rules are Hazel already; the JavaScript around them (8%) moves in"),
        ("keys, touch, the pad, the menu’s buttons", "<code>Sub.OnDocumentKeyDown</code>, <code>Attr.on_click</code>, … → messages", "the substrate has keys and pointers; the pad (the Gamepad API) it does not"),
-       ("<code>draw()</code>: seventeen parts by Hazel, the rest the page’s painters", "<code>view(model)</code>: Html for the HUD, one canvas node for the world", "needs a canvas node that replays a buffer and keeps pictures: the new piece"),
+       ("<code>draw()</code>: twenty-seven parts by Hazel (every creature among them), the rest the page’s painters", "<code>view(model)</code>: Html for the HUD, one canvas node for the world", "needs a canvas node that replays a buffer and keeps pictures: the new piece"),
        ("<code>Math.random</code>, at many points in a step", "a seeded generator in the model (<code>Cmd.Random</code> is one number a message)", "the rules already take their random numbers handed in"),
        ("Web Audio: the music’s synthesizer, the sounds", "<code>Cmd.PlayTone</code>, or a port to the page", "the songs are more than tones: a port"),
        ("saving to IndexedDB, restoring", "a save is the model, encoded", "the world-save check already holds the encoding to a digest"),
        ("the ⚙️ panel’s choices, Hazel or JavaScript, part by part", "gone in the app: all Hazel; the choices stay in the page version", "the JavaScript twins become the checks’ references")]
 map_rows = "".join(f'<tr><td class="l">{a}</td><td class="l">{b}</td><td class="l">{c}</td></tr>' for a, b, c in MAP)
 
-GAPS = [("A canvas node in the view", "Html.App draws Html; a frame of Gnome world is tens of thousands of canvas calls, too many for Html nodes to diff. The view needs one node whose content is a command buffer the runtime replays, the 44 calls this work settled on, and pictures painted once and placed by number (the trees, houses, walls and lodges the page keeps today).", "a new Html node and its runtime, about the size of the page’s replayCalls (7k characters) and its picture caches"),
-        ("An update that acts on arrays in place", "Html.App’s update returns a new model. Gnome world’s model is mostly arrays (896 by 208, 186,368 tiles, an array for each of their kind, background, slope, water, gems…); copying them each step costs more than the step. With #2873’s arrays, cells and actions, update can be an action, <code>(msg, model) → Act(Cmd)</code>, writing the model in place, as the drawing’s actions write the buffer now.", "a change to the App runtime: run update as an action"),
+GAPS = [("A canvas in the view", f"Html.App draws Html; a frame of Gnome world is tens of thousands of canvas calls, too many for Html nodes to diff. Either the view has one node whose content is a command buffer the runtime replays (the {CODE['replay_calls']} calls this work settled on, and pictures painted once and placed by number), or Hazel calls the canvas’s methods itself, as an action (section 3): no buffer, no replay, but a view that is not data.", "a new Html node and its runtime, about the size of the page’s replayCalls (11k characters); or one builtin, <code>call</code>, on trial"),
+        ("An update that acts on the model in place", "Html.App’s update returns a new model. Gnome world’s model is mostly arrays (896 by 208, 186,368 tiles, an array for each of their kind, background, slope, water, gems…) and records of creatures; copying them each step costs more than the step. With #2873’s arrays, cells and actions, update can be an action, <code>(msg, model) → Act(Cmd)</code>, writing the model in place: the arrays as the drawing reads them, and the records through field cells, <code>Obj(T)</code>, which already write a page’s own objects in place (section 3).", "a change to the App runtime: run update as an action"),
         ("The jit in the app’s runtime", "The editor runs an App by evaluating it; 60 steps a second of the rules need them compiled. The page compiles the rules ahead of time with hazel-jit (#2859); the App runtime must run compiled code too, or the game is a slideshow in the editor.", "the App runtime calling hazel-jit’s output, as hazeljs does"),
         ("The model is not program text", "A livelit’s update writes its model into the program text, at each event (PLDI ’21, and Hazel’s livelits). A world of 186,368 tiles changing 60 times a second cannot be text. So the livelit’s model is the game’s settings (seed, level, hero, choices) and maybe a saved world; the running world is the app’s, in memory.", "a design choice, Cyrus’s to make; the two layers below"),
-        ("The stack, when the editor builds the program", "Each drawing part met the browser’s stack: a long chain of binds, or a preamble of 31 types, overflowed it while building, and the parts were split to fit (^report(75), parts eleven and fifteen). The whole game as one program in the editor is larger than any one part.", "the same discipline (short functions, only the types used), and the library’s compiler nesting less")]
+        ("The stack, when the editor builds the program", "Each drawing part met the browser’s stack: a long chain of binds, a preamble of 31 types, or a module of 70 top-level definitions overflowed it while building, and the parts were split or bundled to fit (^report(75)). The whole game as one program in the editor is larger than any one part.", "the same discipline (short functions, only the types used), and the library’s compiler nesting less")]
 gap_rows = "".join(f'<tr><td class="l"><b>{E(a)}</b></td><td class="l">{b}</td><td class="l">{E(c)}</td></tr>' for a, b, c in GAPS)
 
 PRS = [("1", "hazelgrove/hazel#2873, arrays, cells and actions", "open, for dev; Cyrus reviewing", "the model’s arrays and an update that acts in place"),
        ("2", "hazelgrove/hazel#2859, hazel-jit, stacked on it", "open, ready for review", "compiled rules and drawing; the runtime the app needs"),
        ("3", "the livelits, with the Html.App substrate, into dev", "settled to land (Cyrus, 2026-11-05); how, in one PR or several, open", "Html, Attr, Cmd, Sub and App; livelits’ definitions"),
-       ("4", "new: a canvas node for Html.App, with kept pictures", "to write; on the livelits work", "the view of a game; small examples first (the Polygons slides), then Gnome world"),
+       ("4", "new: a canvas for Html.App: a node that replays a buffer and keeps pictures, or <code>call</code>, a host’s method as an action", "<code>call</code> on trial (trial/908-call, 2026-12-01); the node to write, on the livelits work", "the view of a game; small examples first (the Polygons slides), then Gnome world"),
        ("5", "new: the App runtime runs update as an action, compiled", "to write; needs 1 to 4", "60 updates a second over arrays"),
-       ("6", "new: Gnome world in hazel-programs, an App, and <code>^gnome_world</code>, its livelit", "to write; the game’s Hazel (now 3,373 lines) and what remains", "the example; the livelit’s model is the settings, its view the running game")]
+       ("6", "new: Gnome world in hazel-programs, an App, and <code>^gnome_world</code>, its livelit", f"to write; the game’s Hazel (now {NF(RL + DL)} lines) and what remains", "the example; the livelit’s model is the settings, its view the running game")]
 pr_rows = "".join(f'<tr><td>{a}</td><td class="l">{b}</td><td class="l">{E(c)}</td><td class="l">{E(d)}</td></tr>' for a, b, c, d in PRS)
 
 TITLE = "Gnome World’s Hazel: Its Structure, and the Way to a Livelit"
@@ -129,15 +132,16 @@ DESC = (f"Gnome world after seventeen parts of its drawing were ported: its Haze
 sys.path.insert(0, os.path.join(ROOT, "tools")); import blurbs as BLURBS; DESC = BLURBS.get("077") or DESC
 
 body = f'''<body><main>
-<p class="series"><a href="../">Hazel reports</a> · report 077 · Gnome world, its structure and a livelit · 2026-11-30, revised {updated} MST · <span class="wip">work in progress</span> · after report 076</p>
+<p class="series"><a href="../">Hazel reports</a> · report 077 · Gnome world, its structure and a livelit · 2026-11-30, revised {updated} MST (at Gnome world {CODE["version"]}) · <span class="wip">work in progress</span> · after report 076</p>
 <h1>{TITLE}</h1>
-<p class="sub">Matthew, 2026-11-30: “after finishing the ports of the drawing code, let’s look at the remaining JS code, and think about how we can move as much as possible into Hazel, the goal is to....in a later step.... have a livelit for this entire Gnome World game.” And: “moving towards the MVP arch of Hazel would be helpful in the final steps, perhaps?” (the model-view-update shape of Hazel’s apps and livelits, as I read it). And: “when we finish moving as much as possible to Hazel, let’s write a report about the structure of the Hazel code, and how we can open a PR to do this as a livelit, and what to expect.” Then: “do Next in the queue items.” The drawing is not finished (the creatures remain), so this is the report at the halfway mark, the survey with it.</p>
-<p><b>In short: Gnome world’s Hazel is {NF(RL + DL)} lines: the rules, which the game has run on for weeks, and seventeen parts of the drawing, each the same to the pixel as the JavaScript, and most within a quarter of its time. The JavaScript still in the page is {NF(JS["chars"])} characters; {pct("drawing")}% of it is drawing not yet ported, mostly the creatures, and {twin}% is JavaScript kept on purpose as the twin of something now in Hazel. A livelit for the whole game wants Hazel’s model-view-update app with three things it does not have: a canvas node, an update that acts on arrays in place, and the jit. The livelit’s model in the program text is the game’s settings, not the running world.</b></p>
+<p class="sub">Matthew, 2026-11-30: “after finishing the ports of the drawing code, let’s look at the remaining JS code, and think about how we can move as much as possible into Hazel, the goal is to....in a later step.... have a livelit for this entire Gnome World game.” And: “moving towards the MVP arch of Hazel would be helpful in the final steps, perhaps?” (the model-view-update shape of Hazel’s apps and livelits, as I read it). And: “when we finish moving as much as possible to Hazel, let’s write a report about the structure of the Hazel code, and how we can open a PR to do this as a livelit, and what to expect.” Then: “do Next in the queue items.” First written at Gnome world 0.0.198, with seventeen parts of the drawing ported; revised at {CODE["version"]} (“can we update it, and the blurb?”), with twenty-seven, every creature among them, and with what the update and the rest of the page need from the browser.</p>
+<p><b>In short: Gnome world’s Hazel is {NF(RL + DL)} lines: the rules, which the game has run on for weeks, and twenty-seven parts of the drawing, every creature among them, each the same to the pixel as the JavaScript, most within 1.5 times its time. Of the {NF(JS["chars"])} characters of JavaScript left, {pct("drawing")}% is drawing not yet ported (houses, trees, items, the frame, the HUD), {twin}% is kept on purpose as the twin of something now in Hazel, and {pct("update")}% is the update around the rules. A livelit for the whole game wants Hazel’s model-view-update app with three things it lacks: a canvas, an update that acts on the model in place, and the jit. Cells already write a page’s objects in place; what Hazel cannot yet do is call a method, and that one builtin would cover {NEED["method"]["share"]}% of the page.</b></p>
 
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#today">Gnome world today</a>: the Hazel, module by module, and the JavaScript, by what it does.</li>
 <li><a href="#survey">The JavaScript still in the page</a>: eight groups, their largest functions, and what moving each would take.</li>
+<li><a href="#effects">What Hazel needs from the browser</a>: cells write the page’s objects in place; a method call is the one missing piece, and what else a few pieces need.</li>
 <li><a href="#shape">The shape now, and the shape to move to</a>: a Hazlet, and Hazel’s model-view-update app.</li>
 <li><a href="#map">Gnome world as an app</a>: each piece of the page and where it goes.</li>
 <li><a href="#gaps">What the app lacks for a game</a>: five gaps, each with its size.</li>
@@ -149,30 +153,49 @@ body = f'''<body><main>
 <h2 id="today">1. Gnome world today</h2>
 <p><b>Gnome world is a Hazlet: a JavaScript page whose rules and, now, most of whose drawing of the land are Hazel programs it calls.</b> (A Hazlet is our word for Hazel inside a JavaScript program’s event handlers, ^report(37); Messed Up Dress Up was the first.) The rules are {RN} files, {NF(RL)} lines, built into one program whose tail names {CODE["entry_points"]} entry points, compiled ahead of time by hazel-jit; the page calls them each step (^report(76) tours them). The drawing is {DN} files, {NF(DL)} lines, a module a part, each an action that reads the world’s arrays in place and writes the canvas’s calls into the page’s own <code>Float32Array</code>, built in the page by the library it loads, and each a choice in ⚙️ Hazel/JS Balance (^report(75)). The JavaScript is <code>world/app.js</code>, {NF(JS["lines"])} lines and {NF(JS["chars"])} characters, at Gnome world {CODE["version"]} (hazeljs-examples {CODE["commit"]}).</p>
 <figure class="fig">{FIG1}
-<figcaption>Figure 1. <code>world/app.js</code> by group: each of its {NF(SV["functions"])} top-level functions (and the code after each, to the next) sized in characters and put in a group by its name (section 8 has the rules). The two green bars are JavaScript that has a Hazel twin already.</figcaption></figure>
+<figcaption>Figure 1. <code>world/app.js</code> by group: each of its {NF(SV["functions"])} top-level functions (and the code after each, to the next) sized in characters and put in a group by its name (section 9 has the rules). The two green bars are JavaScript that has a Hazel twin already.</figcaption></figure>
 <details class="more"><summary>the rules, file by file ({NF(RL)} lines)</summary><div class="wrap"><table class="nums"><thead><tr><th class="l">file</th><th>lines</th><th>top-level lets</th></tr></thead><tbody>{rules_rows}</tbody></table></div></details>
 <details class="more"><summary>the drawing, file by file ({NF(DL)} lines)</summary><div class="wrap"><table class="nums"><thead><tr><th class="l">file</th><th>lines</th><th>top-level lets</th></tr></thead><tbody>{draw_rows}</tbody></table></div></details>
 
 <h2 id="survey">2. The JavaScript still in the page</h2>
-<p><b>Of the {NF(JS["chars"])} characters, {pct("drawing")}% is drawing not yet ported, {twin}% is the JavaScript twins of what is already Hazel (kept on purpose), {pct("page")}% is the page around the game, and only {pct("update")}% is the game’s update outside the rules.</b> The drawing is the work left, and most of it is the creatures: the gnome ({G["drawing"]["top"][2][1] // 1000}k characters, and its profile {G["drawing"]["top"][3][1] // 1000}k more), the villagers, Clover the rabbit, the jellyfish, the birds, bugs, frogs and beavers. Then the pictures the page paints once and keeps: the houses ({G["drawing"]["top"][0][1] // 1000}k), the trees. <code>draw()</code> itself is {G["drawing"]["top"][1][1] // 1000}k: the frame’s order, the items’ halos and labels, the gnome’s poses chosen.</p>
+<p><b>Of the {NF(JS["chars"])} characters, {pct("drawing")}% is drawing not yet ported, {twin}% is the JavaScript twins and baselines of what is already Hazel (kept on purpose), {pct("page")}% is the page around the game, and only {pct("update")}% is the game’s update outside the rules.</b> The creatures are ported; their JavaScript is now baselines (the gnome’s {G["twins"]["top"][0][1] // 1000}k characters among the twins). The drawing left is the pictures the page paints once and keeps, the houses ({G["drawing"]["top"][0][1] // 1000}k) and the trees, the items (<code>drawThing</code>, {G["drawing"]["top"][2][1] // 1000}k), and <code>draw()</code> itself ({G["drawing"]["top"][1][1] // 1000}k: the frame’s order, the items’ halos and labels, the gnome’s poses chosen).</p>
 <div class="wrap"><table class="nums"><thead><tr><th class="l">group</th><th>share</th><th>characters</th><th>functions</th><th class="l">the largest</th><th class="l">what moving it would take</th></tr></thead><tbody>{rows}</tbody></table></div>
 <p class="note">The groups are by name, so a few functions sit in a neighbour’s group (the ⚙️ panel’s code follows <code>drawMode</code>, and is counted with the page). The shares move by a point or two with that, not more.</p>
 
-<h2 id="shape">3. The shape now, and the shape to move to</h2>
+
+<h2 id="effects">3. What Hazel needs from the browser</h2>
+<p><b>Sorted by the strongest thing each piece needs from the browser, {NEED["logic"]["share"]}% of the page needs nothing but logic over the state and cells to write it, and {NEED["method"]["share"]}% needs a method called on a browser object: {ON["canvas"]["share"]}% on the canvas. Cells already write a page’s own objects in place; a method call Hazel cannot make, and one builtin would add it.</b> Callbacks into Hazel ({NEED["callback"]["share"]}%) and results that come later ({NEED["async"]["share"]}%) are the rest, and the app’s subscriptions and commands are their shape.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">what a piece needs, at most</th><th>share</th><th class="l">the largest</th><th class="l">in Hazel today</th></tr></thead><tbody>
+<tr><td class="l">logic over the state; cells to write it</td><td>{NEED["logic"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in NEED["logic"]["top"][:4])}</td><td class="l">yes: arrays, and records through field cells</td></tr>
+<tr><td class="l">a property set on a browser object</td><td>{NEED["property"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in NEED["property"]["top"][:3])}</td><td class="l">yes: a field cell runs the property’s setter (<code>fillStyle</code>, <code>lineWidth</code>)</td></tr>
+<tr><td class="l">a method called: on the canvas</td><td>{ON["canvas"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in ON["canvas"]["top"][:4])}</td><td class="l">by the buffer and the page’s replay; directly, with <code>call</code>, on trial</td></tr>
+<tr><td class="l">… on the DOM, audio, storage</td><td>{round(ON["dom"]["share"] + ON["audio"]["share"] + ON["storage"]["share"] + ON["speech/pad/files"]["share"], 1)}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in (ON["dom"]["top"][:1] + ON["audio"]["top"][:1] + ON["storage"]["top"][:1]))}</td><td class="l">no: <code>call</code></td></tr>
+<tr><td class="l">… only the clock or the dice</td><td>{ON["clock or dice only"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in ON["clock or dice only"]["top"][:3])}</td><td class="l">handed in, as the rules take them now; or <code>call</code> on <code>performance</code> and <code>Math</code></td></tr>
+<tr><td class="l">a callback into Hazel (events, frames, timers)</td><td>{NEED["callback"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in NEED["callback"]["top"][:3])}</td><td class="l">the page calls Hazel; in the app, subscriptions</td></tr>
+<tr><td class="l">a result that comes later (IndexedDB, fetch, building Hazel)</td><td>{NEED["async"]["share"]}%</td><td class="l">{", ".join(f"<code>{E(n)}</code>" for n, c in NEED["async"]["top"][:3])}</td><td class="l">no; in the app, a command whose answer is a message</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>Cells write the page’s objects in place.</b> A list of the page’s own objects handed to compiled Hazel as <code>Obj(T)</code> is written field by field with <code>field(o, "x") := v</code>: the same objects, fields Hazel does not know left alone, numbers as full doubles; and a field cell runs a setter on the object’s prototype, so a canvas’s <code>fillStyle</code> is set from Hazel today. One condition: a field must already be on the object (a pebble has no <code>floor</code> until it lands, so it would need one from the start). The update’s pieces that only read the world and write records, the pebbles first, need nothing new.</li>
+<li><b>A method call is the missing piece.</b> The action builtins are <code>get</code>, <code>set</code>, <code>pure</code>, <code>bind</code>, <code>each</code>, <code>obj</code>, <code>field</code> and <code>fields</code>; none calls a method. <code>call(o, "m", args)</code>, an action the jit compiles to <code>o.m(…)</code>, is on a trial branch (trial/908-call), to be measured on the birds against the buffer: the replay is most of what the birds cost (^report(75)).</li>
+<li><b>Beside it, smaller</b>: numbers written as text as JavaScript writes them (a colour’s <code>rgba(…, 0.55)</code>; Hazel has no <code>string_of_float</code>), which the buffer avoided by sending numbers; <code>new</code>, or the page’s own makers handed in (a canvas painted once, a <code>Path2D</code>); and bit operations, for the page’s dice and the caverns’ hash.</li>
+</ul>
+<p class="note">By pattern, over {NF(EF["pieces"])} top-level pieces ({NF(EF["chars"])} characters, comments out); each counted once, under the strongest need it shows (section 9).</p>
+
+<h2 id="shape">4. The shape now, and the shape to move to</h2>
 <p><b>Now the page owns the state and the loop, and calls Hazel; in the shape to move to, Hazel owns the model and the logic, and the page only passes events in and plays the drawing.</b> Hazel has that shape already, on the livelits branch (hazelgrove/hazel#2635, settled to go into dev): <code>Html.App</code>, an Elm-style app of <code>init</code>, <code>update : (msg, model) → (model, Cmd)</code>, <code>view : model → Html</code> and <code>subs : model → Sub</code>, with subscriptions to animation frames, keys and resizes, and commands for random numbers, tones and delays. The ports so far have moved toward it twice over: each part of the drawing is a view of the world, and where the page’s drawing wrote the game’s state (a lotus’s place, a faded beam forgotten, a petal’s dice), the Hazel draws only and the state is written by the page, as an update would.</p>
 <figure class="fig">{FIG2}
 <figcaption>Figure 2. How a step and a frame run now (above), and in Hazel’s model-view-update app (below). An illustration of the structure: the boxes’ contents are the page’s and the substrate’s own names.</figcaption></figure>
 
-<h2 id="map">4. Gnome world as an app</h2>
-<p><b>Every piece of the page has a place in the app; three need something the app does not have yet (section 5).</b></p>
+<h2 id="map">5. Gnome world as an app</h2>
+<p><b>Every piece of the page has a place in the app; three need something the app does not have yet (section 6).</b></p>
 <div class="wrap"><table class="nums"><thead><tr><th class="l">now, in the page</th><th class="l">in Hazel’s app</th><th class="l">what it takes</th></tr></thead><tbody>{map_rows}</tbody></table></div>
 
-<h2 id="gaps">5. What the app lacks for a game</h2>
+<h2 id="gaps">6. What the app lacks for a game</h2>
 <p><b>Five gaps, of which three are new code in Hazel (a canvas node, update as an action, the jit in the app’s runtime), one is a design choice (the model is not the program text), and one is a discipline this work already keeps (the stack).</b></p>
 <div class="wrap"><table class="nums"><thead><tr><th class="l">gap</th><th class="l">why</th><th class="l">its size</th></tr></thead><tbody>{gap_rows}</tbody></table></div>
-<p>What the ports measured says the drawing will not be the cost: each part is within 1.03 to 1.24 times the JavaScript’s time but for two small ones (the ladders, 0.014 ms more a frame; the bits flying, 0.07 ms more), and the parts timed so spend under half a millisecond a frame together in Hazel’s own computing (0.47 ms over eleven parts, each at its own view). The cost will be where the app’s runtime meets the model: converting records each call, as the bits showed (^report(75), part fourteen), and evaluating rather than compiling.</p>
+<p>What the ports measured says Hazel’s own computing will not be the cost: most parts are within 1.5 times the JavaScript’s time, the rest a fraction of a millisecond more a frame, and Hazel’s part of a part is under a millisecond. The costs are at the edges: converting fresh records each call (the bits flying, ^report(75)), and the page replaying the buffer (most of the birds’ 1.56 times); then, in the editor, evaluating rather than compiling.</p>
 
-<h2 id="livelit">6. Gnome world as a livelit</h2>
+<h2 id="livelit">7. Gnome world as a livelit</h2>
 <p><b>Two layers: a livelit, <code>^gnome_world</code>, whose model in the program text is the game’s settings, and whose view is the running game, an app with its own model in memory.</b> A livelit’s model is written into the program text at each of its updates, so that undo, save and reload keep it (the livelits’ design, after Omar et al., PLDI 2021). That suits a slider or a colour; it cannot hold a world of 186,368 tiles changing 60 times a second. So:</p>
 <ul>
 <li><b>The livelit’s model</b>: the seed, the level, the hero, the parts in Hazel or JavaScript, the speed; perhaps a saved world, as the page’s save is now, written when the player saves, not each step. Revealed, it reads as a record (read-only, as Cyrus set for livelits, 2026-10-03).</li>
@@ -181,23 +204,24 @@ body = f'''<body><main>
 </ul>
 <p>The rules and the drawing stay modules, as now: the livelit’s definition opens them; nothing of their structure changes.</p>
 
-<h2 id="prs">7. The PRs, in order, and what to expect</h2>
+<h2 id="prs">8. The PRs, in order, and what to expect</h2>
 <p><b>Three PRs are open or settled and three are to write; the game itself comes last, as an example in hazel-programs.</b></p>
 <div class="wrap"><table class="nums"><thead><tr><th>#</th><th class="l">PR</th><th class="l">where it is</th><th class="l">what it gives the game</th></tr></thead><tbody>{pr_rows}</tbody></table></div>
 <p>What to expect:</p>
 <ul>
-<li><b>Size</b>: the game’s Hazel is {NF(RL + DL)} lines now; the drawing left to port is two fifths of the page’s JavaScript, more than all that has been ported, so the game’s Hazel will at least double; the update around the rules adds less. The example would be the largest Hazel program in hazel-programs by far.</li>
+<li><b>Size</b>: the game’s Hazel is {NF(RL + DL)} lines now; the drawing left to port is {pct("drawing")}% of the page’s JavaScript, about as much as has been ported, and the update around the rules adds less. The example would be the largest Hazel program in hazel-programs by far.</li>
 <li><b>Speed</b>: in the page, compiled, each part is near the JavaScript’s time (^report(75)); whole frames with every part on are not yet measured, and are the next measurement. In the editor the game can keep up only once PR 5 runs the compiled code; until then it is a check of meaning, not of speed.</li>
 <li><b>The checks come along</b>: every part has a call-by-call check in Node and a pixel check in Chrome against the JavaScript; they are how the app version is held to the page’s.</li>
 <li><b>Review</b>: PRs 4 and 5 change the livelits’ substrate, Cyrus’s design; they should come with small examples first (a canvas of polygons, a falling-sand toy over arrays) and the game after.</li>
-<li><b>Risk</b>: the stack when the editor builds a program this large (section 5); the record conversions at the runtime’s boundary; the music, which is more than tones.</li>
+<li><b>Risk</b>: the stack when the editor builds a program this large (section 6); the record conversions at the runtime’s boundary; the music, which is more than tones.</li>
 </ul>
-<p class="note">Next in this work, before the PRs: the rest of the drawing (the creatures), then the update around the rules, each held to the JavaScript as the parts were. This report is revised as they land.</p>
+<p class="note">Next in this work, before the PRs: <code>call</code> measured on the birds, which decides how the rest of the drawing is written; the update around the rules, the pebbles first, writing the page’s objects through cells; then the rest of the drawing. Each held to the JavaScript as the parts were; this report is revised as they land.</p>
 
-<h2 id="method">8. How this was made</h2>
+<h2 id="method">9. How this was made</h2>
 <ul>
-<li><b>The counts</b> (<code>data/code.json</code>): the files of <code>world/rules/</code> and <code>world/draw/</code> at hazeljs-examples {CODE["commit"]} (Gnome world {CODE["version"]}), their lines and top-level <code>let</code>s; <code>world/app.js</code>’s size; the rules’ tail, its {CODE["entry_points"]} names.</li>
-<li><b>The survey</b> (<code>data/survey.json</code>): each top-level <code>function</code> or arrow <code>const</code> of <code>world/app.js</code> (two spaces in), from its first line to the next one’s, sized in characters, {NF(SV["functions"])} in all; each put in a group by a pattern on its name, in an order (the twins’ suffixes <code>JS</code>, <code>Same</code>, <code>Ref</code> first, the drawing’s prefixes and suffixes later). A name decides its group, not a reading of its body, hence the note under the table.</li>
+<li><b>The counts</b> (<code>077/survey.py</code>, <code>data/code.json</code>): the files of <code>world/rules/</code> and <code>world/draw/</code> at hazeljs-examples {CODE["commit"]} (Gnome world {CODE["version"]}), their lines and top-level <code>let</code>s; <code>world/app.js</code>’s size; the rules’ tail, its {CODE["entry_points"]} names.</li>
+<li><b>The survey</b> (<code>data/survey.json</code>): each top-level <code>function</code> or arrow <code>const</code> of <code>world/app.js</code> (two spaces in), from its first line to the next one’s, sized in characters, {NF(SV["functions"])} in all; each put in a group by a pattern on its name, in an order (the twins’ suffixes <code>JS</code>, <code>Same</code>, <code>Ref</code> first, the drawing’s prefixes and suffixes later). A name decides its group, not a reading of its body, hence the note under the table. At {CODE["version"]} the creatures’ JavaScript, kept as their ports’ baselines, was moved by name to “drawing ported”, and a name ending in <code>Step</code> to the update. Run at 0.0.198, <code>survey.py</code> gives the first version’s groups to the tenth of a percent.</li>
+<li><b>The needs</b> (<code>data/effects.json</code>): each top-level piece of <code>world/app.js</code> (a function, or the statements to the next one) counted once, under the first of these its text matches: a result that comes later (<code>await</code>, <code>.then</code>, IndexedDB, <code>fetch</code>), a callback into the page (<code>addEventListener</code>, <code>requestAnimationFrame</code>, timers), a method called on a browser object (the canvas’s, the DOM’s, Web Audio’s, storage, <code>Math.random</code>, <code>performance.now</code>), a property set; else logic. The cells’ and <code>call</code>’s behaviour: tested in Node on the library Gnome world loads, and on trial/908-call’s test.</li>
 <li><b>The substrate</b>: <code>src/language/builtins/BuiltinsADT.re</code> on <code>integration/livelits-modular-editors</code> (hazelgrove/hazel#2635), its <code>Cmd</code>, <code>Sub</code> and <code>App</code> types, and <code>docs/livelits.md</code> there; dev has neither yet.</li>
 <li><b>The measurements quoted</b> are ^report(75)’s, each with its build.</li>
 </ul>
@@ -218,12 +242,12 @@ def thumb(mode):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><rect width="320" height="200" fill="{bg}"/>'
             f'<text x="16" y="26" font-family="system-ui,sans-serif" font-weight="700" font-size="15" fill="{ink}">Gnome world’s Hazel</text>'
             f'<text x="16" y="44" font-family="system-ui,sans-serif" font-size="10" fill="{mut}">its structure, and the way to a livelit</text>'
-            + bar(60, 39 * 3.4, "#c0841a", "drawing still JS") + bar(78, 18 * 3.4, "#2e8b57", "twins of Hazel") + bar(96, 15 * 3.4, mut, "the page")
-            + bar(114, 8 * 3.4, "#b45309", "update") +
+            + bar(60, pct("drawing") * 3.4, "#c0841a", "drawing still JS") + bar(78, twin * 3.4, "#2e8b57", "twins of Hazel") + bar(96, pct("page") * 3.4, mut, "the page")
+            + bar(114, pct("update") * 3.4, "#b45309", "update") +
             f'<rect x="16" y="140" width="88" height="44" rx="6" fill="{hz}"/><text x="24" y="166" font-family="system-ui" font-size="10" fill="{ink}">model</text>'
             f'<rect x="116" y="140" width="88" height="44" rx="6" fill="{hz}"/><text x="124" y="166" font-family="system-ui" font-size="10" fill="{ink}">update</text>'
             f'<rect x="216" y="140" width="88" height="44" rx="6" fill="{hz}"/><text x="224" y="166" font-family="system-ui" font-size="10" fill="{ink}">view</text></svg>\n')
 for name, mode in [("thumb-light.svg", "light"), ("thumb-dark.svg", "dark"), ("thumb.svg", "light")]: open(os.path.join(HERE, "img", name), "w").write(thumb(mode))
 json.dump({"title": TITLE, "blurb": DESC, "builds": {"game": f"hazeljs-examples {CODE['commit']}, Gnome world {CODE['version']}"},
-           "files": ["data/code.json", "data/survey.json", "gen077.py"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+           "files": ["data/code.json", "data/survey.json", "data/effects.json", "survey.py", "gen077.py"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 077/index.html;", updated)
