@@ -114,6 +114,17 @@ def main(nnn):
     ddir = os.path.join(ROOT, f"{nnn}/data")
     tree = f"{REPO}/tree/main/{nnn}/data"
     meta = json.load(open(os.path.join(ddir, "meta.json")))
+    # (Matthew, 2026-12-01: "let's enforce a word limit on the blurbs") the card's blurb is blurbs.json's, at most
+    # blurbs.LIMIT words; a report not there yet has its meta blurb held to the same limit
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import blurbs
+    card = blurbs.get(nnn)
+    if card is not None:
+        meta["blurb"] = card
+        json.dump(meta, open(os.path.join(ddir, "meta.json"), "w"), indent=1, ensure_ascii=False)
+    elif "blurb" in meta and blurbs.words(meta["blurb"]) > blurbs.LIMIT:
+        raise SystemExit(f"report {nnn}: its blurb is {blurbs.words(meta['blurb'])} words; at most {blurbs.LIMIT} "
+                         f"(write it in blurbs.json)")
     text = open(page).read()
     body = re.sub(r"<!-- report-data: begin -->.*?<!-- report-data: end -->", "", text, flags=re.S)
     body = re.sub(r"<script.*?</script>|<style.*?</style>|<svg.*?</svg>", "", body, flags=re.S)

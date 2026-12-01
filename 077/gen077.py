@@ -8,7 +8,7 @@ Hazel code, and how we can open a PR to do this as a livelit, and what to expect
 Writes 077/index.html, data/meta.json and img/thumb*.svg from data/code.json (the Hazel modules and world/app.js, counted at
 hazeljs-examples 13687e4, Gnome world 0.0.198) and data/survey.json (world/app.js's 524 top-level functions, each sized and put in a
 group by its name: the survey)."""
-import html, json, os, subprocess
+import html, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
@@ -124,6 +124,9 @@ DESC = (f"Gnome world after seventeen parts of its drawing were ported: its Haze
         f"{pct('page')}% the page’s HUD, menus and input, {pct('update')}% the update around the rules. The shape to move to is Hazel’s model-view-update app (Html.App, on the livelits branch); "
         f"what it lacks for a game: a canvas node that replays a buffer and keeps pictures, an update that acts on arrays in place, the jit in its runtime. "
         f"A livelit whose model in the program text is the game’s settings, and the PRs, in order, that get there, with what to expect.")
+
+# (2026-12-01) the card's blurb, at most 50 words, from blurbs.json: the page's description too
+sys.path.insert(0, os.path.join(ROOT, "tools")); import blurbs as BLURBS; DESC = BLURBS.get("077") or DESC
 
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 077 · Gnome world, its structure and a livelit · 2026-11-30, revised {updated} MST · <span class="wip">work in progress</span> · after report 076</p>
