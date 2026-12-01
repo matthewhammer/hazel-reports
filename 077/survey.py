@@ -44,7 +44,7 @@ R=[
  ("twins", "the rules’ JavaScript twins (the ⚡ choice, and the checks that hold them equal)", r"(JS$|Same$|Ref$|^bouldersStep$)"),   # (0.0.210: bouldersStep is now the JavaScript choice beside step/Boulders.hz)
  ("checks", "saving, restoring, bug reports, the test bot and timing", r"(^restore|[Ss]ave|^digest|^timeSpeedRun|^bot|^snapshot|^bugReport|^noteError|^plain$|^shapeOf|^keep|^kept|^resume|^tmark|^pmark|^TP|^perf)"),
  ("glue", "the page’s side of calling Hazel: building each module, calling it, replaying its buffer, choosing the way", r"(Build$|Call$|^replayCalls$|^preambleFor$|^drawPorts|^rgba?Text$|^hzBox$|Layer$)"),
- ("ported", "drawing ported to Hazel: the JavaScript baseline kept as the other choice, and the glue", r"(LayerJS$|^replayCalls$|^preambleFor$|Build$|Call$|Layer$|^drawPorts|^rgba?Text|^drawRiverUnder$|^drawRiverOver$|^lotus$|^drawCoins$|^drawRainbows$|^drawFlowers$|^drawShroom$|^drawPile$|^drawTreeLadders$|^taper$|^poly$|^plantsRivers$|^darkImg$|^skyPaint|^(drawVillager|drawVillagerProfile|drawBusy|drawRabbit|drawBunnies|drawClover|drawRider|birdBody|drawBird|skyBirds|drawFrog|drawBug|drawWild|squirrelBody|drawSquirrels|drawBeaver|drawBat|drawCaveFish|drawCaves|caveShrooms|stalactite|stalagmite|carpetTop|drawCarpet|drawJelly|gnome|gnomeProfile|gnomeLook|catTail)$)"),
+ ("ported", "drawing ported to Hazel: the JavaScript baseline kept as the other choice, and the glue", r"(LayerJS$|^replayCalls$|^preambleFor$|Build$|Call$|Layer$|^drawPorts|^rgba?Text|^drawRiverUnder$|^drawRiverOver$|^lotus$|^drawCoins$|^drawRainbows$|^drawFlowers$|^drawShroom$|^drawPile$|^drawTreeLadders$|^paintHouse$|^paintSmallHouse$|^roofPath$|^houseGeom$|^taper$|^poly$|^plantsRivers$|^darkImg$|^skyPaint|^(drawVillager|drawVillagerProfile|drawBusy|drawRabbit|drawBunnies|drawClover|drawRider|birdBody|drawBird|skyBirds|drawFrog|drawBug|drawWild|squirrelBody|drawSquirrels|drawBeaver|drawBat|drawCaveFish|drawCaves|caveShrooms|stalactite|stalagmite|carpetTop|drawCarpet|drawJelly|gnome|gnomeProfile|gnomeLook|catTail)$)"),
  ("drawing", "drawing still in JavaScript: creatures, kept pictures (trees, houses, sprites), items, the frame", r"(?!.*Step$)(^draw|^paint|Body$|Sprite$|^gnome|Profile$|Tree$|^pineTree|^weepingWillow|^tex$|Art$|^cloud|^carpet|^line|^rootChunk|^dropCanvas|^newCanvas|^stone|^edges|Crown|Box$|^sway|^pick$|^catTail|^catHead|^gemCompass|^skyFlash|^lend|^mixHex|^hexRGB|^groundCol|^backCol|^sprite|^leafy|^roofPath|^stalactite|^stalagmite|^caveShrooms|^purgePictures|^skyBirds|^treeGraph|^shapeSurface|^rootSet)"),
  ("making", "making the world (once a world)", r"(^build$|^handMade|^village|^make|^plan|^plant|^grow|^carve|^place|^byKind|^furnish|^ensureRoots|^setLevel|^riverAt|^natural|^slopeBanks|^buildTreeMask|^dryLand|^lodgeBeavers|^vortexOf)"),
  ("update", "the game’s update each step (the gnome, creatures, water, wind, digging): the JavaScript around the Hazel rules", r"(^tick$|Step$|^hurt|^travel|^dig|^move|^fall|^jump|^climb|^swim|^pickup|^take|^gem|^wind|^water|^wild|^frog|^bird|^bunn|^beaver|^squirrel|^villager|^folk|^boulder|^jelly|^ride$|^land|^camStep|^houseSmoke|^pebbles|^stepFlight|^nextRide|^fallen)"),
@@ -126,7 +126,8 @@ COMPONENTS = [
   ("the rooms", ["draw/Rooms.hz"], r"^roomsLayerJS$"), ("ladders, platforms, bridges", ["draw/Fixtures.hz"], r"^(fixturesLayerJS|drawTreeLadders)$"),
   ("lodges and dams", ["draw/Lodges.hz"], r"^lodgesLayerJS$"), ("the village’s works", ["draw/Works.hz"], r"^worksLayerJS$"),
   ("the rivers’ plants and lilies", ["draw/Plants.hz"], r"^(plantsLayerJS|liliesLayerJS|drawRiverUnder|drawRiverOver|lotus|taper|plantsRivers)$"),
-  ("the flowers", ["draw/Flowers.hz"], r"^(flowersLayerJS|drawFlowers)$"), ("mushrooms and piles", ["draw/Props.hz"], r"^(shroomsLayerJS|pilesLayerJS|drawShroom|drawPile)$")]),
+  ("the flowers", ["draw/Flowers.hz"], r"^(flowersLayerJS|drawFlowers)$"), ("mushrooms and piles", ["draw/Props.hz"], r"^(shroomsLayerJS|pilesLayerJS|drawShroom|drawPile)$"),
+  ("the houses’ pictures (0.0.230)", ["draw/Houses.hz"], r"^(paintHouse|paintSmallHouse|roofPath|houseGeom)$")]),
  ("The drawing: weather and magic", [
   ("rain and falling leaves", ["draw/Weather.hz"], r"^(rainLayerJS|leavesLayerJS)$"), ("boulders, hearts, bits", ["draw/Bits.hz"], r"^(bouldersLayerJS|bitsLayerJS)$"),
   ("coins and rainbows", ["draw/Magic.hz"], r"^(drawCoins|drawRainbows)$")]),
@@ -140,7 +141,7 @@ COMPONENTS = [
   ("the gnome", ["draw/Gnome.hz", "draw/GnomeSide.hz"], r"^(gnomeJS|gnomeProfileJS|gnome|gnomeProfile|gnomeLook|catTail)$"),
   ("the drawing’s types", ["draw/preamble.hz"], None)]),
  ("The drawing not yet ported", [
-  ("the houses", [], r"^(paintHouse|paintSmallHouse|drawHouse|drawHouseFront|roofPath|houseGeom|drawParty)$"),
+  ("the houses around them (placing, the party, lamps)", [], r"^(drawHouse|drawHouseFront|drawParty)$"),
   ("trees, bushes, roots", [], r"(Tree$|Sprite$|sprite$|Crown$|^weepingWillow|^leafy|^sway|^drawSwaying|^drawLimbs|^rootChunk|^drawRootChunks|^rootSet|^paintPropRoots|^drawPropRoots|^treeGraph|^underTree|^paintTall|^tallCrown|^paintFallen|^drawFallen|Box$)"),
   ("the items", [], r"^(drawThing|gemCompass|catHeadGem|catHeadFound|pick)$"),
   ("the frame’s own code", [], r"^draw$"), ("the rest of the drawing", [], "*drawing")]),
