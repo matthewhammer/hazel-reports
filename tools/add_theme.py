@@ -1,3 +1,4 @@
+import os
 """A theme switch on a page: Auto (the system's choice), Light or Dark (and, since ticket 296, the nav bar
 Matthew's pages share, whose top carries the same choice),
 remembered per site in localStorage ("theme") and applied before the page
@@ -46,6 +47,7 @@ def put(s, begin, end, block, anchor, after):
         return s[:s.index(begin)] + block + s[s.index(end) + len(end):]
     assert s.count(anchor) >= 1, anchor
     return s.replace(anchor, anchor + "\n" + block, 1) if after else s.replace(anchor, block + "\n" + anchor, 1)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 for path in sys.argv[1:]:
     s = open(path).read()
     s = put(s, NB, NE, NAV, '<meta charset="utf-8">', True)
@@ -53,3 +55,4 @@ for path in sys.argv[1:]:
     s = put(s, BB, BE, BODY, "</body>", False)
     open(path, "w").write(s)
     print("theme switch:", path)
+    import add_fill; print(add_fill.apply(path))   # (2026-12-01) the column fills the room beside the nav bar
