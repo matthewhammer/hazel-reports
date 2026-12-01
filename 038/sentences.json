@@ -1,0 +1,2178 @@
+[
+{
+"id": "abaeef06-03c3-486b-9333-fe732594e39c",
+"t": "What does an undo cost in Hazel's editor, in memory and in time?"
+},
+{
+"id": "7907165d-49cf-406b-82eb-7a0cdfd1840f",
+"t": "How did we find out, where does the investigation stand, and what comes next?"
+},
+{
+"id": "3584c0c4-0ffd-4a6e-b3ca-d058ea672126",
+"t": "The memory story is ^report(14)'s update (2026-10-14 and 15); the time story is ^report(36) (2026-11-02)."
+},
+{
+"id": "b5a28c45-8646-4b62-9588-deb16e672024",
+"t": "This report puts them together and adds one new measurement: the modular editors' outline, rebuilt on every undo and redo, separated from the rest."
+},
+{
+"id": "6d77b691-7cea-42de-82bf-1872bfeb91b0",
+"t": "For Matthew's meeting with Cyrus on 2026-11-04 (^report(37))."
+},
+{
+"id": "e75e2589-ac33-461b-ad5e-f6ecb58b1141",
+"t": "Short answers."
+},
+{
+"id": "2d136030-cb4c-4eea-8886-d0bfc8124609",
+"t": "Space: one slide (Full Body) in a browser, 12 slider edits, the live heap after each."
+},
+{
+"id": "e87739c2-b0c4-4022-9afb-d2ac014685c7",
+"t": "Time: a program of n definitions in Node, an edit in the middle one, then undos and redos."
+},
+{
+"id": "337a98ea-d022-41a4-aae7-af2f7363e37b",
+"t": "The methods are at the end."
+},
+{
+"id": "675d3cbe-374e-49c8-80ad-d7358aac1c36",
+"t": "The undo history kept a whole copy of the editor for every edit, and nothing capped it."
+},
+{
+"id": "9f18342a-d2cc-4978-810f-c6615d378a18",
+"t": "On #2597 a Full Body tab kept 1,048 MB after 12 edits, 89.0 MB more for each one."
+},
+{
+"id": "b28e8534-e463-402b-965e-d11540be4358",
+"t": "Andrew Blinn's compaction of undo snapshots (6010128b7d, on #2469) brought that to 159 MB, level after the third edit: 6.6 times less. #2635 has it and kept 52 MB."
+},
+{
+"id": "0892d498-e301-4e72-b2e1-ed4fdc61d246",
+"t": "Dev still keeps whole copies, capped only when a setting that is off by default is turned on (space)."
+},
+{
+"id": "f5ef70a6-4fcc-43b7-871b-9ab78bdb0812",
+"t": "MB kept after 12 edits: as built, capped at 2, compacted, compacted with the newest entry whole, #2635."
+},
+{
+"id": "3599881b-ae84-4baf-82ca-263383557f9f",
+"t": "All of it in Figure 1."
+},
+{
+"id": "2cb995af-0790-40ce-bbcc-3882dbf47ca1",
+"t": "It was found in five steps, after a false negative."
+},
+{
+"id": "61a3e97b-e866-492c-8167-5e4381496d89",
+"t": "A first build that \"capped the undo history at 2\" changed nothing, so the history was ruled out."
+},
+{
+"id": "05062e33-29b2-4336-b7c1-52bf6db6392c",
+"t": "But that cap runs only when the setting is on, so the build never applied it."
+},
+{
+"id": "4f510ad9-e9e6-4d9e-b3fc-15a73be1104a",
+"t": "Heap snapshots of a 2.3 GB tab were made to work, and two of them, a few edits apart, showed three copies of one 35 MB structure: Full Body's editor with everything derived from it."
+},
+{
+"id": "9a3f931d-b1db-4178-8294-9569606cee5f",
+"t": "Two of the copies hang from the undo history's first two entries (how it was found)."
+},
+{
+"id": "5402408c-52f2-4d61-ba05-e7ad115f60dd",
+"t": "Saving the space costs time, and keeping one entry whole buys it back."
+},
+{
+"id": "eb2d0fea-8a0e-4ff9-83ee-9db7933bedf2",
+"t": "A compacted entry has dropped its derived data, so restoring it rebuilds that data."
+},
+{
+"id": "d98b9e69-e533-4503-b24b-a9c7a0f67099",
+"t": "With compaction alone, a redo took about as long as an edit: on #2635, 3.6 to 4.2 s against 1.2 s for an edit."
+},
+{
+"id": "7eddf905-cfdc-4ab2-b857-17b1e8cdc1d3",
+"t": "Keeping the newest entry of each stack whole (032fe3aca6, on #2635 since 2026-10-15) brought the latest undo and redo to 0.3 s, for about 1 MB more (the price)."
+},
+{
+"id": "61f823b2-db46-4665-acb5-8fcd8abf5f74",
+"t": "In time, every step grows in proportion to the program."
+},
+{
+"id": "dffca5fe-9bc6-473d-9933-efae7ea6f096",
+"t": "At 6,400 definitions an edit takes 106 ms, an undo 292 and a redo 184, each followed by about 78 ms of statics (^report(36))."
+},
+{
+"id": "0a22a53c-4841-4944-97c4-dd0e836b3fac",
+"t": "The incremental caches work; the passes around them walk every definition (time)."
+},
+{
+"id": "9c12eb0d-3fec-43be-b1cb-df3e6dd8afd7",
+"t": "New: an undo is a redo plus a rebuild of the outline."
+},
+{
+"id": "ea777dfe-a9aa-4425-95b7-9f3d82c1e2fd",
+"t": "The outline is the tree of a program's definitions that the sidebar and the agent read; it came with the modular editors (#2469), and dev has none."
+},
+{
+"id": "83a0158c-b56d-49d2-9f2e-acf61ec20762",
+"t": "An undo rebuilds it from scratch every time, about 39 ms at 3,200 definitions: 32 to 40% of the undo."
+},
+{
+"id": "7fc53cdc-2305-45d1-8bcd-3b4dab2c0abf",
+"t": "A redo finds it in a memo of the last four programs, except when the program is not among them, which is why the last of the probe's redos is as slow as an undo, or slower."
+},
+{
+"id": "ad4357d9-57fc-4677-a954-c1af8314b3be",
+"t": "Even a redo that finds its outline still costs 1.7 to 1.9 edits; a restore spends longer than an edit rebuilding the program's syntax, and why is the next question."
+},
+{
+"id": "16c5291e-70b7-4b9e-8607-f5e59034701f",
+"t": "And in the app, where the sidebar shows the outline, the rebuild moves onto every edit: at 3,200 definitions about 44 ms after an edit of 51 (the outline)."
+},
+{
+"id": "e91e3e40-ead8-42cd-83e4-659fce231d74",
+"t": "At 3,200 definitions: the dashed top of the undo and of the last redo is the outline's rebuild."
+},
+{
+"id": "e15bf3a1-b347-443a-9dc6-5db87659cd2c",
+"t": "Every size in Figure 2."
+},
+{
+"id": "055f9e03-af6f-42e8-aca6-270dd78714c9",
+"t": "New: an undo rebuilt the syntax twice, and a one-line fix takes 40% off an undo and 57% off a redo at 3,200 definitions."
+},
+{
+"id": "2873ff5c-ca93-40cf-b733-093c74c1ffa0",
+"t": "The frame an undo schedules to realize the view counted as an edit, so it rebuilt in full the syntax the undo's own frame had just rebuilt."
+},
+{
+"id": "d537327d-fce7-4435-a5df-3af597317903",
+"t": "With it counted as an edit only when it changes the program, a redo costs what an edit does, 41 ms against 46, and an undo an edit plus the outline."
+},
+{
+"id": "ebc2598f-4707-4a1b-b145-f326318ad731",
+"t": "On a trial branch, not yet on #2635 (the fix)."
+},
+{
+"id": "d1b560b7-a372-4e89-ae76-a490b834c0e4",
+"t": "Next: put the fix on #2635; make the outline's build touch only what changed; measure what one undo entry keeps as the program grows; decide whether dev gets the compaction before #2469 lands; and the balanced tree of definitions, which would make each step and each entry O(log n) (what next)."
+},
+{
+"id": "568df371-184b-46b4-b167-10a753a3e3fb",
+"t": "Corrected 2026-11-03, 07:52 MST."
+},
+{
+"id": "25120488-245a-45c6-94ba-e4575c594189",
+"t": "This report's first version, published at 07:38, spread the outline's time evenly over undos and redos, and so said that without the outline a redo costs about an edit while most of an undo's extra was unexplained."
+},
+{
+"id": "a4100b12-2163-480b-be44-80c32dc662b1",
+"t": "A profile that tells an undo from a redo shows the opposite: the outline is nearly all of what an undo costs beyond a redo, and both cost more than an edit for another reason (the outline)."
+},
+{
+"id": "8c9e8511-26e3-4306-a9b7-35c23a222157",
+"t": "On 2026-11-03 Matthew read the meeting's agenda, ^report(37)."
+},
+{
+"id": "fc0ffac9-e7d5-40d8-ade1-5c198f4e7b8f",
+"t": "Its undo item mentioned compacted snapshots, a large saving in memory, but never said how large the saving was or how it was found."
+},
+{
+"id": "6c7b75e0-7734-40ae-983b-c07ff2cc702f",
+"t": "He asked for one report, all about what undo costs, in time and in space: the investigation so far, where it stands, and what is next."
+},
+{
+"id": "5eac5c8f-507a-4d58-a77c-a8a653bf0934",
+"t": "He also asked for the cost of rebuilding the outline, which only the modular editors have, to be separated from the rest."
+},
+{
+"id": "dc1b6283-8b35-4a8a-aa9b-e59116a5614d",
+"t": "That is the one new measurement here."
+},
+{
+"id": "7b216be4-6f1e-4db4-8204-30e298e413ef",
+"t": "When"
+},
+{
+"id": "23e7a1b6-13b1-4c5c-83d6-201a20636b3a",
+"t": "What we learned"
+},
+{
+"id": "caae00b9-418f-4e9c-b710-294615987ea8",
+"t": "Where"
+},
+{
+"id": "08d1b86e-995a-41f3-8aeb-bd1c30df37bd",
+"t": "2026-10-14"
+},
+{
+"id": "953c895e-de28-43a6-813d-f490b6619d4b",
+"t": "A #2597 tab keeps about 90 MB more after every slider edit on Full Body, and none of the caches tried is the reason."
+},
+{
+"id": "251d886e-e06e-483c-90d4-2105b2f464b3",
+"t": "A build \"with the undo history capped at 2\" still grew 92 MB per edit."
+},
+{
+"id": "66d9c523-1ef6-4928-87ab-ed8402f99eb2",
+"t": "^report(14), ^ticket(45)"
+},
+{
+"id": "2a497ae2-b25b-4a40-9582-293804c94e6d",
+"t": "2026-10-14, night"
+},
+{
+"id": "a4a733f0-b500-40ba-954e-f406543df806",
+"t": "The undo history keeps it: whole page models, never cut."
+},
+{
+"id": "b4ac7077-b835-4334-8630-13a967784239",
+"t": "The \"capped at 2\" build had never applied its cap."
+},
+{
+"id": "c0c1384f-9da1-4c74-80c9-f2dcf1fa6738",
+"t": "^report(14)'s update, ^ticket(58)"
+},
+{
+"id": "827deabc-5747-40d3-a118-a5d1e77be7c5",
+"t": "2026-10-15"
+},
+{
+"id": "35ae791f-29bc-4c15-946b-bd8c25ce2276",
+"t": "Andrew's compaction ported to #2597 (d41c7a0298), with the newest entry of each stack kept whole (f8ae6f2b9c)."
+},
+{
+"id": "d3360366-cb0d-47db-b13b-163fcbf15be0",
+"t": "The same newest-entry change on #2635 (032fe3aca6): the latest undo and redo in 0.3 s."
+},
+{
+"id": "08b655bc-5bc7-4fd7-a77c-9432eec5769b",
+"t": "^report(14)'s update, ^ticket(86)"
+},
+{
+"id": "b6436b30-3380-4d71-a6a1-5b751a839a2f",
+"t": "2026-10-15"
+},
+{
+"id": "304fdbd7-f4ea-40d6-8cf4-d83b8272e1f4",
+"t": "Dev left alone, to get the compaction when #2469 merges (Matthew's call)."
+},
+{
+"id": "9a667d61-0a49-4c30-9934-7e8ccee0f17c",
+"t": "^report(14)'s update"
+},
+{
+"id": "fc0727b9-147b-4803-8557-50958a25541d",
+"t": "2026-11-02"
+},
+{
+"id": "7404d433-1b96-40f9-9644-f19e2d0bb6f5",
+"t": "Time: every step is linear in the program; an undo costs about three edits."
+},
+{
+"id": "d2092538-2a1b-428a-93ae-60e064090a29",
+"t": "Two whole-program passes removed on #2635 (394552d5d0, bfa36a6ede), 31 to 46% off at the large sizes."
+},
+{
+"id": "47d56a88-103b-48fc-969b-85c2ae56c9a5",
+"t": "^report(36), ^ticket(665)"
+},
+{
+"id": "83cf62aa-3faf-4ce8-9d3a-15da21b57b0d",
+"t": "2026-11-03"
+},
+{
+"id": "230160a0-d4d3-4be7-8e7a-4581b365a533",
+"t": "The outline's rebuild separated from the rest at each size: an undo is a redo plus a rebuild of the outline, a third of the undo."
+},
+{
+"id": "eb8e9f1c-183a-4ac2-95e0-db76ddfb550b",
+"t": "A redo rebuilds it only when its memo misses."
+},
+{
+"id": "bdf1dd9f-3a4b-407d-a046-356cdcc23efe",
+"t": "this report"
+},
+{
+"id": "aa8747d1-f6ce-4af7-94f4-704f3f734ad4",
+"t": "open"
+},
+{
+"id": "a6816ff5-f83b-4554-b7d9-47999d1000e3",
+"t": "What one undo entry keeps as the program grows; why a restore rebuilds more syntax than an edit; dev's history; the balanced tree."
+},
+{
+"id": "f1ebab43-626b-4299-b0f9-3eb4231729c9",
+"t": "not yet measured, what next"
+},
+{
+"id": "37117795-3394-4145-8ddb-461338beecad",
+"t": "The undo history (History.Model in src/web/app/History.re) is two lists, the undo stack and the redo stack."
+},
+{
+"id": "9fcf4d4b-11db-44e7-b7be-8a13d7c948fb",
+"t": "Before every edit, the page as it was goes onto the undo stack."
+},
+{
+"id": "23fbb2f2-aa30-4a87-a8c2-f275e2b6104f",
+"t": "On #2597 as built, each entry is a whole page model: every slide's editor, with that editor's syntax, statics and layout."
+},
+{
+"id": "c0e8278d-d8f5-47df-b057-7fe04bc4cae0",
+"t": "On Full Body that is about 90 MB per edit, and nothing else keeps it."
+},
+{
+"id": "7cbaeb00-2e90-4b42-b991-fe3a647f61d6",
+"t": "The lists are meant to stop at 250 entries, but they are cut only when the setting cap_undo_stack is on, and Settings.re sets it off."
+},
+{
+"id": "cf275e37-48c6-49f3-967a-a0c5f7b777c9",
+"t": "Figure 1."
+},
+{
+"id": "f0306794-7841-46d7-92a6-322a395d88ea",
+"t": "The live JavaScript heap after 12 slider edits on Full Body, two forced garbage collections after each edit, for five builds (^report(14)'s update, 2026-10-14 and 15)."
+},
+{
+"id": "ee48e50d-610a-4abd-9db5-f9ab31d43931",
+"t": "Under each name: the growth per edit, the slope from the 4th edit to the 12th."
+},
+{
+"id": "120224aa-a7e0-480b-9dbf-d1c2fa665155",
+"t": "Hover a bar for its values."
+},
+{
+"id": "6c28fe91-1c42-4c6d-aa2f-ec2afed8ab99",
+"t": "Build"
+},
+{
+"id": "4bdb1761-4f14-4189-a336-54940270ef01",
+"t": "What it changes"
+},
+{
+"id": "d57a8db2-48e3-4d2e-8778-7dc682560d35",
+"t": "Runs"
+},
+{
+"id": "7e2fe80c-413b-4536-bc38-318be6493c66",
+"t": "Kept after 12 edits, MB"
+},
+{
+"id": "2f461fa3-74c5-493c-b104-29b78423b80e",
+"t": "Growth per edit, edits 4–12, MB"
+},
+{
+"id": "0b4c963c-1822-4c6f-bf5a-7750dd5f0e06",
+"t": "#2597 as built (c4e411f9c2)"
+},
+{
+"id": "df647e94-1eb8-457e-839c-ad09bc69766a",
+"t": "nothing changed"
+},
+{
+"id": "c6982f0c-d10a-44d0-b331-1f8e6f597f1d",
+"t": "1"
+},
+{
+"id": "03c426de-856c-4e05-ae2a-3b7ca04ec56d",
+"t": "1,048"
+},
+{
+"id": "b4a742e0-e6a4-4637-bfc0-e4f2610bb60d",
+"t": "89.0"
+},
+{
+"id": "81be1a04-3fc1-4f77-bd29-773ccc17a433",
+"t": "undo always capped at 2"
+},
+{
+"id": "62737d0d-4141-4edd-bf01-9063304f0d95",
+"t": "History.re cuts the history to 2 states whatever the setting (a probe, not a fix)"
+},
+{
+"id": "1ca804a6-88de-4e22-ae89-fdd4a3a328fd",
+"t": "2"
+},
+{
+"id": "9836f25f-3530-4827-a436-5cf1503bde8b",
+"t": "284 and 284"
+},
+{
+"id": "c18ca4e3-4c84-4a26-9d4c-ab851b3f397e",
+"t": "4.4 and 4.2"
+},
+{
+"id": "52fbd4c2-268c-4169-bac4-aa87ef472058",
+"t": "compaction ported (d41c7a0298)"
+},
+{
+"id": "4b03a1a9-06e5-4c08-a603-158da32a01e6",
+"t": "Andrew Blinn's 6010128b7d, adapted to #2597"
+},
+{
+"id": "1e9d1a1f-5c38-481f-8b3f-31b7c3c4f2eb",
+"t": "1"
+},
+{
+"id": "0f44fc23-fe50-4749-a128-79b72d9c3487",
+"t": "159"
+},
+{
+"id": "b66dc9a3-3471-4191-8d3a-fe8490431bdb",
+"t": "-0.4"
+},
+{
+"id": "d0158cd9-cae5-4e8d-9541-4fba65eaa820",
+"t": "compaction, newest entry whole (f8ae6f2b9c)"
+},
+{
+"id": "abf2e5d1-5336-4728-80f0-aa30ffd6e438",
+"t": "on top of the port: the newest entry of each stack stays whole until the next is pushed"
+},
+{
+"id": "bfdb2f40-d697-4a67-8688-505c271850f5",
+"t": "1"
+},
+{
+"id": "5c15cf6f-ec50-4b9c-b74e-d9161ad925dc",
+"t": "208"
+},
+{
+"id": "7fa80964-bf32-46d0-a3fc-66f04c1f0c71",
+"t": "3.5"
+},
+{
+"id": "4dd02b7f-d065-4398-9a37-1547e15efa2d",
+"t": "#2635 (9fb2bdf067)"
+},
+{
+"id": "67d06435-3572-44b0-9789-c1809acfa006",
+"t": "livelits with modular editors: has Andrew's compaction"
+},
+{
+"id": "b8d261fd-bcf4-44c8-a959-afe3783ce12c",
+"t": "1"
+},
+{
+"id": "157aab0b-5ca8-4e8a-af59-8b918a1c0a13",
+"t": "52"
+},
+{
+"id": "5641cb21-51ec-4cd3-82ca-0e99e09b45c7",
+"t": "1.6"
+},
+{
+"id": "a3939a30-34b3-4df6-b582-71cf7413f18e",
+"t": "The capped build levels off once its history is full, but each of its two entries is still a whole page."
+},
+{
+"id": "4f24abc2-989c-43ec-96d9-7e067be1db17",
+"t": "The compaction keeps no derived data in any entry but the newest, so it levels off at a lower line. #2635, with the same compaction, kept less still; why it is lower than #2597 compacted was not examined."
+},
+{
+"id": "2c64c500-b930-4c48-986b-b517b4547806",
+"t": "Over 30 edits, #2635 rose to 94 MB at the tenth edit and fell back to 46 MB at the eleventh, and again at the 22nd."
+},
+{
+"id": "190a2d6e-3953-42e6-8138-5dbacf9a3816",
+"t": "The likely cause is the tables of values shared with the evaluation worker, which start over at their cap."
+},
+{
+"id": "f595e14f-baa4-49cb-aeac-287a48992cb2",
+"t": "That is not confirmed."
+},
+{
+"id": "97b6a473-62ef-4978-9fcc-5ddcc2b79993",
+"t": "Dev today."
+},
+{
+"id": "7e258620-1162-4da7-a1e8-2897ecb4d5ad",
+"t": "Dev's History.re at f042cced44 (2026-11-02) still keeps whole page models and cuts them only when cap_undo_stack is on, and its default is still off."
+},
+{
+"id": "3959f670-0018-4e7e-9052-3293fa65356d",
+"t": "Dev's growth per edit has not been measured."
+},
+{
+"id": "2ff00dc9-ee1c-497e-8f42-eba18b306f83",
+"t": "Its slides differ from #2597's, so the 90 MB is #2597's figure, not dev's."
+},
+{
+"id": "c51b61ac-44e0-4657-a242-7759520f34d4",
+"t": "^report(14) first ruled out every cache and table it could switch off, each in a build of its own."
+},
+{
+"id": "90b897d9-2225-41fb-923d-d671bb14dc2b",
+"t": "One of those builds was meant to cap the undo history at 2 states."
+},
+{
+"id": "c8cb5888-0843-41e2-9b93-3d67ca800ab9",
+"t": "It changed the 250 in capped_undo_stack_size, but the cut that uses it runs only when the setting is on."
+},
+{
+"id": "11141566-ddf4-4837-8865-a6095fa81f03",
+"t": "So the build kept every state, grew 92 MB per edit like the others, and the history looked innocent."
+},
+{
+"id": "498f2b15-ae4f-4520-86df-62f37253ba1e",
+"t": "When a cap changes nothing, check that its code runs before ruling it out."
+},
+{
+"id": "9f1f1a8a-9f77-4d9b-ad34-b0c78be2e499",
+"t": "Then, in five steps, each one taking a suspect off the list:"
+},
+{
+"id": "80f061b9-3a8d-49eb-adcc-4064a2a0ac7f",
+"t": "Not what the browser holds."
+},
+{
+"id": "bd74e61b-91ab-451d-a560-b11669879763",
+"t": "Over six edits the heap grew from 400 to 900 MB, while the page's event listeners (609), DOM nodes, detached ones included (47,923), observers and timers stayed exactly the same."
+},
+{
+"id": "4b178190-d30c-4a9b-92dd-0262acb7a41f",
+"t": "Not on #2635."
+},
+{
+"id": "b44066ed-9a25-4fa6-ac47-6fa289000453",
+"t": "The same sampled heap profile, over the same four edits, keeps 37.5 MB on #2635, against 390 MB on #2597, and almost none of it in types, statics, terms or layout."
+},
+{
+"id": "42095a07-123a-4e04-b7b2-274fdd4bebd5",
+"t": "A heap snapshot, at last."
+},
+{
+"id": "9d5f4d19-6061-494b-871c-b1f0c6134fff",
+"t": "On this tab the usual tool killed the renderer at once."
+},
+{
+"id": "9c9abb39-6ba9-43a3-bf42-9f45db763a0d",
+"t": "The lead was ValueHash's memo of hashes, a WeakMap of roughly two million entries: a test page with a WeakMap that size never finished its snapshot."
+},
+{
+"id": "868ed77f-6cde-4cdb-992a-4521899bead3",
+"t": "A probe build keeps that memo only within one synchronous run."
+},
+{
+"id": "a4798ba2-e2d3-482b-a7ce-b4051e7b82ea",
+"t": "The tab still grew 68 MB per edit, and a snapshot after six edits completed: 2.3 GB of JSON in 75 seconds."
+},
+{
+"id": "768f2db9-0375-4f72-917c-ea774967bde5",
+"t": "Two snapshots, one session."
+},
+{
+"id": "5b774663-4a15-4a11-9857-bfc214f6a26f",
+"t": "V8 keeps each object's snapshot id for the life of the tab."
+},
+{
+"id": "d59df260-e9d3-4cfd-adad-1821a8ebbe9a",
+"t": "So the objects in a snapshot after edit 6 that a snapshot after edit 3 lacks were made by edits 4 to 6: 12.2 million objects, 257 MB."
+},
+{
+"id": "bc342984-3869-4164-8d2a-e070167d10ca",
+"t": "A dominator tree of the second snapshot (29 million nodes, 4.6 s, computed by a small C program) shows three copies of one 35 MB structure: Full Body's editor with its derived data."
+},
+{
+"id": "e9365317-785b-4d78-8d00-ca90e43bedae",
+"t": "Two hang from the first and second entries of the undo history."
+},
+{
+"id": "a005caf8-54de-424a-85f7-f3191e7a10b8",
+"t": "The third is the one view in the projector view cache, which is replaced, not added to."
+},
+{
+"id": "1b08949e-09fd-44c5-a847-447cde63c771",
+"t": "Confirmed by a build that always cuts the history to 2 states, whatever the setting: 284 MB after 12 edits, against 1,048, in two runs."
+},
+{
+"id": "d79a05de-c2c3-453d-b1e8-c21c1bb1b61e",
+"t": "The fix was already written."
+},
+{
+"id": "d1fcbda7-ce7d-481a-8cef-6c4c3efd3a89",
+"t": "Andrew Blinn had met the same growth on the modular editors, on a much larger program, and fixed it in 6010128b7d (2026-08-26): each page model saved for undo drops its derived data, and the cap always applies."
+},
+{
+"id": "fef83f24-1603-4b8a-bcd9-962be8c7bd0d",
+"t": "That is why #2635, which has #2469 merged in, did not grow."
+},
+{
+"id": "12f26952-637b-4fb5-9aa6-05013bfeac04",
+"t": "On #2635 (History.re at 1d17541aaf), pushing an entry compacts the one below it:"
+},
+{
+"id": "4845bb95-a87f-44a9-ae58-751e34c5f1b1",
+"t": "Dropped: the syntax, replaced by a small shared placeholder marked out of date; the statics; the evaluation states and results."
+},
+{
+"id": "eafa8f86-638b-4b1f-a7d5-37b30bd343bb",
+"t": "Kept: the zippers, the editor's own form of the text and the caret."
+},
+{
+"id": "be601ab2-c822-47be-9389-354e4dca8396",
+"t": "The code's own comment adds that compacted entries still hold frozen typing contexts and the master segments, and that a deep stack of them runs out of memory on large programs."
+},
+{
+"id": "3fc5cd05-8a5f-4229-aedf-c4d01814a37a",
+"t": "That is why the cap of 250 stays."
+},
+{
+"id": "acba7e6c-3388-479e-b391-c5eb3956fe6b",
+"t": "The newest entry of each stack stays whole, and is compacted only when the next one is pushed above it."
+},
+{
+"id": "0dc4b85f-6b5a-4955-b6eb-32bb2c809030",
+"t": "That is at most two whole page models."
+},
+{
+"id": "62219204-1bbe-4947-804c-9334f65f916c",
+"t": "Restoring a compacted entry rebuilds its syntax against the live editor's parse and layout caches (Page.carry_over), which hit for every piece the step did not change."
+},
+{
+"id": "90950f9d-acb5-4b4d-9e4c-41f57d5ab4d4",
+"t": "Statics and results wait for the typing debounce, as after a keystroke."
+},
+{
+"id": "974307f4-0740-401a-a50c-e378078b794e",
+"t": "So a compacted entry is smaller, but not free."
+},
+{
+"id": "4a0e6667-1bde-4507-bd94-18d04140cbf5",
+"t": "How much it keeps as the program grows is next."
+},
+{
+"id": "e209d18d-adc5-40d6-970f-fbaa8dfcace0",
+"t": "Measured 2026-11-03 on #2635 in Node, on GitHub's machines: a chain of n definitions, a 1 typed again and again in the middle one through the app's own loop, and the live heap after a forced collection with 10 and with 100 undo entries."
+},
+{
+"id": "3a01f010-98cc-48c6-9178-632e506b577e",
+"t": "Twice: as the history keeps them, and with each step's whole page kept as well, as a history without the compaction would."
+},
+{
+"id": "94a8fe89-9a91-4dd4-9bee-cf74d7341016",
+"t": "Definitions"
+},
+{
+"id": "da098327-03fd-4592-a484-40244d3e9013",
+"t": "Each entry, as kept"
+},
+{
+"id": "ede1c179-f3c0-4931-9fa4-9ed8ef26cced",
+"t": "Each entry, kept whole"
+},
+{
+"id": "fcfc1967-9bf3-4c79-99c2-09623c675e1e",
+"t": "400"
+},
+{
+"id": "66fd176e-4e2c-49a3-9727-3feedb481516",
+"t": "0.011 MB"
+},
+{
+"id": "c58205f1-92d6-47ae-9e9f-06c4648c7ab9",
+"t": "0.55 MB"
+},
+{
+"id": "cbee9b60-e1c4-4b9c-b704-10f6d6560a83",
+"t": "1,600"
+},
+{
+"id": "7bba263a-6300-4638-816c-534d1aa4ef7d",
+"t": "0.009 MB"
+},
+{
+"id": "5f943890-340e-41a1-b49a-c694358bd511",
+"t": "1.9 MB"
+},
+{
+"id": "ac5e4ed2-0fc5-4074-8fa6-b341c71d140b",
+"t": "6,400"
+},
+{
+"id": "edfcbbc5-3cd2-493b-8c5a-1c6949e7fbab",
+"t": "about 0"
+},
+{
+"id": "24d91b9c-69bf-4add-afd3-d506cf000940",
+"t": "6.9 MB"
+},
+{
+"id": "93b1e725-3318-461c-8510-d41cca0d1d1b",
+"t": "A compacted entry costs almost nothing, at any size."
+},
+{
+"id": "77f265f1-2c48-4bcc-a8d3-fd08015e935d",
+"t": "Consecutive entries share nearly all of what they keep: the zippers are persistent, and an edit makes new only the path to it."
+},
+{
+"id": "42acc070-3162-47d7-a41b-3cff9175f9a2",
+"t": "A whole entry grows with the program, about 1.1 KB a definition, because its derived data is built anew by every edit."
+},
+{
+"id": "de8d799f-83dd-43df-a99e-155fa6ad96b2",
+"t": "The first ten entries cost more as kept (2.6, 6.8 and 26 MB at the three sizes), since the newest entry is whole and the caches fill."
+},
+{
+"id": "ccb612ab-ef84-44ae-a35e-bc5ae1db419d",
+"t": "One run each, a dev build: the probe is test/Test_UndoSpace.re on the branch trial/665-space, run 41695584813."
+},
+{
+"id": "d03a681f-e8b8-44fa-9967-41dfd6e034c3",
+"t": "An example first."
+},
+{
+"id": "5d6833c8-2138-4003-a33b-31860cb4e4d9",
+"t": "Start with a page A, make three edits, to B, C and D, then undo twice and redo once."
+},
+{
+"id": "75bf8680-0050-4f49-9170-10302f74d279",
+"t": "In the table a whole entry is in bold, and a compacted one, its derived data dropped, is plain."
+},
+{
+"id": "edccdd45-00cd-4162-9a61-b65bf8630895",
+"t": "Step"
+},
+{
+"id": "d6efe5e7-2b01-46d2-8136-2a14f3ee85b8",
+"t": "Undo stack, top first"
+},
+{
+"id": "7ac3242b-b875-47ff-8cab-7b37ffd96a58",
+"t": "The page"
+},
+{
+"id": "041596c4-a6d8-4991-9a76-82cfb1fef518",
+"t": "Redo stack, top first"
+},
+{
+"id": "25141aeb-f997-466f-8eb6-ee9ea21b034f",
+"t": "What the step costs"
+},
+{
+"id": "abc0bdaa-3e44-4d5f-8f75-124549f1fb7b",
+"t": "Start"
+},
+{
+"id": "c7f6bddf-2ce2-4268-896f-6938fce4061f",
+"t": "A"
+},
+{
+"id": "aa5f895f-22d2-4216-8b24-ee579eeb3db5",
+"t": "Edit"
+},
+{
+"id": "c0548728-76c9-4f23-bff7-3af360ba71c3",
+"t": "A"
+},
+{
+"id": "f819d328-075f-42ae-86e7-3984c7338bd2",
+"t": "B"
+},
+{
+"id": "3b4104f3-e23d-4cfe-a39c-74e7decd2960",
+"t": "an edit"
+},
+{
+"id": "0ea1cd36-5d28-4067-a9a9-c0a155505cf0",
+"t": "Edit"
+},
+{
+"id": "59732cda-768c-4824-a1a2-18026c607b00",
+"t": "B, A"
+},
+{
+"id": "d5bb57cd-be92-44b2-a30c-370dc471c877",
+"t": "C"
+},
+{
+"id": "91fc7a70-e234-470a-b86e-faaa11617cd3",
+"t": "an edit; A is compacted as B goes on top of it"
+},
+{
+"id": "2083df4b-f1ba-4563-bb7e-5ae1a8e0eb00",
+"t": "Edit"
+},
+{
+"id": "c73c523e-b7d9-403d-8470-e329a24cf67c",
+"t": "C, B, A"
+},
+{
+"id": "97e73cc8-315e-43d7-bad7-64119b4f84e7",
+"t": "D"
+},
+{
+"id": "4e28ad79-47e9-4228-b42c-9a9f08109f88",
+"t": "an edit; B is compacted"
+},
+{
+"id": "5dedc603-919e-4a2d-9105-c310333b1608",
+"t": "Undo"
+},
+{
+"id": "27d7bffe-1f0f-4f6f-9a1b-7a1fcf137737",
+"t": "B, A"
+},
+{
+"id": "d28e1a07-2f69-4515-9a3e-def4d28a2b7a",
+"t": "C"
+},
+{
+"id": "26d79358-6f21-4f65-adaf-66c2edf0aab1",
+"t": "D"
+},
+{
+"id": "54b952f5-5531-4fde-afc9-6f60cea1719f",
+"t": "C was whole: no rebuild"
+},
+{
+"id": "d969cb06-8874-43a5-bae2-05743e76ea13",
+"t": "Undo"
+},
+{
+"id": "341dcef1-47b4-4474-a578-0369104a1e24",
+"t": "A"
+},
+{
+"id": "1f9182a5-1a92-4d2d-b2a2-ef5bcc259cff",
+"t": "B"
+},
+{
+"id": "3bb4d742-a94a-4ad7-89b8-16d2d6fe518e",
+"t": "C, D"
+},
+{
+"id": "6cd8d1ec-efbb-4f5a-a903-154150bca7aa",
+"t": "B was compacted: its syntax is rebuilt; D is compacted"
+},
+{
+"id": "b151efdb-7c71-45e0-b1ad-f00dec914614",
+"t": "Redo"
+},
+{
+"id": "4c7f1e33-bbc5-4632-80e6-1a388c460f2c",
+"t": "B, A"
+},
+{
+"id": "1b128592-e10a-428f-8787-3a5e555869f4",
+"t": "C"
+},
+{
+"id": "14525324-b1e4-4e1a-bd54-81dd5a6bc9c3",
+"t": "D"
+},
+{
+"id": "ea7ca851-4e49-4186-8dff-e57117b2708a",
+"t": "C was whole: no rebuild"
+},
+{
+"id": "8e94a2b6-75c0-4636-9d8f-3f8ed32216e7",
+"t": "The rules behind the table, as History.re on #2635 (243874eecd) applies them:"
+},
+{
+"id": "67a1c8d0-3249-44b7-9cd6-fb5d1fb2dfb7",
+"t": "An edit puts the page as it was onto the undo stack, whole."
+},
+{
+"id": "0d44380e-ca55-4508-96ad-8008198c73b8",
+"t": "The entry that was on top is compacted (compact_head)."
+},
+{
+"id": "2b9fc189-ff79-4278-a469-cd954dd36b8e",
+"t": "The stack is then cut to its newest 250 entries, always: dev's cut runs only when the setting cap_undo_stack is on."
+},
+{
+"id": "b25f8994-e225-4ea7-b7a5-91b86bf874aa",
+"t": "The redo stack is emptied."
+},
+{
+"id": "afc61b10-7392-48b7-832b-85434a81e138",
+"t": "An undo takes the top entry off the undo stack, and it becomes the page (Page.carry_over)."
+},
+{
+"id": "cc1e44fd-58e2-46ec-8858-31b8cd1501e5",
+"t": "The page as it was goes onto the redo stack, whole, and the entry that was on top of the redo stack is compacted."
+},
+{
+"id": "b8777f06-1b36-44d0-8e16-bceb26f2bcf9",
+"t": "A redo is the same, the other way round."
+},
+{
+"id": "a7793a1c-4f80-42b3-94f2-010d2b4af43a",
+"t": "A tentative step, one that can still be taken back, keeps the redo stack it emptied."
+},
+{
+"id": "567c9fcb-d0c7-4e8a-a8ec-345be39182df",
+"t": "Taking the step back puts that stack back."
+},
+{
+"id": "9cebe58d-8d9a-425e-8b4d-e0fec21877ad",
+"t": "Compacting a page (compact) touches only its scratch slides and documentation slides."
+},
+{
+"id": "f418eaaa-3c07-4f60-aec1-6c8b90a4dc1a",
+"t": "Tutorials, exercises and the configuration slide are never compacted."
+},
+{
+"id": "411a03db-f1ec-47d0-892b-a0e08a75e950",
+"t": "In each editor of those slides it:"
+},
+{
+"id": "8e4079d2-321a-4287-ae07-293c9972ac43",
+"t": "keeps the zipper: the editor's text and its caret;"
+},
+{
+"id": "20ebfedd-d4a5-4198-b410-a9d8515e4495",
+"t": "replaces the syntax (its tiles, terms and layout) with a placeholder, a single hole marked out of date."
+},
+{
+"id": "9eee9c2c-ac95-488d-91c2-7b6052f85d30",
+"t": "Each placeholder gets its own empty caches for layout and terms, because restored editors sharing one cache would keep evicting each other's entries;"
+},
+{
+"id": "99c63975-10bc-4989-b7e7-57d31759456b",
+"t": "empties the statics and the evaluation states;"
+},
+{
+"id": "96b7819b-6565-492e-b932-a18efd5bb861",
+"t": "keeps of the result only what autosave keeps, such as the stepper's position or a proof's progress."
+},
+{
+"id": "4ec71801-2b5a-462e-932f-aea052158eb3",
+"t": "The value itself is evaluated again."
+},
+{
+"id": "d489c034-ac4f-49a4-a1d7-44ecfcf7a112",
+"t": "Compacting is cheap: a few new records per editor."
+},
+{
+"id": "3c1ffe5f-81bf-4c84-9cbc-1a692cf099a7",
+"t": "What it frees is the derived data that no other entry holds."
+},
+{
+"id": "ab4c0da6-1ff0-4db7-9f19-6870e83987ce",
+"t": "The work comes later, in a restore."
+},
+{
+"id": "c9b84618-2799-40b9-9b25-9cc5969042bd",
+"t": "Page.carry_over rebuilds the restored page's syntax from its zipper, using the live editors' parse and layout caches, which hit for every piece the step did not change."
+},
+{
+"id": "a1b68f18-b08a-4547-aeee-cc6bf50fef1e",
+"t": "The restored page keeps the live statics and results until the typing debounce analyzes it again, as it would after a keystroke."
+},
+{
+"id": "69043855-b20a-4f63-bfef-e7db37389774",
+"t": "That is why the code counts an undo or a redo as an edit."
+},
+{
+"id": "e53b891b-9ae4-44fb-87be-271a515451de",
+"t": "An entry without its derived data has to rebuild that data when it is restored."
+},
+{
+"id": "bf2acdc1-4122-4a31-997d-951dfcd27261",
+"t": "^report(14)'s update timed an edit, an undo and a redo in the browser on Full Body, five runs per build: seconds from the key press to the picture changing."
+},
+{
+"id": "0347bbd2-1def-4c7b-ad27-cad92e3bdbbd",
+"t": "Build"
+},
+{
+"id": "ad2a1f62-9673-46ff-a687-ed6ebb1099b4",
+"t": "Edit, s"
+},
+{
+"id": "71db3d32-d119-4546-b6b5-224c4df5c085",
+"t": "Undo, s"
+},
+{
+"id": "7aa567d1-52cd-49cd-a3bc-83b3bd770b8f",
+"t": "Redo, s"
+},
+{
+"id": "0e169bd0-3311-46a8-ade6-3e4b19103670",
+"t": "#2597 as built"
+},
+{
+"id": "de1509f4-813e-4e2e-8f27-0f4421390bda",
+"t": "6.7 (6.3–7.2)"
+},
+{
+"id": "02d2ef36-99ea-49c7-9e3a-6eaf6df6b79c",
+"t": "2.6 (2.6–2.6)"
+},
+{
+"id": "f7957f76-1e50-437c-a6f9-bbac9aae9c84",
+"t": "3.0 (2.7–3.1)"
+},
+{
+"id": "256c6122-1bf5-4a44-af78-d108ceecf697",
+"t": "#2597, compaction ported"
+},
+{
+"id": "7a5fe2f6-ab63-4b50-a742-95361d2f7f76",
+"t": "6.9 (6.2–8.4)"
+},
+{
+"id": "363dbdf6-3c3d-4b2b-a0db-7870a9e8f451",
+"t": "5.8 (2.0–5.9)"
+},
+{
+"id": "25d6b87a-7de5-471a-8c0c-b90d2d6ae825",
+"t": "6.1 (6.0–6.5)"
+},
+{
+"id": "8c1a0693-ab62-481d-8d69-3a4add0d6452",
+"t": "#2597, newest entry whole too"
+},
+{
+"id": "b7b55972-ca6f-451f-8736-db55f6cca3ed",
+"t": "6.6 (6.1–7.4)"
+},
+{
+"id": "f81e5cae-57cd-457d-a65f-f7a1623b393f",
+"t": "2.6 (2.5–2.6)"
+},
+{
+"id": "9e4f6fa7-e2f2-4a94-b99c-0e5f45dffb11",
+"t": "3.0 (2.5–3.0)"
+},
+{
+"id": "726e4b74-582d-49d4-b5de-3ae68df8e711",
+"t": "#2635 as it was (653ebc4adf: Andrew's compaction)"
+},
+{
+"id": "05e0be0c-c03f-4db1-a6fc-4f3b3e8980d4",
+"t": "1.2 (1.1–1.4)"
+},
+{
+"id": "677a8e0c-ead4-4542-a37c-89a69e15adc2",
+"t": "3.6 (1.2–3.9)"
+},
+{
+"id": "ddd61455-2eae-44c5-b0b3-9d2c50f08108",
+"t": "3.9 (3.6–4.2)"
+},
+{
+"id": "0a89e16d-e528-406a-8993-6371581deb75",
+"t": "#2635, newest entry whole (032fe3aca6)"
+},
+{
+"id": "7b748366-94b5-42e0-8a3d-83dba5ab9cc5",
+"t": "1.1 (1.1–1.7)"
+},
+{
+"id": "b2e1defa-593d-4c89-b609-d6e34b54736a",
+"t": "0.3 (0.2–0.3)"
+},
+{
+"id": "b987627b-5c0c-457c-b47e-a134bc09446f",
+"t": "0.3 (0.2–0.3)"
+},
+{
+"id": "a1349693-81e1-4c19-a045-7a9d12eb2525",
+"t": "With the compaction alone, every redo on #2597 took about as long as an edit, and half the undos did too."
+},
+{
+"id": "fb4c2d03-bb4a-44c0-a419-55b3a9fb2062",
+"t": "On #2635 a redo took about three edits."
+},
+{
+"id": "fae577c9-8ac4-42f6-8556-636d1901268c",
+"t": "Keeping the newest entry whole gave back the latest undo and redo: on #2635 every one was done within 0.3 s, the check's own polling interval, and the memory kept over 12 edits was the same within about 1 MB."
+},
+{
+"id": "af3e24a4-04f4-4ae3-a52f-052cb6e622ec",
+"t": "On #2597 it cost 49 MB more (208 against 159)."
+},
+{
+"id": "4e0b6457-8bce-4e74-bf8c-2599887e3a24",
+"t": "An undo further back than the newest entry still rebuilds."
+},
+{
+"id": "9a9a7622-9dec-43a0-ba4f-d811f7a5a7c3",
+"t": "Could the history never hold derived data that it later has to drop, or never need to drop it?"
+},
+{
+"id": "70a41e6b-5aa5-43ee-9219-6204e76eac50",
+"t": "The question has two readings, with different answers."
+},
+{
+"id": "82d4a71c-75b9-4852-9f89-86e30849bd57",
+"t": "Push entries already compacted."
+},
+{
+"id": "4b350664-fb8b-4273-a9a9-28e9d9bdbeca",
+"t": "This saves almost nothing, since compacting is a few new records per editor."
+},
+{
+"id": "85bd23ea-1b83-4789-a8f5-e5fd0c9cf8b4",
+"t": "And it loses the one fast path: the newest entry is kept whole so that the latest undo and redo restore without rebuilding."
+},
+{
+"id": "376081ba-ac1f-4ab5-9636-bc84c1c5dd81",
+"t": "With every entry compacted, a redo on #2635 took about three edits (above)."
+},
+{
+"id": "c69d7c3e-e6c4-47c9-991c-1e7ddacbf360",
+"t": "Keep the derived data, shared."
+},
+{
+"id": "869fa045-84c4-4727-8d3c-cf69153ed8af",
+"t": "The real prize is an entry that keeps its derived data at the cost of only what its own edit changed."
+},
+{
+"id": "f2d97553-1060-4184-8918-99caf46b00cf",
+"t": "Then nothing would be compacted, and no restore would rebuild anything."
+},
+{
+"id": "4377d4eb-ff39-44fe-a5a7-4b355e212a2c",
+"t": "The text and caret already do: compacted entries cost almost nothing apiece at any size (above), so consecutive entries share nearly all of what they keep."
+},
+{
+"id": "8165231a-d303-4836-a245-0b3d250fda21",
+"t": "The derived data is where it gets hard:"
+},
+{
+"id": "7a48ad5d-b348-4d3f-a46a-913aaab99755",
+"t": "Whole-program passes build new structure on every edit."
+},
+{
+"id": "069959c3-4785-49c7-a36e-0f0399e33b6c",
+"t": "Rebuilding the top-level term, statics' walk down the chain of definitions, the outline and layout's walk each touch every definition (below)."
+},
+{
+"id": "8541b5e8-9dec-47ac-92c8-62234957eaf1",
+"t": "So what they build is new in every entry, O(n) of it, even after a one-character edit."
+},
+{
+"id": "da615165-76c5-45bd-a284-8632b4562bbd",
+"t": "The caches are changed in place."
+},
+{
+"id": "1af8a3fc-61e1-48a2-9412-dae07d20fcaf",
+"t": "The layout and term caches are hash tables, updated as they are used, so two entries cannot share one."
+},
+{
+"id": "82e25be0-3e87-4e4c-9053-496526691163",
+"t": "That is why compaction gives each restored editor caches of its own."
+},
+{
+"id": "1ed6db92-cbd3-4a36-9063-6babf2214810",
+"t": "Statics may already be close."
+},
+{
+"id": "511a2f74-0765-44db-905e-5eb4c9460186",
+"t": "DefStatics analyzes one definition at a time and keeps the analyses that did not change."
+},
+{
+"id": "33ba7824-306e-4abf-b690-857b36f7be7b",
+"t": "In ^ticket(666)'s probe of 2026-11-03 on Full Body, after a one-number edit, 1 of its 167 top-level definitions had a new analysis."
+},
+{
+"id": "693dd2d9-95fc-4853-b0a4-3df3cf002798",
+"t": "Whether consecutive entries then share the other 166 in memory has not been measured."
+},
+{
+"id": "a66e1ba2-2a1b-4701-af9e-80c7e1a95513",
+"t": "Results come back mostly as new objects."
+},
+{
+"id": "01f78e0b-7c55-4b68-89d2-752232f4feaf",
+"t": "The values the page decodes from the evaluation worker are new objects, except the larger parts it already holds."
+},
+{
+"id": "5647647d-8511-45de-96fb-b246bcf7e474",
+"t": "In the same probe, none of the 192 blocks of Kids' Choice's result came back as the objects decoded the time before, and 60 of Full Body's 137 did."
+},
+{
+"id": "2ab731a0-55b2-4689-9b98-d04fee4acac5",
+"t": "Entries could share results only as far as decoding keeps those identities."
+},
+{
+"id": "6e39e21b-b671-4118-88dc-6df0be1088de",
+"t": "What a compacted entry still holds is shared already."
+},
+{
+"id": "889b091f-c99e-4151-bc89-20f73477b24e",
+"t": "The code's comment names frozen typing contexts and master segments, and a deep stack once ran out of memory on large programs."
+},
+{
+"id": "630ece70-12c8-43ba-a513-63967772f0f1",
+"t": "Measured, a compacted entry adds about 0.01 MB or less, at up to 6,400 definitions (above): whatever it holds, consecutive entries share it."
+},
+{
+"id": "c4cf8f72-611a-4ae5-87a3-cd8ef5910745",
+"t": "The balanced tree of definitions in What next is this idea taken all the way."
+},
+{
+"id": "3e1a2619-fa55-482f-9c2c-210fa10aef08",
+"t": "Each node keeps its own derived summaries, a snapshot is a root that shares every node the edit did not touch, and an undo is a swap of roots, with nothing to compact and nothing to rebuild."
+},
+{
+"id": "cafa3284-7b7b-418a-a37f-0c5be2cb9351",
+"t": "The challenge is that every whole-program pass above would have to work on that tree, one path at a time."
+},
+{
+"id": "648118cc-3552-40c6-99e8-efc521e628d3",
+"t": "^report(36) measured an edit, an undo and a redo against the size of the program, in Node, on #2635 after dev's merge day."
+},
+{
+"id": "7e48bd54-0e34-4ab8-947a-9b2a301c3d22",
+"t": "A program of n definitions, let v0 = 0 in let v1 = v0 + 1 in …, an edit in the middle one, then undos and redos, each through the app's own update loop."
+},
+{
+"id": "0f0ad9b3-19d5-4439-8b50-a5fc827401f5",
+"t": "In short:"
+},
+{
+"id": "8917745f-e314-4511-ba1e-51e3a80a7593",
+"t": "Every step is linear in the program, a slope of 1.10 to 1.16 on a log-log plot from 800 to 6,400 definitions."
+},
+{
+"id": "e1d2cc1d-dd75-4565-b834-064043cd5ce8",
+"t": "At 6,400: an edit 106 ms, an undo 292, a redo 184, and about 78 ms of statics after each."
+},
+{
+"id": "38d89053-29cd-4271-be7d-7e23f24d04ae",
+"t": "The incremental work is constant."
+},
+{
+"id": "d5775bc2-7252-4ff4-9ae6-d0f6ddbec3b9",
+"t": "Whatever n, a step parses 1 or 2 definitions again, measures 1 or 2 chunks of layout and compares 2 definitions' heads in statics."
+},
+{
+"id": "083167ef-456f-4344-9f87-79e04921a07d",
+"t": "What grows is the walks around that work: rebuilding the top-level term (38% at 3,200 definitions), statics' walk down the chain of definitions (20%), the outline (15%, on undo and redo only) and layout's walk (6%)."
+},
+{
+"id": "a04a09a4-f659-4a90-9160-0a253eed1e9c",
+"t": "The undo history itself costs almost nothing in time: an entry is pushed and popped at the head of a list."
+},
+{
+"id": "beadad3f-e257-4e97-89aa-aba590428a3d",
+"t": "Two fixes, now on #2635, took 31 to 46% off at the two largest sizes."
+},
+{
+"id": "912947ea-339d-4572-afd1-14c383be816c",
+"t": "The auto-probe had rebuilt the whole top level's skeleton on every frame (394552d5d0), and completion suggestions were computed after every typed digit (bfa36a6ede)."
+},
+{
+"id": "83a0107c-3a16-4aff-9840-cfaf1685e132",
+"t": "Figures, tables and code are in ^report(36)."
+},
+{
+"id": "bf00efc7-888e-4aa1-a708-22dff2ae5825",
+"t": "What the outline is.Outline.of_source builds the tree of a program's definitions, which the sidebar's code map and the agent's view read."
+},
+{
+"id": "5580d66c-1d54-4f3a-9cbe-82664d0ff308",
+"t": "It came to #2635 with the modular editors, #2469; its first commit is 99b9e25d7d (2026-10-23)."
+},
+{
+"id": "285b1f45-39ea-4579-8242-d1de1c32dec9",
+"t": "Dev has no outline, so on dev an undo does not pay for one."
+},
+{
+"id": "43ac15ae-cda6-4986-957c-4b3e9eba68e6",
+"t": "Why an undo rebuilds it, and a redo mostly does not."
+},
+{
+"id": "60c2df46-1dc9-445b-83cc-6d3e5a26e00c",
+"t": "Restoring an entry schedules a second frame, RealizeView, which asks for the program's outline."
+},
+{
+"id": "63af5d1e-cbda-4924-9a55-62654bf520f9",
+"t": "The outline is memoized on the last four programs, found by the segment's identity and then by Segment.same_program."
+},
+{
+"id": "2ffeff2d-78b7-447a-a5cf-d00d4b8e22cc",
+"t": "An undo restores a program that is not among them, so the outline is built from scratch."
+},
+{
+"id": "a8096058-24a3-493c-a2b1-1a6f55dfe270",
+"t": "Each undo leaves its outline in the memo, so after the probe's four undos it holds the four programs the redos will restore, except the last: the program from after the edits, which no undo built, since in the probe an edit never builds an outline (nothing draws the sidebar)."
+},
+{
+"id": "f768e857-8201-4c48-9ad0-5fd9c5dd12bc",
+"t": "So the first three redos find their outline and the last one rebuilds it."
+},
+{
+"id": "a37cb22b-5c6c-45ee-a42a-96edc4bdeb15",
+"t": "^report(36) noticed that the last redo was slow and could not say why; this is why."
+},
+{
+"id": "054916c2-01b1-40fe-b2e2-65215b1b4904",
+"t": "In the app the sidebar asks for the outline after edits too, which changes which steps pay for it (below)."
+},
+{
+"id": "18c2e926-df1a-483b-a179-55cbd6e8ea90",
+"t": "How it was separated."
+},
+{
+"id": "766e8c59-7fb2-475e-b7f0-b127d85b02f7",
+"t": "From the step times by position, in ^report(36)'s release-build runs after the fixes: an undo's outline is what the undo costs beyond a redo that finds its outline."
+},
+{
+"id": "4ee04860-fbeb-4f1c-82ad-75721730d6dc",
+"t": "And from a profile that tells the kinds apart: the probe again (58dae0b427), with one named function per kind of step, built so the profiler can name each function's source and profiled twice at each size."
+},
+{
+"id": "13d0d1ad-6fb3-4c97-bd39-4d324d84785f",
+"t": "In the profile the outline is 28 to 32% of the undo steps' time and 8 to 10% of the redo steps', the redos' share being their one rebuild in four."
+},
+{
+"id": "01872849-a368-4792-b5ba-0a2f8f7621f8",
+"t": "Figure 2."
+},
+{
+"id": "a83c20cf-1721-48c5-bb01-5c052a3b69ea",
+"t": "An edit, an undo, a redo that finds its outline (the median of the first three) and the last redo, at each size, from ^report(36)'s runs after the fixes."
+},
+{
+"id": "b0a0c5a9-0e40-4b5c-bfd6-59516afb7824",
+"t": "The dashed top of the undo and of the last redo is the outline's rebuild: the undo's time beyond the redo's."
+},
+{
+"id": "a153eb6a-d900-4227-977c-6e5ad25206d2",
+"t": "Each panel has its own scale; the numbers are milliseconds."
+},
+{
+"id": "c0751b2a-07ec-4d13-8ef7-e805c7695bc3",
+"t": "At 6,400 definitions the last redo varied most, from 293 to 469 ms over the three runs."
+},
+{
+"id": "6472fd67-3a63-44ca-a6f7-c84194577f91",
+"t": "definitions"
+},
+{
+"id": "c6117ca4-0233-438e-aa0a-a9f1a268a5e2",
+"t": "an edit"
+},
+{
+"id": "7f04319e-19f1-49f6-85b2-627f38bb4b2b",
+"t": "an undo"
+},
+{
+"id": "557b5de5-1a20-479b-ac96-45503a25bfa9",
+"t": "a redo that finds its outline (the first three)"
+},
+{
+"id": "b2f4183b-cde7-4ade-accc-7d7d8393227d",
+"t": "the last redo"
+},
+{
+"id": "f53ab382-cdd0-4c50-8443-e647c69cf765",
+"t": "the outline: undo minus redo"
+},
+{
+"id": "5d91b0c9-6ff5-42f2-923b-631be92b9fc3",
+"t": "its share of an undo"
+},
+{
+"id": "764dba93-2b24-4cd5-a386-fb5c5831835a",
+"t": "the profile's share of an undo (2 runs)"
+},
+{
+"id": "3fb507df-6fe4-4858-a5e1-0b64a10eed77",
+"t": "a redo that finds its outline, in edits"
+},
+{
+"id": "722f2186-76d1-4c7d-93b8-ccb71fe83872",
+"t": "400"
+},
+{
+"id": "901c125a-7b86-4a00-b434-8cfe837b6c26",
+"t": "10.5"
+},
+{
+"id": "172a273e-c31b-42b5-8c84-1bb2e5c14094",
+"t": "18.5"
+},
+{
+"id": "b8d88e9a-05e3-4514-8d26-eaccbfb8d22d",
+"t": "11"
+},
+{
+"id": "1fa2e185-2763-4b20-a0bb-bf585d96c71e",
+"t": "15"
+},
+{
+"id": "8c2e79de-aa83-4f07-a0ae-d2422be81a09",
+"t": "7.5"
+},
+{
+"id": "f044b84f-0c19-4d20-b32d-93fc2d51812a",
+"t": "41%"
+},
+{
+"id": "a3a97feb-e06d-4207-9bd3-7f064be42d4b",
+"t": "29%"
+},
+{
+"id": "0e3fc33d-edba-4a4d-9177-170523237282",
+"t": "1.0"
+},
+{
+"id": "08feace3-5c84-4e16-a805-d95e0d19d8ba",
+"t": "800"
+},
+{
+"id": "ba8e4dd9-d581-4b5d-bd70-b99cfa89add6",
+"t": "10"
+},
+{
+"id": "6999b75d-6ed8-41aa-87e4-3a23a1845350",
+"t": "30"
+},
+{
+"id": "83dee415-f7f0-41cb-87f3-adf493912d3f",
+"t": "16"
+},
+{
+"id": "6ef828ac-cb57-4b7b-8f9b-3e62715150c9",
+"t": "25"
+},
+{
+"id": "86008bf0-c9b6-4027-8350-832cd1b541a2",
+"t": "13.5"
+},
+{
+"id": "d075b782-19bb-49cd-8c00-2a7e330b4b36",
+"t": "46%"
+},
+{
+"id": "8a8b17b3-9df1-4f42-83ce-8a2b59dcd714",
+"t": "32%"
+},
+{
+"id": "54fa08d7-de96-4eb8-b33a-d305bcd5a3c8",
+"t": "1.6"
+},
+{
+"id": "48373c7e-8481-4d89-b51c-0c5daa5960f0",
+"t": "1,600"
+},
+{
+"id": "c1e56807-575e-4b8a-8ff8-09b35d36741e",
+"t": "22"
+},
+{
+"id": "700852dc-0b95-4efb-9612-1bb370a5788d",
+"t": "61"
+},
+{
+"id": "4859a088-6f70-4a66-b13a-4fa5f8d6b0fd",
+"t": "38"
+},
+{
+"id": "dacd4814-d32b-44de-b3f9-e93b7e19bb4c",
+"t": "63"
+},
+{
+"id": "cb58c183-98ae-448d-a1cb-1989450b86a0",
+"t": "23"
+},
+{
+"id": "d1113afd-d2bc-4de1-a4d5-5bb0d32a4ad1",
+"t": "38%"
+},
+{
+"id": "cb93ab54-fa54-40b0-8624-4fd05248f7b5",
+"t": "30%"
+},
+{
+"id": "225b52f0-07b6-45ae-81e0-e2425703d8b0",
+"t": "1.7"
+},
+{
+"id": "1bc51bdb-a2dd-483a-9534-dca337b96e23",
+"t": "3,200"
+},
+{
+"id": "ee256f38-5f7e-45f2-8e10-30ff0ade30c3",
+"t": "43"
+},
+{
+"id": "42f7e84f-8490-46ba-a53b-d2e47c42ef20",
+"t": "120"
+},
+{
+"id": "4f8319c2-b147-4a59-a0ee-fbec1c9faae0",
+"t": "81"
+},
+{
+"id": "bee9d030-4f89-4f2c-8667-44dc0870419c",
+"t": "121"
+},
+{
+"id": "fcd68086-40df-41b7-9250-3b0cfb1d40f3",
+"t": "39"
+},
+{
+"id": "2521301c-6de2-4db3-b20b-f5eb434c2a5f",
+"t": "32%"
+},
+{
+"id": "123dddfd-22e2-45eb-b12c-121c344f67b8",
+"t": "29%"
+},
+{
+"id": "e05ec8a8-e5a2-45ab-a51e-7957538f43bf",
+"t": "1.9"
+},
+{
+"id": "80cffcdb-cecb-4afd-8b36-2313e595e607",
+"t": "6,400"
+},
+{
+"id": "f90a818f-b7a1-49a6-914b-59dfe029e3da",
+"t": "106"
+},
+{
+"id": "4ebc4a7c-fa27-4219-95c0-c21e63cf1549",
+"t": "292"
+},
+{
+"id": "61a660a2-228d-4831-b998-da7959314721",
+"t": "176"
+},
+{
+"id": "f11b8124-9587-4ffa-b3dc-fd7f8028e935",
+"t": "468"
+},
+{
+"id": "74940e09-4d56-45e3-8773-fc19bd7cba91",
+"t": "116"
+},
+{
+"id": "9e12523f-4d50-4e15-bf16-b6085ae263b7",
+"t": "40%"
+},
+{
+"id": "c3c4dad9-39bd-4f42-996f-aee9e5f1a33d",
+"t": "28%"
+},
+{
+"id": "11e1c595-5fd2-4e31-82cb-1d143c618615",
+"t": "1.7"
+},
+{
+"id": "667fa442-0d3a-432d-91b7-f1670b485d78",
+"t": "Milliseconds per step, medians: an edit and an undo over all 12 steps (3 runs of 4), a redo that finds its outline over the first three of each run (9), the last redo over 3."
+},
+{
+"id": "5cc058f4-911c-4976-ba06-959af6100e72",
+"t": "\"The outline\" is the undo minus the redo that finds its outline."
+},
+{
+"id": "5654d9c5-43cf-4f8f-b43c-521693cf08c4",
+"t": "The profile's share is the outline's part of the undo steps' profiled time: a separate measurement of the same thing, which reads lower, 28 to 32% against 32 to 40% from the timings, perhaps because the profiler drops samples whose stack it cut off."
+},
+{
+"id": "9bbdb9b2-660c-46e2-a1bb-2d844e371760",
+"t": "Read the outline as about a third of an undo."
+},
+{
+"id": "6899ce21-78fd-4c26-8ebe-c9d56b5279b9",
+"t": "An undo is a redo plus the outline."
+},
+{
+"id": "44020e42-2676-4940-afee-cf09f3a0455c",
+"t": "The rebuild is 32 to 40% of an undo from 1,600 definitions up, about 39 ms at 3,200, and it grows with the program like the rest of the step."
+},
+{
+"id": "4edff765-6773-47f0-b076-8d764365a84f",
+"t": "A redo rebuilds it only when its memo misses."
+},
+{
+"id": "dc14ec04-b424-4808-b310-2d726fe44b3f",
+"t": "In the probe that is the last redo, as slow as an undo or slower; in use, it would be any undo or redo to a program the memo no longer holds."
+},
+{
+"id": "fcf0682e-50e4-4176-9bd7-c189b5b5f2d7",
+"t": "Without the outline, a restore still costs 1.7 to 1.9 edits."
+},
+{
+"id": "54e856c5-d6c4-490b-92c3-15d49b532918",
+"t": "In the profile, a redo spends about 1.8 times an edit's time rebuilding the program's syntax (CachedSyntax.mk), 534 against 296 ms of profile at 3,200 definitions: a restore rebuilds it against the live caches."
+},
+{
+"id": "a958ed48-3be4-4c30-bf09-6c3580733529",
+"t": "It is not only the compaction: the newest entry keeps its syntax whole, and ^report(36) found it restores no faster."
+},
+{
+"id": "a546ed69-9b2b-4494-a0b9-a867e396ca6d",
+"t": "Every whole-program pass under it costs 1.8 to 2 times an edit's: the restore rebuilt the syntax twice (below)."
+},
+{
+"id": "295c05ae-cfa9-419a-ab9b-dc646ae05663",
+"t": "The probe draws no view, so nothing asks for the outline after an edit."
+},
+{
+"id": "cb5951f2-19ed-4efa-b73f-1fd1f8770f1a",
+"t": "In the app the sidebar's code map does, whenever it is shown, as it is in the deck's screenshots."
+},
+{
+"id": "19d49787-8c79-4101-b24c-ca443aff7f3c",
+"t": "So the probe was run once more asking for the outline after every step and once before the edits, as the sidebar's view would, timed on its own (UNDO_VIEW_OUTLINE, 5544ca12a3; the dev-profile build without the profiler, one run per size, so read the ratios)."
+},
+{
+"id": "00e7db1f-a24e-401a-929c-672767ef776f",
+"t": "definitions"
+},
+{
+"id": "882b9e7d-6977-487e-99d2-144209bd01d2",
+"t": "an edit, no sidebar"
+},
+{
+"id": "c465b521-7bb8-4f61-b6df-b4f0166b0088",
+"t": "an edit, with the sidebar"
+},
+{
+"id": "62e384a3-46ec-4735-b2a3-85d3903ae8b4",
+"t": "its outline, asked after it"
+},
+{
+"id": "eef868df-ddac-44cf-ba71-989b6ffe3dba",
+"t": "an undo, no sidebar"
+},
+{
+"id": "e603c792-4425-4161-8500-39822ab89645",
+"t": "an undo, with the sidebar (the first three)"
+},
+{
+"id": "b1e7a20c-2ab7-4aba-86c0-52bb618b2f08",
+"t": "a redo, with the sidebar (the first three)"
+},
+{
+"id": "6131342d-832c-4cb2-b13c-f6ca72054542",
+"t": "400"
+},
+{
+"id": "88ffd9f5-1537-4705-89e3-c2f8878ff828",
+"t": "11"
+},
+{
+"id": "fef28353-e444-48c7-875e-c634d271d82d",
+"t": "10"
+},
+{
+"id": "c7649833-14fa-427a-bbff-0eea89f03463",
+"t": "8"
+},
+{
+"id": "11b8a67d-631f-41a2-b023-a7fd4a758e82",
+"t": "19"
+},
+{
+"id": "36a35c24-85b4-4eba-a494-101622c30e4c",
+"t": "12"
+},
+{
+"id": "33916b95-b80e-4c6c-8778-5e0b92e42a17",
+"t": "10"
+},
+{
+"id": "688508e9-3105-42cb-add2-d726a13bac4c",
+"t": "800"
+},
+{
+"id": "a888b637-3dd7-4a4e-bcbc-63df3f74a70a",
+"t": "15"
+},
+{
+"id": "377ca2b8-1f88-4a26-addd-e8d2a637121e",
+"t": "15"
+},
+{
+"id": "450006f3-c9d0-479b-847b-1a68e5e49a68",
+"t": "13.5"
+},
+{
+"id": "f3d4637c-65cc-49f9-9fe6-360a433ec754",
+"t": "35"
+},
+{
+"id": "d4d69607-3c46-440b-a546-079d761d6fef",
+"t": "21"
+},
+{
+"id": "87c2a914-457a-4f49-9d14-206a7559f7c2",
+"t": "21"
+},
+{
+"id": "318fe94c-b5dd-4c26-abbb-c7c9c1dcff18",
+"t": "1,600"
+},
+{
+"id": "5128f4be-dc31-46d2-9435-c881bd10f465",
+"t": "25"
+},
+{
+"id": "406b133c-acfc-4ead-8e6b-59e8bb6d2f22",
+"t": "27"
+},
+{
+"id": "3c0e95e6-ab30-48f3-8b93-0efcf0420230",
+"t": "22"
+},
+{
+"id": "9d94a362-657d-4451-9316-6f0063d7ca6b",
+"t": "66"
+},
+{
+"id": "3cddff07-bc6d-4dd1-804e-508d32fc6cf4",
+"t": "40"
+},
+{
+"id": "7b2430fd-aff0-4880-bea5-bad4b2f84770",
+"t": "38"
+},
+{
+"id": "9a3d0c80-0d98-4113-93a0-0459f6fc8015",
+"t": "3,200"
+},
+{
+"id": "58c2bc10-4a34-4d2e-9378-d6ea592bd742",
+"t": "47"
+},
+{
+"id": "951c8a3b-20c2-4b27-935d-02c8b5d05cff",
+"t": "51"
+},
+{
+"id": "c32a8edd-be3f-422f-bbfd-a7d36c418598",
+"t": "44"
+},
+{
+"id": "8c98a6fa-45fd-44a2-88ed-819bc2d91e0f",
+"t": "129"
+},
+{
+"id": "0f868b2b-6b56-4dc7-8015-ee6d7b643019",
+"t": "89"
+},
+{
+"id": "f98f16b9-5293-49ac-9ae6-c50993678630",
+"t": "90"
+},
+{
+"id": "fa2f1fcf-7b19-4c8b-ba70-0b6a937f5db3",
+"t": "6,400"
+},
+{
+"id": "f440c90a-fc23-48de-adfa-a80ff55ea749",
+"t": "115"
+},
+{
+"id": "adede8c6-85b7-4bb6-96a2-9cc90017a961",
+"t": "113"
+},
+{
+"id": "5ce8fb40-3fef-47db-9727-efdf430b76e1",
+"t": "84"
+},
+{
+"id": "cb658e9c-ade6-4913-a40b-400ac0a7bdad",
+"t": "330"
+},
+{
+"id": "11fc6ffa-2611-421f-a53b-2260ad273af8",
+"t": "178"
+},
+{
+"id": "109a532f-2552-400e-8196-926fac7474b0",
+"t": "194"
+},
+{
+"id": "8a6d4286-e36f-4045-84ba-7daefb0f0e26",
+"t": "Milliseconds, medians: edits 2 to 4 (the first edit of a run is slower), undos and redos 1 to 3."
+},
+{
+"id": "8471669a-66f4-4719-a29b-eb559bb23ac0",
+"t": "Each edit rebuilds the outline, about as much again as the edit itself: 44 ms after an edit of 51 at 3,200 definitions, 84 after 113 at 6,400."
+},
+{
+"id": "fa06e733-787c-4131-a13c-b3071c3ded51",
+"t": "The edit changed the program, so the memo misses."
+},
+{
+"id": "ab10ed34-844b-4bd3-b922-8c0fae588240",
+"t": "Then an undo finds its outline, since the edits left it in the memo, and costs what a redo does: 89 and 90 ms at 3,200."
+},
+{
+"id": "7f213fba-cbdb-4604-a94b-a562800d4fca",
+"t": "The fourth undo, to the program before the edits, is out of the memo's four and rebuilds it."
+},
+{
+"id": "6a2d7468-3d5f-4235-a7d3-04bc8aabf363",
+"t": "So the outline is a cost of every step that changes the program, on the edit when the sidebar shows it and on the undo when it does not."
+},
+{
+"id": "7c2864f2-bc9e-4645-9292-440f3210d4dd",
+"t": "Making the outline's build touch only what changed would take it off both."
+},
+{
+"id": "9edf14be-b519-4d23-b597-ea22de59b3f7",
+"t": "Today its top level walks every definition: Outline.level visits each span of the top level, reusing the entries below an unchanged one."
+},
+{
+"id": "35ae0622-0d68-42f0-9962-fce75534c271",
+"t": "Found."
+},
+{
+"id": "def2bc7c-51df-4ad2-bdf1-936b76673e5b",
+"t": "The probe read PerfTimer's editor-syntax total in every frame (ab7dfd0188)."
+},
+{
+"id": "d9593681-d7fd-4d83-8e41-503f7a8ae955",
+"t": "An edit is one frame with one syntax pass, about 40 ms at 3,200 definitions."
+},
+{
+"id": "59c97946-b192-4eb4-aa3d-6a0867645222",
+"t": "An undo or a redo is two frames, and each ran a full pass of about the same cost."
+},
+{
+"id": "90775a6b-cf71-40c4-bb49-d8f45776501b",
+"t": "The second frame is RealizeView, which the restore schedules."
+},
+{
+"id": "a3aa1818-3b9e-4b9c-9dc1-6f85573a796b",
+"t": "It returned through Updated.return, whose is_edit defaults to true, so its calculate marked the restored program's syntax out of date and rebuilt it again."
+},
+{
+"id": "6af200b0-8510-46ec-95e6-d45dd0ceffd9",
+"t": "The probe's own counts said so all along: a restore parsed 2 definitions in full and measured 2 chunks, an edit 1 and 1."
+},
+{
+"id": "9a3de135-0e3b-46a2-9e39-56ae3583d1af",
+"t": "The fix (ed4d484671; on #2635's head as 9df1b2601e, pushed for CI to the branch trial/665-realize-not-edit, not to #2635): realizing the view counts as an edit only if it opened or closed a cell, that is, only if it changed the program."
+},
+{
+"id": "9310030d-24ec-4d17-bdaa-ccb199d62e91",
+"t": "definitions"
+},
+{
+"id": "84171937-1778-419c-b87a-81dd1476abb1",
+"t": "an edit"
+},
+{
+"id": "ff1446cf-fe0a-4842-b766-e71632b6ccf0",
+"t": "an undo, before"
+},
+{
+"id": "a731d7fb-43db-420b-8294-84cdd9198f11",
+"t": "after"
+},
+{
+"id": "a9f5f12e-c10b-4097-81e1-2a7ccf9efdf9",
+"t": "a redo, before"
+},
+{
+"id": "a3a78f34-760a-45af-bff8-260546307d1d",
+"t": "after"
+},
+{
+"id": "f71d53f0-bc4a-472c-b343-bd10fc7223ab",
+"t": "syntax passes in an undo, before"
+},
+{
+"id": "08676103-f615-4511-894e-eb668993ce35",
+"t": "after"
+},
+{
+"id": "7622496d-bc3f-440e-b4e6-a04a6ee0d63c",
+"t": "1,600"
+},
+{
+"id": "99386828-f10e-411f-98a2-006ef6697554",
+"t": "28"
+},
+{
+"id": "9e9b9e45-ed67-47d8-ae06-2f565a8849ca",
+"t": "69"
+},
+{
+"id": "f36d768d-3d71-4147-8043-a28e18c355db",
+"t": "50"
+},
+{
+"id": "8b890449-0ec4-4de1-8be5-a16a02a99059",
+"t": "44"
+},
+{
+"id": "40d550e9-ba46-4fd2-b96e-d37dc1b3fca0",
+"t": "22"
+},
+{
+"id": "36319120-4725-4509-8127-b0fb032c7550",
+"t": "2"
+},
+{
+"id": "d5f6e7a7-edde-4d69-9ba1-822292563285",
+"t": "1"
+},
+{
+"id": "61704814-f325-4319-815f-9f88c4dd947a",
+"t": "3,200"
+},
+{
+"id": "0d9330d9-0ef1-4351-8979-4ce535ce8039",
+"t": "46"
+},
+{
+"id": "bf3359e7-d584-4533-9b4a-3d2afbdee23e",
+"t": "141"
+},
+{
+"id": "709581f3-034a-4714-8d52-273627ab6b3b",
+"t": "84"
+},
+{
+"id": "2d57a759-60da-43a6-998d-888c5b874f6c",
+"t": "96"
+},
+{
+"id": "8c1345ae-766d-409e-8602-e8d40e9bf892",
+"t": "41"
+},
+{
+"id": "6bac6063-8d56-4850-9463-e3d1f3c881e8",
+"t": "2"
+},
+{
+"id": "a3365ba4-2041-40c0-916b-3a85321e9973",
+"t": "1"
+},
+{
+"id": "413d4235-b05d-44ee-b6e2-74ce4d1d74b8",
+"t": "6,400"
+},
+{
+"id": "b3b30033-0cd9-460a-9e80-e4d9cf2e21b8",
+"t": "148"
+},
+{
+"id": "6c745e8b-b04b-4361-aca5-1d1ef9e9a51e",
+"t": "263"
+},
+{
+"id": "6a5cfac8-8015-47cb-b0e2-cc1584cfb8d7",
+"t": "184"
+},
+{
+"id": "04dcac15-8559-45e7-9c41-44e46ab6d7f0",
+"t": "182"
+},
+{
+"id": "a9bdc9d6-7caf-4708-8211-6d63d65259eb",
+"t": "96"
+},
+{
+"id": "2cab7356-bd6d-4708-a61d-52a9b3d93709",
+"t": "2"
+},
+{
+"id": "f28c962a-e2ae-44bf-b140-dc4bdfc67962",
+"t": "1"
+},
+{
+"id": "225e034a-a2c2-4b18-ab4a-139b90bd49a2",
+"t": "Milliseconds per step, medians of one run of 4 per size and build, the dev-profile build in one session: every size before, then every size after."
+},
+{
+"id": "431a8f79-77ed-4337-b835-d63e9bdc4888",
+"t": "The edit column is after; an edit is unchanged by the fix."
+},
+{
+"id": "dd96e764-27bc-4b5e-8aac-2ffe5444b68f",
+"t": "\"Syntax passes\" counts the frames of an undo that spent a millisecond or more rebuilding syntax."
+},
+{
+"id": "39845d8e-ab1a-4508-80bb-6c9f74db584b",
+"t": "An undo: 40% off at 3,200 definitions (141 to 84 ms) and 30% at 6,400 (263 to 184)."
+},
+{
+"id": "bd0bc0b1-2a18-4147-b274-0d2f97235a80",
+"t": "It is now an edit plus the outline."
+},
+{
+"id": "b0fcc047-b4d1-4db0-971c-1b0a648bc8f6",
+"t": "A redo: 57% off (96 to 41 ms at 3,200), now what an edit costs."
+},
+{
+"id": "4566c787-6a8f-4018-b2bd-57c07e8e9496",
+"t": "A restore now parses 1 definition and measures 1 chunk, like an edit, and the second frame does no syntax work."
+},
+{
+"id": "c984e44a-4b20-4f63-b099-5d78ba4bffa2",
+"t": "Checked locally, before and after: the test groups that touch undo, the outline and realizing the view all pass (Undo 11, OpenMember 6, UndoCaches 5, UndoStatics 3, ProbePersist 5, OutlineRename 15, OutlineText 47, StackFocus 14)."
+},
+{
+"id": "80702d51-3532-4954-9284-756d441b71dd",
+"t": "Dev has no RealizeView; #2469 has the same code."
+},
+{
+"id": "911d1be5-e9df-48bd-b2f8-cc754f0f499b",
+"t": "Dev's growth per edit, on its own slides, today."
+},
+{
+"id": "55c0111d-f6ff-4d45-9599-8035d63e2317",
+"t": "The sidebar's own cost beyond its outline: drawing its rows."
+},
+{
+"id": "6ba3f5da-cad6-42c5-8ea8-cb889fecb1fa",
+"t": "The probe times only the outline it reads."
+},
+{
+"id": "b686de18-b3d6-470c-976f-757187796b14",
+"t": "An undo in the browser with evaluation and drawing: Node runs no worker and builds no view or DOM."
+},
+{
+"id": "7b8efed4-83b9-4311-b78a-fa6ad84746d7",
+"t": "Sharing across the worker boundary, which an undo also crosses when it re-evaluates (^ticket(666))."
+},
+{
+"id": "f2bad4ac-23db-4723-abc5-e396d5cf8e91",
+"t": "Make the outline's build touch only the definitions that changed, so that neither an edit with the sidebar shown nor an undo pays a walk of every definition: about 44 ms per edit and 39 per undo at 3,200 definitions."
+},
+{
+"id": "3a3eac91-cefc-4ecf-9990-2a82f794a2e5",
+"t": "A cheaper first step for undo alone: keep the outline with its undo entry."
+},
+{
+"id": "e45bc4d6-163e-4895-9173-6c46921a156f",
+"t": "Put the fix for the second syntax pass on #2635 (9df1b2601e), once its CI is green, and measure an undo again in the browser."
+},
+{
+"id": "aa53fd4b-ed35-4c42-8c5d-46ce3d684431",
+"t": "Decide dev: a small PR with the compaction and an always-on cap now, or wait for #2469 to bring them (the 2026-10-15 call was to wait)."
+},
+{
+"id": "eee43e07-f8b5-45d4-b535-49007bbfe399",
+"t": "Try the top level as a balanced tree of definitions (^report(36)'s Figure 5)."
+},
+{
+"id": "a483d2e3-8be4-4025-9939-662f8d0b7b4f",
+"t": "A snapshot of a persistent tree is its root: it shares every node the edit did not touch, so an entry would keep O(log n) new nodes, and an undo could be a swap of roots, with its derived data kept."
+},
+{
+"id": "38edd6e9-9ec6-4c19-925b-4b2c8ce35ede",
+"t": "Time an edit and an undo in the browser on Full Body, with evaluation and drawing."
+},
+{
+"id": "3a090440-9ddc-41fe-b16a-b93309902680",
+"t": "Dev's undo history still keeps every edit's whole editor state."
+},
+{
+"id": "ff42d7a9-e86d-45bf-9e61-e321ca28e6f5",
+"t": "Should dev get the compaction now, or with #2469?"
+},
+{
+"id": "fa400ad7-77aa-4ab9-836d-b300f93f7035",
+"t": "Should the outline be kept with each undo entry, or found again by the restored program's identity?"
+},
+{
+"id": "95557f16-81d1-4e2e-aa37-ea989303919f",
+"t": "It is a third of an undo."
+},
+{
+"id": "e4565014-5af1-4fe0-b708-678cebf37453",
+"t": "Is the balanced tree of definitions the direction for both costs, time per step and space per entry?"
+},
+{
+"id": "6c5f8b86-b09e-499c-836a-0662da2c3030",
+"t": "Could undo entries keep their derived data, shared, at the cost of what each edit changed, so that nothing is compacted (the open question)?"
+},
+{
+"id": "1b011aeb-82a1-4d1b-b799-1fe3edf7376b",
+"t": "What would each whole-program pass need for that?"
+},
+{
+"id": "17420d64-68a8-4353-a173-1631b95243ec",
+"t": "The agenda's item for this is ^report(37), Undo in O(log n)?"
+},
+{
+"id": "b77d93b1-5655-4b29-9733-0f6428fa7652",
+"t": "Space is ^report(14)'s update, measured 2026-10-14 and 15 in Chromium 155 on Full Body: 12 slider edits per run, two forced garbage collections after each, then the page's live JavaScript heap."
+},
+{
+"id": "5a1e1486-b2eb-4746-a68d-22bca48f2019",
+"t": "The times in the price table are from the same update's undo check, five runs per build, read by a DevTools-protocol driver."
+},
+{
+"id": "57fcab8c-320e-4a89-a0bd-6018701a5ba6",
+"t": "Both are copied into 038/data/space.json; the update's own data is in 014/data/update-2026-10-14/."
+},
+{
+"id": "32a1729e-41e9-4f43-89e4-e39e29e392fb",
+"t": "Time is ^report(36)'s probe, 2026-11-02: medians of 12 steps, 3 runs per build, release build, Node 22.23 on a laptop (Intel Core i7-1370P, Linux)."
+},
+{
+"id": "c961a181-43e1-4978-b272-2d26d7e54e27",
+"t": "Read from 036/data/steps.json."
+},
+{
+"id": "3df1f2c0-c871-4718-b85c-ab6645756357",
+"t": "The outline's part is new, 2026-11-03."
+},
+{
+"id": "1f091ae8-029a-4688-8a13-65a70c4c2acd",
+"t": "From ^report(36)'s step times by position in each run of four (its 036/data/steps.json, the release build after the fixes)."
+},
+{
+"id": "80a66a69-0bf7-4305-a975-c2f5b36607c2",
+"t": "And from profiles: the probe at 58dae0b427 (d06473240f, which is #2635 at 2cab658ef1 with the probe and the two fixes, plus one named sampler per kind of step and the statics refresh as a function of its own), built in js_of_ocaml's dev profile so that its source markers name each function, run under node --cpu-prof at a 200 µs interval, 2 runs per size, 07:48 to 07:53 MST, on the same laptop with nice and a 64 MB stack under a 256 MB system stack."
+},
+{
+"id": "32330061-8893-493e-b194-d9c02d49b1ac",
+"t": "038/drivers/kinds.py sums each kind's step time, not its refresh, and the part under Outline.of_source (Outline.re:290)."
+},
+{
+"id": "4d851e59-68ea-4b6b-859d-b03c9ba95a63",
+"t": "Node's profiler keeps about 255 frames of a stack, so a sample whose sampler frame was cut off is not counted: the shares within a kind are read, not totals across kinds."
+},
+{
+"id": "e9939bec-6e63-4ca4-a2bc-aea182062857",
+"t": "An earlier profile of the same probe, without named samplers (07:23, data/outline_split.json), could not tell an undo from a redo; the first version of this report spread its outline time evenly over both, which was wrong."
+},
+{
+"id": "fb953c85-60b3-4765-8c28-67cea0308ffa",
+"t": "The data: in this page (script#report-data) and as files in 038/data/: the space readings, the outline split per run with each run's raw output (runs/)."
+},
+{
+"id": "c562525c-4a60-4b83-b145-12b95bfaf5e8",
+"t": "The profiles themselves (about 30 MB each) are not kept."
+},
+{
+"id": "9da2a05c-7916-45e5-8d1c-367ec13c83cc",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "42fdf243-a106-4efb-aeaf-65f84e2bf078",
+"t": "The same, with any raw files that survive, is in 038/data/."
+},
+{
+"id": "5bf2a75d-64a4-40e4-a05f-0ddba338273f",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "8ad93447-6469-48be-a42a-e99b33744712",
+"t": "In the same line of work (the editor’s speed, and the PRs for it), after this report: ^report(48), ^report(53) and ^report(58)."
+},
+{
+"id": "e5a30ba2-8f9d-473a-a245-4ff423b4b2c1",
+"t": "The costs this line measured were not cut one at a time in the end: Hazel was compiled instead. hazel-jit ran livelits’ views and then whole slides (^report(45), ^report(50), ^report(52)), gave the interpreter’s answers (^report(54)), and is now hazelgrove/hazel#2859 for dev (^report(65)), on top of #2873, Hazel’s arrays, cells and actions (^report(74)), with #2857, the npm package, on top of it."
+},
+{
+"id": "980a3159-4716-4c26-a878-8c26715cce7f",
+"t": "Where the work goes on: whole programs moved into Hazel and compiled, Gnome world first (^report(75) to ^report(78))."
+},
+{
+"id": "14303cfe-8a6a-4151-be98-ece1adbe21c7",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

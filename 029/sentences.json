@@ -1,0 +1,4790 @@
+[
+{
+"id": "a6010015-58fd-4096-a3eb-6c26ac771d71",
+"t": "Matthew, on ^report(27)'s Figure 1: seems to say that Hazel and Fumola are less than 3x apart in this situation."
+},
+{
+"id": "84563d11-a946-41e5-b47a-0f9a55f5e38d",
+"t": "How would you attribute the difference in performance?"
+},
+{
+"id": "0c816f21-6aea-4004-ad9c-100e398af5fa",
+"t": "Is it Wasm vs JS -- or more than that?"
+},
+{
+"id": "dfb477c5-df26-4b62-8f47-13e6b62c6e1d",
+"t": "Both use a small-step evaluation system, for a language with purely-functional, higher order data."
+},
+{
+"id": "541da6fe-508c-43cf-bc8c-8f43f1a8b05b",
+"t": "Let's draft a report WIP --- looking more into the contrast and how it shows up with actual analysis of each system, while running the same programs."
+},
+{
+"id": "824c435d-0ac5-4fba-941d-8dd2671ec6d7",
+"t": "Eight small programs, written the same way in both languages, timed, step-counted and profiled (^ticket(545))."
+},
+{
+"id": "16536b42-9537-4379-a050-56db79032989",
+"t": "Short answers."
+},
+{
+"id": "48b9f9d3-1bbe-4d9d-adc8-080ef90ebbca",
+"t": "More than wasm against js."
+},
+{
+"id": "d677e2d0-1efd-40bd-8148-bca15b69304d",
+"t": "The first three are the causes, each measured below; the last two are where the target and the boundary come in."
+},
+{
+"id": "564be1c4-cdac-40a8-a9c2-622696d9e91a",
+"t": "Hazel takes fewer steps, and each costs far more."
+},
+{
+"id": "86c58a9b-6578-417a-869f-aeb600591ce3",
+"t": "For the same loop, Hazel's evaluator makes about half as many passes as Fumola's machine takes steps (14,009 against 27,025 for count(1000)): Fumola's steps are finer."
+},
+{
+"id": "62fe7d1e-228e-44b0-a0e9-06ead4939838",
+"t": "But a Hazel pass costs about 2.6 µs and a Fumola step about 0.13 µs, some 20 times as much."
+},
+{
+"id": "90550e33-669e-446f-87bd-da75260b76e0",
+"t": "Net, Fumola is 10x faster on the loop and 6.5x on calls."
+},
+{
+"id": "375345ba-ff1c-47c4-afae-ed46ab540fa8",
+"t": "A Hazel step pays for the editor around it."
+},
+{
+"id": "278ce8f8-e46e-40b3-b448-8f6b1881fb80",
+"t": "Every term the evaluator visits, values included, goes through five stages: state merging, a reuse check, probe sampling, recording effects, then the rule itself."
+},
+{
+"id": "7028b9ab-389a-443c-9bbf-399210fdd112",
+"t": "On the loop, the rule is 7% of the time; garbage collection is 36%, and the stages and their trampolines 37%."
+},
+{
+"id": "82f211b8-0cd7-4bcf-b06f-386f7b5f8d29",
+"t": "Fumola's machine keeps values apart from syntax and steps a continuation: one match, no stages."
+},
+{
+"id": "5b8c7dad-6981-4402-b570-f1eeb0eb69b0",
+"t": "On lists, Hazel's costs grow with the list, so the gap does too."
+},
+{
+"id": "e07dca6c-013b-42e1-a21f-2649db028951",
+"t": "Two causes, both found here:"
+},
+{
+"id": "bff6d414-a9f9-460d-99aa-c87735380a81",
+"t": "A function handed to JS carries its captured values as text."
+},
+{
+"id": "e24232aa-b555-4b09-b9c4-ed638a5f239b",
+"t": "When Hazel's JS library returns a function, it writes the function's environment into its body (finish: Substitution.in_exp), so a list the function holds becomes a list literal inside it, evaluated again, element by element, at every call: 0.234, 1.14 and 3.94 ms for lists of 100, 1,000 and 3,000, where Fumola's stays at about 0.291 ms."
+},
+{
+"id": "ec69d79c-3275-4cd0-a5ef-cd7d8cd9366e",
+"t": "Called from inside Hazel, the same function costs 27 passes at every size: Hazel's evaluator holds values in O(1); its library does not."
+},
+{
+"id": "aa86bbef-b74f-4374-be1c-5c432c8e858a",
+"t": "This is what holding the world cost in ^report(27), and what ^ticket(540) was chasing."
+},
+{
+"id": "5cb7a676-f6d9-4569-8884-92478248872e",
+"t": "A list loop is quadratic."
+},
+{
+"id": "3bae705c-5461-44b0-91a8-43f5744305ab",
+"t": "Each iteration that passes the growing list on pushes its type, [Int], over every element again, minting a fresh id for each part and then keeping none of them."
+},
+{
+"id": "4f08386f-1f98-4e4c-85f3-53dd03266972",
+"t": "Building and summing 3,000 numbers: 4,591 ms in Hazel, 24.7 ms in Fumola, 186x."
+},
+{
+"id": "7351d0fb-2659-491b-ba36-e4bb4beda960",
+"t": "Where js does show, it is in Hazel's ids."
+},
+{
+"id": "d9727040-4f3e-4683-afda-ab97359c8e7a",
+"t": "A fresh id is a UUID written into 16 bytes, and js_of_ocaml turns bytes into a JS string by hand: about three quarters of minting an id, and 46% of the list loop's time."
+},
+{
+"id": "f11654c3-61f0-471d-b8f5-03f0bcd88d20",
+"t": "A native build would copy 16 bytes."
+},
+{
+"id": "c04109b0-de87-4f1a-bbe7-c79b3b2e586b",
+"t": "Wasm costs Fumola 1.2x to 1.5x against its native build on the same runner."
+},
+{
+"id": "d4d26dbf-38a6-4277-8908-a1ad13b06ccd",
+"t": "Hazel's boundary is the cheaper one."
+},
+{
+"id": "0bb71d87-e250-4fba-b703-4963aa5944e2",
+"t": "Passing in 3,000 numbers from JS costs Hazel 0.931 ms; Fumola, which takes only source text, parses them in 5.65 ms."
+},
+{
+"id": "41c47237-efcb-4675-b0c8-761883ca6bfe",
+"t": "For ^report(27)'s map of 4,096 cells: 80.3 ms in Hazel, most of Fumola's 148."
+},
+{
+"id": "9f59add4-8544-4048-9bce-ffb80f2969b2",
+"t": "a loop: count(n) counts down to zero"
+},
+{
+"id": "f07bc055-3cca-4e19-aa22-cc9b871a28f6",
+"t": "calls: fib(n), doubly recursive"
+},
+{
+"id": "2e11db56-030d-4f9c-a2ac-39727d972cd0",
+"t": "a list built by an accumulator, then summed"
+},
+{
+"id": "aea33578-70f1-4005-b956-7362e5e06875",
+"t": "a list built, a closure mapped over it, its length"
+},
+{
+"id": "ed4b5d15-d794-471d-863b-3b748cd605cc",
+"t": "a held list of n, referred to once: let u = held in k"
+},
+{
+"id": "727cda4a-ac60-4712-a7e1-26f2499ef268",
+"t": "a held list of n, walked: len(held)"
+},
+{
+"id": "94919fd8-54c0-4f26-b105-25bc53e75048",
+"t": "a held list of n, not touched: k"
+},
+{
+"id": "3ba26505-f8e7-4569-b2bc-be65cfd2c2dc",
+"t": "a list of n passed in from JS and ignored: the boundary"
+},
+{
+"id": "8f1d71a1-8031-4aff-8707-c423a1f2fe67",
+"t": "Figure 1. ms per call against n, both scales logarithmic, one panel per program."
+},
+{
+"id": "1d452b1d-0558-4736-b329-0e0639fea8d5",
+"t": "On one GitHub runner, the mean of 3 rounds."
+},
+{
+"id": "bffbcf95-4348-4bac-8235-8cd86aa8f0db",
+"t": "Where the lines stay parallel the gap is a constant factor; where Hazel's climbs faster (sumbuild, mapinc, h_ref) it is growing with the data. skip is the only one Hazel wins."
+},
+{
+"id": "a10dee17-a525-4212-a0a6-cb0befb0b195",
+"t": "Each written the way the other language would, as near as the two allow: recursion over numbers, and lists built from pairs (Hazel's ::, Fumola's ?(x, rest), since Fumola's [...] are arrays)."
+},
+{
+"id": "ea2ce8e9-afc3-4684-84e0-d67145d9d8cb",
+"t": "No type annotations in either; Hazel infers and inserts its own."
+},
+{
+"id": "3925e274-16ec-4b6e-8dea-8a33be5a0025",
+"t": "A held list is built once, outside the call, and captured: in Hazel by a closure, in Fumola by a top-level binding."
+},
+{
+"id": "3761233a-b965-4929-bdd4-52c7d4006dde",
+"t": "Every call's answer is checked."
+},
+{
+"id": "b541a68c-c21e-4b07-9e1f-9068e4c028af",
+"t": "and, for a held list of n, one text:"
+},
+{
+"id": "1b7c08bc-e836-4051-8bf5-75c72cfe0d0b",
+"t": "Fumola counts its steps in every answer."
+},
+{
+"id": "2fca6118-5912-4717-a525-c67125aca318",
+"t": "Hazel's count came from a measuring build (trial/r25-stats: the best build, with a counter in the evaluator) that tallies every pass of the evaluator by the kind of step it took, or none when the term was already final."
+},
+{
+"id": "76734e1f-5494-4c73-b7d9-12def5bfbb80",
+"t": "Times are from the best build without the counter, on the laptop."
+},
+{
+"id": "0ac40474-4c61-4c43-a94b-421f474e5e69",
+"t": "program"
+},
+{
+"id": "2edb3a39-cbdc-43c6-b2d7-d613b5454af7",
+"t": "n"
+},
+{
+"id": "25fe1760-30a6-40e3-b488-63533db64748",
+"t": "Hazel ms"
+},
+{
+"id": "c33dec0d-8a0d-4a1f-ad3e-ae5160a36213",
+"t": "Fumola ms"
+},
+{
+"id": "35ef3ad4-c451-41f9-ac58-47f7db7a69f2",
+"t": "Hazel / Fumola"
+},
+{
+"id": "db465457-805a-406a-a368-4a469db03957",
+"t": "Hazel passes"
+},
+{
+"id": "c87695f4-2f3b-4736-9a30-d11c7a2ea40a",
+"t": "Hazel steps"
+},
+{
+"id": "8f631e08-6e23-4e73-93f8-6fe17cf6c331",
+"t": "Fumola steps"
+},
+{
+"id": "c876f7fc-04b2-41bd-a0da-dd9a6a5a83dd",
+"t": "Hazel µs a pass"
+},
+{
+"id": "5a70a8f4-e148-4158-a942-eb084801d4e1",
+"t": "Fumola µs a step"
+},
+{
+"id": "29d989b1-8cb2-41f5-a443-93fd096a7e24",
+"t": "count"
+},
+{
+"id": "c2faa783-ad7e-4a7a-a1b9-90f21bc2001c",
+"t": "100"
+},
+{
+"id": "19b16c8c-3f43-4f21-9d19-ffbcf9dd9e11",
+"t": "2.64"
+},
+{
+"id": "78ab94df-6b9a-4df3-9cee-8500290cfbc6",
+"t": "1.09"
+},
+{
+"id": "96d08961-488f-4a82-9463-93a613ee26f2",
+"t": "2.4x"
+},
+{
+"id": "a66bf836-4c28-4195-9d46-de175578fa64",
+"t": "1,409"
+},
+{
+"id": "a5cd481e-ad17-4f44-b5e7-19097ebceef7",
+"t": "907"
+},
+{
+"id": "0017fded-1578-4c13-9c5a-b675d19cdccd",
+"t": "2,725"
+},
+{
+"id": "829bc941-5bea-42f5-b916-38fdb144ee4b",
+"t": "1.87"
+},
+{
+"id": "af415de6-a09d-44e3-897b-4d0a2a490dee",
+"t": "0.399"
+},
+{
+"id": "fe8c3c16-0078-463b-9164-4a410db84fb4",
+"t": "count"
+},
+{
+"id": "93afc333-e1a7-4acb-bde4-dfcef064d3ba",
+"t": "1,000"
+},
+{
+"id": "fbad2c35-300b-4f11-bfa2-9750d085c0f8",
+"t": "31.8"
+},
+{
+"id": "6969f8b1-20be-4f4a-87c3-10ac45a4cad4",
+"t": "3.99"
+},
+{
+"id": "986f75ea-fbf5-42a4-b44b-55e811884ea8",
+"t": "8.0x"
+},
+{
+"id": "2a0209e5-0919-4bf7-986a-6459c6949d6b",
+"t": "14,009"
+},
+{
+"id": "a7608895-90a7-473f-a104-c721645775bf",
+"t": "9,007"
+},
+{
+"id": "59330528-3a69-4abd-83ee-fb3d543d7d93",
+"t": "27,025"
+},
+{
+"id": "7f2b39ce-74b4-493a-af19-4816204fcbe7",
+"t": "2.27"
+},
+{
+"id": "76b6ab8e-25bc-4a98-9fd9-71192e50326a",
+"t": "0.148"
+},
+{
+"id": "f6b44900-96b3-4f34-ad2b-cebde7820ecc",
+"t": "count"
+},
+{
+"id": "43feb48f-e72a-40fc-8d26-f5bf4b504b73",
+"t": "5,000"
+},
+{
+"id": "f6d1dfc8-e0e2-4df7-808a-d33e23114d37",
+"t": "179"
+},
+{
+"id": "cc7f47cd-71fe-466b-ae1b-bc161a8e06db",
+"t": "17.5"
+},
+{
+"id": "6ebc8ca5-d318-4453-aa91-13c8dfd3138c",
+"t": "10x"
+},
+{
+"id": "82091284-43e1-44b3-98d5-159bab8933f6",
+"t": "70,009"
+},
+{
+"id": "cf01f628-d78a-4db9-89ef-765ee9dab3b2",
+"t": "45,007"
+},
+{
+"id": "ac83289b-caf4-4331-997a-93c1323b9e62",
+"t": "135,025"
+},
+{
+"id": "d4da013c-9235-4b0a-bea3-bad0b7e6fa91",
+"t": "2.56"
+},
+{
+"id": "619911dd-018f-474b-bfaa-421fed0e3d2d",
+"t": "0.130"
+},
+{
+"id": "59f99a22-b1cd-43e3-af08-871f193904eb",
+"t": "fib"
+},
+{
+"id": "d8ae3dcb-56d2-4042-aa82-d540abc671ad",
+"t": "10"
+},
+{
+"id": "7af39e64-4142-4e9d-b264-7766fc385ba3",
+"t": "4.59"
+},
+{
+"id": "6700aabd-095e-4380-900e-f80c7fc2a999",
+"t": "1.08"
+},
+{
+"id": "b37a61f6-f725-4430-a8e7-8fd17d9af58f",
+"t": "4.2x"
+},
+{
+"id": "4a13f536-37d7-4fdb-bdce-91692110f393",
+"t": "2,562"
+},
+{
+"id": "9a57c2a3-4a78-4035-af3f-9cb0bcb0715b",
+"t": "1,857"
+},
+{
+"id": "ca8da6e0-b0fa-40fb-883f-a33f08111d43",
+"t": "5,129"
+},
+{
+"id": "42c95670-d595-4fc7-a03e-f3c005bcf49e",
+"t": "1.79"
+},
+{
+"id": "3f5eb947-a54d-4e3f-8574-7636b67ce850",
+"t": "0.211"
+},
+{
+"id": "bd3b0ba3-2fce-497e-92b1-5904dd20e70b",
+"t": "fib"
+},
+{
+"id": "689cbe3e-8e38-4d1a-8a12-1d458aa789be",
+"t": "13"
+},
+{
+"id": "7f589f96-5f02-4e80-8334-a4c90f23a71e",
+"t": "17.5"
+},
+{
+"id": "59a2be44-31b1-4369-be7e-cad5ffd9b433",
+"t": "3.22"
+},
+{
+"id": "f3aec36f-88f7-4fc2-9fef-0a6e8830b6da",
+"t": "5.4x"
+},
+{
+"id": "47a1eada-8a44-4290-a275-e93e2a34ad30",
+"t": "10,914"
+},
+{
+"id": "39c90921-2992-4c16-a588-8e9c1db6f526",
+"t": "7,905"
+},
+{
+"id": "8424c704-e766-4cfd-b4a7-710a314da529",
+"t": "21,833"
+},
+{
+"id": "0a1b5a61-3812-452e-bb75-df7f9e8cba80",
+"t": "1.61"
+},
+{
+"id": "de7772f3-97af-4b2e-af09-88cd991e8ea9",
+"t": "0.148"
+},
+{
+"id": "2465d727-d426-4a02-a2a7-61b07779475b",
+"t": "fib"
+},
+{
+"id": "02f9d644-2994-4a1c-9bed-316632ac4b04",
+"t": "16"
+},
+{
+"id": "c3c2cd4a-311e-424b-9c63-3bab60c0acdd",
+"t": "85.8"
+},
+{
+"id": "b6ed9d44-fa08-43c1-9e62-5de3918df789",
+"t": "13.2"
+},
+{
+"id": "ce160c0c-295b-421f-89f4-2348065121ff",
+"t": "6.5x"
+},
+{
+"id": "21f727d8-206e-4b5b-8663-fe24681b6f70",
+"t": "46,294"
+},
+{
+"id": "9c449eca-090d-4b15-b6ba-1ae0e614f782",
+"t": "33,525"
+},
+{
+"id": "584e4c72-3335-49c3-9d95-a912e5c45e7d",
+"t": "92,593"
+},
+{
+"id": "abb70a85-1aa3-464b-83dc-a47211b25095",
+"t": "1.85"
+},
+{
+"id": "7a20752b-f1dd-46f4-937b-281578706dc1",
+"t": "0.142"
+},
+{
+"id": "a4bbc99e-fdd8-47c7-9702-928a5e32e556",
+"t": "sumbuild"
+},
+{
+"id": "05bd2fa6-6a40-45ab-ae28-0dbfd4afd142",
+"t": "100"
+},
+{
+"id": "84eef281-6e3b-4238-92b3-66b96ecf4ddd",
+"t": "12.3"
+},
+{
+"id": "c9ab8ae7-ef45-49d4-a520-290aef567f73",
+"t": "1.2"
+},
+{
+"id": "b445db02-87d2-4f51-81c2-75896d20f96f",
+"t": "10x"
+},
+{
+"id": "0ff78c13-a5c6-416a-a4bc-13a85cdae778",
+"t": "3,122"
+},
+{
+"id": "3e2c0bed-b82f-4e07-a4a5-d67b440100ef",
+"t": "2,318"
+},
+{
+"id": "e9405e7b-fdd1-425a-af49-b00743fdb381",
+"t": "5,857"
+},
+{
+"id": "a55277b9-6443-4533-a95f-43b4c4d06aa8",
+"t": "3.94"
+},
+{
+"id": "3b7feeb5-62e4-4c7e-bbbc-1330fac5b1f4",
+"t": "0.204"
+},
+{
+"id": "5b41992d-50c9-46b7-a878-4faa17f0a951",
+"t": "sumbuild"
+},
+{
+"id": "442c562e-fb73-4d76-8936-935f6445cad7",
+"t": "1,000"
+},
+{
+"id": "109fe4ce-1fc4-4a75-b54a-e9227bd95917",
+"t": "547"
+},
+{
+"id": "aa394d3c-e966-4d08-bfd8-76553f768a82",
+"t": "8.55"
+},
+{
+"id": "cee01249-23ed-4380-a4a0-a6841b334a87",
+"t": "64x"
+},
+{
+"id": "373869cc-4b74-47ce-bf7a-6561c813cfec",
+"t": "31,022"
+},
+{
+"id": "b0f37d42-00ae-48f2-a9e8-9c4c2f40fcd3",
+"t": "23,018"
+},
+{
+"id": "86068bbd-e301-48ca-ba99-fa5695d4ceed",
+"t": "58,057"
+},
+{
+"id": "9c000bef-2936-4a17-9caf-4affdac53292",
+"t": "17.64"
+},
+{
+"id": "9f65b513-272f-4cfc-8126-538e454391ca",
+"t": "0.147"
+},
+{
+"id": "2ea24402-3bc4-420d-8b2f-dabcf641ab2a",
+"t": "sumbuild"
+},
+{
+"id": "6c4a9fef-45be-4f22-8445-18a121f95eb7",
+"t": "3,000"
+},
+{
+"id": "6ee6c4a4-5046-4100-842e-575279049719",
+"t": "4,591"
+},
+{
+"id": "096a8bf2-9f91-4ad9-88ba-c68e057063e7",
+"t": "24.7"
+},
+{
+"id": "45a221a5-30c4-4f05-8fa9-ff179b460a1c",
+"t": "186x"
+},
+{
+"id": "b24034b8-4439-41b9-8043-498a5c46e26b",
+"t": "93,022"
+},
+{
+"id": "8787560a-7b22-4f82-9929-ef08c5949e98",
+"t": "69,018"
+},
+{
+"id": "8dd71c8f-296b-48d6-955e-be8443ee8f54",
+"t": "174,057"
+},
+{
+"id": "cfba622b-dd45-40b6-acfd-670b58880794",
+"t": "49.35"
+},
+{
+"id": "976811b6-3eff-42f7-9ca1-300abe7de2e4",
+"t": "0.142"
+},
+{
+"id": "4c0f792a-02d3-4195-b535-3c05ff47236f",
+"t": "mapinc"
+},
+{
+"id": "8f3eeb42-69b2-4b7b-a60a-f927856623b0",
+"t": "100"
+},
+{
+"id": "26519804-2cbf-468b-8c6c-4d7811cce9a2",
+"t": "19.1"
+},
+{
+"id": "53432698-09c6-4aec-a368-122a1745c726",
+"t": "1.85"
+},
+{
+"id": "581a120e-e6b8-41b9-a98a-c884b207f705",
+"t": "10x"
+},
+{
+"id": "31ba97bd-6770-43b4-8929-8b37eac02346",
+"t": "5,132"
+},
+{
+"id": "feeb2ea7-60c6-49c0-b96c-ff0bd1fe283c",
+"t": "3,826"
+},
+{
+"id": "377ce3f9-8d2a-4bcc-b25f-723a7af546b0",
+"t": "10,078"
+},
+{
+"id": "6e0d39a5-5c8c-4f0d-a7c1-4b8102b7c14b",
+"t": "3.72"
+},
+{
+"id": "a641d78f-2a3b-4063-b878-a8d1000db84f",
+"t": "0.183"
+},
+{
+"id": "afe64f2d-a256-422a-a46c-c0f154f85f53",
+"t": "mapinc"
+},
+{
+"id": "fbd2f56b-f4ac-4df3-bc5c-b6459fb145ea",
+"t": "1,000"
+},
+{
+"id": "c066175b-4113-4a0e-b124-39281f532cd7",
+"t": "644"
+},
+{
+"id": "d6d37b3d-cb14-4a8e-8061-9a0dd5b4ab8f",
+"t": "15.4"
+},
+{
+"id": "c16f31b2-e1b7-4189-b230-00f6ceb08552",
+"t": "42x"
+},
+{
+"id": "475c6870-b143-4c94-86ea-e4ff797c53fd",
+"t": "51,032"
+},
+{
+"id": "61491c5c-f0b3-4faa-911d-c185c714ce29",
+"t": "38,026"
+},
+{
+"id": "bab2bd9a-20de-44b9-8f4a-9fde97d2dad0",
+"t": "100,078"
+},
+{
+"id": "d8b419f3-7207-4fa5-aac0-9a7d68ab374e",
+"t": "12.61"
+},
+{
+"id": "833980e1-640a-4cd3-9b07-7f7acd3a3875",
+"t": "0.154"
+},
+{
+"id": "e900801e-e7c6-4d61-854e-33ce9efeec37",
+"t": "mapinc"
+},
+{
+"id": "ac9bf347-f503-49e1-b399-8bf68fd2274b",
+"t": "3,000"
+},
+{
+"id": "1fc10893-4028-4ba0-952f-19bb9dba83a2",
+"t": "4,756"
+},
+{
+"id": "d69c38f6-c9ad-48e6-a60e-c89ac7a46b3f",
+"t": "46.4"
+},
+{
+"id": "54ee5482-632c-4ebf-bf84-c796f4199fa2",
+"t": "103x"
+},
+{
+"id": "291fe4f1-4e14-46b8-b22a-34d93518444a",
+"t": "153,032"
+},
+{
+"id": "08ea776e-51bf-4048-a072-f6fc498de75a",
+"t": "114,026"
+},
+{
+"id": "55359284-4ab8-4c07-8db8-f459a956896c",
+"t": "300,078"
+},
+{
+"id": "4616c6ed-6fb5-43b5-84a3-a24133dddee9",
+"t": "31.08"
+},
+{
+"id": "196d0d3c-1681-4c27-a7bc-ada04165d811",
+"t": "0.155"
+},
+{
+"id": "b563d3eb-0653-4e39-8026-9df6d32842c8",
+"t": "h_ref"
+},
+{
+"id": "b64436f1-8c84-49ce-b8eb-a7fce124ff8a",
+"t": "100"
+},
+{
+"id": "cac3bc55-3c6c-4f07-badb-105ee5d1b56e",
+"t": "0.234"
+},
+{
+"id": "17e318a2-a19d-41d1-8b28-62e2ffc4ffb6",
+"t": "0.28"
+},
+{
+"id": "982dfb11-4cd9-4a85-aa23-2de9a4512e8d",
+"t": "1/1.2x"
+},
+{
+"id": "e02b8764-c539-464a-a86b-787016a4906b",
+"t": "108"
+},
+{
+"id": "fb9caa97-e285-40c7-81fd-2ea4ce85fa1e",
+"t": "7"
+},
+{
+"id": "3ffdb1a9-1949-4afa-8d82-38af5adf4647",
+"t": "16"
+},
+{
+"id": "4e03eca8-c769-4337-80e9-2ca51ef155fd",
+"t": "2.16"
+},
+{
+"id": "aa871385-0136-4eed-8a8a-af4b39d7d5fe",
+"t": "17.525"
+},
+{
+"id": "89289ada-7b33-4fe3-a921-9d0338834375",
+"t": "h_ref"
+},
+{
+"id": "4a7199df-8823-49e5-9f63-3d2c7c79c609",
+"t": "1,000"
+},
+{
+"id": "37c30458-0bf7-46b9-877e-7117d0b980c5",
+"t": "1.14"
+},
+{
+"id": "81a85a08-eb48-42f5-a96e-21cbe1085740",
+"t": "0.278"
+},
+{
+"id": "989a8612-2234-4d4f-9b2c-99923a91aac0",
+"t": "4.1x"
+},
+{
+"id": "84a19495-65c6-4efd-a51f-393ffeaf887d",
+"t": "1,008"
+},
+{
+"id": "5e30a1f6-d0cd-414d-9f28-a73a2c6ec51c",
+"t": "7"
+},
+{
+"id": "a6634fba-d89b-4194-a775-e98be98408e5",
+"t": "16"
+},
+{
+"id": "8761893e-3f9b-4eb6-8c7b-d1d6c6a4796b",
+"t": "1.13"
+},
+{
+"id": "97f0c834-c7b9-412a-89b1-4046ad8217aa",
+"t": "17.344"
+},
+{
+"id": "3da9d5a1-152b-4728-a923-8399c80ee0b2",
+"t": "h_ref"
+},
+{
+"id": "9886bb31-f003-41b7-ac47-12d7a32a2bf4",
+"t": "3,000"
+},
+{
+"id": "5e850b72-898e-40c3-854b-db49ab84a9b1",
+"t": "3.94"
+},
+{
+"id": "2c20e535-3633-41ea-9a96-3d1e99eb3b31",
+"t": "0.291"
+},
+{
+"id": "72d1be3b-22ba-482f-a084-6c7ae9004b3e",
+"t": "14x"
+},
+{
+"id": "839bced0-3b13-4a44-bd09-f2ae72d70b53",
+"t": "3,008"
+},
+{
+"id": "29049252-6705-4d27-b9c0-56d0134e922e",
+"t": "7"
+},
+{
+"id": "f2a6c586-9dc0-4f45-8b1d-aa5277a1e568",
+"t": "16"
+},
+{
+"id": "d7da8062-ff0c-4d41-a273-b352ac0d71b2",
+"t": "1.31"
+},
+{
+"id": "49dafe60-1db0-4174-b2c7-1eca7b9bac0f",
+"t": "18.175"
+},
+{
+"id": "a1807cf4-3feb-4f7f-814e-6b0a10f7ddcd",
+"t": "h_walk"
+},
+{
+"id": "5853f596-87e2-4180-a5d6-5943aa4cfa9d",
+"t": "100"
+},
+{
+"id": "3d35f549-a570-4401-a874-4986a1de7907",
+"t": "3.32"
+},
+{
+"id": "69d5e968-323b-48a3-80d8-68d686a797fa",
+"t": "0.693"
+},
+{
+"id": "ce8fa95d-9858-46d2-95d2-50828933e999",
+"t": "4.8x"
+},
+{
+"id": "2cda4cc6-33ce-4a22-8729-d9f03b7c7fa5",
+"t": "1,312"
+},
+{
+"id": "dbca510a-622b-46ed-a3f8-622b26058e83",
+"t": "910"
+},
+{
+"id": "feeefe84-5358-47d7-a801-22aa9dd2fb09",
+"t": "2,332"
+},
+{
+"id": "a59f80d1-8b3d-47ef-b3e2-6b94e2a6c4de",
+"t": "2.53"
+},
+{
+"id": "6fc1ab4c-f486-4c51-8a9e-07876152c57b",
+"t": "0.297"
+},
+{
+"id": "2fcec261-130a-4be5-bdf6-6b84f0531ee2",
+"t": "h_walk"
+},
+{
+"id": "952f7a06-e0e8-46f6-9e18-fdf105c76fbd",
+"t": "1,000"
+},
+{
+"id": "9db15ee5-f3e5-43cc-b1d6-55256bb81fb4",
+"t": "51.4"
+},
+{
+"id": "94d44b3e-f6de-4d60-9efb-5cf3c93c7084",
+"t": "4.27"
+},
+{
+"id": "e6318e3f-c966-40f3-8b03-274a577a61ba",
+"t": "12x"
+},
+{
+"id": "8e6962bc-98c8-44ef-b8ca-456706333899",
+"t": "13,012"
+},
+{
+"id": "81c57726-c050-48ec-b2bc-b5a7eba93987",
+"t": "9,010"
+},
+{
+"id": "9c014c9d-69b6-4ece-9581-a65db03154dc",
+"t": "23,032"
+},
+{
+"id": "1b403423-e08a-4e35-8ae0-885fba95e314",
+"t": "3.95"
+},
+{
+"id": "ef1e1a7b-2411-4282-aa31-a240186680d4",
+"t": "0.185"
+},
+{
+"id": "72321cbc-170e-4222-b3f3-de7beaab3e7a",
+"t": "h_walk"
+},
+{
+"id": "663c74bb-1343-4e9e-897d-3e5689ada818",
+"t": "3,000"
+},
+{
+"id": "5d51b1c4-a447-4798-9adf-901025e23a6c",
+"t": "149"
+},
+{
+"id": "983d2df4-5fe6-4008-9ef8-be5ec090b3e5",
+"t": "12.5"
+},
+{
+"id": "7152410a-73c1-4d2f-a2d8-00ade02e462d",
+"t": "12x"
+},
+{
+"id": "0aafd258-ed84-40b8-86fa-6feb214a14bf",
+"t": "39,012"
+},
+{
+"id": "0dff4102-9a64-403e-8653-fffeed78c7cb",
+"t": "27,010"
+},
+{
+"id": "0aacf38b-cc16-4944-9fed-3867e5c15f37",
+"t": "69,032"
+},
+{
+"id": "10c9f0bf-d1de-41bb-a6f5-f15967bf6f48",
+"t": "3.82"
+},
+{
+"id": "9d521cf2-7b8b-4dab-916c-f88f77594c5b",
+"t": "0.182"
+},
+{
+"id": "26f4f8fc-5f4f-451d-bf72-782dfdcaa641",
+"t": "h_id"
+},
+{
+"id": "aa6d750d-541d-46b7-92b7-2e7b5bb656bb",
+"t": "100"
+},
+{
+"id": "06868f40-e435-4388-bb12-981f69aad9f1",
+"t": "0.044"
+},
+{
+"id": "c1e17008-b15d-4cc1-a1c6-3a47241459c5",
+"t": "0.288"
+},
+{
+"id": "cacdd847-4dfb-4ce9-aea9-8f20ee82b106",
+"t": "1/6.5x"
+},
+{
+"id": "ac263bd7-a6fa-45be-996b-f96e54af6b2c",
+"t": "5"
+},
+{
+"id": "1f782f69-79ad-4adc-84fa-3b1fe7986d92",
+"t": "5"
+},
+{
+"id": "9b3ca342-f1cd-4adb-9d13-6d3ba9bc1b6e",
+"t": "13"
+},
+{
+"id": "5fc47999-4e19-4aad-aab0-a41e195edc97",
+"t": "8.86"
+},
+{
+"id": "ea1b353c-852d-4bac-bb9e-d75a0847bd6d",
+"t": "22.177"
+},
+{
+"id": "d9726230-64e7-4b86-a970-b5896cd278ad",
+"t": "h_id"
+},
+{
+"id": "e68a4b67-ad0b-4b00-a431-73ad15f485ff",
+"t": "1,000"
+},
+{
+"id": "3b731b18-4592-40cb-a9ad-28947f3d5a7f",
+"t": "0.035"
+},
+{
+"id": "0a60f0a5-f24f-42ca-9d91-7b2dccf3b887",
+"t": "0.291"
+},
+{
+"id": "fa9e6b1a-94b4-477e-8903-a94912910727",
+"t": "1/8.3x"
+},
+{
+"id": "6794baf1-2ce6-49a9-96b7-853f33343952",
+"t": "5"
+},
+{
+"id": "a685eb3c-7c61-4e8e-b849-292df3ac41e6",
+"t": "5"
+},
+{
+"id": "0de5c5e1-bf0b-4a5d-a46a-bc902956c44b",
+"t": "13"
+},
+{
+"id": "5b8b1fe0-1621-4d11-a982-741738e54f81",
+"t": "7.00"
+},
+{
+"id": "cdd8d946-1568-42d4-bca3-a2863c9871f2",
+"t": "22.415"
+},
+{
+"id": "e582a9bf-a8ea-45bd-a0a9-5786ab079304",
+"t": "h_id"
+},
+{
+"id": "14ae5a72-c791-442b-9bc9-ae380e2ec1a8",
+"t": "3,000"
+},
+{
+"id": "e4d1a551-44dd-4b81-8371-e90f97632177",
+"t": "0.015"
+},
+{
+"id": "57dc76aa-b16b-4150-b521-e0c43356e1a4",
+"t": "0.283"
+},
+{
+"id": "219ed161-e37f-48fa-a557-60aafde6f4a2",
+"t": "1/19x"
+},
+{
+"id": "181c1772-947e-43c9-8298-a9695523ad47",
+"t": "5"
+},
+{
+"id": "9e30e034-5377-412b-9966-ebfcb4313909",
+"t": "5"
+},
+{
+"id": "522280ef-faf1-4a5f-8cb8-db87014f9bb1",
+"t": "13"
+},
+{
+"id": "07560c93-df76-4504-b491-3085e5f5d210",
+"t": "3.02"
+},
+{
+"id": "90c92750-1ba8-4a22-bee4-afb2d06a567f",
+"t": "21.769"
+},
+{
+"id": "54641b34-069f-40ae-b141-5670dc197d6a",
+"t": "skip"
+},
+{
+"id": "2739b6f9-1d19-49bd-97f7-2eb1bed197c8",
+"t": "100"
+},
+{
+"id": "2dc22c4b-0cc8-4cc5-bea2-d2bc57534c01",
+"t": "0.127"
+},
+{
+"id": "7bb702b8-b643-45a2-97f1-7d55dc9e9619",
+"t": "0.5"
+},
+{
+"id": "f11999b4-e12b-40de-99be-8a3020cafd0d",
+"t": "1/4.0x"
+},
+{
+"id": "edb515c0-15f4-4018-a42b-714f8bc784af",
+"t": "5"
+},
+{
+"id": "1536aa6e-52cd-4e38-8475-87ae2839c0e1",
+"t": "4"
+},
+{
+"id": "78ea9ddd-4857-4971-9886-c4f76274fab8",
+"t": "213"
+},
+{
+"id": "4bc394a8-cbf9-4fb7-ab6d-124c49a9a689",
+"t": "25.30"
+},
+{
+"id": "b8a2f232-55c3-4cf4-9226-646886d544bc",
+"t": "2.347"
+},
+{
+"id": "4054349f-1e75-4a38-a48e-e2854f4c69c4",
+"t": "skip"
+},
+{
+"id": "bcad336f-ac3d-46c4-8c30-a03851a4a1e1",
+"t": "1,000"
+},
+{
+"id": "31e0d098-8d61-4f22-becb-0792901fb6ae",
+"t": "0.348"
+},
+{
+"id": "5142b95d-46d1-490e-a647-2c5371655a64",
+"t": "2.17"
+},
+{
+"id": "791862b8-c86e-4c8d-bd95-dbf8529c28c7",
+"t": "1/6.2x"
+},
+{
+"id": "006f7b63-8868-44f8-b1fa-50e609ccaa6a",
+"t": "5"
+},
+{
+"id": "020d59ed-ee91-4efd-abb6-4dee1b14c3c9",
+"t": "4"
+},
+{
+"id": "6443a435-0c58-4626-af1c-67c2a1622374",
+"t": "2,013"
+},
+{
+"id": "1f687639-21f4-4843-bc61-48401973a27e",
+"t": "69.52"
+},
+{
+"id": "7de6495e-f933-45dd-b403-c9a4cc36094f",
+"t": "1.076"
+},
+{
+"id": "8b322479-2fc1-4621-bad2-c542a52a8ac9",
+"t": "skip"
+},
+{
+"id": "bbed2bd8-9c33-4044-8766-d9be0267539a",
+"t": "3,000"
+},
+{
+"id": "227572c6-deaf-4506-a6f8-5cdd40914eed",
+"t": "0.931"
+},
+{
+"id": "07ff3874-0c0e-4335-bae9-7f8819714966",
+"t": "5.65"
+},
+{
+"id": "0a87f448-4d37-4fd0-adec-139e8b0fa755",
+"t": "1/6.1x"
+},
+{
+"id": "7f716a3b-537b-47c7-82fe-9c90fd82957b",
+"t": "5"
+},
+{
+"id": "afa8851a-1c7e-487c-9aa3-5a96c07990e9",
+"t": "4"
+},
+{
+"id": "a0ae59c1-017c-48a4-9061-c97e10dc9577",
+"t": "6,013"
+},
+{
+"id": "2d634ce4-14ee-4c53-a916-4fb7d7be108a",
+"t": "186.26"
+},
+{
+"id": "dd7d1c9c-dc4e-45d3-a594-e249e37fa286",
+"t": "0.940"
+},
+{
+"id": "4724b0aa-1d6c-4bd4-bd41-682876bb5e85",
+"t": "A Hazel pass is one trip through the evaluator's stages for one term; a step is a pass that rewrote the term (the rest found a value)."
+},
+{
+"id": "ed07d224-8808-4ab4-a92a-3d2b9d95d0be",
+"t": "Fumola's step is one transition of its machine."
+},
+{
+"id": "fba06ad7-af72-4824-94bd-31c01ea14dce",
+"t": "Hazel's steps for count(1000): 9,007, nine an iteration (a lookup, an application, a comparison, a subtraction, ...); Fumola's: 27,025, twenty-seven an iteration, since its machine writes down every frame it pushes and pops."
+},
+{
+"id": "bf2442ae-804d-4c21-8258-78c70cd81737",
+"t": "Read across a row."
+},
+{
+"id": "483612bb-f7b3-429b-bcd1-3d1ca84d2808",
+"t": "Where the passes grow with n and the µs a pass stays put (count, fib, h_walk), the gap is steps times the cost of each: a constant factor, about 12x to 10x."
+},
+{
+"id": "0cda27f8-6521-4355-a563-43fe56c102c5",
+"t": "Where the µs a pass climbs with n (sumbuild: 3.9, then 17.6, then 49.3 µs), some pass is doing work that grows with the data."
+},
+{
+"id": "30cbd00c-6962-4dc5-ad0b-1d98acb095b6",
+"t": "And where the passes themselves grow with a list the program never walks (h_ref: 3,008 passes for one reference to 3,000 numbers), the evaluator is visiting it anyway."
+},
+{
+"id": "bdbf80e8-3a34-4ace-94b8-b7152c4d0ee3",
+"t": "Hazel's evaluator is small-step in what it records, but it runs as a recursive descent: evaluate asks for each subterm's value by calling itself, on a trampoline so deep recursion does not overflow JS's stack."
+},
+{
+"id": "a87cc82f-012a-4d51-a8a2-1e38599bad8e",
+"t": "Every call goes through the same stack of stages (src/language/dynamics/Evaluator.re):"
+},
+{
+"id": "d53e6002-e549-4094-9ea1-9dad1dcae243",
+"t": "eval_5_state_merge: at the top level, a fresh state, merged back after."
+},
+{
+"id": "c419ae35-22dd-4e3a-8f19-e582100cd0d4",
+"t": "eval_4_reuse: has this term's value been kept from a previous run? (the incremental evaluation of live programming)"
+},
+{
+"id": "81ec6a64-5a85-4191-a278-fe49beadec5e",
+"t": "eval_3_record_probe_sample: is this term probed?"
+},
+{
+"id": "7bc0cb2a-d731-47a0-8935-c8004a565d29",
+"t": "Open and close a sample."
+},
+{
+"id": "633d7b72-8aa7-41a3-900c-7618ea31cfa7",
+"t": "eval_2_until_final: step until the term is final."
+},
+{
+"id": "445b1cc2-6c32-4363-adbd-49d6004ba052",
+"t": "eval_1_effects: run the step's effects on the state (stack frames, pattern matches for probes), update the reuse map."
+},
+{
+"id": "55a58639-9934-4ea2-a737-b326d111d24e",
+"t": "eval_0_main: the rule itself (Transition.re), with the stages above as its way of evaluating subterms."
+},
+{
+"id": "5a1fc59c-2397-4d49-8cb6-89d53c7e6a47",
+"t": "The stages are what make Hazel's live features work: probes, the stepper, results kept across edits."
+},
+{
+"id": "6fbbc5a1-61e2-412b-97bf-442416c0a63d",
+"t": "They run for every term, including numbers and lists that are already values."
+},
+{
+"id": "023cda5f-8ffc-4baa-a396-7d0ae32709c9",
+"t": "Profiles of the calls alone (set-up excluded), on a build that keeps OCaml's names (embed-520's dev build, 2026-10-21; its evaluator is the same shape as the best build's):"
+},
+{
+"id": "0b4225b2-a3f8-4cd5-8c81-46e4c0e49282",
+"t": "Figure 2."
+},
+{
+"id": "baaacee1-1ca9-4d4d-9091-c6b18de39d83",
+"t": "Where a Hazel call's time goes, by the OCaml file each sample's code came from (js_of_ocaml's runtime helpers counted with their caller). drivers/prof_ref.mjs and drivers/profiles.py; values in data/prof_*.json."
+},
+{
+"id": "0173de93-bcee-4e3b-be3e-4de947f1ead4",
+"t": "The loop (count): garbage collection is the largest part."
+},
+{
+"id": "07a46ec3-846d-46c4-a12d-ae5085931899",
+"t": "Each pass allocates: a trampoline closure per request, a new state record, a fresh term for each result."
+},
+{
+"id": "d0663ea8-305c-4bfe-9b4c-18c2a9111543",
+"t": "The rule is 7%."
+},
+{
+"id": "f199f243-c35a-44b6-9123-c001483b3ee0",
+"t": "The list loop (sumbuild): 46% minting fresh ids, and most of the rest pushing types and collecting the garbage."
+},
+{
+"id": "586cda42-bdec-4af0-b4fd-f88582beeb0d",
+"t": "The next section is why."
+},
+{
+"id": "e796055b-49a2-44c9-a1f3-6588ac9b4152",
+"t": "One reference to a held list, from JS (h_ref): all of it in the stages and their trampolines: 3,008 passes, one for the list and one for each number in it, each finding a value and taking no step (why: the next section)."
+},
+{
+"id": "5e6d14c3-800a-4ffb-a68e-fbf0be7b7837",
+"t": "Using a list that a function holds costs a pass for every part of the list, when the function is called from JS: let u = held in k, (held, 1), case held | _ => k end, (fun x -> k)(held) all cost n + 8 passes for a list of n, twice that for two references, and three passes a pair for a list of pairs."
+},
+{
+"id": "bbe14fbd-bdeb-41c6-9bbd-f06bbb445e21",
+"t": "It does not matter how the list was made (built in Hazel, passed in from JS, annotated)."
+},
+{
+"id": "f97f9d2c-3e72-4a33-97d9-3cd6ee2a39fa",
+"t": "A reference in a branch not taken costs nothing."
+},
+{
+"id": "8b6f1ba9-fc12-4d50-bb98-c9f28a0a2b87",
+"t": "A trace of every pass (a copy of the dev build, patched to log the term each pass visits) shows why."
+},
+{
+"id": "71ebc63b-0c4f-428c-9113-a9214c0b984a",
+"t": "The function's body, as the library calls it, is not let u = held in k but let u = [1, 2, 3, 4] in k: the held list has become a literal in the body."
+},
+{
+"id": "81939e5a-9746-476b-8dea-b34d487082d8",
+"t": "Evaluating a literal list evaluates each element, as it must for [1 + 1, f(x)]."
+},
+{
+"id": "1a9cb820-f576-498f-b5eb-2d54a94cc4c2",
+"t": "The literal is written in by the library, not the evaluator."
+},
+{
+"id": "0cbb04d6-8e5b-4b80-a7cd-3c7313b5cd1b",
+"t": "Evaluator.evaluate finishes every result with finish = e => e |> Substitution.in_exp(env) |> Exp.replace_all_ids, which turns a closure (a function and its environment) into a closed term by substituting the environment's values into the body."
+},
+{
+"id": "dd09aaf5-dba5-4bb3-8b34-0cf469e06fa9",
+"t": "HazelLibCore.to_js then wraps that closed term as a JS function."
+},
+{
+"id": "eb75e3df-5a15-4f0b-a863-6f8ff8aa77dc",
+"t": "Inside Hazel nothing is substituted: a closure keeps its environment, and a variable's lookup is one step (Transition.re marks a looked-up list final and returns it as it is)."
+},
+{
+"id": "057f2f82-da96-43b1-8331-0735025bf523",
+"t": "Measured with the counter build, the same held function called 100 times by a Hazel loop against called once from JS:"
+},
+{
+"id": "2242ac07-632e-4d06-ae5c-184196bc134a",
+"t": "list held (n)"
+},
+{
+"id": "ca3144d3-b212-4ab9-9eb5-85542b63e943",
+"t": "passes a call, from Hazel"
+},
+{
+"id": "f569b390-be55-40d2-a8a7-eb09415eff41",
+"t": "passes a call, from JS"
+},
+{
+"id": "dcd56ba8-04c1-482d-a0bc-d18e06518e8b",
+"t": "ms a call, from JS"
+},
+{
+"id": "230f8677-64b6-4778-8e9e-dffb6c59e61c",
+"t": "100"
+},
+{
+"id": "d0eabcb4-21ed-44be-b245-bddf58920ac1",
+"t": "27"
+},
+{
+"id": "c3d26c46-f4fa-4f89-b825-f62fac2c34f2",
+"t": "108"
+},
+{
+"id": "66893c90-a4bf-4048-a5a8-200f5e716b28",
+"t": "0.178"
+},
+{
+"id": "f82e8bbe-fccf-488e-a1d1-ccd1a9853704",
+"t": "1,000"
+},
+{
+"id": "7c59732b-0304-44eb-9b45-56badc53f7dc",
+"t": "27"
+},
+{
+"id": "8fecf0ca-b14c-4adf-b5fd-b700fcae1f24",
+"t": "1,008"
+},
+{
+"id": "7feecbfd-111e-4ff9-8a72-4b0a199cefd0",
+"t": "1.27"
+},
+{
+"id": "66b26684-a1ee-4a43-8114-b21de4248f47",
+"t": "3,000"
+},
+{
+"id": "b1525955-487a-43e5-9da6-d1e8809e236f",
+"t": "27"
+},
+{
+"id": "34a4005a-9f02-4bb3-8443-1e668fa1999a",
+"t": "3,008"
+},
+{
+"id": "62d187db-1647-469b-ba21-ce6f840e3dad",
+"t": "4.86"
+},
+{
+"id": "a178ada2-5f2a-48f2-87f0-7da0e4920a6e",
+"t": "So this cost is the library's, and the fix is the library's: hand JS the closure as the evaluator left it, environment and all, rather than its finished form; the call then applies the closure as Hazel would."
+},
+{
+"id": "3592ab94-d8f2-4739-9876-b678bb107bee",
+"t": "That is the same move as ^ticket(539)'s change for a call's argument (bind it in the environment, do not write it in), made for what comes back."
+},
+{
+"id": "fc47a423-eb61-44f3-8720-bbf2e3bd6197",
+"t": "Fumola never has this problem: its values are not syntax, so there is nothing to write back into a body."
+},
+{
+"id": "c2a51477-42f4-44fa-be7d-f5c450ca1694",
+"t": "Hazel is gradually typed: it inserts type ascriptions where it infers types, and pushes them through values as it runs."
+},
+{
+"id": "bea6d2bb-c637-4671-aad8-788cc9050a12",
+"t": "In build(n - 1, n :: acc) the accumulator meets [Int] once an iteration (the counter build shows one Ascription step per iteration), and the push walks the whole list, with a fresh term and a fresh id for each element (src/language/dynamics/transition/Ascriptions.re):"
+},
+{
+"id": "259d515d-a4c7-4b79-bf40-7ec5885f27bf",
+"t": "In the profile of sumbuild(1000), 60% of the time is spent inside Ascriptions.re, the ids it mints included."
+},
+{
+"id": "4d9a5a07-c1eb-45cb-a97f-bb3f04563ec7",
+"t": "When every element already has the type, unchanged gives back the list as it was, so the result is right and small; but the n wrappers and their n ids were made first and are thrown away."
+},
+{
+"id": "cc1cc05e-41ed-4301-9060-b42b2a62edd5",
+"t": "Over a loop of n iterations that is about n²/2 ids. #2681's memo (^report(26)) skips this push for a value it has seen at the top of an annotated call; an accumulator is new at every iteration, so it is never seen."
+},
+{
+"id": "e71d4aec-f60b-4fa3-90ae-63a9ae08e815",
+"t": "Two changes would help, neither tried yet: check whether a part needs the push before wrapping it (an element of type Int that is an Int needs nothing), and mint ids only for parts that change."
+},
+{
+"id": "7f78f431-ddc4-446d-98bc-4e9cefaf964d",
+"t": "Hazel's ids are UUIDs (src/util/Id.re)."
+},
+{
+"id": "0ffa2e94-9074-46e9-b801-d137d5b75c04",
+"t": "Minting one is already cheap in OCaml terms (a counter written into 16 bytes, not a random draw), but Uuidm.v4 copies the bytes into a string, and under js_of_ocaml bytes are an array and a string is a JS string, so the copy is a loop over 16 characters building a JS string."
+},
+{
+"id": "f893a82a-299a-48bb-b4f2-558c144b545a",
+"t": "In the list loop's profile, 46% of the time is under Id.mk, and three quarters of that is js_of_ocaml's caml_subarray_to_jsbytes and caml_convert_bytes_to_array."
+},
+{
+"id": "cbf05e38-5e49-4d5f-9e4d-bce9856c5457",
+"t": "This is the one place where the target clearly costs Hazel: natively it would be a 16-byte copy."
+},
+{
+"id": "dd1ed5cd-5b34-4b03-adc2-7327cb4d7888",
+"t": "Fumola's machine (crates/fumola_semantics/src/lib/vm_step.rs) is a continuation machine: its state is the current continuation (an expression to evaluate or a value to return), a stack of frames, and an environment, a persistent hash map (im_rc) from names to values."
+},
+{
+"id": "db59e87d-74a7-4529-b79b-2404212a3383",
+"t": "Values are their own type, apart from syntax, so a list held in the environment is a pointer that is never looked into again."
+},
+{
+"id": "6bdd7dd3-1dcf-4fc4-9333-f23951698744",
+"t": "A step is one transition: push a frame, pop one, look a name up."
+},
+{
+"id": "776dc3fd-b4f9-4791-9ad1-1bdd993b661d",
+"t": "Steps are many and small (twenty-seven an iteration of count) and cost about 0.13 µs each in wasm."
+},
+{
+"id": "6dee8c03-1141-440f-b7fa-f8ab942eb780",
+"t": "Fumola's incremental machinery (Adapton's graph) is paid only when a program uses it; Hazel's stages run for every term. do big { ... } runs a region without writing its intermediate states down, about twice as fast again (Adapton/fumola#128, not used here)."
+},
+{
+"id": "92ff72ba-cb79-480c-840e-9b3d81ae7e35",
+"t": "One thing found on the way: a deep Fumola answer crashes the wasm instance (memory access out of bounds), and the instance is unusable after (^ticket(549))."
+},
+{
+"id": "c2b3dd7b-ad5e-4fee-bef5-4c344a011d8a",
+"t": "Holding a deep value is fine; sending it out is not."
+},
+{
+"id": "dde17961-f0fb-4903-83be-ed850d951469",
+"t": "It is not the printer, for a list: data answers go out through a structural translation (translate and nested in crates/fumola_wasm/src/lib.rs, calling each other once a nested value, into a serde_json tree), and that recursion runs out of wasm's stack."
+},
+{
+"id": "64e2c706-d4d1-415b-82af-d1853bdf4045",
+"t": "The printer (format_one_line, used for values with no structural translation, such as a function) recurses too, and runs out sooner."
+},
+{
+"id": "5164f219-b9a5-4d64-89da-2169f2eccaea",
+"t": "Measured, a fresh instance for each (drivers/deep_answer.mjs):"
+},
+{
+"id": "7a6ae0b5-4e34-4467-b3c6-e5933e38e261",
+"t": "the answer"
+},
+{
+"id": "bd41bea5-578d-4014-b4a0-e1ff670d6dad",
+"t": "how it goes out"
+},
+{
+"id": "8188bf97-2806-4185-9abd-60893529929d",
+"t": "fine at"
+},
+{
+"id": "e3b79009-5616-4901-be01-9d0e2cc72206",
+"t": "crashes at"
+},
+{
+"id": "d7026ccb-4aad-4e2f-80ab-e2a38f10e829",
+"t": "an option list, build(n, null)"
+},
+{
+"id": "e79c8724-eb7a-4d7c-8196-c832389174bf",
+"t": "structural JSON"
+},
+{
+"id": "b9603025-d964-42d5-946f-51fbcb466b51",
+"t": "400"
+},
+{
+"id": "51de4dae-3dbe-49fb-bcdc-6388f093d9e7",
+"t": "700"
+},
+{
+"id": "5d9442f5-7045-4f44-967c-620138f27983",
+"t": "arrays nested n deep, [[[...]]]"
+},
+{
+"id": "03b7d540-843d-4e63-a5b9-cf9984de724f",
+"t": "structural JSON"
+},
+{
+"id": "90985bff-0b48-4487-a5d8-d26158f2564a",
+"t": "1,000"
+},
+{
+"id": "e9bc50aa-dbde-4edf-8777-9b2bd2d180e4",
+"t": "1,500"
+},
+{
+"id": "d6ca7510-fbe7-48b4-8901-36e06d9516f6",
+"t": "a function whose environment holds the list"
+},
+{
+"id": "9d1257d2-ba06-40f5-8e98-9379f8ec4731",
+"t": "the printer"
+},
+{
+"id": "e351a342-af7b-4d95-8d1a-2ad638165246",
+"t": "200"
+},
+{
+"id": "54b11c25-7375-4f89-bf9d-dcd5078f5283",
+"t": "400"
+},
+{
+"id": "ea983aa8-9d7a-4d0f-9921-700cf7c05fc9",
+"t": "the list held, the answer 0"
+},
+{
+"id": "ad1e13e4-6590-4403-bdc3-250bf4300e7a",
+"t": "(nothing deep)"
+},
+{
+"id": "1d515472-f7a5-4838-9b52-c472fbb940c4",
+"t": "10,000"
+},
+{
+"id": "a4339bd8-a1d9-4b23-89b3-50e960d4f8de",
+"t": "An option list is two nested values an element (the option and the pair), so the structural limit is the same for both shapes: somewhere between 800 and 1,500 nested values."
+},
+{
+"id": "a3236bd9-a71e-47cb-ad69-812e8d7c242e",
+"t": "The kernels end their set-up text with 0 to stay clear of both."
+},
+{
+"id": "dd3070c4-b01c-4a19-8998-527fdcb98d5a",
+"t": "On one of GitHub's runners (AMD EPYC 7763 64-Core Processor), Fumola built twice from the same commit (2ec634b) runs every kernel through the same entry point, fumola_eval_top: once compiled to the machine, once to wasm in node."
+},
+{
+"id": "97c5ac70-0260-430c-8e1e-d18619d608cb",
+"t": "Hazel's best build runs beside them."
+},
+{
+"id": "3407ad1d-0e20-4574-833a-f34e9688ea5e",
+"t": "The mean of 3 rounds, ms per call at the largest size:"
+},
+{
+"id": "9caad232-a0e0-45ea-8938-fcccc1ba21dd",
+"t": "kernel"
+},
+{
+"id": "bd796704-a367-445a-b211-4546f8ca1ba5",
+"t": "n"
+},
+{
+"id": "768c33b0-08fd-49bd-966a-f3e260c2da11",
+"t": "Fumola native"
+},
+{
+"id": "bb42c447-21cb-42b2-b332-fcf6bee9462d",
+"t": "Fumola wasm"
+},
+{
+"id": "ee5c8fc7-c7fc-4152-921f-b114f556579d",
+"t": "Hazel (js)"
+},
+{
+"id": "ba3f25f7-e1c5-4475-96b6-61d833e68ae2",
+"t": "wasm / native"
+},
+{
+"id": "1e58e844-4e1e-4e65-99b7-939396311338",
+"t": "Hazel / Fumola wasm"
+},
+{
+"id": "b3d772a4-e36d-47c8-b601-a2e6714b1f55",
+"t": "native µs a step"
+},
+{
+"id": "dbf5e96c-2a7d-4b8e-8f4e-9c357da86aae",
+"t": "wasm µs a step"
+},
+{
+"id": "d380383d-c057-4560-b327-e492849fbeec",
+"t": "count"
+},
+{
+"id": "34f6c57d-ced0-4ad8-a4cf-7c976d01d540",
+"t": "5,000"
+},
+{
+"id": "790126a2-ab41-4fe2-94e9-88801c4970f6",
+"t": "20.9"
+},
+{
+"id": "d599a929-536c-4d78-8ea9-c5382846b7db",
+"t": "29.4"
+},
+{
+"id": "8c28d7c5-55f4-4379-9764-6354e7111070",
+"t": "248"
+},
+{
+"id": "36f1cd67-e0b0-40a3-b896-0d20edceebd2",
+"t": "1.4x"
+},
+{
+"id": "696fc337-2086-443c-a620-144023ea95ef",
+"t": "8.4x"
+},
+{
+"id": "673d3885-13f9-4400-86dd-788364ba0cc8",
+"t": "0.155"
+},
+{
+"id": "e42fc442-d3e8-43fb-8222-b5f5c7d89499",
+"t": "0.218"
+},
+{
+"id": "c343715d-50c5-4466-a0b6-9c89a07b7913",
+"t": "fib"
+},
+{
+"id": "8b9799be-6c24-4742-b83f-a706dfdaf961",
+"t": "16"
+},
+{
+"id": "91dc509b-54d0-4f28-925b-de8d4a87a24a",
+"t": "13.6"
+},
+{
+"id": "ddfa30bb-cc7a-4c09-b3fc-7f08d6078733",
+"t": "20.5"
+},
+{
+"id": "2e2025bb-dbfe-461a-856b-7286cf2afe8d",
+"t": "110"
+},
+{
+"id": "b276134e-5136-4b37-b11f-436b1cd390fc",
+"t": "1.5x"
+},
+{
+"id": "4fb57c66-d844-4be5-af19-d7927cd1a9b4",
+"t": "5.4x"
+},
+{
+"id": "5d5faa64-0837-4256-a3c0-55ea24bec7aa",
+"t": "0.147"
+},
+{
+"id": "58b3a920-6efe-4f59-ad90-5a5f4a05bc76",
+"t": "0.221"
+},
+{
+"id": "33efc90a-8075-40b1-a1b2-3bc97eb7f63d",
+"t": "sumbuild"
+},
+{
+"id": "2148fd54-de48-4853-a3bf-6272bfa04b1d",
+"t": "3,000"
+},
+{
+"id": "3ff61b99-3edd-4cae-8a48-5157c5e1b6b9",
+"t": "33.9"
+},
+{
+"id": "250e6aab-e187-4986-a890-f8b1bf83eb34",
+"t": "43.2"
+},
+{
+"id": "dcba9ecb-21c6-4884-a9da-7a72e5020486",
+"t": "6,094"
+},
+{
+"id": "66c2cce0-086f-4a4b-9504-fbce5abdfbd4",
+"t": "1.3x"
+},
+{
+"id": "5fee474b-ae5a-4e1a-9ad8-d2dd0a4f14a9",
+"t": "141x"
+},
+{
+"id": "ee825dd8-3d94-49c2-b360-aebd08cc03d4",
+"t": "0.195"
+},
+{
+"id": "f115b7dd-7ddb-4b30-a8a1-76cb74a04288",
+"t": "0.248"
+},
+{
+"id": "f31c2cd6-f30b-49e4-804a-151d1154c698",
+"t": "mapinc"
+},
+{
+"id": "3f04007c-d170-4c04-b5ea-b6cd048cb375",
+"t": "3,000"
+},
+{
+"id": "2c3fcdef-e5a5-46d6-a8e1-85d4bf0ac067",
+"t": "62.9"
+},
+{
+"id": "4e323217-85a9-4498-85cf-5bd82bcd27c0",
+"t": "77.4"
+},
+{
+"id": "0516ba46-5242-46ab-8ab1-d87d555488b5",
+"t": "6,462"
+},
+{
+"id": "18b3f1c9-274c-4d64-9c99-96a6d07fc27e",
+"t": "1.2x"
+},
+{
+"id": "4528601c-280c-4627-8d03-ba6ef19df98c",
+"t": "83x"
+},
+{
+"id": "d0d565a2-1818-4906-9e6d-0ce1290f40cc",
+"t": "0.210"
+},
+{
+"id": "a538bcc4-f8ec-4424-a398-aa61d338816a",
+"t": "0.258"
+},
+{
+"id": "07364c4d-8cb4-410c-afb5-73bc07031bc8",
+"t": "h_ref"
+},
+{
+"id": "c91aa270-e0a4-4ff1-add7-00019724859f",
+"t": "3,000"
+},
+{
+"id": "50b61bdf-495b-4205-aa20-bbe206a42a02",
+"t": "0.342"
+},
+{
+"id": "d436ea36-8a6f-4fa5-a9dc-035cd07d7ec7",
+"t": "0.422"
+},
+{
+"id": "fca155d0-5b46-40d1-abd5-13d8eb2adf65",
+"t": "4.74"
+},
+{
+"id": "26784222-843c-41c8-99c1-f789a9a076e7",
+"t": "1.2x"
+},
+{
+"id": "3b93a684-cbd0-4f00-9a2b-c3fdf3b0880a",
+"t": "11x"
+},
+{
+"id": "09f7dbc3-1aa7-47b6-a79a-4739a2067158",
+"t": "21.350"
+},
+{
+"id": "fc9bdcfe-b91b-423f-b542-dcd8d31f6be5",
+"t": "26.383"
+},
+{
+"id": "c79eb795-eb59-4eb2-86bd-233410177cb1",
+"t": "h_walk"
+},
+{
+"id": "003b9bc7-485d-4a5b-94de-d9572461c6a1",
+"t": "3,000"
+},
+{
+"id": "53877216-ff2d-4339-89af-fb8ee8f3871e",
+"t": "14.7"
+},
+{
+"id": "5ba288fb-ef40-4930-acbd-2d2061a77755",
+"t": "21.8"
+},
+{
+"id": "9bc8ca6a-9cc9-4f1d-8133-64639e56eb70",
+"t": "212"
+},
+{
+"id": "f52e6acd-2a5a-4fd4-845c-ffebaf2bca7e",
+"t": "1.5x"
+},
+{
+"id": "ba47fb1f-7528-4040-895b-666954b07f51",
+"t": "9.7x"
+},
+{
+"id": "5b3dfa42-32ee-4145-aaef-0479fa2c7474",
+"t": "0.213"
+},
+{
+"id": "4c03a2d4-31df-4958-8613-7d2ae0f0752a",
+"t": "0.316"
+},
+{
+"id": "fad7b803-985c-4add-8fbb-34b3db67a863",
+"t": "h_id"
+},
+{
+"id": "3b5b7049-8a29-45a8-829f-fb8d83e3f8d6",
+"t": "3,000"
+},
+{
+"id": "c6b86118-2358-44d9-8b45-723946b9ab1b",
+"t": "0.325"
+},
+{
+"id": "17d29e1a-3706-4be8-8071-bc49386ac1bd",
+"t": "0.425"
+},
+{
+"id": "db020637-f1be-416a-91aa-d0d15fce791b",
+"t": "0.029"
+},
+{
+"id": "ff06dca1-b4be-4b0f-8b7f-312a2bd6bcdc",
+"t": "1.3x"
+},
+{
+"id": "4498ac76-a911-4987-84b5-229ee0b0620d",
+"t": "1/15x"
+},
+{
+"id": "30e5f05c-b179-4773-ae53-87df50ff41d5",
+"t": "24.997"
+},
+{
+"id": "c753b886-1816-4fae-84fd-8ac2cd6008c5",
+"t": "32.692"
+},
+{
+"id": "ed8adfe7-0255-4983-b538-a7a9bca623aa",
+"t": "skip"
+},
+{
+"id": "80ac8809-a02c-494b-8109-b1a26bab60c5",
+"t": "3,000"
+},
+{
+"id": "db17dbeb-1890-45e8-b386-dc4cbdcba987",
+"t": "6.14"
+},
+{
+"id": "e7440a54-bafc-4a3d-bfe0-a0a4b155b5f9",
+"t": "8.68"
+},
+{
+"id": "b5312c71-543a-4339-9895-4e067dfa9a15",
+"t": "1.38"
+},
+{
+"id": "aa52271b-eaed-48e3-b2fe-8410fda0c0f0",
+"t": "1.4x"
+},
+{
+"id": "3002ceba-c645-442f-a0a4-ff7097c101e6",
+"t": "1/6.3x"
+},
+{
+"id": "cc363d06-6517-43e6-8c19-cb11b54014e0",
+"t": "1.021"
+},
+{
+"id": "d4b6be75-b22d-441c-ba6a-5d9f1c2dffab",
+"t": "1.443"
+},
+{
+"id": "46b29c59-fc17-4981-93b4-84d887afbf68",
+"t": "Wasm costs Fumola 1.2x to 1.5x on the programs that run many steps (the median of each program's ratio at its largest size: 1.4x)."
+},
+{
+"id": "2f790e15-d0b5-4fe1-86b9-bab07a395b9d",
+"t": "That is all the compilation target does to Fumola, and it is small beside the gap: against native Fumola, Hazel is 12x slower on the loop and 8.1x on calls; against Fumola in wasm, 8.4x and 5.4x."
+},
+{
+"id": "c112adf3-ce89-4025-aae5-9b6b4dc43f5d",
+"t": "Hazel's own js penalty cannot be measured the same way: its core does not build natively (its utility library depends on a browser UI library, bonsai.web), so what js costs it shows only where a profile names a js-only cost, as with ids above."
+},
+{
+"id": "33404a2d-336c-4cb1-9ee9-5616eaa3f5b8",
+"t": "One more difference this table shows: a call's floor."
+},
+{
+"id": "70757b7b-ceaa-4bb9-8156-ffeae7ceec88",
+"t": "A Fumola call that does nothing (h_id) costs 0.325 ms natively and 0.425 ms in wasm, the price of parsing the call's text and writing its answer as JSON, natively too."
+},
+{
+"id": "c3bbaf31-9407-4590-9f35-5ffa6de0e947",
+"t": "Hazel's is 0.029 ms: a JS function called with a JS value."
+},
+{
+"id": "3f6cbfd4-b152-46e3-8773-e1bee0cf8656",
+"t": "For a game that asks a rule once a frame, Fumola's floor is about 2% of a 60 fps frame; Hazel's is nothing."
+},
+{
+"id": "b84b3e44-0625-484f-9f06-0e13ddde7fd6",
+"t": "At 64x64 (4,096 cells), the World rule:"
+},
+{
+"id": "40ab0520-6be8-4bf9-b885-6ae88a228339",
+"t": "Passed in: Hazel 341 ms, Fumola 148 ms (2.3x)."
+},
+{
+"id": "6f7c6706-98ab-46ea-9444-0d171044949b",
+"t": "Close, for different reasons."
+},
+{
+"id": "4274e9c4-cfe0-4bb6-a7ce-c80c1679ca6f",
+"t": "Fumola spends most of its time parsing the map, written out as 281,427 characters of source text, every call (195,144 steps)."
+},
+{
+"id": "e2b2f6e7-55ee-4057-8fe4-c48518bbc98c",
+"t": "Hazel spends 80.3 ms bringing the map over from JS (a rule that ignores it, given the same map: ^report(25)'s idU), records and lists of text being dearer to convert than the numbers of skip, and the rest, 261 ms, walking the list, about 64 µs a cell, a few dozen passes each."
+},
+{
+"id": "c682b4b0-3775-44c5-a7ce-25b658f59235",
+"t": "The finder's annotation costs one look-up a call, not a walk: #2681's memo knows every tail of a list it has checked."
+},
+{
+"id": "bc9271d1-8519-4755-8449-04e79ac89be0",
+"t": "Held as a list and walked: Hazel 256 ms, Fumola 28.7 ms (8.9x)."
+},
+{
+"id": "bb05833e-3d92-4da3-8b61-08d87a2770ca",
+"t": "Steps times their cost, as in h_walk, plus, in Hazel, the held world re-evaluated as a literal at every call, since the rule is a function the library returned to JS."
+},
+{
+"id": "87f4764a-21d9-4bca-aa5b-ee3d32be311f",
+"t": "Neighbours only: about 1 ms each."
+},
+{
+"id": "df0af77e-0b6e-4dcc-9221-36fbb0619fd0",
+"t": "The boundary is all there is, and the two boundaries cost about the same for a handful of cells."
+},
+{
+"id": "16eeef1b-61c9-4be2-a822-874597567713",
+"t": "So the Figure's under-3x lines are the ones where something other than stepping dominates."
+},
+{
+"id": "c4a800e5-57d6-41f3-8e90-86a55f4f2924",
+"t": "Where stepping dominates, the gap is 12x to 10x; where Hazel's per-use walks and re-typing apply, it grows without bound."
+},
+{
+"id": "17846239-f3d6-4928-aacb-a9195f7df1cd",
+"t": "Three of the findings above, each fixed on a trial branch of the counter build (trial/r25-stats), built by GitHub, measured on the laptop as before against the counter build itself (so both sides carry the counter)."
+},
+{
+"id": "c64d22d5-b6ba-460c-a6bd-22280d1016b8",
+"t": "Not PRs yet."
+},
+{
+"id": "3f445dd9-32ba-4d96-b6dc-1d82e94f0e86",
+"t": "trial/r25-closures (^ticket(547)): the library hands JS functions unfinished, as closures over their environments (Evaluator.evaluate_unfinished), in run and in every call."
+},
+{
+"id": "7b32f44d-af45-496b-80f7-1c1fd3eaaa4b",
+"t": "trial/r25-asc (^ticket(548)): a list push stops at a tail #2681's memo already knows; the memo stops remembering at one; and the evaluator's Asc rule no longer asks a throwaway stepwise push first."
+},
+{
+"id": "8fb495ea-ec9e-4e9c-b423-62099d77a9ba",
+"t": "trial/r25-handles (^ticket(551), on the closures branch): Hazel.value(x) converts once and returns a handle a call takes in x's place."
+},
+{
+"id": "07ac8dce-f46e-4d6d-a69b-83d1cc6ccbd7",
+"t": "fix"
+},
+{
+"id": "81ef5841-8fc3-416b-9dbf-e04c3369d9c7",
+"t": "program"
+},
+{
+"id": "64547251-b3ad-43a5-822c-fdfd5e7b4174",
+"t": "n"
+},
+{
+"id": "7f5717a5-4e6f-4e25-95b9-c68d9284ea2c",
+"t": "ms before"
+},
+{
+"id": "323253b2-5ba2-46ef-921c-e1524c890598",
+"t": "ms after"
+},
+{
+"id": "74dcdb81-45b6-431a-8ec1-9c1889d8aa68",
+"t": "faster"
+},
+{
+"id": "9387aa48-3a78-46d4-9526-d8ff22115ab4",
+"t": "^ticket(547) closures"
+},
+{
+"id": "7a4d396e-9b8f-4d47-9d6d-952c980e3151",
+"t": "h_ref"
+},
+{
+"id": "d2df2f5b-65a1-4253-894a-16e05919ac59",
+"t": "100"
+},
+{
+"id": "3b419327-7117-4bb9-a1b3-aadde4642cad",
+"t": "0.327"
+},
+{
+"id": "b4cb942c-4598-4bea-a775-08b6353ed6dd",
+"t": "0.034"
+},
+{
+"id": "4ed6b911-f5d1-4a0e-b419-4cf4c9077c5c",
+"t": "9.6x"
+},
+{
+"id": "dd522d38-b741-454c-bbbc-444249c1e4f5",
+"t": "^ticket(547) closures"
+},
+{
+"id": "8e96dda9-d7f3-46f2-ad55-46af14bf9df5",
+"t": "h_ref"
+},
+{
+"id": "76c7af8f-9ee8-435e-9ef9-a6cb363d48b2",
+"t": "1,000"
+},
+{
+"id": "a46c7cef-9839-4a27-9af1-a6a074a6259d",
+"t": "1.39"
+},
+{
+"id": "f09c12ce-1250-47dd-94f3-5633361512d9",
+"t": "0.034"
+},
+{
+"id": "32fdda60-8cab-40f3-86b7-d019d5ef7f40",
+"t": "41x"
+},
+{
+"id": "9dc3dd13-1d05-4bc2-8d76-2fd9a7069d5b",
+"t": "^ticket(547) closures"
+},
+{
+"id": "688fef45-f45c-4134-88aa-a40179c5a116",
+"t": "h_ref"
+},
+{
+"id": "92c082b7-bef6-4308-83b0-de53c76e155e",
+"t": "3,000"
+},
+{
+"id": "f594a194-25c9-45b2-acc2-bb00c1ef7b3f",
+"t": "4.27"
+},
+{
+"id": "d6e17735-2793-4189-a292-3c26765cb8cd",
+"t": "0.055"
+},
+{
+"id": "a46b4703-cfe1-46af-912c-fe82bf5cb05e",
+"t": "77x"
+},
+{
+"id": "49979c3d-06d5-4123-8c13-b7c2168b66b7",
+"t": "^ticket(547) closures"
+},
+{
+"id": "35547423-6e22-4ba2-9f20-527c8766f954",
+"t": "h_walk"
+},
+{
+"id": "08304fd4-4821-47c4-90d8-0ebdec0b0087",
+"t": "100"
+},
+{
+"id": "00733d9d-67b8-4001-9149-3b5cab0db0e0",
+"t": "6.02"
+},
+{
+"id": "a2bc4f44-60ee-43a1-98e5-bda196791793",
+"t": "8.67"
+},
+{
+"id": "09b97b7f-2cdc-4bfd-8b22-851208d7f1df",
+"t": "1/1.4x"
+},
+{
+"id": "e21b8feb-9faa-4f4d-868b-cd57008d8c72",
+"t": "^ticket(547) closures"
+},
+{
+"id": "81c900a7-2d38-413a-ad2d-5227d8b1986c",
+"t": "h_walk"
+},
+{
+"id": "4b4da483-6376-468c-8bff-759620091c17",
+"t": "1,000"
+},
+{
+"id": "afaf0a16-be33-4428-b02b-6c43b1151e91",
+"t": "83.8"
+},
+{
+"id": "a7b5908e-ea4e-4e73-a778-bcf9be2d537e",
+"t": "77.5"
+},
+{
+"id": "ff724a06-dec0-47d1-a29f-eca7cde9bae0",
+"t": "1.1x"
+},
+{
+"id": "ef1d4747-5161-4527-9ad5-81560dcd774d",
+"t": "^ticket(547) closures"
+},
+{
+"id": "77bc8c0f-2dfc-474b-aa3d-bf14fc04a91b",
+"t": "h_walk"
+},
+{
+"id": "d7758e66-08ea-4cb6-998d-57dbd4fde1cb",
+"t": "3,000"
+},
+{
+"id": "192771cb-aac0-4d1c-ae37-5e95d797ac23",
+"t": "374"
+},
+{
+"id": "a01f4572-1b76-46e7-b64c-f7d627493606",
+"t": "273"
+},
+{
+"id": "1c9118ee-1d6f-4e22-891f-68836cebb05b",
+"t": "1.4x"
+},
+{
+"id": "103a5b7e-e555-417c-8491-d7e21ffb2201",
+"t": "^ticket(547) closures"
+},
+{
+"id": "450a5e5a-2a31-441f-88ed-bcfea91c1cc9",
+"t": "h_id"
+},
+{
+"id": "2cbadf5c-e956-45a3-93cc-8c326d7eda31",
+"t": "100"
+},
+{
+"id": "a51f8dc2-96f8-4daa-8f62-0ff3901733ab",
+"t": "0.037"
+},
+{
+"id": "a143a29c-1ffe-43b2-8f10-ea59cce2dbef",
+"t": "0.034"
+},
+{
+"id": "a8ff8c74-2e84-44fa-afbe-b2f2ba2542e2",
+"t": "1.1x"
+},
+{
+"id": "a42c55fd-7f4d-4224-8fcf-798412d58438",
+"t": "^ticket(547) closures"
+},
+{
+"id": "fda9cf60-1153-4599-b4a5-e9a97661eb6e",
+"t": "h_id"
+},
+{
+"id": "43f98b6d-343e-4dba-b036-782361dd44da",
+"t": "1,000"
+},
+{
+"id": "30a23946-7766-41d6-aa55-028f8d6e2402",
+"t": "0.042"
+},
+{
+"id": "b4487c2a-1cb4-415e-b6d2-6cf3949d18fe",
+"t": "0.031"
+},
+{
+"id": "b5db9ac3-a3eb-4ae2-a653-a1ff3b2db180",
+"t": "1.4x"
+},
+{
+"id": "c25046aa-3d49-4796-9e6a-29abad2b4d7d",
+"t": "^ticket(547) closures"
+},
+{
+"id": "9976ab9c-a2c0-408f-9de6-3e6134962075",
+"t": "h_id"
+},
+{
+"id": "27119e6b-9575-409c-974a-254346cf7f2c",
+"t": "3,000"
+},
+{
+"id": "bcd0cab9-e006-4d84-b0fd-62d12e897def",
+"t": "0.023"
+},
+{
+"id": "22a3122b-97d7-4961-bceb-3d0b49e29729",
+"t": "0.022"
+},
+{
+"id": "9b533c58-58a3-4686-9f85-9a30a7b6996d",
+"t": "1.0x"
+},
+{
+"id": "c9daabcb-da3e-4d02-94f7-be733dadcf8f",
+"t": "^ticket(547) closures"
+},
+{
+"id": "b10d63fb-c3b2-4d86-8159-ab9c4ae7c74d",
+"t": "count"
+},
+{
+"id": "d5255aba-08e0-448c-be4c-efea1eff5270",
+"t": "100"
+},
+{
+"id": "deb9653e-821d-4b4d-a00a-56a9528c642a",
+"t": "9.69"
+},
+{
+"id": "4bc941a6-0f5e-42b0-9977-689b8e59203b",
+"t": "11.4"
+},
+{
+"id": "b164f216-7264-45dd-9b63-1e4fef1049fc",
+"t": "1/1.2x"
+},
+{
+"id": "901c7c7f-e93a-4d6c-9011-9d96089f1ebf",
+"t": "^ticket(547) closures"
+},
+{
+"id": "d02e139c-0250-400a-b307-3df174481aec",
+"t": "count"
+},
+{
+"id": "21c5ae7c-0531-4e91-9a5f-714c997570a1",
+"t": "1,000"
+},
+{
+"id": "fc838d65-3355-4273-b160-172175a1319d",
+"t": "79"
+},
+{
+"id": "d9d2724c-1a0a-42ed-b122-f97479fc3881",
+"t": "97.7"
+},
+{
+"id": "e556ae00-69b9-4f0c-b83b-df983d8f4158",
+"t": "1/1.2x"
+},
+{
+"id": "1bc6a5bd-8215-4f58-8590-e748339f351b",
+"t": "^ticket(547) closures"
+},
+{
+"id": "3c3dea72-0e98-42e4-8de3-ffb307e4a56c",
+"t": "count"
+},
+{
+"id": "7a745bc2-8b2a-4b08-b3e3-b08ad8062f20",
+"t": "5,000"
+},
+{
+"id": "e097bc99-2d95-4e37-ae91-31d2c7fcbb29",
+"t": "484"
+},
+{
+"id": "2d6db9df-1d0c-49fa-aeb3-ab821122c831",
+"t": "422"
+},
+{
+"id": "638d55cd-d9c0-4f2a-a910-a17f1136a7ff",
+"t": "1.1x"
+},
+{
+"id": "3f58e32a-96e7-4c29-b4b6-c20c7b7f315a",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "0c0c00b7-9d48-45c8-96dd-6734448bb908",
+"t": "sumbuild"
+},
+{
+"id": "c196b198-dab7-4d97-93e8-dc0f69a8ec44",
+"t": "100"
+},
+{
+"id": "7c66077f-23c8-431a-bf40-d2c159e670b8",
+"t": "24.4"
+},
+{
+"id": "c537a998-2afd-43ca-a5ba-1f4096eee536",
+"t": "18.4"
+},
+{
+"id": "67247eb9-4d97-4b7a-8f14-95273cdcf749",
+"t": "1.3x"
+},
+{
+"id": "24c32a94-ab27-4532-8da1-7ba6c32aebf8",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "3ccf202f-a55e-4001-8fea-6ec4f79944c2",
+"t": "sumbuild"
+},
+{
+"id": "88d80200-98a0-4f37-b00a-3aa782ef2942",
+"t": "1,000"
+},
+{
+"id": "cf7d4d1f-7617-4e69-84ff-502a8c6f31d8",
+"t": "733"
+},
+{
+"id": "9359fed7-069a-4477-b5ba-3050c743d27d",
+"t": "234"
+},
+{
+"id": "55f2cea2-875e-4b90-b774-b717bda03648",
+"t": "3.1x"
+},
+{
+"id": "0f7306d6-d658-45d1-8686-eb396ce25c4f",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "ad009643-a63d-496d-ba5d-fbecf4aa4bd9",
+"t": "sumbuild"
+},
+{
+"id": "928b182c-b581-4fae-af73-cf83c289bd21",
+"t": "3,000"
+},
+{
+"id": "c3f6ba9b-1f0e-415c-bbb3-83f0954dcb6b",
+"t": "6,135"
+},
+{
+"id": "86443769-831f-4f67-bf58-9de5b9dce59c",
+"t": "693"
+},
+{
+"id": "ddec185b-a05d-4616-b8c2-d10eb2c2fd66",
+"t": "8.9x"
+},
+{
+"id": "cdffd2d2-0cd4-4263-8c38-b8ef541d7ac7",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "2de4773d-d375-4273-bb98-00027e4aa73e",
+"t": "mapinc"
+},
+{
+"id": "0e476282-c2f6-4026-aca5-18de1a7c7751",
+"t": "100"
+},
+{
+"id": "d87f9cb9-92ac-499b-8e95-2286f597b745",
+"t": "36"
+},
+{
+"id": "e79d4702-0772-4ac6-96ff-672fdd0a893a",
+"t": "29.3"
+},
+{
+"id": "fb196bac-3b3a-4478-b4f7-5c280d6377f0",
+"t": "1.2x"
+},
+{
+"id": "2f4f42b9-9dd5-4e78-99c7-f3139af89ae0",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "5c592bff-faeb-4123-9e93-0b4a3593cbac",
+"t": "mapinc"
+},
+{
+"id": "00652fc6-94f9-442a-acd0-ceb0b1fd9802",
+"t": "1,000"
+},
+{
+"id": "ddad99dc-9a19-44cd-8435-4908d0bb0722",
+"t": "913"
+},
+{
+"id": "b98fc5ff-d8e4-43ee-8bee-1e106f12facd",
+"t": "371"
+},
+{
+"id": "f9dbee6d-391e-46c2-a1ae-07209fdaefef",
+"t": "2.5x"
+},
+{
+"id": "6b623e88-89dc-423e-b4d3-bf67ec7a836f",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "b5da636d-c6e7-44f6-a327-b771a0c8e07c",
+"t": "mapinc"
+},
+{
+"id": "91fa5b26-3cec-4347-abf2-f21b7bfae9c2",
+"t": "3,000"
+},
+{
+"id": "235c454e-4591-4131-be47-24a519dae99a",
+"t": "6,191"
+},
+{
+"id": "93669142-49d4-43b3-a7b5-40893834096b",
+"t": "1,133"
+},
+{
+"id": "153004c7-4ebc-4a3e-a7bb-d924b0a0696b",
+"t": "5.5x"
+},
+{
+"id": "7b487c6a-8bf2-408d-b084-4addb9d1bf57",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "a6381235-870f-45fd-b5e7-3b623a50cdcd",
+"t": "count"
+},
+{
+"id": "cbc10a13-fd92-4a41-aa00-203b01064077",
+"t": "100"
+},
+{
+"id": "2f1cc863-de69-41ce-80ff-0874ef747901",
+"t": "9.69"
+},
+{
+"id": "d69b853b-0439-44cf-9d6c-94873a97cff8",
+"t": "9.73"
+},
+{
+"id": "8c54ede5-32f1-4301-a3a7-767c6d025cfb",
+"t": "1/1.0x"
+},
+{
+"id": "4a6b665e-9bea-4390-9c83-623c2f9a978e",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "700c11ff-0e42-4d94-baae-6531c9cb8678",
+"t": "count"
+},
+{
+"id": "225f4922-e2b7-47a4-97c0-82be91bb062f",
+"t": "1,000"
+},
+{
+"id": "adef6c76-bc08-469c-b82f-81f6181aaedf",
+"t": "92.4"
+},
+{
+"id": "f19251fd-bd8f-4fc2-8cc6-44d9b609c0cd",
+"t": "86.7"
+},
+{
+"id": "ac2f507c-ab1b-4bdf-9e95-beb2efcd9f89",
+"t": "1.1x"
+},
+{
+"id": "95f51f6e-f049-4522-95ba-bacefac56f92",
+"t": "^ticket(548) ascriptions"
+},
+{
+"id": "d7216068-3ee6-4194-966c-9a1b2b524c6c",
+"t": "count"
+},
+{
+"id": "b2847c7f-25a4-46f8-a164-f71e5c098cf4",
+"t": "5,000"
+},
+{
+"id": "78226d00-6747-4fed-ba12-9303d0df3140",
+"t": "495"
+},
+{
+"id": "fd39476c-ce38-4140-8573-9ea434c18ae3",
+"t": "498"
+},
+{
+"id": "735a9c0a-783f-4d8e-8555-eb5be7788598",
+"t": "1/1.0x"
+},
+{
+"id": "ef6b134b-b96a-42fc-b9bb-9c223130c1f3",
+"t": "^ticket(547), closures kept whole: from JS, a call that refers to a held list now takes 9 evaluator passes at every size measured (100, 1,000, 3,000), where it took n + 8: one reference to a list of 3,000 is 77x faster."
+},
+{
+"id": "8d7d2e6e-b131-4ea9-827c-1616ae2ee096",
+"t": "A call from JS now costs fewer passes than the same call from inside Hazel (27, which includes the loop calling it)."
+},
+{
+"id": "29eca1a0-85cb-4ace-be96-4ebc807242bd",
+"t": "Walking the list (h_walk) still costs a pass per element, as it should."
+},
+{
+"id": "080e42e7-c96d-4853-b4c8-c6638dfd3f33",
+"t": "^ticket(548), list loops: linear now."
+},
+{
+"id": "7b427a82-328a-41fa-8859-704358075455",
+"t": "Building and summing 3,000 numbers, 8.9x faster; three times the list costs three times as much."
+},
+{
+"id": "23783e94-1c1a-4584-a1f1-e6f23f138bde",
+"t": "With 547, the World rule's world held as a tree is O(log N) a move: about a millisecond at every size from 8x8 to 64x64 (the table below), the same as passing only the neighbours, and the goal ^ticket(540) set."
+},
+{
+"id": "d9012377-340f-4296-a2f3-b3a81cad26f2",
+"t": "Building the tree, once a world, is still slow (seconds at 64x64): it passes lists on as it builds, the re-typing 548 fixes; the two are on separate branches and not yet measured together."
+},
+{
+"id": "5de513e8-fbd2-4d4b-8557-6fb265265a38",
+"t": "^ticket(551), handles: the map crosses the boundary in 0.025 ms a call at any size, where converting it costs 49 ms at 64x64; a rule given the handle still walks the list it holds."
+},
+{
+"id": "884f9bee-0841-436d-93b0-da3c045906ec",
+"t": "Noise:count, which no fix touches, moved by up to 1.2x either way between runs (another job shared the laptop's two cores during them): read differences under about 1.3x as noise."
+},
+{
+"id": "44cb14ae-0772-487a-b1f3-5f214d82445b",
+"t": "Pass counts are exact."
+},
+{
+"id": "8cc67ae6-d16a-4a3c-aa6e-1a4c80243874",
+"t": "^report(25)'s held list (walked) and ^ticket(540)'s balanced tree (looked up), each built once and held in a closure, ms a move, before and after ^ticket(547):"
+},
+{
+"id": "e0d02e4e-a97e-48eb-ba10-59fb2047b373",
+"t": "map (cells)"
+},
+{
+"id": "28c33be6-39a5-466d-9a81-f68187116908",
+"t": "held list, before"
+},
+{
+"id": "214d7311-5e7d-455c-bb44-2e230f85853f",
+"t": "held list, after"
+},
+{
+"id": "fae82003-9f8b-4b6c-8869-ec25d837ee2f",
+"t": "tree, before"
+},
+{
+"id": "4a73bf0e-9149-4a14-bdb3-9d64fe62e5bc",
+"t": "tree, after"
+},
+{
+"id": "1eec9b8e-2332-42ee-bfd8-b5a60cffe7a8",
+"t": "neighbours passed"
+},
+{
+"id": "41ef4a74-ec03-4a6a-b62f-0a1f38814327",
+"t": "8x8 (64)"
+},
+{
+"id": "dec2fb06-b99a-4428-9161-6aed4182bf40",
+"t": "7.53"
+},
+{
+"id": "0f3a0406-733c-4666-ba68-805beaddc37c",
+"t": "5.71"
+},
+{
+"id": "818b609c-b253-4f78-8142-6f0eb6fd5ee9",
+"t": "4.68"
+},
+{
+"id": "b73ea3c1-3eea-47bb-930a-a87d5af9a84e",
+"t": "1.72"
+},
+{
+"id": "52d7c402-bf50-4c6b-9bf3-808b82a195e3",
+"t": "1.54"
+},
+{
+"id": "46507fa1-1fa0-458b-83d3-d9936107685b",
+"t": "16x16 (256)"
+},
+{
+"id": "36c8e5cc-427e-4f04-97b1-18c637bd3211",
+"t": "22"
+},
+{
+"id": "e338af8a-22d7-4dee-9093-1f27a558fc85",
+"t": "16"
+},
+{
+"id": "3fe51752-8c93-4b94-a705-05b485ae5205",
+"t": "10.2"
+},
+{
+"id": "022a45da-99eb-4698-8b36-34b91b79d18b",
+"t": "1.22"
+},
+{
+"id": "788e9dce-8508-42b7-8351-2d73753c317a",
+"t": "2.11"
+},
+{
+"id": "d354b1d7-8b0b-445a-91af-1f71926c45dc",
+"t": "32x32 (1,024)"
+},
+{
+"id": "00058bd8-c312-4743-95ca-383c1d478442",
+"t": "89.4"
+},
+{
+"id": "c047606c-c877-49d0-80a5-bde634f609c2",
+"t": "61.7"
+},
+{
+"id": "6385ef0d-1ad5-434f-83ce-db54216f1ee4",
+"t": "33.4"
+},
+{
+"id": "bc18232d-98d7-4114-9318-d5deaceae6e5",
+"t": "1.41"
+},
+{
+"id": "f6e5d61b-f317-4533-9e7a-ff5d84ff559d",
+"t": "1.32"
+},
+{
+"id": "0f97fda3-88c4-4bfd-b259-dba7cae4d43b",
+"t": "64x64 (4,096)"
+},
+{
+"id": "55ccfa78-43f1-481c-9df8-e9b547b4d8ff",
+"t": "332"
+},
+{
+"id": "6f527330-ed2b-4afc-a520-bbf1263b8472",
+"t": "262"
+},
+{
+"id": "4d1b741d-c097-440f-a15f-b6baf10672f3",
+"t": "129"
+},
+{
+"id": "34062c4b-a6c5-4c39-9446-8feb7f5bbb21",
+"t": "1.19"
+},
+{
+"id": "83cbe252-e1a2-40f6-ad32-bd681384eb86",
+"t": "1.43"
+},
+{
+"id": "d9a51567-dbd3-4a6a-a4bc-674785f3bbfe",
+"t": "Fumola's wasm build took only source text, so a passed map was written out and parsed, then stepped back into a value, every call."
+},
+{
+"id": "06c62694-2c19-4145-8a5c-874c414ad406",
+"t": "Adapton/fumola#148 adds fumola_define_json and fumola_eval_top_with: JSON read straight into Fumola values and bound by name (^ticket(555))."
+},
+{
+"id": "3360cb98-20e0-418a-b491-0c0758be5fbd",
+"t": "The World rule with the map passed, wasm in node on one of GitHub's runners, three rounds, JSON.stringify counted in, ms a call:"
+},
+{
+"id": "f6d35852-6e46-4d8b-9b6f-b9cb0bb176d2",
+"t": "map (cells)"
+},
+{
+"id": "8d97235c-d83b-4ed7-b507-f6584028ff0d",
+"t": "as text"
+},
+{
+"id": "87837ded-2265-499f-9818-f4b7a6f33ddc",
+"t": "as JSON"
+},
+{
+"id": "73732651-c55e-4aff-bd9a-83938b80f0eb",
+"t": "faster"
+},
+{
+"id": "63dca0c3-cd65-44d8-8688-43c1ff8d8888",
+"t": "steps, text"
+},
+{
+"id": "d533e2e8-7991-41d5-8574-aae3c1f6dbe7",
+"t": "steps, JSON"
+},
+{
+"id": "da6282d5-6be9-495d-a680-aa730e2bb6ab",
+"t": "neighbours, text"
+},
+{
+"id": "5e8fefc6-0fcb-45af-8ea8-ad0b9f1b4b11",
+"t": "neighbours, JSON"
+},
+{
+"id": "a706d276-6182-44a7-b068-babb373d74f1",
+"t": "3x3 (9)"
+},
+{
+"id": "c49069eb-7b64-4452-963f-abe6f79b2c79",
+"t": "1.3"
+},
+{
+"id": "34be484b-2d3e-4b22-9573-76f15d734b8a",
+"t": "0.827"
+},
+{
+"id": "6ecf2dc1-1cbe-4637-9c0d-b389de673ab8",
+"t": "1.6x"
+},
+{
+"id": "130581a1-3dbd-43ae-821f-d695607d4e6a",
+"t": "922"
+},
+{
+"id": "70f43079-d8f3-40b8-a0db-339921cd9db3",
+"t": "750"
+},
+{
+"id": "37c0b7d5-fd1f-4546-b4a4-a958412b7c98",
+"t": "1.02"
+},
+{
+"id": "5de3da8d-b345-4a5d-81a4-8f47dfa83d0e",
+"t": "0.773"
+},
+{
+"id": "4cb54828-d757-4d43-82a9-60255f4c677f",
+"t": "4x4 (16)"
+},
+{
+"id": "91cd2f6e-bc93-4571-8d81-954cc84cb76d",
+"t": "1.43"
+},
+{
+"id": "440fb632-1308-4fd9-819f-8cbf7cdad32c",
+"t": "0.879"
+},
+{
+"id": "501f9b27-4e9b-4fc2-b5be-19dc8c655997",
+"t": "1.6x"
+},
+{
+"id": "ef8d3cbe-de98-49c7-92db-27df38550723",
+"t": "1,404"
+},
+{
+"id": "9bc8ba1e-8c7b-4cd4-af44-d3793ca340bd",
+"t": "1,106"
+},
+{
+"id": "b78b62b2-a505-4315-b404-0bb29c131eff",
+"t": "1.1"
+},
+{
+"id": "38617584-4b9b-4db4-8ae3-b95d1b15b7e1",
+"t": "0.767"
+},
+{
+"id": "be865ef5-a6e4-4c5e-861e-df2978c64fe3",
+"t": "8x8 (64)"
+},
+{
+"id": "58496bbf-8c2b-44a8-9979-f8c4c4f0fa00",
+"t": "3.37"
+},
+{
+"id": "db1d541a-693c-4b4a-9137-393cdc5bbebf",
+"t": "1.44"
+},
+{
+"id": "cfb8e253-ad90-4967-92f3-6a018903b7d3",
+"t": "2.3x"
+},
+{
+"id": "1c99e34a-3a10-49da-8c83-3d44fa49c367",
+"t": "3,792"
+},
+{
+"id": "e42ceed7-e455-470e-b72f-7a46ee81952f",
+"t": "2,630"
+},
+{
+"id": "fd38fc72-dd48-4bd8-8696-c55e0fa3767d",
+"t": "1.1"
+},
+{
+"id": "afe33c6f-aa99-424d-b188-7db229a4c1a4",
+"t": "0.78"
+},
+{
+"id": "1944afae-1c92-4c80-9195-ed38274f9470",
+"t": "16x16 (256)"
+},
+{
+"id": "2cba71db-4d78-41c3-b98b-5def7884e1de",
+"t": "10.5"
+},
+{
+"id": "4738caca-80cb-4f02-9e69-92d5e2708552",
+"t": "3.37"
+},
+{
+"id": "6451f817-67e2-4761-a722-5036836ece28",
+"t": "3.1x"
+},
+{
+"id": "48bb146f-4388-4883-a336-4867e19be804",
+"t": "13,080"
+},
+{
+"id": "49e5f44c-1c41-4e55-8b87-c8ab5381155d",
+"t": "8,462"
+},
+{
+"id": "8dde0f23-83e7-44ed-bc89-0f54648ce04b",
+"t": "1.07"
+},
+{
+"id": "453a572b-1e31-47c8-884b-f436d0335c94",
+"t": "0.751"
+},
+{
+"id": "f03e1c56-8742-4354-a1bb-c0d29cb5e260",
+"t": "32x32 (1,024)"
+},
+{
+"id": "3b8b4eb0-0114-4c02-ba2d-b8e3f99545f1",
+"t": "41.6"
+},
+{
+"id": "85d50dca-244e-4ada-8507-f53018f378bc",
+"t": "12.6"
+},
+{
+"id": "d08be0a6-3a12-4a66-b55c-d36b8a0d4263",
+"t": "3.3x"
+},
+{
+"id": "d9e813ec-9fd5-4ebe-9b9a-7d39de8bad65",
+"t": "49,704"
+},
+{
+"id": "6c6cdf0c-12f7-47ed-8766-4742811416f8",
+"t": "31,262"
+},
+{
+"id": "6e3c6f5d-9776-40f9-aceb-5de47ec11f5d",
+"t": "1.06"
+},
+{
+"id": "c4d64268-e28b-4d5c-9aa7-84c9b85d9509",
+"t": "0.754"
+},
+{
+"id": "b9067b3f-bb2c-41ee-adfa-94b0ef8e0f72",
+"t": "64x64 (4,096)"
+},
+{
+"id": "d02b8d7e-347d-4abb-9c3c-bfdfddbd664c",
+"t": "183"
+},
+{
+"id": "21b9ea74-c9f3-42fd-97e4-5901697510cf",
+"t": "49.9"
+},
+{
+"id": "54b6e4fd-5085-42b6-93de-a8886da94e33",
+"t": "3.7x"
+},
+{
+"id": "4244d368-d218-45d3-af90-c7f657c7fae8",
+"t": "195,144"
+},
+{
+"id": "21e04b0c-0665-4c32-9605-e767f59a412b",
+"t": "121,406"
+},
+{
+"id": "9d960285-065b-4fa5-84d7-9e41c539d87c",
+"t": "1.08"
+},
+{
+"id": "23ce9509-e00d-4e06-b9d5-463b120def3c",
+"t": "0.752"
+},
+{
+"id": "9b4e7729-192d-4606-93ba-db2f08668435",
+"t": "What is left is the rule walking the list of cells; holding the world in a HashMap remains the way to a flat move (about 0.6 ms)."
+},
+{
+"id": "1f042320-dd00-42b1-beae-81cbe78ed58e",
+"t": "The map passed at every call, as JS (converted each time) and as a handle (converted once, Hazel.value), ms a call; ignore is a rule that does not look at it, so the boundary alone; U and A the unannotated and annotated finder:"
+},
+{
+"id": "bc1517cf-21ce-4e68-a15e-fad4eca90515",
+"t": "map (cells)"
+},
+{
+"id": "6cf66193-f828-4fd4-b69d-a254df168aa4",
+"t": "ignore, JS"
+},
+{
+"id": "760b99c0-1565-4b2a-89f0-c7fdd7bb310f",
+"t": "ignore, handle"
+},
+{
+"id": "9d19e2d8-2370-4a50-b8ce-501d0d5824ff",
+"t": "U, JS"
+},
+{
+"id": "f14df797-6522-4686-8eeb-67b86cd550f4",
+"t": "U, handle"
+},
+{
+"id": "6f979abd-5a32-4825-8a7b-ca01aa38e94f",
+"t": "A, JS"
+},
+{
+"id": "9067ab58-6fb0-4a3e-97dd-8fc3a8fd8877",
+"t": "A, handle"
+},
+{
+"id": "8d57eac0-aedd-46e9-866a-eb0967cd6a34",
+"t": "Hazel.value, once"
+},
+{
+"id": "0edd34e4-b76a-410d-bbb0-359209f75a21",
+"t": "8x8 (64)"
+},
+{
+"id": "5cb87669-222c-4fee-afec-7f80c5795751",
+"t": "0.382"
+},
+{
+"id": "a65a08cc-8609-478d-9b17-27d162852c4c",
+"t": "0.027"
+},
+{
+"id": "43d3a8af-fc32-4ef8-9cd5-80759eb49132",
+"t": "8"
+},
+{
+"id": "d7cf4480-73d6-414a-8036-7e7d3d4f5976",
+"t": "5.72"
+},
+{
+"id": "29d3e365-4e1a-424f-95a3-c64371aa9795",
+"t": "6.94"
+},
+{
+"id": "98458b6d-2171-4efc-8b71-3ef02062e7d7",
+"t": "5.84"
+},
+{
+"id": "9c0fc14a-f2e4-4ad7-826b-369cf7a01fd7",
+"t": "2.57"
+},
+{
+"id": "0082ce1d-4526-4c48-bfcc-3bf48e61cf08",
+"t": "16x16 (256)"
+},
+{
+"id": "e5636e9f-2c94-4630-a426-b8f07c8e8b03",
+"t": "1.6"
+},
+{
+"id": "54f020b8-c89f-4a7f-95b7-19de37893b66",
+"t": "0.042"
+},
+{
+"id": "c59da24a-c87d-4140-bea7-92643322850f",
+"t": "22.1"
+},
+{
+"id": "4e43baf5-37dc-4254-bec3-8ab8b634e01f",
+"t": "18.5"
+},
+{
+"id": "bf089b3b-c320-4a00-83bf-e1ed84f2bed2",
+"t": "24.1"
+},
+{
+"id": "78b7e7de-2c06-4911-9e26-9180e08136da",
+"t": "18.4"
+},
+{
+"id": "860deb30-b6cf-405c-8dd0-b890e2e98b10",
+"t": "2.53"
+},
+{
+"id": "3e06b02c-618b-43a0-9ab6-7596236dea5f",
+"t": "32x32 (1,024)"
+},
+{
+"id": "1f0275cf-fca5-4bcb-89b1-b4e78f95a5e0",
+"t": "10.1"
+},
+{
+"id": "5dc2d241-9e08-4a50-b5c7-4f45734283bd",
+"t": "0.025"
+},
+{
+"id": "fabf3a5a-3a5b-458b-8e24-a3c46ebe249b",
+"t": "90.8"
+},
+{
+"id": "c63f42e3-442c-44e0-9913-7fc3fdd81ec1",
+"t": "69.4"
+},
+{
+"id": "afc9369a-a207-4ad6-adfe-c8618879fb8a",
+"t": "92.3"
+},
+{
+"id": "382fe515-7064-4b7b-9edc-1a915e1a7f81",
+"t": "70.2"
+},
+{
+"id": "19b621ad-854e-41f7-9785-c5c8a138a5c2",
+"t": "11.3"
+},
+{
+"id": "c67f785f-1e5c-4529-8e7c-df12a6c597fd",
+"t": "64x64 (4,096)"
+},
+{
+"id": "ae860c83-58c7-4b5f-ba55-bc7e5f576616",
+"t": "48.9"
+},
+{
+"id": "7603f8b8-b850-41ce-b9e7-aed8a8529b81",
+"t": "0.025"
+},
+{
+"id": "2a9033d3-00f8-40b1-a749-8cd6344be12b",
+"t": "409"
+},
+{
+"id": "f13a8781-9d04-44d5-8343-37143fcf6b62",
+"t": "311"
+},
+{
+"id": "13034258-1d80-4ec4-abf4-721c06490a08",
+"t": "408"
+},
+{
+"id": "1449f099-36bd-4943-a071-ccff5dffc6f9",
+"t": "312"
+},
+{
+"id": "212999ab-94a4-4cb6-a4fa-d900d4c01b91",
+"t": "47.3"
+},
+{
+"id": "1823cbdf-cd59-4d08-bfe5-0f2de3aaeabf",
+"t": "Two more, measured on GitHub's runners, never the laptop: four jobs each, the two builds alternating on one runner, so a time is compared only with the other build on the same machine; the median over the jobs."
+},
+{
+"id": "0fcdaa89-0bcc-456c-9c8e-adbd8eab6ccb",
+"t": "Not PRs yet."
+},
+{
+"id": "a9a2cd13-bdd4-42ef-91d9-c2c0b89d4c9c",
+"t": "Every term the evaluator visits goes through five stages before its rule, values included (What next, step 5). trial/r25-fastpath (^ticket(559)) returns a term already final at once, when nothing is probed, nothing reused and nothing published (the library's calls, an app's update; the editor always has statics, so it never takes this path): an atom, a constructor, a function's closure, or a list or tuple of these."
+},
+{
+"id": "c22d91ac-d25d-41d3-ab3c-e84af9bbcb78",
+"t": "The step count goes up by the passes the stages would have made, so it reads the same, and the evaluator's tests pass unchanged (CI green on both trial branches)."
+},
+{
+"id": "51f2493a-7a31-4537-83c8-e6ded5573d60",
+"t": "Passes from the counter build and the fast path on it, exact; times from trial/r25-best and the same fast path on it (trial/r25-fastpath-best):"
+},
+{
+"id": "b19d9804-08d8-48e2-b10a-54141a9a6557",
+"t": "program"
+},
+{
+"id": "910dd562-891b-40ac-84d1-d787d76a4472",
+"t": "n"
+},
+{
+"id": "ca204ef0-bd52-450b-bf8f-019bdd94350a",
+"t": "passes"
+},
+{
+"id": "e5a664fb-c78f-4483-b006-0220d477c28b",
+"t": "passes, fast path"
+},
+{
+"id": "266f9c64-bd0a-4ff7-bba1-96de287e8fc9",
+"t": "ms"
+},
+{
+"id": "7249e6d0-e1f4-40cf-8aae-508f1f2d0094",
+"t": "ms, fast path"
+},
+{
+"id": "b4df4c62-4782-4c5b-a4cc-63352c76d6b2",
+"t": "faster"
+},
+{
+"id": "3e18ea0e-9c14-40ee-89cc-c554a2517798",
+"t": "noise"
+},
+{
+"id": "ac287b2f-a638-4b02-ba62-9118b07ee378",
+"t": "count"
+},
+{
+"id": "2e3d36ae-9918-4d91-89a4-54e0984fa797",
+"t": "100"
+},
+{
+"id": "c689bbed-acbc-4973-bea8-5221b0857976",
+"t": "1,409"
+},
+{
+"id": "1e1d32e6-0baf-4c0f-b20a-57c8340e2feb",
+"t": "907"
+},
+{
+"id": "af5f7b68-0007-4b2f-83c7-f35d5e4d3b7c",
+"t": "3.31"
+},
+{
+"id": "a26dd65d-afa0-4a1a-91cd-658751f67f0b",
+"t": "2.91"
+},
+{
+"id": "8e37d038-b842-4e78-abc9-78eb676201a0",
+"t": "1.1x"
+},
+{
+"id": "1da67991-dfab-4413-89ce-cf8bd472ddc7",
+"t": "3%"
+},
+{
+"id": "d66cc86e-9c9e-4528-bad5-7c943aa72b49",
+"t": "count"
+},
+{
+"id": "b1c7308e-fdc9-4743-8d20-dd33c3c9a4a4",
+"t": "1,000"
+},
+{
+"id": "61afa6cd-1bf0-4ff4-92aa-dcc868020d20",
+"t": "14,009"
+},
+{
+"id": "d90b38bb-5116-45e0-adef-581f6cbb533f",
+"t": "9,007"
+},
+{
+"id": "da31cf2d-c73d-45a9-ab1f-2797d43702b2",
+"t": "39.2"
+},
+{
+"id": "dfbbd3c9-094f-4c78-ba24-b8af5487a64d",
+"t": "36.2"
+},
+{
+"id": "88c6dd2d-3069-4f31-9105-6db9bb3aedbc",
+"t": "1.1x"
+},
+{
+"id": "40abfd1a-cea1-4baa-9609-3a7b337c1eb0",
+"t": "2%"
+},
+{
+"id": "457c610f-a93c-499b-9d41-5a1eed6b872e",
+"t": "count"
+},
+{
+"id": "fe1cf945-8cb1-4425-9f0a-66c53e5b6502",
+"t": "5,000"
+},
+{
+"id": "c4c7b009-b951-4353-9648-6d271822e628",
+"t": "70,009"
+},
+{
+"id": "78c3b8bc-02c5-4300-8d4f-e6f030d21211",
+"t": "45,007"
+},
+{
+"id": "a1f2a0ed-a487-4a46-a7e3-9ed181ad3c80",
+"t": "202"
+},
+{
+"id": "a777bcf0-9baf-4bb1-91d7-5eb3d8405ad0",
+"t": "189"
+},
+{
+"id": "a7b0b9e8-f28f-41f6-995a-e5498af28b8c",
+"t": "1.1x"
+},
+{
+"id": "ec6dae7a-594f-418c-931a-1f93d5b4f2ae",
+"t": "4%"
+},
+{
+"id": "f9975027-846b-411c-a8f7-f0a0d7263615",
+"t": "fib"
+},
+{
+"id": "193856b2-4752-4096-afc1-8dc103bebc09",
+"t": "10"
+},
+{
+"id": "52989b99-9600-4d8f-a5d2-3f99f27ca933",
+"t": "2,562"
+},
+{
+"id": "aaa3058f-bc75-4090-b874-4270c5e38cc8",
+"t": "1,857"
+},
+{
+"id": "f496479b-3f73-4f48-a683-34f3432f47a1",
+"t": "5.24"
+},
+{
+"id": "54ea59fa-5d38-423c-bc5f-355d68cd1b37",
+"t": "4.71"
+},
+{
+"id": "fd5aacf6-db17-4c4a-ae79-9c7a0a2591da",
+"t": "1.1x"
+},
+{
+"id": "ca6eb3d0-0520-44a9-9d58-4f89bbf84f32",
+"t": "2%"
+},
+{
+"id": "82b5e8f1-6100-4dee-8c9f-f9006a0825da",
+"t": "fib"
+},
+{
+"id": "fb44b320-20bb-4003-bc2b-37bbd2f8ee91",
+"t": "13"
+},
+{
+"id": "bd1b182b-ad5b-4a38-b87d-4cb4283d876d",
+"t": "10,914"
+},
+{
+"id": "2f0f7513-cb17-4171-8f8a-8677a00a8148",
+"t": "7,905"
+},
+{
+"id": "1965ad67-b86a-463a-b03b-3b54fa8b4ecc",
+"t": "21.6"
+},
+{
+"id": "46b104b9-a8f7-41fd-856d-bc6c67a25478",
+"t": "19.7"
+},
+{
+"id": "dc2af324-deeb-4757-8546-083c4755a1c0",
+"t": "1.1x"
+},
+{
+"id": "ca404ea7-67cc-4965-b077-a71291af5aff",
+"t": "2%"
+},
+{
+"id": "be649b86-211f-40e9-9d79-f70922826c39",
+"t": "fib"
+},
+{
+"id": "75fb7fe0-25c5-4c79-83bb-eee1a61d6617",
+"t": "16"
+},
+{
+"id": "85a274ee-e6b8-4a42-8ba0-b0789bd24c9e",
+"t": "46,294"
+},
+{
+"id": "977a8aa9-1a16-4f45-91c4-e9088c030b31",
+"t": "33,525"
+},
+{
+"id": "d761d50e-1fad-4d8a-b452-cc0d74cfc985",
+"t": "91.8"
+},
+{
+"id": "927937d9-e08f-4713-b9b7-49f6736eaa3f",
+"t": "83.3"
+},
+{
+"id": "c3ce9a37-1abd-4d2d-b558-0fe1572d01b0",
+"t": "1.1x"
+},
+{
+"id": "6843b6f4-8a81-411b-bd9f-5893ae977084",
+"t": "3%"
+},
+{
+"id": "5555de54-aad3-4a0b-8416-5b9cec493ef7",
+"t": "sumbuild"
+},
+{
+"id": "637308cd-a4c0-4e6b-91ac-be115e4afbaf",
+"t": "100"
+},
+{
+"id": "bb9cea07-5d3d-45e9-ad55-4887f6c0b263",
+"t": "3,122"
+},
+{
+"id": "47ade867-c684-417f-858e-f717c3491a47",
+"t": "2,419"
+},
+{
+"id": "ea34f4c5-2164-44b4-aace-5b66aa127ed9",
+"t": "13.7"
+},
+{
+"id": "1a231f52-fe52-4b42-831b-1e967c6a2f23",
+"t": "13.7"
+},
+{
+"id": "16ab15de-8abf-44d4-9ef1-f4ac52b2d6ff",
+"t": "1/1.0x"
+},
+{
+"id": "5359200d-3e70-4377-a34e-9d00b606eb38",
+"t": "2%"
+},
+{
+"id": "17295e01-598f-458a-ae70-f420bbb6bf58",
+"t": "sumbuild"
+},
+{
+"id": "4a47afa7-7a31-4235-a012-5e16860864a0",
+"t": "1,000"
+},
+{
+"id": "b489dd5f-5c3b-475c-af37-b330e0a363bb",
+"t": "31,022"
+},
+{
+"id": "428f6219-69a9-49d9-8165-57d335e08967",
+"t": "24,019"
+},
+{
+"id": "a3df46f4-abba-469d-8c28-700ba581f91a",
+"t": "618"
+},
+{
+"id": "22b22379-f22c-4b45-8886-c55cd71afba2",
+"t": "600"
+},
+{
+"id": "f9011b93-b108-44a0-b32f-055b96ef2a5e",
+"t": "1.0x"
+},
+{
+"id": "7a72117d-5fe9-4d88-9eb8-c0693e7cb8d7",
+"t": "2%"
+},
+{
+"id": "8d281550-3bbb-4d28-a31d-25d0d8f2969b",
+"t": "sumbuild"
+},
+{
+"id": "cdc40cdf-1fdc-4b98-b4bf-8b95db31703e",
+"t": "3,000"
+},
+{
+"id": "08b6a27e-e4b3-48ea-b9ce-5f2d6986c12a",
+"t": "93,022"
+},
+{
+"id": "6d00e04a-e6dc-4588-ab9f-ad2678c2589a",
+"t": "72,019"
+},
+{
+"id": "b85c0142-4831-467b-97fb-d5e0bc185652",
+"t": "5,184"
+},
+{
+"id": "06480e97-3730-4fed-92a4-33eaf824df90",
+"t": "5,093"
+},
+{
+"id": "cf92792e-5458-4b8e-9fa5-a2ba2cc395df",
+"t": "1.0x"
+},
+{
+"id": "ce93a6e8-e2b3-4122-a332-acdb9d85a8c5",
+"t": "1%"
+},
+{
+"id": "a0e1549f-4dd9-4471-9678-8cf0df7e56d4",
+"t": "mapinc"
+},
+{
+"id": "270c9f15-3519-4827-8e8d-c56cbbb75bd9",
+"t": "100"
+},
+{
+"id": "8ecbe6c7-68be-4132-847d-ed598e253acc",
+"t": "5,132"
+},
+{
+"id": "9ca1af8e-9f60-4789-8d60-ed589311fca5",
+"t": "4,028"
+},
+{
+"id": "2b669bb3-faba-4a00-b8eb-bb9a867fa255",
+"t": "20.8"
+},
+{
+"id": "5be6b7e8-d586-4920-8218-8b54884b3d90",
+"t": "18.4"
+},
+{
+"id": "1481ef69-4e41-4b5c-884f-785b91b56756",
+"t": "1.1x"
+},
+{
+"id": "45a4e724-1e97-44ca-85e4-16f47646c298",
+"t": "4%"
+},
+{
+"id": "cbd1119b-3b01-4890-895e-cf1cfd853c2c",
+"t": "mapinc"
+},
+{
+"id": "7129f626-1571-4e58-9577-6b30a7470a4c",
+"t": "1,000"
+},
+{
+"id": "cb0e363f-f982-4786-a393-de19114f8a57",
+"t": "51,032"
+},
+{
+"id": "66303fec-b761-4e70-8c73-de60fc70a240",
+"t": "40,028"
+},
+{
+"id": "ceb90eb9-deb0-4147-9aa2-ebd1693d3a27",
+"t": "694"
+},
+{
+"id": "76e7caa4-fa50-4eee-8e7a-a852dc48971a",
+"t": "682"
+},
+{
+"id": "c17dd4dd-0eb1-4b95-8c3d-70be456f0264",
+"t": "1/1.0x"
+},
+{
+"id": "b860e99b-6d97-4e08-b69d-978520e754ca",
+"t": "2%"
+},
+{
+"id": "4ed1f505-cd95-4ace-bb84-0b3fc7410335",
+"t": "mapinc"
+},
+{
+"id": "0c5b3267-ed42-4a23-896d-66035fc8264b",
+"t": "3,000"
+},
+{
+"id": "2649041a-7a04-47b5-97b9-9bb7aa6d1836",
+"t": "153,032"
+},
+{
+"id": "2826b881-9e71-4aff-be34-d1b95184169f",
+"t": "120,028"
+},
+{
+"id": "2c2fd5c1-5fd7-441b-8d27-5af77eb005fb",
+"t": "5,371"
+},
+{
+"id": "69d4b3a7-581d-4648-a9d1-156856e2d147",
+"t": "5,388"
+},
+{
+"id": "495a1ca3-8342-4a29-b243-a78438e725a5",
+"t": "1/1.0x"
+},
+{
+"id": "b0dc4890-18d3-47c5-bb17-780e0dff6c83",
+"t": "3%"
+},
+{
+"id": "a028926b-cb44-47e0-8758-8b59bc97ddd6",
+"t": "skip"
+},
+{
+"id": "0a6074ec-fb4d-4ad6-a1d4-140ebc3b7fb6",
+"t": "100"
+},
+{
+"id": "02d5e56b-cb0d-4a04-ab4f-81bbb74fb79d",
+"t": "5"
+},
+{
+"id": "1f643a43-9868-45a4-825f-16caaf2f6641",
+"t": "4"
+},
+{
+"id": "158f56ce-6706-4a36-ad28-560854a57655",
+"t": "0.091"
+},
+{
+"id": "a12de708-1d59-4b9a-b70b-06dd86f6859e",
+"t": "0.089"
+},
+{
+"id": "7cc4ed41-6f15-40ab-8e5d-a9b9c03fd2da",
+"t": "1.0x"
+},
+{
+"id": "74295c34-05e5-439f-b2dd-1d695f577b0e",
+"t": "2%"
+},
+{
+"id": "aa8c2a5a-07cb-46d0-a41a-0c6336d39cb8",
+"t": "skip"
+},
+{
+"id": "9d354741-8f79-46e8-9932-13caeb368d13",
+"t": "1,000"
+},
+{
+"id": "34b17874-1c1d-4ae2-a409-dfb89380b061",
+"t": "5"
+},
+{
+"id": "10e8a209-8447-40bb-9ee5-361ada95f3ef",
+"t": "4"
+},
+{
+"id": "5239842b-8ea4-46a5-bdbe-b51144bbb3fa",
+"t": "0.421"
+},
+{
+"id": "dfa8a061-f132-420c-b447-adec737954db",
+"t": "0.408"
+},
+{
+"id": "e4681ec7-9e1c-4749-8847-a0fc88db0afa",
+"t": "1.0x"
+},
+{
+"id": "6d6a4929-e5e0-4cdb-9d3d-10b05bbc78d7",
+"t": "3%"
+},
+{
+"id": "31e50d8b-19d2-4aa2-965c-eb8932f76200",
+"t": "skip"
+},
+{
+"id": "1e1b8a69-0071-4e60-9010-4917d1c9cdc3",
+"t": "3,000"
+},
+{
+"id": "e8a43fcb-b47f-4a43-9797-7b699395a703",
+"t": "5"
+},
+{
+"id": "a7f91d3b-d3da-4d1c-9f87-98c67767543f",
+"t": "4"
+},
+{
+"id": "d50ec509-ba1c-483a-91e4-4ca29d759b84",
+"t": "1.18"
+},
+{
+"id": "2f25acff-8afc-4385-b3cd-c3104c861d0d",
+"t": "1.16"
+},
+{
+"id": "13f59203-13aa-4f40-81e5-a1967ef0bc3c",
+"t": "1.0x"
+},
+{
+"id": "8db7f620-21a6-4aa2-8f9f-74bf22c76b9b",
+"t": "5%"
+},
+{
+"id": "f0d17003-251b-4f23-ba68-571e94708671",
+"t": "h_id"
+},
+{
+"id": "a111ddb3-6fc6-4a03-9e1b-1482c77601db",
+"t": "100"
+},
+{
+"id": "35eb7e86-4de0-4930-a318-9a129b2fdcb1",
+"t": "5"
+},
+{
+"id": "a81a0f5c-3257-45b9-93dd-f4d80aae7211",
+"t": "5"
+},
+{
+"id": "78540c13-1b1b-49cd-bf81-bf9d7350660a",
+"t": "0.024"
+},
+{
+"id": "c07c8109-50eb-4730-b8c6-1bfdf75fa1d4",
+"t": "0.027"
+},
+{
+"id": "4e833cfc-862b-491d-8bba-1e7684d4bb1a",
+"t": "1/1.0x"
+},
+{
+"id": "4ce9a420-ed1c-4b74-a905-2df90612a73a",
+"t": "27%"
+},
+{
+"id": "8c78ec5c-f8dd-4db6-b546-9b92d64ae3c4",
+"t": "h_id"
+},
+{
+"id": "75d1c1d1-a2e1-4129-8521-71b030df7c13",
+"t": "1,000"
+},
+{
+"id": "f4b02b28-73e9-407b-a51e-5a5f45dc675c",
+"t": "5"
+},
+{
+"id": "5be4d95e-eec7-4ed3-a9b8-a195200a2de3",
+"t": "5"
+},
+{
+"id": "bc7d557a-f501-43fc-8e1d-9f3f0e7e1daa",
+"t": "0.019"
+},
+{
+"id": "4c124d56-a7ea-4fed-88b8-c048dd57e1c9",
+"t": "0.019"
+},
+{
+"id": "5f3c8eef-b0cf-44b5-9daa-aecdc7a37e69",
+"t": "1/1.0x"
+},
+{
+"id": "fd6940f5-6d85-4c5f-8751-5f4ff366c694",
+"t": "3%"
+},
+{
+"id": "a6ae8217-2f5c-4726-bd1f-cbee8637d79b",
+"t": "h_id"
+},
+{
+"id": "1efd96e0-f2eb-4bef-b7a1-1fc6c9ebc543",
+"t": "3,000"
+},
+{
+"id": "1f4b94dd-2a1d-48c3-9d3a-b305bd34256e",
+"t": "5"
+},
+{
+"id": "ccb6603d-35a8-454f-8b43-9805d325dd8b",
+"t": "5"
+},
+{
+"id": "769b7c40-a019-4f50-b049-415902025c76",
+"t": "0.019"
+},
+{
+"id": "4f1437e1-5290-4c0f-856a-59c579c88138",
+"t": "0.018"
+},
+{
+"id": "bf484be0-99da-44c9-83cf-aa3cf9ad3bab",
+"t": "1/1.0x"
+},
+{
+"id": "89b9c2f2-5b90-482b-96c2-d95de2e3d32e",
+"t": "17%"
+},
+{
+"id": "a1d20189-5e91-4503-96f8-ae151a63b20e",
+"t": "h_ref"
+},
+{
+"id": "743b5a55-ccd3-4597-bfb1-cb2502566f4c",
+"t": "100"
+},
+{
+"id": "e6f37db8-9dd1-4b74-bd59-46235cd66ab5",
+"t": "108"
+},
+{
+"id": "c9f7f97b-d56e-4466-b63a-8b40e3965735",
+"t": "7"
+},
+{
+"id": "8dec0407-0cf7-49c1-b639-384a27854e41",
+"t": "0.2"
+},
+{
+"id": "1a942693-f07a-43ff-9680-209f38d5f72b",
+"t": "0.035"
+},
+{
+"id": "3767089c-c144-4e4a-a717-e998e1163385",
+"t": "5.3x"
+},
+{
+"id": "918b1792-4d8a-4d86-ac80-187ab4206168",
+"t": "2%"
+},
+{
+"id": "dee8c090-bb2f-4411-850f-c634e7fa8bd0",
+"t": "h_ref"
+},
+{
+"id": "465c08fe-e6e8-4c52-ad7b-bc179d3d1b5b",
+"t": "1,000"
+},
+{
+"id": "cf94fd43-98f6-4db0-9087-5ad86c9f61c0",
+"t": "1,008"
+},
+{
+"id": "71784796-e921-42cc-a664-59191467dda6",
+"t": "7"
+},
+{
+"id": "1f4844b4-6c77-4fd2-934c-dd694f9665c3",
+"t": "1.15"
+},
+{
+"id": "89c4e17a-5897-4928-876b-acc42e292304",
+"t": "0.04"
+},
+{
+"id": "2a35bc43-9695-496a-9648-726e5d1a46e0",
+"t": "27x"
+},
+{
+"id": "cb7f7b80-ada8-46d7-8965-28a49270d549",
+"t": "3%"
+},
+{
+"id": "88fdc05d-d401-4dcc-85e9-a2301b775d10",
+"t": "h_ref"
+},
+{
+"id": "250fa0fd-a2a5-484b-a880-048f3fe93b6c",
+"t": "3,000"
+},
+{
+"id": "771109ce-e44a-41e8-91f8-3d94becdc063",
+"t": "3,008"
+},
+{
+"id": "c0171eba-50a1-4f15-b292-fa7a687284ae",
+"t": "7"
+},
+{
+"id": "65329eae-4523-41f3-ae0b-7b3dd1b5a149",
+"t": "3.9"
+},
+{
+"id": "70edce64-a889-4e73-ba4b-5fc4b3a13ebb",
+"t": "0.122"
+},
+{
+"id": "61d0db4c-8ded-4190-9275-df25340906a7",
+"t": "35x"
+},
+{
+"id": "1a742bd8-8db2-4863-a41e-81bfc8f8cb62",
+"t": "4%"
+},
+{
+"id": "cdf49e26-3e97-4b6a-b471-23e18fc774b7",
+"t": "h_walk"
+},
+{
+"id": "7c17319f-a7ca-4131-8f1c-f767a7667a66",
+"t": "100"
+},
+{
+"id": "20f48f85-fb71-4bfe-bd72-a45865f3e307",
+"t": "1,312"
+},
+{
+"id": "e9305243-e02e-48fb-80fa-2734428911cc",
+"t": "910"
+},
+{
+"id": "35a1b92c-7da6-463a-8abc-5410fe1a75c9",
+"t": "3.23"
+},
+{
+"id": "a88e85e9-da6b-40be-97c9-f0176d1f9885",
+"t": "2.82"
+},
+{
+"id": "8d6e0b5d-4bff-481b-a229-35acee6e7921",
+"t": "1.1x"
+},
+{
+"id": "c5e0dc23-c306-41d5-90f7-85e466d1f9df",
+"t": "4%"
+},
+{
+"id": "a2d6a8a3-4d75-46cb-ba71-807ac3baaae1",
+"t": "h_walk"
+},
+{
+"id": "0ab2f6ed-64c0-4645-84e9-0c9aa15c2dd5",
+"t": "1,000"
+},
+{
+"id": "bd628f87-c396-44b0-aeda-dd61da03cbb9",
+"t": "13,012"
+},
+{
+"id": "0e351884-6de2-4cc8-89e2-48e6261ed0a1",
+"t": "9,010"
+},
+{
+"id": "0393297e-6bc3-4457-a586-67c8109df039",
+"t": "53.3"
+},
+{
+"id": "4cac7d79-2310-43ca-a0c1-b7790ca69065",
+"t": "52.3"
+},
+{
+"id": "da337129-3a47-4b61-ba8a-eda77401181e",
+"t": "1.0x"
+},
+{
+"id": "bb0348da-9e90-4c11-9337-537f30af442a",
+"t": "4%"
+},
+{
+"id": "a87152ac-387d-4b21-ba93-f116870f8b13",
+"t": "h_walk"
+},
+{
+"id": "87aa5006-3577-4beb-8c01-783684f0df24",
+"t": "3,000"
+},
+{
+"id": "a5027212-dd39-484a-9d9d-5208abcef785",
+"t": "39,012"
+},
+{
+"id": "1740ed98-1a6f-4731-8bbd-d76f965b1ad1",
+"t": "27,010"
+},
+{
+"id": "e76148c7-969e-4c90-b2ed-c95b7280fa43",
+"t": "169"
+},
+{
+"id": "56f49948-6bd6-4bfc-a00b-3403f168f380",
+"t": "163"
+},
+{
+"id": "b86f1ea0-16f1-4c59-a591-c91c6073eee2",
+"t": "1.0x"
+},
+{
+"id": "6c8e376b-fcc4-49e0-afd4-202d302251e7",
+"t": "7%"
+},
+{
+"id": "fee3e63c-c2e5-4afa-b37b-047b95a401ae",
+"t": "A third fewer passes on a loop buys about a tenth of its time: the stages are only part of a pass's cost."
+},
+{
+"id": "eea01de7-b23c-4031-a2aa-138453f16a59",
+"t": "The held list a function refers to (h_ref), written into its body as a literal by the library's finish, is now skipped whole: 7 passes at every size, without ^ticket(547)."
+},
+{
+"id": "a05729d1-cf09-4da7-88a8-8cd355e6e063",
+"t": "The long list loops do not move: their time is the re-typing ^ticket(548) fixes."
+},
+{
+"id": "a9e367a2-31eb-461c-8bad-10a1305f0e5d",
+"t": "Noise is the timing build's own spread over its two rounds in a job."
+},
+{
+"id": "8106acb1-fbad-46aa-b75d-53de23338022",
+"t": "Runners: INTEL(R) XEON(R) PLATINUM 8573C v22.23.3; AMD EPYC 9V45 96-Core Processor v22.23.3; AMD EPYC 7763 64-Core Processor v22.23.3; AMD EPYC 7763 64-Core Processor v22.23.3."
+},
+{
+"id": "08d00362-8351-4f7d-acd5-21e77706fafd",
+"t": "The World rule with the world's squares held in a map, in the game's own rule texts: kids-choice-games' branch hazel-map-553 (^ticket(553)) adds to 📚 Common a balanced search tree of the squares, ordered by row and column (Common.squares, square, set_square), and to 🗺️ World with_squares(m), the same rule looking one square up instead of walking the list."
+},
+{
+"id": "6890f22d-ba56-47d4-a314-e5504277ea33",
+"t": "Checked first in every run: on a world of random kinds and ways, its cells shuffled, the map rule and the shipped one agree for every square and all eight directions (392 cases)."
+},
+{
+"id": "2a7206d7-59f4-4c07-820c-3289bad59720",
+"t": "Library: trial/r25-553, trial/r25-best with 547, 548 and 551 together. ms a move, the map made once:"
+},
+{
+"id": "72cdc17e-ac3a-4103-a78e-6a9b6c3bf80f",
+"t": "map (cells)"
+},
+{
+"id": "acdebe05-04be-4c9f-b035-42bed6dbc0f5",
+"t": "passed, best"
+},
+{
+"id": "7026986e-2c66-42bf-bbac-7741ec0169a1",
+"t": "passed"
+},
+{
+"id": "c8f4d97d-08c3-4448-bc14-c83548224a59",
+"t": "passed as a handle"
+},
+{
+"id": "113757d9-3002-4ce8-bfab-07e6519f2c41",
+"t": "map"
+},
+{
+"id": "2c8a52ce-0eb8-455c-9ac6-b2431e599e0f",
+"t": "map's set-up"
+},
+{
+"id": "233d5967-495d-44b4-93d7-8e8ac5fe3c90",
+"t": "map faster than passed"
+},
+{
+"id": "486df4ed-6e3c-401f-8406-7a83f6dbecb1",
+"t": "3x3 (9)"
+},
+{
+"id": "66bdc80f-ea62-494d-9de7-ee3b18ecd35d",
+"t": "0.978"
+},
+{
+"id": "131371aa-4da0-43a5-bc36-4b4a6cacc089",
+"t": "0.809"
+},
+{
+"id": "191cd17c-5c07-4e53-b13b-39c1ee1ceb3e",
+"t": "0.703"
+},
+{
+"id": "a48537fc-2439-412c-8969-e42e72c38b99",
+"t": "0.529"
+},
+{
+"id": "5aaeeda4-8a99-4795-9e4b-5ff006ef688e",
+"t": "3.16"
+},
+{
+"id": "db510e6a-da48-44a8-87b0-e8a667fda224",
+"t": "1.5x"
+},
+{
+"id": "85dff89c-2b8b-4097-90e7-7bb2031730d5",
+"t": "4x4 (16)"
+},
+{
+"id": "23a946dd-d1bf-4e76-9992-36ad4b3f23d0",
+"t": "1.37"
+},
+{
+"id": "1a663051-f9cc-4366-8cd8-521229873ee6",
+"t": "1.17"
+},
+{
+"id": "c12444c6-5b57-4ef3-82a4-8e9950d93a18",
+"t": "0.986"
+},
+{
+"id": "6f4d5779-e979-4a5d-8f3c-2db6b63d1cf0",
+"t": "0.71"
+},
+{
+"id": "68ae023e-66bb-456d-b80b-3bee8db949f9",
+"t": "5.18"
+},
+{
+"id": "5d243630-02f4-43a1-8d9a-6180bb19b40f",
+"t": "1.6x"
+},
+{
+"id": "e38e85e3-c045-4491-964f-590d6ff541d4",
+"t": "6x6 (36)"
+},
+{
+"id": "4a0c0f8b-1d6f-49b6-8ad7-dbc16d8340a5",
+"t": "2.98"
+},
+{
+"id": "aca27acb-58c2-4c9d-ac58-271a8680103c",
+"t": "2.63"
+},
+{
+"id": "2f2d045b-ac43-45c2-8d8e-671b5d7d7ec0",
+"t": "1.55"
+},
+{
+"id": "68125ca8-3de6-49bd-8bc6-614056385e0c",
+"t": "0.768"
+},
+{
+"id": "2261cd2c-7add-480a-9fa4-0516fa97687a",
+"t": "11.9"
+},
+{
+"id": "6c061960-a764-430f-ab85-40bcb973266c",
+"t": "3.4x"
+},
+{
+"id": "01e497d6-772d-4da5-9dda-b405fcba4229",
+"t": "8x8 (64)"
+},
+{
+"id": "8244f9d9-47aa-44e4-909b-f650b11743c5",
+"t": "4.18"
+},
+{
+"id": "2fe45e67-19ad-4e7c-a34f-1a0de46efb21",
+"t": "3.84"
+},
+{
+"id": "fb4d1a4e-0308-47d5-910e-01b5d5d8abdf",
+"t": "2.91"
+},
+{
+"id": "b2578fb6-24e4-4ada-af44-5d842f95cb0c",
+"t": "0.748"
+},
+{
+"id": "6d6ed9c3-fbe5-4f68-a8f8-aa4d1711a717",
+"t": "20.1"
+},
+{
+"id": "d69ef024-3b11-4d6d-b2b4-c3b871b6d665",
+"t": "5.0x"
+},
+{
+"id": "2fe6e4c8-2d6a-4b45-a6b1-13a0907fc08b",
+"t": "12x12 (144)"
+},
+{
+"id": "8c199af6-f78f-4f02-8d94-6f3a4fe41a79",
+"t": "8.35"
+},
+{
+"id": "cee52011-859e-44f4-830a-693f17fff044",
+"t": "7.84"
+},
+{
+"id": "f31fd625-97cb-47bc-b5d6-0ab0d2766667",
+"t": "5.32"
+},
+{
+"id": "3e70d2f2-7e8a-4a8f-9d22-e244cf56ea51",
+"t": "1.03"
+},
+{
+"id": "4d4466ac-90ee-4212-a603-be928b2ec3f4",
+"t": "45.9"
+},
+{
+"id": "7be4e38d-d918-4787-9d5d-aa132f3de3d6",
+"t": "7.5x"
+},
+{
+"id": "0c10823c-7735-4e64-8b52-382a29e224db",
+"t": "16x16 (256)"
+},
+{
+"id": "b6abdb04-fb3f-4bf3-bc0f-05d522b7d4b6",
+"t": "14.6"
+},
+{
+"id": "197d6123-1700-4e07-82a9-ab142764e255",
+"t": "13.5"
+},
+{
+"id": "1dd4539f-43ba-4c76-9d02-a445c8c0db69",
+"t": "9.96"
+},
+{
+"id": "3817af2e-d392-4fed-be41-88b7bf2d443e",
+"t": "0.822"
+},
+{
+"id": "4fbdab72-0d23-4a06-ad2e-f448760db94b",
+"t": "82.3"
+},
+{
+"id": "5d7b69b8-1ee2-42a3-b1de-9a0e3a2da8f4",
+"t": "16x"
+},
+{
+"id": "70f5aba2-67ba-4432-961a-134833a10944",
+"t": "24x24 (576)"
+},
+{
+"id": "d89da168-5a71-44a2-9b13-a7c7eba70acb",
+"t": "31.7"
+},
+{
+"id": "8624d18c-d2c0-44e6-a47d-e9444fa6150f",
+"t": "31"
+},
+{
+"id": "4108fced-76a1-4e0d-85ef-f97949f1e70b",
+"t": "22.8"
+},
+{
+"id": "b1f9e8ef-35ca-409a-8dd4-ca6ac7e51a17",
+"t": "1.09"
+},
+{
+"id": "b8cc6219-16d1-4c47-ba94-9a6e7e6a379a",
+"t": "188"
+},
+{
+"id": "fbf8ebf6-1d74-44db-8707-bfed7ad18ae5",
+"t": "28x"
+},
+{
+"id": "3f0ff383-32ce-4c31-8849-b71717eff5fc",
+"t": "32x32 (1,024)"
+},
+{
+"id": "8130ecd7-b95b-4aef-a7ae-6efdc8a18212",
+"t": "57.6"
+},
+{
+"id": "33bd7413-e313-454d-8273-9f903c1dd0b6",
+"t": "55.3"
+},
+{
+"id": "3d207c2a-adfc-4ae1-b4d8-92ecec2617af",
+"t": "41.4"
+},
+{
+"id": "6da7826b-d24e-455c-a12f-989cc2313e6a",
+"t": "0.871"
+},
+{
+"id": "80b5d2ea-b4a7-4fe0-8882-f84c5b8c419c",
+"t": "352"
+},
+{
+"id": "c964eb70-5cef-498b-8b28-2c39d396dfb0",
+"t": "63x"
+},
+{
+"id": "a48d8f44-453c-496e-8f49-7884f179741a",
+"t": "48x48 (2,304)"
+},
+{
+"id": "5db27539-777e-4bce-bcf3-218c02eba4f3",
+"t": "132"
+},
+{
+"id": "d222d80d-22b9-4ff4-baef-ae089eff45d4",
+"t": "132"
+},
+{
+"id": "af7c5fa1-968b-489f-8e8e-e47e47c2f299",
+"t": "93.7"
+},
+{
+"id": "1cb8a137-2422-4957-9309-b593a51fc319",
+"t": "1.37"
+},
+{
+"id": "0c2b7088-9b76-4965-956a-3283dd24478d",
+"t": "830"
+},
+{
+"id": "e6d7a252-a4d4-472c-8412-8c2cff4f491e",
+"t": "95x"
+},
+{
+"id": "0c9020f3-4b1d-4697-8be4-bbf651bcc4e4",
+"t": "64x64 (4,096)"
+},
+{
+"id": "50551cd1-ffd2-4111-8279-30f7252b465e",
+"t": "241"
+},
+{
+"id": "0d9b1a25-4a37-4009-bd7e-e3f4ff57aa77",
+"t": "236"
+},
+{
+"id": "c641ea50-411d-47d0-8d3f-bed55c0782ed",
+"t": "172"
+},
+{
+"id": "6e33c71e-97ae-4d4f-b768-3cbb2cd04c57",
+"t": "0.97"
+},
+{
+"id": "b6373498-24eb-4f92-9793-4ecb66bcad17",
+"t": "1,534"
+},
+{
+"id": "a3caf176-af19-44e6-9774-b5a516aac9b9",
+"t": "244x"
+},
+{
+"id": "3fe921bc-b99a-4516-b56c-aac770d367cb",
+"t": "The map rule is flat, about a millisecond a move at every size: the goal ^ticket(540) set."
+},
+{
+"id": "d06d5987-ebea-416b-bf16-2641708a7a4f",
+"t": "It needs 547: on trial/r25-best alone the held map is written into the closure and walked at every call, slower than passing the list."
+},
+{
+"id": "d88d0e48-5d51-4bbb-8c00-903081535f00",
+"t": "Making the map, once a world, is still about 1.5 s at 64x64."
+},
+{
+"id": "7a431dd5-3d69-48bf-8f02-342edc5ea0fc",
+"t": "Runners: AMD EPYC 9V45 96-Core Processor v22.23.3; AMD EPYC 7763 64-Core Processor v22.23.3; AMD EPYC 9V45 96-Core Processor v22.23.3; AMD EPYC 9V74 80-Core Processor v22.23.3."
+},
+{
+"id": "c9691fa1-0c16-409e-991d-fc7ef4648059",
+"t": "Against Fumola's HashMap (^report(27)'s driver, wasm built from 667a34d), on the same runners, alternating, ms a move and the map's set-up:"
+},
+{
+"id": "c7893c85-4365-4835-8547-a93ecaf8738c",
+"t": "map (cells)"
+},
+{
+"id": "133d0373-5e32-44f9-94ed-683b4f46c02b",
+"t": "Hazel, map"
+},
+{
+"id": "399376dc-80b5-456f-807d-52890031bbc9",
+"t": "Fumola, HashMap"
+},
+{
+"id": "101ce981-f5b8-482f-8c80-71793239bd87",
+"t": "Hazel / Fumola"
+},
+{
+"id": "cfc289c5-9298-4281-ac4b-301ec62898f6",
+"t": "Hazel, set-up"
+},
+{
+"id": "80503b4f-25b8-4178-bbe9-68ba27e4bbc4",
+"t": "Fumola, set-up"
+},
+{
+"id": "b1367b96-6fc9-4e93-aebb-a5705347b919",
+"t": "3x3 (9)"
+},
+{
+"id": "e750dea0-517f-4385-8b4a-17bf6cfd0a17",
+"t": "0.82"
+},
+{
+"id": "6920dd63-f6ff-414a-8390-77c9db440b71",
+"t": "0.638"
+},
+{
+"id": "fcdfcec7-3312-41ea-bc6b-985fac54f11a",
+"t": "1.3x"
+},
+{
+"id": "fb5cbc46-99bc-43c3-b6e7-54cb2ef4e4a4",
+"t": "4.18"
+},
+{
+"id": "0ecb9119-7524-4953-985e-45d53408dac4",
+"t": "39.1"
+},
+{
+"id": "7442abda-2458-49a8-9bd1-4b1e7f30aa7e",
+"t": "4x4 (16)"
+},
+{
+"id": "3ad49448-5423-4731-b3ee-6ea63ffb145a",
+"t": "1.06"
+},
+{
+"id": "fbda50df-125d-4538-a27c-e2ed0c10199b",
+"t": "0.601"
+},
+{
+"id": "954133c7-93e0-4cfe-87bf-333ef9f3d9c2",
+"t": "1.8x"
+},
+{
+"id": "9a669b55-834b-4ee4-b0f8-b1ad65dc61f9",
+"t": "7.48"
+},
+{
+"id": "3d522212-d4df-40d8-9cec-c73bb87626cd",
+"t": "25.7"
+},
+{
+"id": "37767aa5-be01-41cd-a8e3-b930ebcde3ac",
+"t": "6x6 (36)"
+},
+{
+"id": "af3f7486-ddc5-48dd-9884-dd18c73029fa",
+"t": "1.18"
+},
+{
+"id": "7d2d1021-0829-4ff4-b31a-f547faeaef9a",
+"t": "0.602"
+},
+{
+"id": "d80bb77e-10f9-476b-a130-2dc74e49b2af",
+"t": "2.0x"
+},
+{
+"id": "ec971852-5339-4185-b2e2-026ba91eaea3",
+"t": "17.2"
+},
+{
+"id": "5f54fe4c-29ad-4c59-a773-de9bbce84e41",
+"t": "26.3"
+},
+{
+"id": "b4901107-fbbf-4988-8e7b-8a5e6e222590",
+"t": "8x8 (64)"
+},
+{
+"id": "e1ddc854-120c-46e6-a6a9-bc75c3e2ce0a",
+"t": "1.15"
+},
+{
+"id": "653dd7fb-bc03-462b-98f0-d06626105ab0",
+"t": "0.603"
+},
+{
+"id": "053044ab-6310-44b7-8541-bb35d633c669",
+"t": "1.9x"
+},
+{
+"id": "9932c840-ce05-4198-b342-fde9f5711905",
+"t": "29.1"
+},
+{
+"id": "6dd218fb-0867-477f-8549-995a7d70bbaf",
+"t": "28.5"
+},
+{
+"id": "c5a39e75-78e4-49c8-8140-958c1b9eec72",
+"t": "12x12 (144)"
+},
+{
+"id": "14ef1d49-ff3f-454c-b6fd-2aa6ad0ec369",
+"t": "1.54"
+},
+{
+"id": "431d19e9-d789-4146-85e5-0c050dbc3269",
+"t": "0.588"
+},
+{
+"id": "73992e2d-cd98-415f-ad92-8317eb9337eb",
+"t": "2.6x"
+},
+{
+"id": "71f1b31c-b53c-40b2-843a-be6675000e90",
+"t": "67.2"
+},
+{
+"id": "eb7ba14a-e4da-41e4-ae77-547ca5f7354b",
+"t": "33.9"
+},
+{
+"id": "1221d7ab-2b27-4a7c-849f-9a9daabdf7f6",
+"t": "16x16 (256)"
+},
+{
+"id": "02c4eb3f-d4ae-46a1-9258-400b1f365571",
+"t": "1.23"
+},
+{
+"id": "35bb944c-46d6-4dcc-88fb-d1d0c60462e4",
+"t": "0.593"
+},
+{
+"id": "f9c82378-62ce-43d0-a27a-782404e829f9",
+"t": "2.1x"
+},
+{
+"id": "5eaa7564-8a4e-4c37-b2cb-49d6cb17b42c",
+"t": "120"
+},
+{
+"id": "fd24d617-23c6-485c-8891-7ecaeeea0645",
+"t": "41.5"
+},
+{
+"id": "64584b8b-7b51-46bf-b6b9-f7a36578f86c",
+"t": "24x24 (576)"
+},
+{
+"id": "41d48fbd-9767-44c9-94e1-ae6df912ea8b",
+"t": "1.65"
+},
+{
+"id": "88e658ed-e3b5-43e7-b8f7-241b3278212e",
+"t": "0.584"
+},
+{
+"id": "6658bdfb-2497-4677-aee2-912da60aca5b",
+"t": "2.8x"
+},
+{
+"id": "a1636926-7fe7-4683-b02c-d5cd7bbd147a",
+"t": "277"
+},
+{
+"id": "61c5fc59-6c4e-426b-a22a-fff8c6f87536",
+"t": "65.7"
+},
+{
+"id": "23910acf-5e1b-4106-87a3-1f8ff306dc6a",
+"t": "32x32 (1,024)"
+},
+{
+"id": "45ac7b2b-1f1d-4274-85e9-fb19509ce6a7",
+"t": "1.34"
+},
+{
+"id": "4eb96a00-488c-429d-bcac-3a964495f1c7",
+"t": "0.595"
+},
+{
+"id": "4ea96781-10d3-4eb5-a0d5-5b9d4dbcc3f9",
+"t": "2.3x"
+},
+{
+"id": "067cd6d0-fda3-4c87-a5c5-51e8298e67d8",
+"t": "518"
+},
+{
+"id": "bb4747fc-03fe-44cc-a9a4-2b6f745a1795",
+"t": "94.1"
+},
+{
+"id": "c39cf57c-7086-4b79-9222-d9a0ef5a0934",
+"t": "48x48 (2,304)"
+},
+{
+"id": "8bcaac69-f861-473d-bd13-ad6ae0f4195b",
+"t": "2.03"
+},
+{
+"id": "ac424677-74fc-4c15-88ba-8bc3f7c193af",
+"t": "0.587"
+},
+{
+"id": "d38b5f75-8868-4ee4-a0dc-c818a8b4e2e6",
+"t": "3.5x"
+},
+{
+"id": "97508197-8c4e-41c0-a0cb-98f5d02629eb",
+"t": "1,180"
+},
+{
+"id": "9af4817a-e6dc-462d-8f99-e0de13231a91",
+"t": "189"
+},
+{
+"id": "cc73ac0d-c542-41aa-aa5d-4973bbb16f05",
+"t": "64x64 (4,096)"
+},
+{
+"id": "4bf04770-abd9-4824-b0c7-b7879669ee67",
+"t": "1.46"
+},
+{
+"id": "7e172f62-887c-40d7-844a-d3af8fbcf0b9",
+"t": "0.587"
+},
+{
+"id": "909a57d9-7123-4e97-b389-77143361c279",
+"t": "2.5x"
+},
+{
+"id": "fc7756f1-1767-471d-a836-1b8d9f9f501c",
+"t": "2,136"
+},
+{
+"id": "1a6781ab-ce56-4d54-a90c-b777f4acfcd8",
+"t": "326"
+},
+{
+"id": "285d7c95-a4c6-47e2-a059-b09a07448610",
+"t": "Both are flat; Hazel's lookup is within about 1.3x to 3.5x of Fumola's."
+},
+{
+"id": "0f059ad9-78b7-4bdc-a454-4577863069e7",
+"t": "Its set-up is not: about 6.5x at 64x64."
+},
+{
+"id": "fcfc756d-d647-4e71-98d8-b6fe8c5227d4",
+"t": "Runners: AMD EPYC 9V74 80-Core Processor v22.23.3; AMD EPYC 9V74 80-Core Processor v22.23.3; AMD EPYC 7763 64-Core Processor v22.23.3; AMD EPYC 7763 64-Core Processor v22.23.3."
+},
+{
+"id": "f91d8f9e-1911-444e-af9a-557398b4ec70",
+"t": "Where Hazel's set-up goes: Common.squares whole, then each of its parts called alone (the order check, the count, the balanced build), and a call that ignores the cells (the conversion from JS alone), ms; then the whole with the map's helpers unannotated:"
+},
+{
+"id": "e9350ee4-e98a-4ed1-93d7-339af06338be",
+"t": "map (cells)"
+},
+{
+"id": "3d5ab05d-3992-465d-9de1-fbf2aab50381",
+"t": "squares"
+},
+{
+"id": "23f02177-40f7-4b63-8294-b753e1a3ed5e",
+"t": "order check"
+},
+{
+"id": "89ae289c-c8d0-4191-a93e-513aef656845",
+"t": "count"
+},
+{
+"id": "78c010f1-4f9d-471b-a582-a98f0798acde",
+"t": "build"
+},
+{
+"id": "00c23c18-38ef-4757-88df-0163b5fa1038",
+"t": "conversion"
+},
+{
+"id": "7e1601f5-bbb4-4afc-8db6-1e56b07c8327",
+"t": "squares, unannotated"
+},
+{
+"id": "178e105e-576c-4530-8d6d-ed77035bb893",
+"t": "16x16 (256)"
+},
+{
+"id": "c1ca6493-d5f0-439b-bf15-0cfa4462e5aa",
+"t": "90.3"
+},
+{
+"id": "31db69f0-6340-4ccc-8cdb-f84c446c7623",
+"t": "37.1"
+},
+{
+"id": "6da6e2a9-60f2-4fef-a4fb-7c332bcf4855",
+"t": "15.2"
+},
+{
+"id": "7c2bf337-3ea7-426a-ad77-14fa992416fa",
+"t": "50.4"
+},
+{
+"id": "fe645b30-cd2d-4855-99c7-7e85de98193c",
+"t": "5.39"
+},
+{
+"id": "fb8425e4-37e5-4889-a1ba-b47db0d5528b",
+"t": "91.2"
+},
+{
+"id": "d2ce4f1b-e90a-43f7-bc45-f72589e366e8",
+"t": "32x32 (1,024)"
+},
+{
+"id": "9cd962ab-4b99-409b-b28d-1570d230aed0",
+"t": "377"
+},
+{
+"id": "aca4bb9c-6808-41b3-af47-d5f49c72c43a",
+"t": "159"
+},
+{
+"id": "148eb1b5-003a-4145-a002-d717e4cae07c",
+"t": "67.8"
+},
+{
+"id": "a6d14c0a-d852-4ff4-84f4-671aa63a9527",
+"t": "213"
+},
+{
+"id": "8c6c128f-ac92-4c4e-8cc6-f287310573ab",
+"t": "18.3"
+},
+{
+"id": "042660b6-cd78-4433-aa46-84ef5c40585e",
+"t": "379"
+},
+{
+"id": "dfb7ef94-9201-4459-9b7b-b8d87158fcac",
+"t": "64x64 (4,096)"
+},
+{
+"id": "7a5fe911-e2b8-452f-ace7-471ba3c94dd2",
+"t": "1,539"
+},
+{
+"id": "2bb6fcb7-ac92-45de-9294-84065bbaf11c",
+"t": "662"
+},
+{
+"id": "a005ac00-6125-4e13-80a9-82c89c59e7f5",
+"t": "286"
+},
+{
+"id": "91c799c4-bcae-4fb0-a777-fb52d02eefff",
+"t": "927"
+},
+{
+"id": "1b40083b-ff89-4cf0-af20-d91ee8554132",
+"t": "77.7"
+},
+{
+"id": "86cf9085-f01c-4a54-ad51-a8b427572936",
+"t": "1,636"
+},
+{
+"id": "e76faaac-00e9-464d-b649-4da88d5d07a9",
+"t": "Annotations make no difference here."
+},
+{
+"id": "0bf54930-f3b8-413f-8934-b21a6e16ae1b",
+"t": "Each part is a walk of the list at Hazel's cost per pass, about 60 to 70 µs a cell even for the bare count: the set-up is the per-pass cost three times over, not the map."
+},
+{
+"id": "04f0e6d9-c5b2-4aab-aa87-a0e52e3a99ef",
+"t": "Runners: AMD EPYC 9V45 96-Core Processor v22.23.3; INTEL(R) XEON(R) PLATINUM 8573C v22.23.3; INTEL(R) XEON(R) PLATINUM 8573C v22.23.3; AMD EPYC 9V74 80-Core Processor v22.23.3."
+},
+{
+"id": "cf7431aa-d4f2-4dd8-a4af-b536891abfd9",
+"t": "Keep closures whole across the library (^ticket(547)): functions returned to JS as the evaluator left them, not finished, on a trial branch stacked with ^ticket(539)'s, and these programs measured again: h_ref should be flat."
+},
+{
+"id": "8f393ec6-9ebe-4130-a596-ae966823a52b",
+"t": "Then ^ticket(540)'s balanced tree for the World rule can pay off: a held world, O(log N) a move."
+},
+{
+"id": "a603bc28-a3f4-4854-97fe-326d68e1a321",
+"t": "Push types without copying (^ticket(548)): check before wrapping in Ascriptions.re, and measure sumbuild again: it should become linear."
+},
+{
+"id": "67b45457-1c3b-48f8-9cfd-f6171f564e79",
+"t": "Cheaper ids under js: an id that is a JS string from the start, or an integer, and what that does to the loop's 4%, the list loop's 46%."
+},
+{
+"id": "ec63ccc0-2ee8-4cea-856a-c5ec2f5084e0",
+"t": "Fumola's deep answers (^ticket(549)): send answers out without recursion, both the structural JSON and the printer, or stop at a depth with a clear error (an issue for Adapton/fumola, not filed yet)."
+},
+{
+"id": "cac4a129-ff47-4a97-81be-3f69f3e5b43b",
+"t": "The per-pass cost of the stages when nothing is probed and nothing reused: a fast path for terms that are already values would skip all five."
+},
+{
+"id": "dbf93386-3046-4309-b752-6d5d913d9c1e",
+"t": "Node v22 on the Ubuntu laptop (Intel i7), one process at a time, pinned to two threads and niced. drivers/kernels.mjs runs the programs: Hazel through its JS library (Hazel.run once, then each program a JS function, called with n), Fumola through its wasm build (fumola_eval_top of the call's text, pinned build 2ec634b5df)."
+},
+{
+"id": "41c60b22-e3f4-4015-bc5a-55b6bcdd966f",
+"t": "Three warm-up calls, then up to 60 timed (stopping after 2.5 s and at least 5), the median."
+},
+{
+"id": "16050482-f60d-4b42-9d07-75703d9eebe6",
+"t": "Hazel's library: trial/r25-best (all the performance PRs, ^report(25)) for times, trial/r25-stats (the same with a counter, Hazel.stepCounts()) for passes."
+},
+{
+"id": "bba7029c-1f99-479e-9f36-0f709fb2279a",
+"t": "Profiles: drivers/prof_ref.mjs records only the calls, through node's inspector, on a dev build with OCaml's names and source positions; drivers/profiles.py splits them by source file."
+},
+{
+"id": "4bc1cc24-7e1e-4bea-9a94-04d3390dfa90",
+"t": "GitHub: Adapton/fumola branch bench/545-contrast builds Fumola natively (crates/fumola_wasm/examples/kernels.rs, calling the same fumola_eval_top) and as wasm, and runs both and Hazel's best build, three rounds interleaved."
+},
+{
+"id": "a7fd6dc0-e7dd-4eb4-a6d3-cf93c7cc9757",
+"t": "One round on the laptop so far: read single differences under about 10% as noise."
+},
+{
+"id": "253ea447-3b27-4faa-bd3c-9fc109e2c5ab",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "6a435dcc-42ab-4228-932e-9c4368b08d21",
+"t": "The same, with any raw files that survive, is in 029/data/."
+},
+{
+"id": "b3c71603-7d7c-4626-b256-3444a6f3ab7f",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "aa0305ed-5f18-41cd-b047-32a69125b3ca",
+"t": "In the same line of work (Hazel as a JavaScript library, and game scripts in it), after this report: ^report(30), ^report(32), ^report(33), ^report(34) and ^report(39)."
+},
+{
+"id": "231dc335-3f97-49b1-9cd7-ee9577fe4086",
+"t": "The library became the hazeljs package on npm, with hazel-jit inside it (^report(63), ^report(67)); Gnome world became the larger Hazlet, its rules and then its drawing in Hazel (^report(64), ^report(70), ^report(75))."
+},
+{
+"id": "75e600c1-3824-4833-8b84-035697bb55c9",
+"t": "Where the work goes on: the rest of Gnome world’s JavaScript into Hazel, toward a livelit of the whole game (^report(77)), with Hazel calling the page’s own objects (^report(78))."
+},
+{
+"id": "17523218-0188-475a-b93c-7adff6ffa402",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

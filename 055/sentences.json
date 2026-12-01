@@ -1,0 +1,1694 @@
+[
+{
+"id": "b86a30d8-d88c-431a-9459-accca64bca08",
+"t": "Holes in hazel-jit."
+},
+{
+"id": "86f2d616-c452-4dfc-b8b8-e674ca47c652",
+"t": "In mixed mode, Hazel's interpreter runs a program and calls its fully typed functions compiled to JavaScript."
+},
+{
+"id": "e560b70c-334f-443a-b595-9dd235a89f49",
+"t": "Until 2026-11-25 an argument with a hole anywhere in it sent the whole call back to the interpreter, and code with a hole was not compiled."
+},
+{
+"id": "54c757e2-64da-46c8-b54c-135a1881cb9e",
+"t": "Now, in hazel-jit (merged 2026-11-26), a hole crosses into compiled code unopened, code with a hole compiles, and the answers are the interpreter's own, casts and all."
+},
+{
+"id": "0c9fbcd9-d424-4909-a0a9-413fdfbfc84c",
+"t": "Written first, on 2026-11-17, as a brief for John, on the Hazel team, who offered that day to take on holes; done on 2026-11-25, when John's focus had moved to probes."
+},
+{
+"id": "6bc365a1-c9d7-4625-81a3-9cf06f95a822",
+"t": "The brief stays below, each part marked with what became of it."
+},
+{
+"id": "19f4518f-9e2d-448d-ba07-8c46e4263dad",
+"t": "On 2026-11-26, the same design carried by hand into the prototype's Witch slide: a hole its run reaches no longer sends each edit to the interpreter."
+},
+{
+"id": "a40e1539-eed4-49e2-989c-a922617dd9b4",
+"t": "Done, 2026-11-25: in mixed mode a hole crosses into compiled code unopened and code with a hole compiles, with the interpreter's answers, casts and all; a list of 2,000 with a hole in it now runs about 17 times as fast as the interpreter, where before it ran slower; calls with no hole as before."
+},
+{
+"id": "52595f9e-11b7-4535-b4c1-48fbcb3edbf7",
+"t": "The Witch, with a hole, 2026-11-26: on the prototype, a hole the slide's run reaches no longer sends every edit to the interpreter; the picture moves in 26 to 62 ms, as on the Witch with no hole, where before it did not move within the check's 240 s; compiling checked costs nothing measurable on the slide; a hole the run opens is still the interpreter's."
+},
+{
+"id": "57babfa0-eb10-49d0-8373-157dab830ff4",
+"t": "Where hazel-jit stands, for anyone starting on it: how to try it, what compiles and what does not, the open PRs and branches, and working with CI."
+},
+{
+"id": "56da9598-50b2-496e-86bc-ae7d9308b926",
+"t": "As of 2026-11-17."
+},
+{
+"id": "3a4ef20b-738c-4f7d-ba19-04aadd46af1c",
+"t": "Where holes stood, 2026-11-17: no code with a hole was compiled, by rule, and a value with a hole sent its whole call back to the interpreter."
+},
+{
+"id": "59c04fd0-5ef7-463e-a9f9-89109e20879d",
+"t": "The idea: a hole as an opaque value, which compiled code may carry but never opens."
+},
+{
+"id": "b5fbd67c-f982-46da-b09b-485f6886df64",
+"t": "Where compiled code looks inside a value, and why JavaScript will not stop it there by itself."
+},
+{
+"id": "909477cc-0dfe-4f9d-a8f2-d99d99e9d6e8",
+"t": "Three places for the checks, and what each costs."
+},
+{
+"id": "bc485c19-d8b5-4b5a-bdee-3d7c775dd88e",
+"t": "The first step, as planned: done as planned, with one addition, the casts."
+},
+{
+"id": "dfb5ca48-2b19-4cef-82f4-bdfda5b5d0e2",
+"t": "Where to start reading: the files, by line, and the reports."
+},
+{
+"id": "7cb3c1a7-53e2-4af2-9a86-998ebdf6500b",
+"t": "The questions, settled: each as leaned, and a fifth, code with holes, settled by Matthew."
+},
+{
+"id": "4edfc1dd-2a57-4eb2-9ed2-4888fed3806d",
+"t": "A warm-up on dev: float literals that read back, hazelgrove/hazel#2831."
+},
+{
+"id": "b01a88e7-cf20-4e87-b875-e1e0c44bb8f1",
+"t": "What next, and how this was put together."
+},
+{
+"id": "97c45712-b81e-4f2d-aa38-522af971db40",
+"t": "In mixed mode a hole now crosses into compiled code unopened, and code with a hole in it compiles; where compiled code would look inside a hole, that call alone is the interpreter's; and every answer is the interpreter's own, casts and all."
+},
+{
+"id": "97d042ee-6801-40bf-a9ac-2bd4c8a8ce72",
+"t": "On a branch off hazel-jit, trial/769-jit-holes-2 (25c106f545), green in CI: the quick tests (4,683) and the full tests (5,148), CI run 45722309881."
+},
+{
+"id": "3a1137d1-b449-4c65-be4f-650244cbf4bc",
+"t": "Merged into hazel-jit (hazelgrove/hazel#2859) on 2026-11-26, a fast-forward, and from there into the package's branch (#2857, b1b4e19286)."
+},
+{
+"id": "1b16b73b-46ce-471d-85fc-7ebfe9c28f93",
+"t": "Matthew Hammer, 2026-11-25: \"John is now focused on probes, not holes."
+},
+{
+"id": "aa17f7b6-a427-4419-80df-1088083078f1",
+"t": "Let's work on that support next --- arguments with holes."
+},
+{
+"id": "a8344d89-2e00-45f5-8324-f10bca44e886",
+"t": "JIT code with holes.\""
+},
+{
+"id": "aa963920-bdaa-4889-a4ce-27d8d2accbcc",
+"t": "Arguments with holes, the design below, done as planned."
+},
+{
+"id": "2dd79f16-0fbd-4ceb-9cdf-391496539f76",
+"t": "In a mixed call, what compiled code cannot hold (a hole, an indeterminate term, a function of the interpreter's) crosses as {$opaque: k}, its term kept by HazelJitValue, and of_js gives back that very term."
+},
+{
+"id": "779b6ae9-a2f0-45d8-901e-5b6f9f899b2d",
+"t": "A call whose argument held one runs the function's checked version, compiled the first time one arrives, which asks the runtime before it looks inside a value: $R.op before an operand or a condition, $R.no before a pattern's test, $R.deep before an equality or a builtin's arguments, and appendc for @."
+},
+{
+"id": "b3f97e69-8341-461b-846f-d4ed55274431",
+"t": "Meeting an opaque value there, the run stops as indeterminate and the call falls back."
+},
+{
+"id": "4b2f2610-2ed0-45e5-9c9f-0c217dd39403",
+"t": "Calls with no hole run today's unchecked code."
+},
+{
+"id": "706d1cdc-162f-41e1-958a-0335f53ea901",
+"t": "Code with holes, Matthew's \"JIT code with holes\", which lifts the rule of 2026-11-13 for mixed mode."
+},
+{
+"id": "9172be35-8e57-4a1c-9c6e-979469ed33e4",
+"t": "An empty hole, or invalid text, with any cast around it, compiles to a constant opaque value, $R.hole(-k), whose term the compiler keeps: the interpreter's value of such a hole is the hole itself, since its evaluation keeps no environment for one (Transition.re: \"uncomment for hole closures\")."
+},
+{
+"id": "02d0ccc9-3bcc-46d8-9689-f347c0bde6fd",
+"t": "A multihole and an error hole do keep their environment, so they stay the interpreter's."
+},
+{
+"id": "bd73a2b2-a89a-47d1-8773-2ffdfc022db6",
+"t": "A unit with a hole is compiled checked, since its own code may meet its holes."
+},
+{
+"id": "c1822dc6-9ed9-47b7-9133-56089fea57f0",
+"t": "Only mixed mode asks for this (compile_full ~holes); a livelit's view, a whole program and the package still refuse a hole."
+},
+{
+"id": "8f132457-e18a-4fec-afac-f5f50f692593",
+"t": "Casts, as the interpreter makes them."
+},
+{
+"id": "0da66a2e-f2c6-4ec2-938b-916d0faddec1",
+"t": "Three CI rounds found what the design had not said."
+},
+{
+"id": "ba8d1051-9ed2-4c66-8eb5-7f31d86fb9f0",
+"t": "The tests compare answers term for term, casts included, and six of the first answers parted from the interpreter's only there: ? where the interpreter has (? : Int), 1 where a stuck answer has (1 : Int)."
+},
+{
+"id": "3754504a-3b1f-4b49-95a9-0e46d0deb0d4",
+"t": "The interpreter's let casts a function to its declared type, its pattern and its body each cast (Ascriptions, a Fun at an Arrow): so the argument is bound with a hole's cast kept, and the answer is cast to the result type, which, pushed one step into a stuck if, shows in its branches."
+},
+{
+"id": "1c6804a1-09c0-49a1-bc2e-bfc04e045f88",
+"t": "Mixed mode now makes these casts with the interpreter's own cast step: a call that carried a hole converts its argument resolved as the interpreter binds it, and casts its answer to the declared result type; a fallback applies the interpreter's closure cast to the very declared type, ids and all."
+},
+{
+"id": "28cc0e36-4f55-43c5-a25d-c1ca7970bd52",
+"t": "That corrects fallbacks with no hole too, whose stuck answers had lacked these casts."
+},
+{
+"id": "a117a850-4e4b-42db-ba51-fa4a08248649",
+"t": "The tests, beside mixed mode's others in test/Test_HazelJit.re, each compare mixed mode's answer with the interpreter's alone:"
+},
+{
+"id": "cd4bf63d-430a-49f8-aed0-3840bdb64746",
+"t": "Program"
+},
+{
+"id": "ff8fe007-d34f-44d9-b663-2f991d0e8234",
+"t": "In mixed mode now"
+},
+{
+"id": "f10fd6d2-d713-49fb-8bc8-5d7394f6c478",
+"t": "let swap : (Int, Int) -> (Int, Int) = fun (a, b) -> (b, a) in swap(1, ?)"
+},
+{
+"id": "7b3b8096-bafe-488e-93f8-79a917c3574b",
+"t": "compiled: ((? : Int), 1), the same hole"
+},
+{
+"id": "ea287a3f-8fe5-4252-8966-a345a1a3a01f",
+"t": "... len([1, ?, 3]), a list's length"
+},
+{
+"id": "fd45c438-f4a2-4762-b535-5b6077f42090",
+"t": "compiled: 3, never looking at an element"
+},
+{
+"id": "caa11ad4-b9be-4cda-ab81-2a2b5018a557",
+"t": "... unbox(B(?)), out of a constructor's argument"
+},
+{
+"id": "5b4445f4-cc16-480b-a783-139a5a2ec55b",
+"t": "compiled: the hole, cast"
+},
+{
+"id": "df62a41a-a6b5-40dc-b076-15e42db6b62f",
+"t": "... twice(?), a hole twice into a list"
+},
+{
+"id": "9ba29606-3601-40b7-ae04-a29d7ec00ed4",
+"t": "compiled"
+},
+{
+"id": "562941ec-19b0-463f-84b4-8610f79060bc",
+"t": "... gety((x = ?, y = 2)), a record's other field"
+},
+{
+"id": "72e6bf34-894c-4299-badf-50995778d1a8",
+"t": "compiled: 2"
+},
+{
+"id": "ede59a94-f640-4831-9990-dd142ff06c5d",
+"t": "let later : Int -> Int = fun x -> ? in later(1), a hole in the code"
+},
+{
+"id": "5a7cf4df-2f64-4b3d-ba74-be2f2a1c7758",
+"t": "compiled: (? : Int)"
+},
+{
+"id": "7af45568-bf5f-45aa-9e34-97ebba9f889b",
+"t": "... half_done(5), (x, ?); maybe(false), if b then 1 else ?"
+},
+{
+"id": "c2cd54e6-1090-4f78-921e-360e819fff5d",
+"t": "compiled"
+},
+{
+"id": "94b142c3-d615-46bb-9ac0-1960ad055b42",
+"t": "round(?) (a constructor matched), getx (r.x + 1), pick(?, 1, 2) (a condition), same([1, ?], [1, 2]) (lists compared), add_hole(1) (x + ?)"
+},
+{
+"id": "3dd8ee29-70f1-44d9-86bc-415a71b47ea8",
+"t": "each that call the interpreter's, its answer the interpreter's"
+},
+{
+"id": "45baf41c-21f2-4c9c-b82f-f9ef68872ea1",
+"t": "The consistency checks agree: the whole-program sweep, 290 checks, 235 compiled, 212 agreed, 0 differ, as before; the mixed sweep, 6 evaluator programs with a function compiled, all 6 agreed, 7 of their calls now meeting a hole in compiled code and falling back where it is opened."
+},
+{
+"id": "02d3dc65-e374-4ac8-aaa6-e42e6bf07cbf",
+"t": "What it buys, and what it costs: one run each, on GitHub's machines, hazel-jit as it was (trial/769-baseline, the same timings on be44756900, CI run 45722346547) against the branch (CI run 45722309881); the quick tests' job, its full tests' job in brackets; mixed mode's time against the interpreter's in the same run, since the runners differ more than that:"
+},
+{
+"id": "d68b9f02-0d97-4804-a76f-cea9acb4ba6e",
+"t": "Program"
+},
+{
+"id": "317844d1-be55-4bf4-a696-efc07d54b337",
+"t": "Before"
+},
+{
+"id": "d7d7b7b2-204c-4fa5-8f9f-74b119ef34b0",
+"t": "Now"
+},
+{
+"id": "9c30ba8e-ac1c-4e21-8747-cf4c2126d48e",
+"t": "A list of 2,000 built with a hole in it by a function with a hole in its code, then its length"
+},
+{
+"id": "90d9a007-a552-4d68-a8c5-afa9b6031d8a",
+"t": "mixed 293.6 ms, the interpreter 199.3 (1.47; [1.07]): the build not compiled (a hole), the length's call fell back"
+},
+{
+"id": "d3193b1c-2e6b-43ca-ad4b-e38fb6135097",
+"t": "mixed 17.7 ms, the interpreter 299.2 (0.059; [0.045]): both compiled, none fell back; about 17 times as fast as the interpreter"
+},
+{
+"id": "feb89137-f94e-4975-b427-13ab7b146111",
+"t": "500 calls from an interpreted loop, each carrying a hole into swap"
+},
+{
+"id": "137c3263-3858-420a-8f4e-5f0ead75dc26",
+"t": "600.6 ms against 411.4 (1.46; [0.77]): all 500 fell back"
+},
+{
+"id": "3b9f5e26-dade-424f-a4a2-67a9e4221338",
+"t": "774.5 ms against 688.1 (1.13; [1.11]): all 500 compiled"
+},
+{
+"id": "c0d997c7-7030-43a1-a19b-7a07c7831111",
+"t": "No hole: 500 calls of sq from an interpreted loop"
+},
+{
+"id": "c3fef9ef-45ed-473d-95ac-bb262e48ae37",
+"t": "0.78 [0.92]"
+},
+{
+"id": "502abe77-9af1-4bab-99ad-6d8207374ca3",
+"t": "0.79 [0.82]"
+},
+{
+"id": "a34ff9c1-b13a-4018-a8dc-685bf4e663d9",
+"t": "No hole: the Petri net rule, 100 events"
+},
+{
+"id": "11b95f49-7f07-4f4e-acb7-d8bc8f851ae2",
+"t": "0.10 [0.051]"
+},
+{
+"id": "d0993e90-f409-47e3-bcd8-5440062c9d46",
+"t": "0.064 [0.064]"
+},
+{
+"id": "8f3ea878-6223-45f2-bb07-5858c1df149f",
+"t": "Where a hole only rides along through code that does real work, compiling pays, as it pays without holes."
+},
+{
+"id": "69123c68-6243-4832-a514-8cf61177f5a3",
+"t": "Carried into a function as small as swap, it does not: crossing twice and casting as the interpreter does cost about what the interpreter's own swap costs, so 500 such calls come out even."
+},
+{
+"id": "432b0115-c160-40f8-af70-db56143026ac",
+"t": "Calls with no hole cost what they did, within the runs' spread."
+},
+{
+"id": "26c67b6a-0d13-4bc3-8bf0-10dae2385d43",
+"t": "Not yet: multiholes and error holes stay the interpreter's; holes beyond mixed mode (a whole program, a livelit's view, the package's Hazel.jit) are still refused."
+},
+{
+"id": "fe6cd014-bc9e-4909-b0c8-228153932558",
+"t": "The cost on a slide being edited, the Witch's frame time, is measured below, on the prototype."
+},
+{
+"id": "2799f8ac-efcf-47be-b42e-afc908b0a5b4",
+"t": "On the Witch, a hole that the slide's run reaches no longer sends every edit to the interpreter: with holes compiled, an edit moves the picture in 26 to 62 ms, as on the Witch with no hole, where before the picture did not move within the check's 240 s."
+},
+{
+"id": "4449cf93-e938-4575-bf89-37c309143f97",
+"t": "Compiling checked costs nothing measurable on the slide."
+},
+{
+"id": "aef397fe-db05-48ea-b2b4-5f30fb37ebf7",
+"t": "A hole the run opens is still the interpreter's."
+},
+{
+"id": "49741c79-27f7-4296-ad31-324938fd1c06",
+"t": "Matthew Hammer, 2026-11-26: \"let's do the witches slide frame time next\"."
+},
+{
+"id": "929ebb59-862f-46ee-b551-a552bbc63221",
+"t": "The Witch lives only on the prototype branch (trial/694-view-jit, hazelgrove/hazel#2817), whose jit is older than hazel-jit's and compiles a slide's whole run, each livelit's model a parameter."
+},
+{
+"id": "5450865f-65f5-4fe8-8b26-8fd939e111d4",
+"t": "Holes there were half done already: a form that does not compile becomes a stub that throws only if the run reaches it, so a hole never reached was compiled before this work."
+},
+{
+"id": "febfdc02-525d-463b-ab73-264109e1d689",
+"t": "A hole reached threw at every step, and every edit went to the worker's interpreter."
+},
+{
+"id": "779edb1e-f938-4861-a4e5-c8b3c8f00f69",
+"t": "For the after build, the design above was carried into the prototype by hand: a hole compiles to an opaque value, a run with one compiles checked, and an answer that still holds a hole is not drawn."
+},
+{
+"id": "255c0af4-8274-49a3-b326-7830c463af9b",
+"t": "Three copies of the slide test it, each the Witch with one change, all on the same slider (neck):"
+},
+{
+"id": "003c693f-ad1e-43f6-a1a3-587593ac76be",
+"t": "A hole never reached:TankTop => ?, a case the Witch's shirt never takes."
+},
+{
+"id": "7e8876e6-d0d0-4e00-9bfa-2a197b0b86bd",
+"t": "A hole reached:let neck_draft = ? in, after the neck's slider: a hole the run steps past at every frame, unopened."
+},
+{
+"id": "91ed66a5-d77c-4189-9fc7-ac9523d70def",
+"t": "A hole opened:let neck_draft = float_of_int(neck_length) *. ? in: the run multiplies by the hole."
+},
+{
+"id": "80d50aad-5a3d-4d68-9157-4d898db71334",
+"t": "The builds, each checked in Firefox on GitHub's machines (scripts/jit_slides.py, the four Witch slides):"
+},
+{
+"id": "93c1df7b-bf20-4d7c-b9c2-67a357c9b119",
+"t": "Build"
+},
+{
+"id": "a55b1984-14a0-4825-837e-9bc878661442",
+"t": "What it is"
+},
+{
+"id": "8a51ffc8-eb36-4aa7-88cf-b8a8ff547976",
+"t": "Check"
+},
+{
+"id": "9278bb47-e409-4643-b46f-8192a9059125",
+"t": "1, before"
+},
+{
+"id": "0d494266-d009-4458-9f55-d6238f5f8bc1",
+"t": "trial/885-witch-holes-before, d0456b286f: build 50's branch (569d0f186c) with the three slides added"
+},
+{
+"id": "f45bc641-ccf9-4159-a491-a0a22f89a972",
+"t": "run 45855978300"
+},
+{
+"id": "ecc39c38-5f2d-43b5-b16c-fc7355dd7fe0",
+"t": "2, after"
+},
+{
+"id": "a559a724-4df4-4853-bd3c-74aea21eb2ef",
+"t": "trial/885-witch-holes, 5782738954: build 1 with holes in the prototype's jit (HazelJit.re) and in the slide's run (HazelJitRun.re)"
+},
+{
+"id": "5214c01d-3665-4ee6-9c2f-d90995fbd5d4",
+"t": "run 45856238834"
+},
+{
+"id": "a6b22764-a305-4a28-9180-2a7ee0bfa162",
+"t": "Per slide, with the slide's run compiled: the four edits (the neck ±2, the arms ±10), each timed from the slider's step to the picture's change; and a 3-second drag of the neck, as the page's view time a frame."
+},
+{
+"id": "caf61b39-4d67-4601-8db6-50ad8821ee9a",
+"t": "One run each."
+},
+{
+"id": "89329d09-7d8d-4143-b457-23833edcc42f",
+"t": "Slide"
+},
+{
+"id": "0f91d59d-3582-4f7f-b9e4-5a881af87462",
+"t": "Build 1, before"
+},
+{
+"id": "0fa2c15e-f7d6-488d-b964-5a6a780e6da1",
+"t": "Build 2, after"
+},
+{
+"id": "8c04c1db-1eb1-4dfa-b9b9-e05046262a12",
+"t": "The Witch, no hole"
+},
+{
+"id": "b00e8597-9771-4798-8b41-6902f9afc68b",
+"t": "edits 24 to 66 ms; drag 6.5 ms a frame (about 154 fps)"
+},
+{
+"id": "50910d07-c0dc-4788-b945-17dafb4b41b8",
+"t": "edits 25 to 66 ms; drag 4.6 ms a frame (about 217 fps)"
+},
+{
+"id": "dd28119a-79d8-4af5-9ef5-9ee0ae79dadb",
+"t": "A hole never reached"
+},
+{
+"id": "bbed7b11-7f35-4032-8443-d03b2ef6def1",
+"t": "edits 19 to 50 ms; drag 5.1 ms a frame (about 196 fps)"
+},
+{
+"id": "459410c9-0c25-4c66-8768-8201f7777c8d",
+"t": "edits 26 to 99 ms; drag 5.9 ms a frame (about 169 fps)"
+},
+{
+"id": "1e1bc267-1f01-47b2-8602-a75b9b8e2dc0",
+"t": "A hole reached"
+},
+{
+"id": "ec6a656b-c32a-4e22-b8b9-ee8155b4ece7",
+"t": "the run refused at every step (\"not compiled, and reached: a hole\"); no edit moved the picture within 240 s; drag 15.2 ms a frame (about 66 fps), the interpreter's path"
+},
+{
+"id": "7db83d1d-e652-40a6-836c-ff252d951fad",
+"t": "compiled checked, all 8 of the run's answers used; edits 26 to 62 ms; drag 5.7 ms a frame (about 175 fps)"
+},
+{
+"id": "f4e42d41-761f-4d0c-acfd-ed13c9212f1c",
+"t": "A hole opened"
+},
+{
+"id": "60927e72-813b-42fe-8727-a9efdd7e1f68",
+"t": "refused, as above; no edit moved the picture within 240 s (3 edits ran before the step's 90-minute limit)"
+},
+{
+"id": "0acd7c80-2567-4c09-a2f3-eeed2c4dbea0",
+"t": "refused when the run opens the hole (\"indeterminate: a hole, opened\"); no edit moved the picture within 240 s; no drag in either build, for the limit"
+},
+{
+"id": "5a34eead-0c8a-4a5c-af1b-fe981b91d860",
+"t": "The checks cost nothing measurable."
+},
+{
+"id": "3282e59c-de40-47d4-a324-2fc7f4025bf6",
+"t": "The Witch itself holds a hole that its run never reaches, so in build 2 every Witch slide compiles checked: the compiled run is 15% larger (257,813 characters against 224,293), and compiling it took 274 to 460 ms against 199 to 346 (two compiles a slide, one run)."
+},
+{
+"id": "43523fcd-7751-4eea-a428-dd706a4eacd1",
+"t": "The edits and drags on the first two slides are within the runs' spread of build 1's."
+},
+{
+"id": "e9b76888-d88f-4db6-8470-73491e38cea5",
+"t": "With compiling off, no edit moved the picture within 240 s, on any slide in either build, as in the 2026-11-19 check (run 44623902074): on GitHub's Firefox the interpreter's path does not finish the Witch's picture in that time."
+},
+{
+"id": "27f04b31-8733-4b15-a419-a7c0d6736a70",
+"t": "Explained, 2026-11-26 (^ticket(887), Matthew: \"Yes, dig in\"): not the port, and not the machine."
+},
+{
+"id": "841fe4ae-48b1-42a2-8c44-e02774a9d179",
+"t": "The same commit has drawn the drag with compiling off both ways: 421e30a04b at 4.5 and at 16.0 ms a frame; about 6 of 27 checks since 11-10 were fast."
+},
+{
+"id": "26b32cdf-9504-4fb1-8939-6192f2e91fcd",
+"t": "Counted in the page, per frame, on trial/887-off-drag: the time is the Witch's picture, drawn again each frame (the slider's own draw is 0.5 ms); its view is never evaluated again in either mode, since LivelitProj's view memo hits every frame."
+},
+{
+"id": "447e5ad1-51db-4303-92e0-ebc242cb9625",
+"t": "What differs is how it hits."
+},
+{
+"id": "13939d9c-6906-4015-a7e8-311dc1f2496d",
+"t": "The picture's model comes to the memo as the same sampled value every frame, but in the slow mode the memo holds an older object, equal to it and not the same (the worker had sent the same picture again as new objects), and a hit never replaced it: so every frame compared the whole picture by structure, 9 to 13 ms."
+},
+{
+"id": "59c8bb00-a456-4915-aa09-fe2beceb8ec3",
+"t": "In the fast mode the held object was the current one, a pointer compare, 1.2 to 1.8 ms."
+},
+{
+"id": "d191d2c9-2d7e-4efc-9ecc-65cb7006d6e6",
+"t": "Which one the memo held followed the worker's timing, so the machine's speed tipped it."
+},
+{
+"id": "cca231bf-5a7e-4421-ace3-32dc05f1c2bf",
+"t": "The fix, one line: a hit on equal objects keeps the new ones."
+},
+{
+"id": "c51ce7a6-f319-435c-b0fb-f3dc9608b470",
+"t": "With it, four checks on four machines (two kinds always slow before): every drag with compiling off fast, the picture 1.7 to 2.6 ms, the view 5.8 to 8.2 ms a frame against 13.0 to 18.5 before."
+},
+{
+"id": "b05904b6-5c6e-4984-a3ee-8b8a3c0f8467",
+"t": "It is on the prototype since 2026-11-26 (Matthew: \"Yes, push it\"): trial/694-view-jit1a8afab5ae, #2817."
+},
+{
+"id": "2e1d6029-5529-4165-9574-8d4b48f54905",
+"t": "Build 1's and build 2's figures with compiling off above are each one draw of that coin, and say nothing of holes."
+},
+{
+"id": "52c9ff65-1cde-4c82-8960-563a683043c7",
+"t": "As of 2026-11-18, hazel-jit lives on one prototype branch, build 50 (build 49 and the slides' builtins)."
+},
+{
+"id": "45903788-1e6b-4f5b-abe4-cdc999e2ccc9",
+"t": "It compiles 260 of the evaluator's 313 test programs and gives the interpreter's answer on every one it can compare."
+},
+{
+"id": "3b247f4e-d61c-4eb6-979e-08c7925db10f",
+"t": "It is not on dev, and three small PRs to dev are waiting for review."
+},
+{
+"id": "43fea931-481f-4b4f-a1f0-01e61bb0961e",
+"t": "This section is for anyone starting on it."
+},
+{
+"id": "71c9ea78-7fc4-478a-a119-2247f9a27502",
+"t": "^report(54) has the story and the numbers; ^report(51) explains how compiled livelit views work."
+},
+{
+"id": "efebbce5-b42e-45ff-9234-19ae9ec0fe2a",
+"t": "The live build is build.hazel.org/trial/694-view-jit/, build 50."
+},
+{
+"id": "5aa32b8a-bc97-49d4-b247-c9d6b48ca534",
+"t": "Build 50 is commit 55e4757a4b, deployed there 2026-11-18 at 07:01 MST (Deploy run 44319161240); CI deploys every push to the branch there."
+},
+{
+"id": "ac122a7c-d85d-4db1-8827-bd7e7253ce90",
+"t": "In the app:"
+},
+{
+"id": "6edc6127-f132-4442-ac42-f2e47adbbbf7",
+"t": "Compiled views, in the nut menu, on by default on this branch; ?jit=off or ?jit=on in the address sets it for one visit, to compare."
+},
+{
+"id": "241d6f29-f22a-4dcc-88bb-afd5af28a695",
+"t": "?hud shows the frames drawn in the last second and two seconds of frame times against 16.7 ms."
+},
+{
+"id": "4c1552d7-6f29-4b64-b9ea-9dc582abb11d",
+"t": "The browser's console says, once for each reason, why something was not compiled (hazel-jit: ...), and globalThis.hazelJit holds the counts."
+},
+{
+"id": "ebde756a-6dc0-445f-97dc-64f72778e397",
+"t": "^report(51)'s How to use it in your own PR is still right about the setting, the OCaml calls, the command line (./hazel jit FILE.hz, with --check, --views, --step, -n), the HazelJit test group and the Firefox check, all checked against build 49, which build 50 changes in none of these."
+},
+{
+"id": "4f472ca1-2e65-4894-bdf5-60773a226f45",
+"t": "It is out of date on two points: hazelgrove/hazel#2819 no longer hosts the same build (below), and its results are build 8's, where build 50's are those here."
+},
+{
+"id": "a66b36f7-92ab-419f-bc29-e77dc418d87a",
+"t": "Of the evaluator's 313 test programs, 260 compile and 235 are compared with the interpreter, all agreeing; the other 78 are holes, type holes, free variables, four limits, and 25 ill-typed tests with nothing to compare."
+},
+{
+"id": "374c6c8f-dda6-4b4d-a8a5-8366c65b2b87",
+"t": "The consistency check runs each evaluator test program through hazel-jit in CI, compares its answer with the interpreter's, and fails the build on a difference (^report(54), The same answers, checked in CI)."
+},
+{
+"id": "ec3bd4ad-2ba2-4320-bb64-68e8aec95322",
+"t": "On build 50 (CI run 44211080673, on the slides' branch before it moved; build 49's, CI run 44137711359, differ only in the last three rows, as said there):"
+},
+{
+"id": "b32ae114-3918-469c-a860-5a852f507989",
+"t": "Programs"
+},
+{
+"id": "66652f6f-35f9-41e4-a49a-a311853f6e28",
+"t": "How many"
+},
+{
+"id": "2c643b2a-e2b2-4fdd-9192-14d7dca83936",
+"t": "Why"
+},
+{
+"id": "5663fd08-560b-4c5a-8954-13eda274aa16",
+"t": "Checked"
+},
+{
+"id": "e7bada61-f0c1-4b4d-bdb5-2b15cebdf0de",
+"t": "313"
+},
+{
+"id": "7574b310-1518-4616-8246-1598318ebe46",
+"t": "every program the evaluator's tests evaluate"
+},
+{
+"id": "14f1e847-cd02-422a-89d8-871351968cbf",
+"t": "Not compiled, by rule"
+},
+{
+"id": "3533e8a2-220a-419c-ae01-2a01ad862383",
+"t": "49"
+},
+{
+"id": "abc344f7-9d08-43eb-af50-98b923dc6234",
+"t": "a hole, among them a label that is a hole (15); a type hole (10); a free variable, the tests' own unbound names (24)."
+},
+{
+"id": "8dca35bf-3127-4666-b33b-722117d332a9",
+"t": "The interpreter keeps these on purpose."
+},
+{
+"id": "f78795d2-81be-45b1-b516-2be9175701f5",
+"t": "Not compiled, a limit"
+},
+{
+"id": "79466697-4723-48a9-86e2-6e6265d2861e",
+"t": "4"
+},
+{
+"id": "26eebdd5-1304-491f-aa59-273dc4fed3c4",
+"t": "four ill-typed fixpoints over a pattern that is not a name (fix _ : (), fix (_ : Bool), fix 0, fix ()), left so on purpose."
+},
+{
+"id": "63b29138-32a8-4d09-b2dc-a747983b9acf",
+"t": "Corrected 2026-11-18: this said one was a recursive definition a finer check could compile; CI, printing each program by name (^report(56)), shows it is fix () -> []."
+},
+{
+"id": "f26fe74b-2bdd-4f88-8537-5f0b84b2ef83",
+"t": "Compiled"
+},
+{
+"id": "8c9ba08f-9a9c-467b-aafe-89474867fe80",
+"t": "260"
+},
+{
+"id": "745edcb8-ac30-4393-ac6d-33c88b7804b3",
+"t": "Compiled, nothing to compare"
+},
+{
+"id": "5cea4d75-4de8-4258-98f6-8403acbf3827",
+"t": "25"
+},
+{
+"id": "9c88e147-d65b-49f9-8a2c-db5814366a47",
+"t": "ill-typed tests whose interpreter run stops at a failed run-time check, so its answer is not a value; listed by name."
+},
+{
+"id": "7f17f7ff-1290-4ee0-9b32-d63bc1636802",
+"t": "On build 49, 27."
+},
+{
+"id": "ccfb7ce7-bff5-40f5-a4e3-f9345cdd7a53",
+"t": "Compiled and compared"
+},
+{
+"id": "3f034973-51cc-44fb-ab9b-a472ab74e4e3",
+"t": "235"
+},
+{
+"id": "a084c7ef-06d6-4d1e-bd04-df8d1723079f",
+"t": "all give the interpreter's answer; none differ."
+},
+{
+"id": "1ddc188f-a599-4450-9d65-61c1d3756e1d",
+"t": "233 give the same value."
+},
+{
+"id": "de9043eb-7733-4acf-b67a-2f4231396d95",
+"t": "The other two are ill-typed projections, such as (true).a, which the interpreter leaves stuck and the compiled run stops at as indeterminate; build 49 counted them with nothing to compare."
+},
+{
+"id": "049c60c4-ced4-4dca-b832-bc76b428a294",
+"t": "The 233 with a value are the programs timed in ^report(54)'s The same programs, timed: run again and again, the median is 222 times as fast compiled; run once with its compile, 1.2 times."
+},
+{
+"id": "367eab5c-f5de-4d57-8e91-00d663f20461",
+"t": "Beyond the evaluator's tests:"
+},
+{
+"id": "4fdafc86-4a65-434e-a85b-a6d248d8dcc7",
+"t": "The slides."
+},
+{
+"id": "76d19a03-0c86-481e-bdc6-3b88d9b4df58",
+"t": "Of the 129 programs in hazel-programs, 20 compile on build 50, and all 20 agree (15 on build 49)."
+},
+{
+"id": "5e768b5c-2a4e-42e4-b925-e1fa0fcd4ac9",
+"t": "The check found one real difference on the way, now fixed: a projection through a list of rows, which the interpreter projects row by row (t.col)."
+},
+{
+"id": "bee9733e-7338-4143-ab73-81ca2fbefd52",
+"t": "A larger program."
+},
+{
+"id": "1d24ba8e-f08a-4843-bd92-b6c9b7eb4de6",
+"t": "The astrology oracle of hazeljs-oracles, eleven modules of floating-point code, compiles whole and runs one reading 170 times as fast as the interpreter, with the same answer (^report(54), A larger program)."
+},
+{
+"id": "523c3da0-70cd-48f2-80a6-9435e8cc1a80",
+"t": "The Witch slide, compiled views on: 6.5 ms a frame (about 154 fps) over a slider drag in Firefox on GitHub's machines, build 50 (^report(54), What it all costs)."
+},
+{
+"id": "f30a6099-9f53-4e59-9778-c9d8f0b3bdf0",
+"t": "Some things stay with the interpreter by rule; the rest are limits, each a reason the compiler names."
+},
+{
+"id": "0f2f81a6-e660-4036-9bb2-a79239d1fb34",
+"t": "By rule (Matthew and Cyrus, 2026-11-13): code with a hole or a type hole; a program with a static error, which keeps the whole program interpreted; the stepper's filters, and anything the stepper shows, which it steps with the interpreter."
+},
+{
+"id": "ebdc0a93-48b0-41b3-88ac-3b088fef60a7",
+"t": "Limits the slides meet (the slides' branch, CI run 44184122601): a type hole 29 times and a hole 28, both by rule; test ... end 28 times, a limit (Test and HintedTest, HazelJit.re line 1029), the largest one left on the slides and a contained piece of work; a splice pattern, the builtin group_by_label, and a closure with its own environment, once each; 21 slides have a static error."
+},
+{
+"id": "63a64a8a-985b-4d9c-8a94-98845dcf1603",
+"t": "Holes at the boundary."
+},
+{
+"id": "ec1ec050-a9c7-4b03-b505-dc60be67b9fe",
+"t": "In mixed mode, a value with a hole in it cannot cross into compiled code, so its call goes back to the interpreter: the project in the sections below."
+},
+{
+"id": "c5c51f02-c097-4a4c-86cc-071d19f517a4",
+"t": "Mixed mode (^ticket(766)) runs only in the tests: there is no setting in the app yet."
+},
+{
+"id": "b2237afe-8194-469d-a19c-74626f0ae9df",
+"t": "A module's member that calls another module's member is not compiled."
+},
+{
+"id": "3c8eb89d-c1d3-4d33-854f-667111b44c7a",
+"t": "A call across the boundary costs more than a tiny function saves: 500 calls of a one-line function took 27 ms mixed against 22 interpreted."
+},
+{
+"id": "67021bf0-da9f-44af-a638-40facb00dd89",
+"t": "Probes."
+},
+{
+"id": "91ae089e-2c40-4ac2-89d7-f3790d07d723",
+"t": "In mixed mode today, a compiled function's own probes record nothing, and the stepper does not see its calls (HazelJitMixed.re, its opening comment)."
+},
+{
+"id": "cc1a1316-c737-4f64-a194-eb0a7946fc3f",
+"t": "Mixed mode runs only in the tests, so no one meets this yet."
+},
+{
+"id": "f541fd30-6aee-48c1-83c5-fccd3e88d918",
+"t": "Probes in compiled code wait on step counts; until then, the plan is to leave a function with a probe uncompiled (^report(54), question 5)."
+},
+{
+"id": "2cc392ca-814b-40e3-9384-f2dbe5a25a0a",
+"t": "Step counts (^ticket(767))."
+},
+{
+"id": "f2d44d1a-4dbd-44cd-8170-d60615725161",
+"t": "The meeting of 2026-11-13 asked compiled code to count the interpreter's steps, so that probes and the stepper's budget mean the same compiled."
+},
+{
+"id": "c624bf70-bf39-4642-8dac-935731436706",
+"t": "The interpreter's costs are calibrated; compiled code does not count them yet."
+},
+{
+"id": "2868d1d5-ce4c-4d73-bab1-f583fb542899",
+"t": "A budget."
+},
+{
+"id": "0508cdb3-9787-49af-9487-ed68146e88c7",
+"t": "A compiled run can be given a budget of calls and time (Runtime.limit); mixed mode gives each call 50 million calls and a second, and a run past it falls back."
+},
+{
+"id": "ddae6523-b75f-4014-8759-a014b0047184",
+"t": "Whether mixed mode runs on the main thread or only in the evaluator's worker is an open question."
+},
+{
+"id": "9493399f-4b60-43b9-8f28-b28b9947b433",
+"t": "hazeljs, the library apps use, has the interpreter alone; two problems an app met there are filed, not fixed: float literals print with six decimals (hazelgrove/hazel#2831), and an answer that is a function grows past gigabytes (hazelgrove/hazel#2832)."
+},
+{
+"id": "71d2dbfe-2250-440b-9f09-d4bcf322f28d",
+"t": "Five PRs are open, none merged: the prototype as a draft, its stale twin, and three small PRs to dev waiting on a review."
+},
+{
+"id": "8b0d882d-1e3a-451d-895d-802ee3779037",
+"t": "Two branches carry work not yet on the prototype."
+},
+{
+"id": "cd328556-eb0a-42a6-a7be-4623c9050fc8",
+"t": "As of 2026-11-17, 16:30 MST."
+},
+{
+"id": "5c7d8b56-6c81-411b-8c56-aebbade91882",
+"t": "PR or branch"
+},
+{
+"id": "c865dba6-238d-4fa1-a710-e4685a1ecb7b",
+"t": "What"
+},
+{
+"id": "f6829b1f-6db6-46b8-b5a2-cc7cf9a66b05",
+"t": "State"
+},
+{
+"id": "a719c169-8fa8-4170-8037-d368976e5c6e",
+"t": "hazelgrove/hazel#2817, trial/694-view-jit"
+},
+{
+"id": "6d8664ef-2f19-4ee8-a022-d7833250820a",
+"t": "hazel-jit, the prototype: compiled livelit views and a slide's whole run, the consistency check, mixed mode in the tests."
+},
+{
+"id": "abfc00ce-8089-4735-97a9-790e02244306",
+"t": "Draft, against integration/livelits-modular-editors (hazelgrove/hazel#2635), not dev."
+},
+{
+"id": "90122bae-9ad7-4e5c-808a-fbb494213cfe",
+"t": "Build 50, 55e4757a4b, since 2026-11-18, all of CI green on its branch first, all of CI green on the prototype too (CI run 44319161267); previewed at build.hazel.org/trial/694-view-jit/."
+},
+{
+"id": "0b3137fa-551b-4a52-95db-a20adae670c9",
+"t": "^report(53) proposes redoing it by hand in small PRs to dev."
+},
+{
+"id": "1ea98e97-94b4-40ca-924c-073ac310f903",
+"t": "hazelgrove/hazel#2819, livelits-x-jit"
+},
+{
+"id": "cf3d4876-c0db-419b-af88-5e4f07c1683e",
+"t": "The same branch against dev, for trying."
+},
+{
+"id": "24172dcd-1a75-434c-971b-64993e8bd17d",
+"t": "Draft, stale: c419e01559, 2026-11-09, 123 commits behind build 50."
+},
+{
+"id": "6ccc8efd-2ee6-401a-87b4-423dafe19789",
+"t": "Use the preview above instead."
+},
+{
+"id": "d1901630-6e5a-406a-aae0-671d9e301850",
+"t": "hazelgrove/hazel#2828, fix/758-sint-32-bits"
+},
+{
+"id": "7781442d-b67d-4c9a-b7fc-3facc8725b76",
+"t": "SInt is 32 bits everywhere, and overflow an error."
+},
+{
+"id": "f94bfd49-fbf7-4687-af44-eaae93dcf751",
+"t": "To dev."
+},
+{
+"id": "cc6be323-5679-47e2-b195-280b5b7e7298",
+"t": "All checks green, Codecov too; waiting for a review (hazel-core requested)."
+},
+{
+"id": "2c08cd8f-aaaf-46fb-a20d-5a0fe8167dce",
+"t": "hazelgrove/hazel#2825, fix/764-mod-by-zero"
+},
+{
+"id": "0aae21d5-9cb5-4982-959d-29af42023be3",
+"t": "Modulo by zero stops at Divide by Zero instead of crashing the interpreter."
+},
+{
+"id": "992f4adb-8019-4764-942c-2ebee895ceec",
+"t": "To dev."
+},
+{
+"id": "374d00bd-7f23-4f4f-b62e-ab0d99cf2749",
+"t": "All checks green; waiting for a review (hazel-core requested)."
+},
+{
+"id": "0ed69531-fdd0-47e7-bb13-252b3ef9df10",
+"t": "hazelgrove/hazel#2818, fps-hud"
+},
+{
+"id": "906aa26b-0bfd-48a2-b0c8-318aa23d363b",
+"t": "The frame-rate overlay, ?hud, alone."
+},
+{
+"id": "a8a19de6-a6bb-4612-9331-0f9223200113",
+"t": "To dev."
+},
+{
+"id": "b5eb81a7-11b4-4966-91f4-e87b292ab549",
+"t": "All checks green; waiting for a review (hazel-core requested)."
+},
+{
+"id": "1154047f-1cae-4943-a468-28e65976f90d",
+"t": "trial/761-slide-builtins, no PR, now build 50"
+},
+{
+"id": "db0e9c7e-c2bd-46dd-aace-6efd243049af",
+"t": "Operators passed as functions, to_lvs, and a projection through a list compiled as the interpreter's (t.col over a list of rows); the slides' check in the full tests, with a budget on each compiled run; the full tests leave a trail."
+},
+{
+"id": "ef7b59f0-24fb-427b-8897-55cd4f90abef",
+"t": "Done: on the prototype branch as build 50 since 2026-11-18."
+},
+{
+"id": "948a8e00-95d3-4387-ade5-d96e2220eed6",
+"t": "All of CI green on the branch first (CI run 44211080673: static checks, fast checks, and the full tests in 92 minutes): all 20 compiled slides agree, none stops at the budget, and the evaluator's 235 agree."
+},
+{
+"id": "bd1d9974-60d0-4eb9-900a-8791d81f98ad",
+"t": "Then the prototype's own CI passed on build 50 (CI run 44319161267), and the Firefox check (run 44319161252)."
+},
+{
+"id": "e436760c-ce6d-48f9-b325-8de3dc0a8246",
+"t": "trial/768-astrology-timed, no PR"
+},
+{
+"id": "7018e484-aed0-4f6b-83c0-3f35b03045dd",
+"t": "The astrology oracle compiled whole and timed, on build 49."
+},
+{
+"id": "9b1f9717-57c3-43aa-8a82-2698ea603147",
+"t": "Measured (above)."
+},
+{
+"id": "6c476369-9a69-4886-918c-e027df429410",
+"t": "Merged with build 50, its quick tests pass (CI run 44320263066), so build 49's timing rule was what ran them long."
+},
+{
+"id": "a2653cb8-cbe8-41b7-a86b-8401673af04a",
+"t": "Its compiled rules run the astrology page by default since hazeljs-oracles 0.0.16 (printed by trial/768-astrology-aot)."
+},
+{
+"id": "0deb63e4-c529-4a28-ab2e-b7525ee79320",
+"t": "CI is the place to run the suite, and its time limits are close: build 50's full tests took 77, 92 and 94.5 of their 100 minutes in three runs."
+},
+{
+"id": "62fba1ee-64bb-460b-bfc4-f4bfb5475889",
+"t": "Two suites."
+},
+{
+"id": "6c1e9381-9ecb-4c5f-b323-cb875dfceea1",
+"t": "The quick tests (make ci-quick, run with -q) have 20 minutes, the full tests (make ci) 100."
+},
+{
+"id": "2759c486-055d-4c56-8880-e8109e90ff86",
+"t": "On build 49 they took 15.4 and 72 minutes; on build 50, 9 to 14 and 77 to 94.5 (the jobs' times: CI runs 44184122601 and 44211080673 on the slides' branch, and 44319161267 on the prototype)."
+},
+{
+"id": "e3cfcf5f-c687-4ff5-9b6f-1bb1ca874a56",
+"t": "A test added to the quick suite could push build 49's past: the astrology test did, four times."
+},
+{
+"id": "9adcad68-05ed-47ef-b6c9-caec5490b8cf",
+"t": "The cause, confirmed when the same branch passed with build 50 merged in (CI run 44320263066): build 49's consistency check times each program it compares by running it at least ten more times in the interpreter, however long one run takes."
+},
+{
+"id": "fdd8c9a6-4cb0-4b46-b1e7-076387901b20",
+"t": "Build 50 runs a program that already takes 20 ms only once more, has the slides' check in the full tests, and leaves the full tests' runs untimed."
+},
+{
+"id": "37536844-99f1-4840-9eb9-ff420b575555",
+"t": "So the full tests are now the close ones: the slides' check is 13 of their minutes, by the trail below, and a run's time varies by 15 minutes from one run to the next."
+},
+{
+"id": "e7dcdabf-bdff-44be-94c8-65c68ad2a2a1",
+"t": "A killed run says nothing."
+},
+{
+"id": "c1cdf32e-4a58-4de6-a753-53e812762f8e",
+"t": "Test output is printed at the end of a run, so a run stopped at its limit prints none of it."
+},
+{
+"id": "a1b386be-1cdf-4ce7-a4e4-4a52de79e8b1",
+"t": "On the two trial branches above, the tests append to hazel-jit-trail.txt as they go, and a CI step prints it after the tests, pass or fail."
+},
+{
+"id": "764fc3cc-5674-4eb6-8d75-551ccb47ed89",
+"t": "Parsing big programs in a test."
+},
+{
+"id": "710f27bb-1b87-47a9-a19f-220409a07648",
+"t": "The tests' parse_exp reads text by inserting it, as typing would, which is very slow for a large program; parse with FastParse instead, as hazeljs does (parse_fast on trial/768-astrology-timed)."
+},
+{
+"id": "2075fec3-a53b-417d-a4af-036cb0196598",
+"t": "One group at a time.bash test/run_node.sh test HazelJit runs the hazel-jit tests alone."
+},
+{
+"id": "47eebb6e-e269-46c5-98a1-41dc0c158b45",
+"t": "Alcotest's test subcommand exits after the run, so a filtered run skips writing JUnit and coverage; reports printed at exit still print."
+},
+{
+"id": "9147224f-8090-4925-82cc-25ba2c53f7de",
+"t": "The Firefox check..github/workflows/jit.yml loads the slides compiled and not, compares every livelit's drawing, and times the Witch slide's slider; gh workflow run jit.yml --ref BRANCH -f only=Witch runs it by hand."
+},
+{
+"id": "62439181-5ccf-4b85-a868-dcd3408c7dcc",
+"t": "No code with a hole is compiled, by rule, and today a value with a hole cannot cross into compiled code at all: the call goes back to the interpreter whole."
+},
+{
+"id": "cde9ea8c-cd4f-49f4-97f3-662838b044ba",
+"t": "hazel-jit compiles Hazel to JavaScript (^report(50) to ^report(54))."
+},
+{
+"id": "24572c91-b690-499c-9783-ada20666990f",
+"t": "What it leaves to the interpreter by rule, not as a gap to close, was settled at Matthew Hammer and Cyrus Omar's meeting of 2026-11-13: \"for the output of hazel-jit, we should continue to avoid translating code with holes\"."
+},
+{
+"id": "57638bd9-93c3-4cb2-86bd-95e7f875234d",
+"t": "The interpreter evaluates around holes, and its indeterminate results are the point of them (^report(54), What stays with the interpreter)."
+},
+{
+"id": "624bd3ca-bd72-4fad-8f03-9bcd9bb577ce",
+"t": "That rule stood here; on 2026-11-25 Matthew lifted it for mixed mode (Done, above)."
+},
+{
+"id": "1ec13b2d-7d37-4ec6-84fc-5d17489d1d93",
+"t": "Mixed mode (^report(54), Mixed mode; on the prototype branch only) is where values meet compiled code."
+},
+{
+"id": "da8d706a-03a9-4672-8a6c-8407a0dcefc9",
+"t": "The interpreter runs the program as always."
+},
+{
+"id": "a62dddc1-a808-42da-b52f-7dff037d7877",
+"t": "Each function bound at the program's top, or in a module there, whose whole type is declared (let f : A -> B = fun ...) is compiled, and the interpreter calls it as it calls a builtin: the argument is converted to a JavaScript value (HazelJitValue.to_js), the compiled function runs, and its answer is converted back by the declared result type (of_js)."
+},
+{
+"id": "656475fd-a2f4-4d0b-a977-6d1cb1120877",
+"t": "On any stop, that call falls back: the interpreter applies its own closure to the same argument, and its answer is the answer."
+},
+{
+"id": "376e4c2b-4cb7-41c1-ac8e-d1c507ccd9fe",
+"t": "The conversion knows numbers, booleans, strings, lists, tuples, labeled tuples and constructors."
+},
+{
+"id": "d30db748-102d-47cd-a4e9-d1ef93fe86da",
+"t": "On anything else, a hole among them, it raises, and the call falls back, even when the function would never have looked at the hole:"
+},
+{
+"id": "6d74209e-7113-4eca-b743-58a455d0c782",
+"t": "Program"
+},
+{
+"id": "c4ce0784-6b3c-4b5b-874b-d6baae612ff8",
+"t": "Mixed mode then (build 49)"
+},
+{
+"id": "4508cfee-b0da-424b-8cf7-0c82c59e2651",
+"t": "Now (25c106f545)"
+},
+{
+"id": "752d2b26-9aaf-4d81-8b71-b7edbf2d54aa",
+"t": "let swap : (Int, Int) -> (Int, Int) = fun (a, b) -> (b, a) in swap(1, ?)"
+},
+{
+"id": "2e891987-ced3-4a44-891a-95c98c1eae21",
+"t": "falls back; the interpreter answers (?, 1)"
+},
+{
+"id": "f62bf980-6da0-4f1d-854d-53694448fcc4",
+"t": "compiled; ((? : Int), 1), the same hole, with the cast the interpreter's answer shows"
+},
+{
+"id": "cfc8b90a-5131-4758-8786-053c3d559704",
+"t": "let len : [Int] -> Int = fun xs -> case xs | [] => 0 | _ :: rest => 1 + len(rest) end in len([1, ?, 3])"
+},
+{
+"id": "dd5eb36b-8ce0-4927-b98a-bac4ca04ac2e",
+"t": "falls back"
+},
+{
+"id": "ddad5e6a-e321-4577-bce4-cab74febb05e",
+"t": "compiled; 3, never looking at an element"
+},
+{
+"id": "9514d39a-aeca-4b2f-a126-9fa1215a820f",
+"t": "let inc : Int -> Int = fun x -> x + 1 in inc(?)"
+},
+{
+"id": "7e9502cb-1419-4480-b98a-2aef96a1e065",
+"t": "falls back; ? + 1"
+},
+{
+"id": "a3e86f7e-fbfa-402c-bd7a-f2ce7e5752e9",
+"t": "still falls back: + looks inside; (? : Int) + 1"
+},
+{
+"id": "a5abe15e-7fb5-4620-a9eb-620906bcc279",
+"t": "type Shape = + Circle(Float) + Square(Float) in let round : Shape -> Bool = fun s -> case s | Circle(_) => true | _ => false end in round(?)"
+},
+{
+"id": "a0331348-fa8b-4fbc-a72f-a0097be8c5cc",
+"t": "falls back; the interpreter's match is stuck"
+},
+{
+"id": "6ad99061-b46b-4b7c-95c3-6550ac81646a",
+"t": "still falls back: the checked version's pattern test stops it (below)"
+},
+{
+"id": "9fffe637-c3c0-4f22-86af-d30ae94302d1",
+"t": "It matters because a program being edited usually has a hole somewhere, and data with holes in it (a livelit's model with a field not yet filled, a list being typed) reaches functions that only move it around."
+},
+{
+"id": "60916f60-a895-4380-a0f1-60223e99004d",
+"t": "Carry a hole as an opaque JavaScript value: compiled code may store it, pass it and return it, but any operation that would look inside it stops the run, and that call goes back to the interpreter."
+},
+{
+"id": "4eb5fc06-2d4d-42af-aa37-7c932fb670d8",
+"t": "A hole crossing the boundary in mixed mode, as proposed."
+},
+{
+"id": "0e1d16f2-a3e8-47e5-923e-ff3be0d7250b",
+"t": "Going in, to_js turns the hole into an opaque object and keeps the Hazel term in a table; the compiled function moves the object without opening it; coming out, of_js gives back the very term that went in."
+},
+{
+"id": "61f2ad01-f4e1-4bd4-9580-f9f7617ac8dd",
+"t": "An operation that would open it stops the compiled run, and the interpreter answers that call, as every call that cannot cross does today."
+},
+{
+"id": "3397f807-cde9-4da1-ae67-a1305b5301de",
+"t": "In: where to_js meets a value it cannot represent (an empty hole, a multihole, or any indeterminate term, such as ? + 1 or a stuck match), it gives a fresh object standing for it, say {$opaque: k}, and keeps the Hazel term itself in a table at k, its hole ids and environment as they are."
+},
+{
+"id": "2b3372c0-1d48-4c4c-b3fc-d0d35d147482",
+"t": "Through: compiled code moves it as it moves any value: into a list, a tuple or a constructor's argument, and out as the answer."
+},
+{
+"id": "44e3a2d9-2622-47c1-b010-240fb33c7b2e",
+"t": "Never opened: an operation that would look inside it stops the run as an indeterminate result, as reaching undefined does since ^ticket(761) (Runtime.indet), and the call falls back, so its answer is the interpreter's."
+},
+{
+"id": "0fc1290d-8a01-49b1-836f-10fc055f7771",
+"t": "Out:of_js, meeting {$opaque: k}, gives back the term from the table, exactly, so a probe or fill-and-resume sees what it would have seen."
+},
+{
+"id": "7447ef67-5d45-4c90-a02a-51584a6a7269",
+"t": "Compiled code still contains no hole; only the data does, and compiled code never inspects it."
+},
+{
+"id": "905ee2b1-8dbe-4557-9d9e-9c281ca290e5",
+"t": "So the rule of 2026-11-13 holds."
+},
+{
+"id": "f8661808-3809-4764-ab5e-a9f2db54f4f5",
+"t": "(So it was for the first step."
+},
+{
+"id": "1f133ea8-c37a-477d-8ada-1bafe42f1795",
+"t": "The second, on Matthew's word, compiles code with holes too: Done, above.)"
+},
+{
+"id": "445c2033-9f89-4e37-af25-c4ce774c20d7",
+"t": "JavaScript will not stop by itself: an opaque object in the wrong place gives a wrong answer silently, so the checks have to be written."
+},
+{
+"id": "2b0aa704-6acd-4ed8-9bf4-a74f79eb22df",
+"t": "Where an operation throws, the run stops and the call falls back, which is safe."
+},
+{
+"id": "1b2de006-337f-43a9-b0dc-f8e2e351c96d",
+"t": "Where it returns, it is wrong:"
+},
+{
+"id": "864e3b28-d652-4407-91cd-d2907d2edd14",
+"t": "Where"
+},
+{
+"id": "377673cc-c2f3-4709-98b4-460f05ad05f0",
+"t": "What the compiled code does"
+},
+{
+"id": "1bc584d5-e8c5-4a88-892f-dbec2be414ec",
+"t": "With an opaque object"
+},
+{
+"id": "6a8eda97-ce83-43fe-ac3d-e96950716ef3",
+"t": "A pattern on a constructor"
+},
+{
+"id": "f32dbe5e-45c0-428d-badd-159afa41ff21",
+"t": "v.c === \"Some\" (HazelJit.re, line 577)"
+},
+{
+"id": "adea9908-cc80-4a9b-8aaa-9383c39cfcdd",
+"t": "false, so the next arm is tried, and a wildcard arm then matches, where the interpreter's match is stuck."
+},
+{
+"id": "c884fdf6-fe4d-4cc2-8fe9-5a7c991ab26c",
+"t": "Wrong."
+},
+{
+"id": "d60222b2-16ca-46e9-b81b-a47e2935fb73",
+"t": "The empty-list pattern"
+},
+{
+"id": "a6073397-3a26-402f-a957-89378bfcf2b7",
+"t": "v === null (line 529)"
+},
+{
+"id": "f281a242-813c-48b9-8bd1-b1ab476f1b57",
+"t": "false, so the cons arm runs and reads v.h: undefined."
+},
+{
+"id": "8aa17078-4640-4884-9fc6-94e65e398be4",
+"t": "Wrong."
+},
+{
+"id": "22e3aa2c-ee9b-4569-9c95-1892650eb682",
+"t": "Float arithmetic"
+},
+{
+"id": "61794135-7925-4d55-b2ec-0cb06a3f065e",
+"t": "a + b"
+},
+{
+"id": "f6660021-6d2d-42c4-9e5f-1233eb254c45",
+"t": "a string such as \"[object Object]1\", or NaN."
+},
+{
+"id": "ee9de610-7260-406e-8087-8518241f234b",
+"t": "Wrong."
+},
+{
+"id": "7227dd5e-dd9a-4e40-b478-894d99e49e65",
+"t": "Equality"
+},
+{
+"id": "b925fcef-5b60-460f-a50f-2ca4a6b495d5",
+"t": "===, and the runtime's eq for structures"
+},
+{
+"id": "18eb7d8f-515b-4c92-a114-67ece809a945",
+"t": "false, where the interpreter is stuck."
+},
+{
+"id": "ba8f0215-1aa8-4fc0-878d-1b770db149f1",
+"t": "Wrong."
+},
+{
+"id": "8fdf8a2e-e7b3-4683-8a6b-43c0487750da",
+"t": "A tuple's part"
+},
+{
+"id": "f77bef0d-8c97-4e48-ab6e-97242cd29746",
+"t": "v[0]"
+},
+{
+"id": "81c276bb-c641-40a0-922a-c51a0a47e97e",
+"t": "undefined, carried on."
+},
+{
+"id": "baa3a724-e3e6-46b7-82f1-6483980dec1e",
+"t": "Wrong."
+},
+{
+"id": "afdf9c85-cfa9-4b61-a35a-8da44413c1af",
+"t": "A call"
+},
+{
+"id": "d54c9656-d7c2-4385-bdfb-0de1c2f07b46",
+"t": "f(x)"
+},
+{
+"id": "167cae2c-27a4-40c2-9c4f-c6ea8dc11341",
+"t": "a TypeError when f is opaque: the run stops and falls back."
+},
+{
+"id": "15907d51-4216-482f-9371-161f52999c29",
+"t": "Safe."
+},
+{
+"id": "3bb194dc-f012-444d-81e0-cb6c2ed897a2",
+"t": "A labeled projection"
+},
+{
+"id": "e2f65eb4-263f-4b2e-b4ec-439affd9d9e0",
+"t": "the runtime's project_labels"
+},
+{
+"id": "650a6428-073f-490b-b675-0b8d3fa9a1eb",
+"t": "already stops as indeterminate on a value that is not a tuple."
+},
+{
+"id": "bd578ff2-47c3-4f14-b69e-53c85056971d",
+"t": "Safe."
+},
+{
+"id": "17df3e4f-865a-43d9-8eee-8bac5246acbf",
+"t": "The checks can go everywhere, only where a silent wrong answer can come out, or into a second compiled version used only when a hole arrives; the third keeps calls without holes at today's speed."
+},
+{
+"id": "3c9764b6-c097-47bf-8c0f-1a7649f39f45",
+"t": "The cost that matters is the one on calls with no hole in them, the common case: the Witch slide's compiled views must stay within a frame at 60 a second (^report(54), What it all costs: 6.5 ms a frame on build 50)."
+},
+{
+"id": "5f7b0382-97dd-47f9-8e0c-3df4eebfeae0",
+"t": "Everywhere compiled code looks inside a value: a test before each operation, pattern test and part (typeof v === \"object\" && v !== null && \"$opaque\" in v)."
+},
+{
+"id": "12985381-a95f-42a0-9e7c-d7b013e0ffc7",
+"t": "Simple, and every call pays, holes or not."
+},
+{
+"id": "be3510df-7c58-47b7-be88-31754bbf230e",
+"t": "Only where a wrong answer comes out silently (the rows marked wrong above), leaving the rest to JavaScript's own errors."
+},
+{
+"id": "4064193c-9786-4e7e-893b-fd6f54786939",
+"t": "Fewer tests; still paid by every call."
+},
+{
+"id": "804037cf-b080-43dc-8edd-45040a04eeb6",
+"t": "Two compiled versions of each function. to_js already walks the whole argument, so it knows whether a hole was in it: with none, today's unchecked code runs; with one, a checked version, with the second design's tests, compiled the first time such an argument arrives."
+},
+{
+"id": "eb02556d-d69a-42a2-8570-e93b25ce0cb8",
+"t": "Calls without holes cost what they cost today, and the price is compile time and code size, once per function that ever meets a hole."
+},
+{
+"id": "d326b20f-c7ce-4145-8e2d-31f9797c6aad",
+"t": "Our lean, for discussion: the third, its checked version carrying the second's tests."
+},
+{
+"id": "3c5e26c6-6b16-4731-85bc-2b28e53a46e6",
+"t": "Done so, 2026-11-25 (Done)."
+},
+{
+"id": "7e334b85-b190-4270-bb1f-9c7139958a15",
+"t": "Whether any of this pays is a measurement, not a guess (below)."
+},
+{
+"id": "a63476aa-a6c6-4eed-bc98-6f4595fc59f1",
+"t": "Done as planned on 2026-11-25 (Done), with one addition the plan did not foresee: the casts."
+},
+{
+"id": "0a85810b-c6ab-434c-aa84-0c4f772dfd38",
+"t": "The plan, as written on 2026-11-17: start with values that only pass through, checked by tests that already exist and measured by timings that already run in CI."
+},
+{
+"id": "dec28b34-ebe3-4b97-84ef-c6b6a61e9ffc",
+"t": "The boundary.to_js and of_js carry opaque values and keep their table (HazelJitValue.re)."
+},
+{
+"id": "a5cbf265-15e7-4e1f-afdc-d6c94430c1a3",
+"t": "The checked version."
+},
+{
+"id": "1e75dd20-8c52-472d-a447-3cd76666f475",
+"t": "The second design's tests generated under a flag in HazelJit.re's code generation, and mixed mode choosing the checked version when to_js met a hole (HazelJitMixed.re)."
+},
+{
+"id": "21ea4de7-3f0e-421c-a36c-0fc63232e533",
+"t": "Tests beside the mixed-mode tests in test/Test_HazelJit.re: swap(1, ?) and len([1, ?, 3]) compiled, with the interpreter's answers, compared by same_value, which must find the same hole; inc(?) and round(?) still falling back; a hole inside a constructor's argument; a hole's environment kept."
+},
+{
+"id": "82a2f8b9-7559-4764-8768-198bea4bb808",
+"t": "The consistency check.mixed_sweep (test/Test_HazelJit_Agree.re) already runs every evaluator test program in mixed mode and compares its answer with the interpreter's; the programs that pass holes to typed functions start taking the new path."
+},
+{
+"id": "e0860f64-0d50-435f-be0e-20ec21431915",
+"t": "The cost."
+},
+{
+"id": "28bd1ea3-0021-4e2a-a455-21a3c5bfc0aa",
+"t": "The timings in ^report(54)'s The same programs, timed come from the quick tests on every push, and the Witch slide's frame time from the jit.yml check in Firefox, so a change to the code generation shows its cost on its next push."
+},
+{
+"id": "2cc97f2b-9e8e-46d1-ba74-96345b703903",
+"t": "Five files on the prototype branch, and three reports."
+},
+{
+"id": "0b04f47b-d7f1-4ea0-bfef-0da63dd01ef4",
+"t": "The branch is trial/694-view-jit (hazelgrove/hazel#2817), build 49, 0e56bdbd0a; line numbers are that commit's."
+},
+{
+"id": "a425b481-ad7d-448a-a5d2-1de6755691b0",
+"t": "The files are in src/language/dynamics/ and test/."
+},
+{
+"id": "3c850c86-cc8f-4b59-b074-21c6e2482b9e",
+"t": "File"
+},
+{
+"id": "39228012-1090-461f-afd2-4c6ff7918b2c",
+"t": "Where"
+},
+{
+"id": "87532c25-5419-48a6-b4ba-70f01f0b01d4",
+"t": "What it holds"
+},
+{
+"id": "f64d9feb-9d06-40e2-9746-f6cf1317ae7c",
+"t": "HazelJit.re"
+},
+{
+"id": "f885f2c0-c411-45b2-9395-9328ca018a87",
+"t": "lines 1 to 60"
+},
+{
+"id": "e9d82954-09fe-4dd2-9fc9-500f95332b90",
+"t": "What hazel-jit leaves to the interpreter, and why."
+},
+{
+"id": "a3fbcd6f-9403-45bf-9176-4d02d221c0a0",
+"t": "HazelJit.re"
+},
+{
+"id": "39960045-d6f8-4bd0-a483-7452ab4c7e3b",
+"t": "lines 60 to 250"
+},
+{
+"id": "a23b2ea6-a6c4-44ac-9b25-8178af691fc9",
+"t": "The runtime the compiled code calls: invalid, indet, limit, the ways a compiled run stops."
+},
+{
+"id": "a0d09bef-b852-4e9f-b515-ff6394795f6d",
+"t": "HazelJit.re"
+},
+{
+"id": "05a14e9f-ccac-4460-a20e-7d77ab19e2a3",
+"t": "lines 480 to 590"
+},
+{
+"id": "6cec1a0a-b1fb-4411-b410-05481d0127a1",
+"t": "Patterns, compiled to tests and bindings; holes refused (lines 483 and 585)."
+},
+{
+"id": "47f67078-dbc7-4089-9fe9-5815ff641f26",
+"t": "HazelJitValue.re"
+},
+{
+"id": "69f2905a-a17e-4173-ae8c-fcad6e34a242",
+"t": "lines 192 and 300"
+},
+{
+"id": "91f8d6ea-0949-4dab-baa5-9e38b04f436b",
+"t": "to_js and of_js, the boundary."
+},
+{
+"id": "20c2ac01-2b3f-468d-85c7-5d6a4de2c794",
+"t": "HazelJitMixed.re"
+},
+{
+"id": "1274a1ab-7983-4674-9e59-0e2dbabad9e7",
+"t": "lines 136, 157, 183"
+},
+{
+"id": "8ed00d41-c8eb-4920-9540-3b829922920a",
+"t": "fall_back, call, rewrite: mixed mode."
+},
+{
+"id": "e955ab7a-2ed6-4ca3-b74f-0c1c76c0b138",
+"t": "test/Test_HazelJit.re"
+},
+{
+"id": "c18268bf-3d02-43f2-9fa5-eaf5660b35bd",
+"t": "from line 1960"
+},
+{
+"id": "7d53d779-37e2-42fc-9678-3050dd1c6630",
+"t": "The mixed-mode tests; \"mixed: a hole in the argument, that call the interpreter's\" at line 1989."
+},
+{
+"id": "b301fdae-d245-481c-931f-cd452554da3e",
+"t": "test/Test_HazelJit_Agree.re"
+},
+{
+"id": "7fb37c93-77c8-43c1-877d-1e35181314b5",
+"t": "lines 73, 294, 317"
+},
+{
+"id": "20dfd6b3-41f8-4fa5-bcfa-dca32241651a",
+"t": "agree, same_value, mixed_sweep: how answers are compared."
+},
+{
+"id": "92574df4-8394-4563-8c1a-b6e7e46ddf41",
+"t": "The reports: 054 (its sections What hazel-jit is, What stays with the interpreter, Mixed mode, and Questions for the team), 053 (why the prototype is to be redone by hand in small PRs), and 050 to 052 (how compiled livelit views came about)."
+},
+{
+"id": "154b4375-b078-46ac-9cd2-33347417612d",
+"t": "CI runs the tests on every push to a branch of hazelgrove/hazel; the quick tests take 10 to 15 minutes there."
+},
+{
+"id": "1238023f-5c50-4348-ade2-cc04db67ba45",
+"t": "Settled on 2026-11-25, each as leaned, and a fifth: code with holes compiles, in mixed mode, on Matthew's word."
+},
+{
+"id": "bb20dc83-2962-4877-9fff-b505bda2f2ea",
+"t": "As written on 2026-11-17, four questions, with Cyrus and Matthew, before code: where the work lives, which values are opaque, whether a hole keeps its identity, and when the checked version is compiled."
+},
+{
+"id": "2d347304-ba58-44af-84f3-35f9bc12817c",
+"t": "Each with our lean, and what was done:"
+},
+{
+"id": "18237d1c-b9a8-48ac-915f-8eed57fe54e2",
+"t": "Does it live on the prototype branch?^report(53) proposes redoing hazel-jit by hand, in small PRs to dev, and mixed mode is so far only on the prototype."
+},
+{
+"id": "e2852c63-13d8-432f-824f-24e46cb28b27",
+"t": "Lean: design and measure there; it lands on dev with mixed mode."
+},
+{
+"id": "9ead6ad5-360a-4bc9-81a4-d8389c69f437",
+"t": "Done: on a branch off hazel-jit (hazelgrove/hazel#2859, the jit's own PR since 2026-11-23, not the prototype), merged into it on Matthew's word, 2026-11-26 (\"Yes, merge\")."
+},
+{
+"id": "df47185f-598f-48ba-96f3-cdaf2cd41862",
+"t": "Which values are opaque: empty holes only, or every indeterminate term (a stuck application, a failed cast)?"
+},
+{
+"id": "8c52ed25-459a-4875-b02b-db2db46750ed",
+"t": "Lean: every value to_js cannot represent, since the interpreter's answer holds the term itself either way."
+},
+{
+"id": "1ee5023f-e676-4f55-a1d8-0941a9a7ba3e",
+"t": "Done so."
+},
+{
+"id": "e41b3431-7320-4285-acf8-80ad766e2da7",
+"t": "Must a hole keep its identity through compiled code, its id and its closure's environment, so that fill-and-resume and probes still work?"
+},
+{
+"id": "f1af62e6-70b1-4e54-8b4c-7b6802c87435",
+"t": "Lean: yes; the table gives back the very term that went in."
+},
+{
+"id": "01cbec91-a27d-4615-a8bb-93406a7a4e99",
+"t": "Done so, its cast with it; an empty hole has no closure in the interpreter to keep."
+},
+{
+"id": "f0c0f6be-13fb-462d-8744-058edf288772",
+"t": "The checked version: compiled up front, or the first time a hole arrives?Lean: the first time; most functions never meet one."
+},
+{
+"id": "2518bca3-80b2-46e8-9cd4-5c174015982e",
+"t": "Done so; a function with a hole in its own code has only the checked version."
+},
+{
+"id": "ff0b7ac5-b930-4d59-9df3-3337baaf30b1",
+"t": "Is code with a hole compiled?"
+},
+{
+"id": "d222e544-d642-4cf2-9515-25b99e5c5fab",
+"t": "Not by the rule of 2026-11-13."
+},
+{
+"id": "5897da18-4ba0-4ed9-a663-fead577b8a2d",
+"t": "Matthew, 2026-11-25: \"JIT code with holes.\"Done, in mixed mode."
+},
+{
+"id": "198790ca-a129-4e6e-a62d-144e21054090",
+"t": "A smaller first PR, independent of the prototype: make float literals print so that they read back as the same number (hazelgrove/hazel#2831).Atom.to_literal prints a float with %f, six decimal places (src/language/term/Atom.re, line 208 on dev), so a literal such as 280.4606184 does not survive the fast parser's round trip, and its module falls to the slow parser, whose cost grows much faster than the module."
+},
+{
+"id": "33b180ed-91c2-42f8-89af-327a3ec408aa",
+"t": "The fix is the shortest form that reads back."
+},
+{
+"id": "0e7b3b63-262b-469d-a77e-e42c2254e484",
+"t": "Atom's derived equality compares floats by the same six decimals (lines 30 to 32); evaluation does not, it compares by value."
+},
+{
+"id": "c927a7d8-56df-4d9d-a98d-ec9fe6650f2a",
+"t": "It is a tour of the parser and of review on dev."
+},
+{
+"id": "24075aa5-7967-4237-9709-ea09e2013c91",
+"t": "Holes beyond mixed mode, now that hazel-jit has them."
+},
+{
+"id": "c0fd9e9b-ba55-4745-a260-fa60625dd527",
+"t": "Multiholes and error holes, their environment carried as the interpreter keeps it."
+},
+{
+"id": "c317d17e-c7c8-4856-9420-91f708405abd",
+"t": "Holes beyond mixed mode: a whole program (the sweep's programs not compiled for a hole), a livelit's view, and the package's Hazel.jit."
+},
+{
+"id": "986ca64a-d38b-4337-a523-ff1c38ebbe45",
+"t": "Measure where it matters: a slide being edited, its functions called with half-filled models; the Witch's frame time, before and after.Done on the prototype, 2026-11-26: the Witch, with a hole."
+},
+{
+"id": "666fcc2a-9598-4911-aa94-17514c0b6d77",
+"t": "A hole the slide's run opens: let the run draw what it can, as the interpreter does (an indeterminate value where the hole reaches), rather than give the whole picture to the worker."
+},
+{
+"id": "f0c4a47a-4c8d-423c-94a3-9dc6b115fb7d",
+"t": "Why build 2's drags with compiling off came out as fast as with it on.Explained (above): the livelit view memo kept older equal objects; the one-line fix is on the prototype, trial/694-view-jit1a8afab5ae."
+},
+{
+"id": "24892183-97e3-4985-9954-d0ecb1ba108a",
+"t": "The warm-up PR, hazelgrove/hazel#2831, still open for anyone."
+},
+{
+"id": "4baa73b6-9095-41b4-8443-1c45a0807c9e",
+"t": "2026-11-25: the work done on trial/769-jit-holes (step 1) and trial/769-jit-holes-2 (step 2, the casts and the timings) from hazel-jit at be44756900, checked only in CI, since builds and test runs do not run on the laptop: CI runs 45709697552 (step 1 did not build: a minus before a hole), 45709997915 and 45710016850 (six and nine answers parted in casts), 45714537252 (three fallbacks still parted), 45718086755 (green), 45722309881 (green, with the timings) and 45722346547 (the baseline)."
+},
+{
+"id": "cc6a0f5f-b3f5-424c-ae43-a4321e93e0d4",
+"t": "2026-11-26: hazel-jit fast-forwarded to 25c106f545 (CI run 45837959125, green, the full tests included) and merged into the package's branch as b1b4e19286, with no conflicts (CI run 45838052535, green); the package's own code calls compile_full(~env, e) and names the compiled type, both unchanged for it."
+},
+{
+"id": "72c0da20-546c-4442-929a-066c99eb1bca",
+"t": "The answers in Done are the tests' own; the timings are one run each, as printed by the tests' mixed measured lines."
+},
+{
+"id": "28929a5b-d3b3-4fd1-95ad-8a3ea645f0fb",
+"t": "2026-11-26, the Witch: the three slides and the port on trial/885-witch-holes-before and trial/885-witch-holes; both Firefox checks dispatched with only=Witch, and both reached the step's 90-minute limit on the fourth slide, since every edit that does not move the picture waits 240 s; the figures are read from the two jobs' logs."
+},
+{
+"id": "c72f55df-5df1-46d6-b5c4-b9d12a0d1a74",
+"t": "The after branch's CI (run 45856238812) passed its static checks (the port builds) and fast tests; its full tests were still running at writing."
+},
+{
+"id": "c6f7b3a3-b74b-4378-8ccb-1e464b94b4c8",
+"t": "Written from the code of build 49 (0e56bdbd0a, 2026-11-17 10:30 MST) and ^report(54), on 2026-11-17, after John's offer."
+},
+{
+"id": "94d1af6d-f7ce-40e7-8e94-a5d1a8563452",
+"t": "Nothing here is measured yet; the examples' answers today are mixed mode's documented behaviour (a call whose argument does not convert falls back), and the \"with this project\" column is what the design intends."
+},
+{
+"id": "ec9bb127-e7bb-4a7d-bcc1-4ce6b3cd89f5",
+"t": "The file references and the examples are in the data below and in 055/data."
+},
+{
+"id": "5bd0a8e8-1f84-4dce-abb7-80ca3081f93b",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "42dfd875-4e87-438c-9d0e-ac440aad7338",
+"t": "The same, with any raw files that survive, is in 055/data/."
+},
+{
+"id": "a4984744-0ed6-4091-917e-c553f9ad881e",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "013ad43c-eabd-431b-99d5-f8b0c65308b3",
+"t": "In the same line of work (hazel-jit), after this report: ^report(56), ^report(57), ^report(65) and ^report(72)."
+},
+{
+"id": "08bd01ae-a16a-424d-9309-13c29874a8fd",
+"t": "hazel-jit is hazelgrove/hazel#2859 for dev, stacked on #2873’s arrays, cells and actions (^report(74)), and inside the hazeljs package (#2857)."
+},
+{
+"id": "9e133e6c-f123-43f5-a1da-50f874e07e0d",
+"t": "In Gnome world it compiles the rules and every part of the drawing (^report(75)); its action mode writes the page’s arrays in place, and, on trial, call lets compiled Hazel call the page’s objects themselves (^report(78))."
+},
+{
+"id": "ed54dc3c-6fa5-458a-b6b8-78bc00c1cac0",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

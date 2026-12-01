@@ -1,0 +1,3250 @@
+[
+{
+"id": "38653933-11fc-46f7-9920-25db4915c372",
+"t": "Matthew asked, on 2026-10-22, about ^ticket(531), the experiment that moves Messed Up Dress Up's room rules into Hazel modules run through Hazel's JS library (#2719, the library; the game's side is the draft matthewhammer/kids-choice-games#2): why is Hazel so slow here for 16 x 16 map? do more analysis please, and draft a new report."
+},
+{
+"id": "7ed69503-f354-4da7-bdcb-b5fe4e87bf8a",
+"t": "The World room's rule takes a step on the map; in the game's own node run it costs 40.0 ms p50 at 16x16, against 0.003 ms for the same rule in JS."
+},
+{
+"id": "f4d7c922-9a1f-4dd3-bdf1-d1f7a7efc8df",
+"t": "This report takes that one call apart."
+},
+{
+"id": "32f96032-7542-461a-b2dd-e64afe73567f",
+"t": "Which build."
+},
+{
+"id": "50710013-8e28-458d-b45e-8b9bf3623fde",
+"t": "Hazel's JS library, hazel-lib.js, from #2719 (branch js-library-embed at 0d66c36618), which is #2719 on #2711 on dev at 962a7cb009."
+},
+{
+"id": "39dfab76-29c6-42f7-82a9-25e7e9dc4b2c",
+"t": "Of the 14 performance PRs on the dashboard it has one, #2679, the only one merged into dev; the other 13 are open."
+},
+{
+"id": "5b514ca3-1fdf-4520-86b8-a935665db385",
+"t": "Matthew, after the first draft: Let's make it clear what branch we are measuring ... how many have been applied?"
+},
+{
+"id": "d26324e9-561d-4e57-ad03-832ba3bd86bd",
+"t": "If they are not all applied, how much would they help?"
+},
+{
+"id": "0f80cc8d-ca47-46ae-900a-6fc7a01023cc",
+"t": "So every time below is measured three ways, on GitHub's builds of three branches: before, that build; + #2681, with #2681 merged (it carries #2661); and after, with all 14 (Before and after the performance PRs)."
+},
+{
+"id": "2b249728-c09b-42d8-bc2e-1a8d86a9370c",
+"t": "Short answers."
+},
+{
+"id": "bb579cbf-c44f-4046-99d3-45e048e481a8",
+"t": "All times are node on the Ubuntu laptop, p50 of one call with the target cell mid-map, the mean of two interleaved rounds; before is the measured build (1 of 14 PRs), after the same with all 14."
+},
+{
+"id": "239bea62-c167-430d-93c3-b1706d0f01bf",
+"t": "Most of the time is a type annotation in the rule, and #2681 removes it: 144 ms becomes 20.6 ms at 16x16, 7.0x faster, with the rule unchanged."
+},
+{
+"id": "da4571b0-485a-4efd-bca0-890077fa6a08",
+"t": "The rule's recursive helper is written fun (cs, c, r) : ([Cell], Int, Int) ->."
+},
+{
+"id": "bdb91398-004f-4226-8d12-3554230d1be4",
+"t": "Before, Hazel checks that ascription at run time on every call, by walking the value, so each step of the walk re-checks the rest of the list: one linear walk becomes a quadratic one (678 ms at 24x24, against 40.8 ms without the annotation). #2681 remembers which values are known to have a type, so the re-check is one lookup: 42.8 ms at 24x24, the same as the unannotated rule."
+},
+{
+"id": "4b31f706-89a1-41fb-b3a4-0f419769cc47",
+"t": "The shipped 16x16 call, split by measuring the variants, before and after the 14 PRs."
+},
+{
+"id": "02f15b8b-ce40-4aa2-a008-a34e795f6c01",
+"t": "Every call pays a floor that grows with the map, and the PRs raise it by about a quarter: 8.54 ms at 16x16 before, 10.6 after (19.3 and 25.3 at 24x24)."
+},
+{
+"id": "b859d3ba-ef71-4941-ab98-74e221902fe8",
+"t": "Hazel's call boundary turns the whole JS argument into unevaluated Hazel syntax, gives every node a fresh id, and then evaluates it back into the value it already was, node by node; the (Globals, Event) parameter type walks it again."
+},
+{
+"id": "766c7ac4-d832-42e7-8558-9e70bb2f0ec2",
+"t": "A rule that does nothing still pays this."
+},
+{
+"id": "395a32c3-fcc3-4745-bce5-94542cb38c77",
+"t": "No PR touches the library's conversion (of_js) or its fresh ids."
+},
+{
+"id": "935f79b5-114f-49fa-a26b-20fe8128d1aa",
+"t": "And the argument is a new value on every call, so #2681 has never seen it: its first push walks it as before and also records every part in the memo."
+},
+{
+"id": "fb95493b-41a0-4d8a-9a74-9311ee941b52",
+"t": "The rise is already there with #2681 alone (10.1 ms), and it repeats in both rounds."
+},
+{
+"id": "5e7f703d-4c33-4f47-99c8-f85b71eb970b",
+"t": "It comes from asking #2681's memo at every part of the argument; limited to the argument and its parts, the memo leaves the floor where it was (8.53 ms) and the shipped rule its gain (Why #2681 raises the floor)."
+},
+{
+"id": "de171007-321e-4b47-b734-bfd89a29efe3",
+"t": "The floor of a 16x16 call that does nothing (13.8 ms in the profiled dev build, before), by profile share."
+},
+{
+"id": "bca2ab23-19af-4557-baa3-cb09e71a650e",
+"t": "Underneath, each evaluation step costs about 3 µs, so even the plain walk is 25-80 µs per cell."
+},
+{
+"id": "74652812-5f72-4f3e-92ac-547dca362d2f",
+"t": "A countdown over plain Ints costs 3.836 ms for 128 steps before, 3.162 after (one round each: 18% less, not far past this laptop's noise)."
+},
+{
+"id": "3512a2ee-5144-4fd5-8b51-2b260ef181b2",
+"t": "The time is spread over the evaluator's per-step pipeline, jsoo's generic calls, fresh ids and GC; there is no single hot spot, and none of the 14 PRs aims at it."
+},
+{
+"id": "d8a53840-959f-44ff-a85f-ba000291987c",
+"t": "Passing only the neighbouring cells makes the call flat: 0.889 ms at 16x16, 0.782 ms at 3x3."
+},
+{
+"id": "bd3b8e5d-4abb-46cf-a53f-794ea831d290",
+"t": "That is the one change, available today without touching Hazel, that removes the dependence on map size: 162x faster than the shipped rule at 16x16 before the PRs, and still 23x after them, with the same answer."
+},
+{
+"id": "fd88f15e-9f03-4ac2-972f-1aedf78398e3",
+"t": "The 14 PRs together halve the compile: the game's rules compile in 402 ms after, against 797 ms before."
+},
+{
+"id": "6bd5dabd-0cd1-41e9-a56a-ac17dec9036c",
+"t": "That is once per program, at load."
+},
+{
+"id": "9ca4c164-e07a-479d-b702-4c64bba00df9",
+"t": "Per call, everything they change is #2681's: the bars of Figure 3 for + #2681 and after agree within noise."
+},
+{
+"id": "2657c304-3097-4c3a-980f-151fd62e0528",
+"t": "Eight of the 14 cannot reach a library call at all; they speed up the editor, its worker and its recovering parser (the table)."
+},
+{
+"id": "6a862611-3a8c-4e01-8093-608cde28fb5a",
+"t": "Figure 1."
+},
+{
+"id": "1e1e7597-b487-4df1-907e-e0fcf4af0712",
+"t": "Time per call against map size, both scales logarithmic, for five versions of the World rule that return the same answer: dashed, the measured build (1 of the 14 PRs); solid, the same with all 14."
+},
+{
+"id": "ec45a6ba-114e-4285-a391-255838e14765",
+"t": "Before, the shipped rule's slope is 1.70 (quadratic-ish) and the others are linear, except neighbours-only, which is flat; after, the shipped rule is linear too (0.96) and lies on the unannotated one."
+},
+{
+"id": "c5eba3dd-861d-4535-a18f-3c6c64d01a35",
+"t": "The identity floor moves up."
+},
+{
+"id": "f5ef50be-6784-40c7-b113-a333161c48c1",
+"t": "Values from data/prs/, the mean of two rounds."
+},
+{
+"id": "32f22254-a146-4f23-b363-3da26adac284",
+"t": "The code behind each line is in The rules behind each line."
+},
+{
+"id": "3a5976b4-fca5-4122-b8dd-17dadbcc9a5c",
+"t": "Every line in Figures 1 and 3 is one of these Hazel functions, compiled once and then called from JS with the same move: the player mid-map, going east (Way(\"E\"))."
+},
+{
+"id": "d1fe92e1-b245-4964-97ed-a634da4e657c",
+"t": "They are the driver's own code (drivers/r25.mjs), laid out here on more lines, Hazel's usual way (the same tokens; the layout is in drivers/listings_fmt.py), and each one returns the same GoSquare."
+},
+{
+"id": "9d197054-7a86-4cdd-8e3e-e52285200bea",
+"t": "What they share is folded first."
+},
+{
+"id": "4702d5a5-b579-4db1-bc46-090c5cae3bf7",
+"t": "The marks show where each one's time goes, in the figures' colours; each card's times are its 16x16 call before and after the 14 PRs."
+},
+{
+"id": "3230cb86-f533-48ea-8c1e-b3eeb516d0c5",
+"t": "The top box is Hazel; the dashed one is the JS that calls it."
+},
+{
+"id": "5e68f762-efaf-47bc-9fef-5f99746b9288",
+"t": "the annotation re-checks the rest of the list at every stepthe walk over the cellsthe call boundarythe map converted once, at setup, and held in a closureonly the neighbours"
+},
+{
+"id": "f23336f3-e130-42cd-b2b3-599edbc7041b",
+"t": "The driver's copy of the game's World rule: the game keeps find beside on_event and names Common.dir and Common.opp (its own text is folded below); here the lookup is passed to mk."
+},
+{
+"id": "533c832b-cf39-47fc-81aa-0405e9cd046a",
+"t": "The logic is the same, and the two times agree within noise above 8x8."
+},
+{
+"id": "4657b148-bae6-4f95-9f0a-9ece47f29c63",
+"t": "Three costs stack: the boundary converts the whole map, the walk goes to the target, and the annotation on findA makes every step of the walk re-check the rest of the list."
+},
+{
+"id": "d1003b09-53ad-43b1-9be9-432656c05e4c",
+"t": "The same rule without the annotation on its helper: the walk is linear again."
+},
+{
+"id": "ac72bc2c-0af0-4b82-a401-75dad38dd0b6",
+"t": "What #2681 gives the shipped rule without changing it."
+},
+{
+"id": "81f3a559-2b76-4017-b005-652eb2548717",
+"t": "Goes straight to the target's position, r * cols + c, with no comparison per cell; still a walk down the list to get there."
+},
+{
+"id": "2dffafcf-3470-4fc7-abff-e604bf94f303",
+"t": "The map crosses the boundary once, into a closure (24.8 ms at 16x16, once); each event passes four numbers."
+},
+{
+"id": "13f345ad-adab-4e15-bc55-cd3265697007",
+"t": "The walk remains, and the held list is still re-stepped when it is substituted into the call."
+},
+{
+"id": "e52b3d5d-e607-4af8-b330-cb2a6afc8edc",
+"t": "Ignores its argument: what is left is the boundary alone, converting the whole map and checking it against (Globals, Event)."
+},
+{
+"id": "647f0c09-e597-487c-88df-124ce09c46e6",
+"t": "Every rule that is passed the map pays at least this."
+},
+{
+"id": "a34c45ff-d467-45e8-baa2-23f9da42ba72",
+"t": "The same decision, given only the squares around the player: JS picks the at most nine neighbours before the call, so the argument, the walk and the check are all small, and the cost does not grow with the map."
+},
+{
+"id": "5b8b66b4-4dc1-49ed-8b1b-a779e485587a",
+"t": "The dashboard lists 19 PRs against Hazel's performance."
+},
+{
+"id": "28460f8e-785a-419f-b6a9-37ca0b5ce7e1",
+"t": "Five are not speed changes: #2678, #2689, #2690 and #2691 add CI budgets and tests; #2490 is a spike that compiles the evaluator with wasm_of_ocaml, in a separate toolchain."
+},
+{
+"id": "39f4c430-6264-4e91-b62a-3becd8d5dae1",
+"t": "That leaves 14."
+},
+{
+"id": "8a704fee-4563-4e36-b28b-85a797a76003",
+"t": "Only #2679 is merged into dev, so the measured build has 1 of the 14."
+},
+{
+"id": "677539e2-c603-43f8-b595-b7c92895433c",
+"t": "To see what the other 13 would do, two trial branches were pushed to hazelgrove/hazel and built by GitHub's Deploy workflow, the same build as the measured one:"
+},
+{
+"id": "37ee65f4-d02b-4f96-903c-86e6cbc7dcc7",
+"t": "+ #2681: trial/r25-2681 at 9e461fcc09, the measured build with #2681 merged (which carries #2661)."
+},
+{
+"id": "b7a45a9d-d6ab-4ac6-93f5-b5ddfd970549",
+"t": "3 of 14."
+},
+{
+"id": "61cbf49b-84aa-42b3-a54a-24e96ab705de",
+"t": "after: trial/r25-all-perf at 8756a15dfc, the measured build with all 13 open speed PRs merged; #2673's and #2671's test lists and #2610's parser call resolved as on #2635."
+},
+{
+"id": "a2012fe7-0684-4347-a78f-a28dc082d738",
+"t": "14 of 14."
+},
+{
+"id": "2dd39b26-d762-453a-b3b6-8f999fb19405",
+"t": "They merge cleanly but for three small conflicts (two test lists, and #2610 and #2614 both fixing the recovering parser), and both trial branches build."
+},
+{
+"id": "da2ca779-b80b-4d55-8e53-f9469762c3d6",
+"t": "What each PR can reach in a library call follows from what the library runs: FastParse, then Statics.mk once per program, then Evaluator.evaluate from scratch on every call, on the page's own thread (src/web/HazelLibCore.re)."
+},
+{
+"id": "4e19cc6c-3a85-4e84-baeb-ce5ca52b4b0f",
+"t": "PR"
+},
+{
+"id": "93dd727c-9bdf-4e85-9a3d-3453fb33f39e",
+"t": "what it does"
+},
+{
+"id": "2a0a7811-f8c3-49e8-ac01-0b2ab9592199",
+"t": "state"
+},
+{
+"id": "688ee500-e515-47fb-b07b-25c6c6d5429a",
+"t": "in the measured build"
+},
+{
+"id": "30c604ca-5817-4c88-a955-17db8a3f247c",
+"t": "reaches"
+},
+{
+"id": "d6492404-4c9b-459d-b2cb-a8b9a4254c0c",
+"t": "why"
+},
+{
+"id": "5a6985d6-01a7-413b-b870-73f63bbf4702",
+"t": "#2679"
+},
+{
+"id": "439bbce5-ec6c-4dbe-a0e0-962a47eed7ef",
+"t": "an ascription pushed through a value gives the value back when it already has the type"
+},
+{
+"id": "26a7f7e6-c431-4f51-a3ee-7423f657f748",
+"t": "merged into dev"
+},
+{
+"id": "6d7930ab-3d0a-46f1-ad44-8addb4ae1b1d",
+"t": "yes"
+},
+{
+"id": "392deb01-7156-4c98-9ac9-49d1d0518c4d",
+"t": "each call"
+},
+{
+"id": "feaed58e-3e15-41e2-8787-240cdf748b63",
+"t": "pushing (Globals, Event) and find's ([Cell], Int, Int) through the argument"
+},
+{
+"id": "0df7485a-d887-4378-8538-40d0b0cfc4de",
+"t": "#2681"
+},
+{
+"id": "f44de44c-962f-47b4-9008-683eba6c46cb",
+"t": "a value known to have a type is not walked again for it"
+},
+{
+"id": "89876b04-b2ac-4aa8-beea-5c7366eb86d4",
+"t": "open"
+},
+{
+"id": "55f9f9ba-890c-4769-92b1-b824077cab50",
+"t": "no"
+},
+{
+"id": "690cce6d-51df-4603-9225-cbfbcc539f4b",
+"t": "each call"
+},
+{
+"id": "9d3877ce-2063-450d-8dd0-3edd05d255f1",
+"t": "find(rest, ...) re-checks the rest of the list at every step: the quadratic part"
+},
+{
+"id": "e562390f-656d-491f-90fd-84c69a31f53e",
+"t": "#2661"
+},
+{
+"id": "3f3740c0-bb7a-46c8-a2e8-a5445cf58f4f",
+"t": "types get a Merkle hash; is_consistent once per pair of types"
+},
+{
+"id": "525456d8-f6b0-48c5-84f5-5c81a8006f85",
+"t": "open"
+},
+{
+"id": "c99f7785-5e53-4448-95db-891cf0221b6e",
+"t": "no"
+},
+{
+"id": "057f3254-b650-42b8-9104-4ba081f5a0dc",
+"t": "each call"
+},
+{
+"id": "69babf0d-837a-4de6-8ffa-e0c420a43faa",
+"t": "the type question each ascription push asks; #2681 keys its memo by this hash"
+},
+{
+"id": "d3141916-be01-4b89-9b63-a147b4ec35b5",
+"t": "#2603"
+},
+{
+"id": "76a8e74d-3d16-45d9-a35b-5aae26ad518a",
+"t": "statics: a let analyzed once unless it refers to itself, plus three more"
+},
+{
+"id": "4c9972c0-5979-471e-bced-f275e4b8d9c8",
+"t": "open"
+},
+{
+"id": "fc35cb17-c75b-4049-a29f-a051e8e4a724",
+"t": "no"
+},
+{
+"id": "bb5b832b-8947-4a2b-8102-a14ee6c11388",
+"t": "compile"
+},
+{
+"id": "0dd1b764-b79b-447e-b269-47c55a7917c5",
+"t": "Statics.mk on the program, once per runProgram"
+},
+{
+"id": "53f1e4a6-3091-479d-a3d7-42962eef132a",
+"t": "#2651"
+},
+{
+"id": "fe8c407b-8126-402a-9f4c-79ebd3b9e929",
+"t": "statics: a module binding analyzes its definition once, not twice"
+},
+{
+"id": "21c0ef31-9dab-4fc1-b759-16a9ed1832ab",
+"t": "open"
+},
+{
+"id": "e2522588-04d6-491c-af39-c968061a917a",
+"t": "no"
+},
+{
+"id": "24cb948e-1d9c-4bca-a93e-96431a0abdc0",
+"t": "compile"
+},
+{
+"id": "4191db56-e99d-4887-8a30-322a4a7f3e98",
+"t": "the game's rules are modules"
+},
+{
+"id": "6c21e5cd-4f74-48dd-9344-913830405da2",
+"t": "#2608"
+},
+{
+"id": "35f8d8c3-f5f3-40d3-a96b-39fa197b7f23",
+"t": "elaborations leave out the source's whitespace and comments"
+},
+{
+"id": "f0477959-e6d0-4990-9498-388ad3ae162f",
+"t": "open"
+},
+{
+"id": "8a3ff7cd-b23e-46a4-829a-3b5e72deedfd",
+"t": "no"
+},
+{
+"id": "6b9001b5-2391-489b-980c-dec9f8a3aa59",
+"t": "compile, and what a call evaluates"
+},
+{
+"id": "30757588-334f-4468-b018-fdb577fcf2d1",
+"t": "smaller elaborated terms"
+},
+{
+"id": "52e0d690-fd17-4185-814b-93da5cb153c0",
+"t": "#2675"
+},
+{
+"id": "049bba88-c5a7-4691-aa4e-928178216242",
+"t": "incremental evaluation reuses expressions around a recursive let"
+},
+{
+"id": "58e52c3f-fc6f-45c0-922c-ff3a5f4ad506",
+"t": "open"
+},
+{
+"id": "bb6e5f94-da75-474c-bae9-4c618f926aaa",
+"t": "no"
+},
+{
+"id": "a207029d-4e02-4607-ae76-10d3ba1040bb",
+"t": "nothing here"
+},
+{
+"id": "159889d7-7799-44a2-b762-3333cb20d73d",
+"t": "the library evaluates from scratch (Evaluator.evaluate), with no incremental reuse"
+},
+{
+"id": "d4eb99e6-bf3b-4261-8087-d97264527768",
+"t": "#2673"
+},
+{
+"id": "9e791674-7983-4813-8abf-ba1f7cd55a31",
+"t": "incremental evaluation recognizes an unchanged expression by its Merkle hash"
+},
+{
+"id": "56e349bc-e7a4-4b54-99dc-c595172fd288",
+"t": "open"
+},
+{
+"id": "5636b6ca-0f13-4b8e-8113-06a2adf2817a",
+"t": "no"
+},
+{
+"id": "9255f873-a29f-484f-bec0-63f298830b88",
+"t": "nothing here"
+},
+{
+"id": "d05fd890-f87b-4f56-99d8-35b4c636b07e",
+"t": "as #2675"
+},
+{
+"id": "e28f9786-0a2d-4330-9984-a7070b3888fc",
+"t": "#2606"
+},
+{
+"id": "5d90f478-160e-423f-b2b5-e9469f495ffb",
+"t": "the eval worker keeps the incremental cache"
+},
+{
+"id": "b79be40e-b683-4005-ad19-a9b7c7b01704",
+"t": "open"
+},
+{
+"id": "14c603d4-2503-46ec-98ad-ee54582d1d43",
+"t": "no"
+},
+{
+"id": "c3dd4172-dbc1-40c8-9d4f-e73ec3e33db1",
+"t": "nothing here"
+},
+{
+"id": "03558a98-84ce-456d-8c15-5ee30163be00",
+"t": "the library runs on the page's thread, with no worker"
+},
+{
+"id": "69ea9e1c-91d6-431b-8fbe-e613e5823268",
+"t": "#2652"
+},
+{
+"id": "0d9713c3-d244-4284-8be3-015f2411ba53",
+"t": "Firefox's eval worker starts at load"
+},
+{
+"id": "53991b36-9a57-45c4-bd4a-f0b5c4377b73",
+"t": "open"
+},
+{
+"id": "3656e437-72e6-4420-a0c3-89ec27aa3d79",
+"t": "no"
+},
+{
+"id": "18328fe8-57a1-4612-9f89-1a3eb030b63f",
+"t": "nothing here"
+},
+{
+"id": "b15c6977-3511-43df-a5cf-9fbd126aa49d",
+"t": "no worker"
+},
+{
+"id": "c2279687-91f7-49b9-8c78-cf10491d72d1",
+"t": "#2614"
+},
+{
+"id": "ee76c7c6-d57d-4b7d-830b-9827968be6df",
+"t": "the recovering parser about 2.5x faster"
+},
+{
+"id": "fde0464b-8b15-4a75-b819-0715be8b4053",
+"t": "open"
+},
+{
+"id": "023bddc3-ca00-42f4-b4d5-e7f6ce37ac16",
+"t": "no"
+},
+{
+"id": "aec6c11b-da18-4931-9587-27b004549cfa",
+"t": "nothing here"
+},
+{
+"id": "03fceb81-9cec-448c-bd69-2e1a6f723a7e",
+"t": "the library parses with FastParse; the recovering parser runs only when that fails"
+},
+{
+"id": "fa2a190d-06a7-4e85-96be-1f0ea0bbd807",
+"t": "#2610"
+},
+{
+"id": "24d63be1-8f54-45c0-b246-a56851bb153f",
+"t": "the load fallback parses with the segmented parser"
+},
+{
+"id": "fda61f2d-7ccc-4e2d-b48c-c83aee8f8ff5",
+"t": "open"
+},
+{
+"id": "72850586-82a7-469f-8784-8c1c13d50609",
+"t": "no"
+},
+{
+"id": "aa0cdfbd-25bd-4c5b-9b39-3a88519400c8",
+"t": "nothing here"
+},
+{
+"id": "cd20d515-068e-4a8e-a7ab-3a20a32a42e8",
+"t": "as #2614"
+},
+{
+"id": "1ce694cc-55fb-440b-b4f1-733df0de198b",
+"t": "#2671"
+},
+{
+"id": "a7c1ae90-447f-4f58-ab9b-63f24e8112f5",
+"t": "MapPiece keeps unchanged pieces as the same objects"
+},
+{
+"id": "2494b048-a12a-485b-bbf1-3c448b60641b",
+"t": "open"
+},
+{
+"id": "4a0b4b94-e0ba-4773-9e80-182bb83e8831",
+"t": "no"
+},
+{
+"id": "89336d20-5618-449f-99a9-505f78840102",
+"t": "nothing here"
+},
+{
+"id": "826b1dca-1207-41e6-8305-dd7c5953b892",
+"t": "the editor's view"
+},
+{
+"id": "5ed96e0e-010a-4492-81ba-1015b6d555bf",
+"t": "#2672"
+},
+{
+"id": "05444afe-29b2-4582-8c46-8c543e79d190",
+"t": "measuring the font no longer scrolls the editor"
+},
+{
+"id": "44adde25-1b28-4fac-a6c2-fe794adb04d1",
+"t": "open"
+},
+{
+"id": "2ca44605-1bc1-4377-8a71-34540be34f5c",
+"t": "no"
+},
+{
+"id": "a93573fa-7649-414a-8f6a-0d2af34d9031",
+"t": "nothing here"
+},
+{
+"id": "6247def9-f9ce-4d81-bb22-e40ec69361ff",
+"t": "the editor's view"
+},
+{
+"id": "2d58d243-7a78-439e-a889-dad2f4942308",
+"t": "Measured, at 16x16 (the mean of two rounds; the rounds' spread is under 18% for nine in ten of the times from 6x6 up, so read smaller differences as noise):"
+},
+{
+"id": "e10429a1-501d-44ea-ad73-53452fc61cc7",
+"t": "16x16, ms"
+},
+{
+"id": "24e087c4-4075-4c1a-bfbe-87a5ed07652b",
+"t": "before"
+},
+{
+"id": "dab8e44e-4b5b-4091-b35b-c8a06bc92713",
+"t": "+ #2681"
+},
+{
+"id": "402e2e06-34b4-4414-9c68-8cdd0ed50fcb",
+"t": "after"
+},
+{
+"id": "d29d2b64-f13c-4b2e-9816-bba05a1e3d0a",
+"t": "shipped rule"
+},
+{
+"id": "6e1bcffc-ee6f-48f9-8c2c-66ffcf2a165d",
+"t": "144"
+},
+{
+"id": "b604ed84-c0ad-47b0-a23f-7ffd3c3d2006",
+"t": "20.6"
+},
+{
+"id": "e3095c08-2ca3-40d9-9ccf-1fd31d515767",
+"t": "19.1"
+},
+{
+"id": "5b0bfbe0-dde7-4b1b-9e0c-dabeba559eae",
+"t": "find unannotated"
+},
+{
+"id": "60169ec7-a206-4f42-a03f-310569c14ccb",
+"t": "18"
+},
+{
+"id": "0a3c8a5b-c4b2-4a7f-8228-839c6d97a0ed",
+"t": "19.5"
+},
+{
+"id": "c6d3595e-8787-474d-be06-75c467088775",
+"t": "19.4"
+},
+{
+"id": "40edaba8-3162-4c12-b681-15d9c9e2b358",
+"t": "identity rule (the floor)"
+},
+{
+"id": "ef7fb672-d99f-43d1-a299-c1817f6cc1b5",
+"t": "8.54"
+},
+{
+"id": "989a2fe3-c5c6-41c6-b1b5-a493476b6d0a",
+"t": "10.1"
+},
+{
+"id": "bf8ba475-7e3d-411b-8be7-78ea725b8d08",
+"t": "10.6"
+},
+{
+"id": "b7a0e20a-950d-4da4-a87b-193fb3bff749",
+"t": "neighbours only"
+},
+{
+"id": "2e475d65-f6e2-4e15-8f93-defba7ba418d",
+"t": "0.889"
+},
+{
+"id": "2b65888c-3daf-4043-bf53-9fe74521e524",
+"t": "0.926"
+},
+{
+"id": "578f00b0-b51b-47fa-8833-29bbf159aeca",
+"t": "0.832"
+},
+{
+"id": "f1c3e7f3-bf61-429c-a6cc-9c64b410a489",
+"t": "shipped rule at 24x24"
+},
+{
+"id": "dba555ac-aef9-4f83-b25d-a1191a3ebac7",
+"t": "678"
+},
+{
+"id": "38118832-31b0-4b74-8031-eff7b298923b",
+"t": "42.8"
+},
+{
+"id": "d4fed2c4-db67-4b4b-a70c-49a7147b45cd",
+"t": "45.9"
+},
+{
+"id": "db08d2c2-ed57-42ac-9c18-09a5c34ba28e",
+"t": "#2681 is the one that matters per call."
+},
+{
+"id": "a0aae11b-4996-4eb8-b609-b98be7eef935",
+"t": "It makes the annotated rule linear: 7.0x faster at 16x16 and 15.9x at 24x24, where the quadratic part was largest."
+},
+{
+"id": "16b13094-483a-4b0c-bc99-61252be03fa3",
+"t": "The game's own World handler moves the same way (142 to 21.5 ms at 16x16)."
+},
+{
+"id": "7e2b49bf-eed9-42cd-b4f2-6a96e2e185b3",
+"t": "It costs the floor about a quarter (8.54 to 10.1 ms at 16x16): every call's argument is a fresh value, so its first push records it without ever reusing it."
+},
+{
+"id": "241d28de-72ca-4c86-b04a-b2730f6c16e4",
+"t": "The unannotated rules carry the same rise."
+},
+{
+"id": "b88b9480-9e10-4c89-b67a-e5eb80ea1f9a",
+"t": "A memo of values from earlier calls cannot help here, since of_js never gives the same object twice; what would is not re-stepping the converted value at all (fix 1 below)."
+},
+{
+"id": "0d38102a-d529-4c1e-b25f-9a89c588aa1c",
+"t": "The other 11 change nothing per call, within noise."
+},
+{
+"id": "052c9ac9-3b03-4019-ae36-e929a54885c7",
+"t": "Three reach the compile, and with them it halves; eight cannot reach the library at all."
+},
+{
+"id": "ad37c92c-5b83-4685-b522-9daf7b5cdd3e",
+"t": "build"
+},
+{
+"id": "dd059a63-6b4a-4ee5-bc22-e3f4556dfe84",
+"t": "compile the game's rules, ms (each round)"
+},
+{
+"id": "35aed13c-8fd5-45a2-85a5-7cbb4bd94af9",
+"t": "compile and run this report's program, ms (each round)"
+},
+{
+"id": "3e1bb4bc-8c81-4234-887e-8836465fb804",
+"t": "before: the measured build: 1 of the 14 PRs"
+},
+{
+"id": "2da8e2fe-c9ed-4cf7-b53f-7b16b69de0c3",
+"t": "797 (807, 788)"
+},
+{
+"id": "3fbfcbe9-eb6c-47cc-a690-b58d02b28f3b",
+"t": "344 (338, 350)"
+},
+{
+"id": "760290aa-0fe5-435f-81f0-b1eb64d693a3",
+"t": "+ #2681: + #2681 and #2661: 3 of 14"
+},
+{
+"id": "7dd7fe08-be62-4a3b-9bb9-2b6611ba5053",
+"t": "810 (804, 816)"
+},
+{
+"id": "c52fa586-73c9-4c3e-91bb-daf3c0ed0b32",
+"t": "367 (347, 386)"
+},
+{
+"id": "a345c02b-80e7-41c5-b9a4-70b161153b6c",
+"t": "after: all 14 PRs"
+},
+{
+"id": "26e21b65-01a3-4590-a824-06e246dcac92",
+"t": "402 (390, 414)"
+},
+{
+"id": "58cd058c-2895-4c06-ab29-1ca12f7d0298",
+"t": "276 (270, 282)"
+},
+{
+"id": "b2666705-feb3-47df-be4b-763810f9808b",
+"t": "Each compile is the first call in a fresh node process, so it includes the JIT's warm-up; there is one per round."
+},
+{
+"id": "a2f16648-93a2-4ea4-970b-fb03d5c7c2cf",
+"t": "The drop comes with the PRs that reach the compile (#2603, #2651, #2608); which of them carries it was not measured apart."
+},
+{
+"id": "d92ddd8d-b851-4776-8d86-6c0986b56070",
+"t": "Both trial branches pass Hazel's whole test suite on GitHub (Fast checks and Full tests): #2681 on the measured build, and all 14 PRs merged together."
+},
+{
+"id": "d02196d4-4d5a-4f80-bfa8-cf72f7e8ef30",
+"t": "Matthew, on the floor's rise: find why #2681 raises the floor by about a quarter, and whether it can skip recording values it will never see again (^ticket(535))."
+},
+{
+"id": "511b0f3d-56e9-47a1-9c41-54d6d1f18ffc",
+"t": "Why.#2681 asks its memo (has_type, a WeakMap) at every part of every value an ascription is pushed through, and after a walk that gives a part back unchanged it records that part, and every tail of a list."
+},
+{
+"id": "39daa425-4e90-4121-bce9-b9e2b8493986",
+"t": "Each ask and each record also looks up the type's hash (#2661's cache, another WeakMap)."
+},
+{
+"id": "aed857e4-78fd-4909-ab96-2d61479e23ce",
+"t": "Counted by wrapping WeakMap's get and set around GitHub's build, without rebuilding (drivers/floor2681.mjs), one 16x16 call of the identity rule does 4,137 memo lookups, all misses, 2,580 writes (the tails of the cells' list and of every cell's ways, every record and every field) and 6,734 type-hash lookups."
+},
+{
+"id": "40d13c87-94b1-4543-b115-33878ac1c75c",
+"t": "The argument is converted afresh on every call, so nothing recorded is asked about again."
+},
+{
+"id": "fa19f77b-0b52-4d6d-a137-11dda1fde1fa",
+"t": "The shipped rule's whole gain is 137 hits, one per step of find."
+},
+{
+"id": "73d17f8b-ac18-4aa2-a933-8c11326002e0",
+"t": "The writes alone are not the cost."
+},
+{
+"id": "80c2388d-c26e-4797-903d-9a4fe902e0d8",
+"t": "With only them switched off, the identity call was no faster (9.63 and 9.88 ms in two rounds, against 9.69 ms with them), while the shipped rule, now missing every time, took 194 ms: slower than before #2681 (141 ms), since every check still asks the memo and the type hash."
+},
+{
+"id": "1621c773-c0c0-41ab-b8cc-16ad0341425d",
+"t": "Nor is it the collector: GC time per identity call was 2.45, 2.54 and 2.39 ms in the three builds below."
+},
+{
+"id": "04158e78-65a7-4640-9ecc-8517b368385e",
+"t": "The cost is the asking, at every part."
+},
+{
+"id": "44a28293-3553-46ec-b93b-8b7ac76b1a40",
+"t": "A fix."
+},
+{
+"id": "845480d1-b750-4913-9bbd-54376aa4a674",
+"t": "The memo cannot tell which values it will see again, but the pattern it exists for has a fixed shape: a recursive function whose annotated parameter receives the tail of a list it was given, as the argument itself or as a part of an argument tuple, like find(rest, c, r) against ([Cell], Int, Int)."
+},
+{
+"id": "0b7ce5f2-3a69-4961-b238-1e50b63857be",
+"t": "So the trial branch trial/r25-2681-depth (5b79ba5f95) asks and tells the memo only at a pushed value and its parts, depth 0 and 1 (Ascriptions.memo_depth); a record's label and a list's tail count as the same depth as the record or the list."
+},
+{
+"id": "b8f60909-8a0b-4644-a640-14f10253082d",
+"t": "Deeper parts are walked as before #2681."
+},
+{
+"id": "9d77dabf-b8ac-4587-beac-b9ad48d0475d",
+"t": "one 16x16 call"
+},
+{
+"id": "4df7d401-2d6e-4016-88a5-b1f60a232cb5",
+"t": "memo lookups"
+},
+{
+"id": "e55ba4cb-2102-443a-b172-093bcee8571f",
+"t": "memo hits"
+},
+{
+"id": "baaebe23-11b5-45ad-b208-f8e6c8688282",
+"t": "memo writes"
+},
+{
+"id": "42d00d89-15e5-4b3e-b943-9d84c649db98",
+"t": "type-hash lookups"
+},
+{
+"id": "57291e0f-5aac-42d6-b3f1-9fd43a051ddc",
+"t": "identity rule, #2681"
+},
+{
+"id": "34dc0c54-1859-4c8a-927c-82e204dd2515",
+"t": "4,137"
+},
+{
+"id": "869180be-e83b-4d7e-8f2d-852ff16d5eeb",
+"t": "0"
+},
+{
+"id": "896a0cb2-c98b-462f-a782-3bd42618a668",
+"t": "2,580"
+},
+{
+"id": "0216b332-4dd5-4178-af78-f034b7992990",
+"t": "6,734"
+},
+{
+"id": "77587a22-438e-4829-b42b-af1c5c2d2385",
+"t": "identity rule, depth-limited"
+},
+{
+"id": "fe00b7c3-1e15-403d-8d9b-301f436447d0",
+"t": "6"
+},
+{
+"id": "e9bd37b5-d1da-41d8-8f20-c360f0a05515",
+"t": "0"
+},
+{
+"id": "603eb312-2d69-455a-bef7-9c41114bea93",
+"t": "3"
+},
+{
+"id": "375ee41d-3d94-4708-b755-973e2ef31666",
+"t": "8"
+},
+{
+"id": "1894784f-37d9-419f-bd9a-8e92635a82ef",
+"t": "shipped rule, #2681"
+},
+{
+"id": "6d679649-2b2d-41cb-a64b-e2d795817735",
+"t": "4,548"
+},
+{
+"id": "2fff28cf-f978-469e-969e-2611f3574805",
+"t": "137"
+},
+{
+"id": "f69c3d08-0749-4664-b2cd-8c3248b036bc",
+"t": "2,717"
+},
+{
+"id": "afb6dfa6-148f-4b4c-b153-e84bbae03aee",
+"t": "7,693"
+},
+{
+"id": "1d4af3c5-c311-4af8-81e2-0e9458dffc63",
+"t": "shipped rule, depth-limited"
+},
+{
+"id": "0a5d09de-2d96-448d-8f16-96392ec5e8e7",
+"t": "673"
+},
+{
+"id": "3fdc7871-c9d5-4095-b2dd-854e9d42d719",
+"t": "136"
+},
+{
+"id": "519802da-6d12-4787-ab5f-e4ae9f35fe4f",
+"t": "396"
+},
+{
+"id": "55dfcf69-973c-4822-b5e9-c856ec4a6eed",
+"t": "968"
+},
+{
+"id": "d8fc0107-5494-4b29-8726-f3c673d558fe",
+"t": "ms per call"
+},
+{
+"id": "7b375761-fd82-4420-ad6c-d23f3ff5eb8c",
+"t": "this report's driver, 2 rounds"
+},
+{
+"id": "16193553-3654-4b61-8967-07b7eee57a7d",
+"t": "the floor driver, 3 rounds"
+},
+{
+"id": "23b46981-2d00-41a9-a88b-a847247562f9",
+"t": "before"
+},
+{
+"id": "12debc4c-b413-44f2-89e6-29b8136f60bf",
+"t": "#2681"
+},
+{
+"id": "cfc6b04b-30a4-4ea1-b428-753f6fdb0777",
+"t": "depth-limited"
+},
+{
+"id": "e353b9e0-bfa3-4abf-a02f-e089ab598cb3",
+"t": "before"
+},
+{
+"id": "d87eeb6e-aa61-424c-b720-b980d385a3f2",
+"t": "#2681"
+},
+{
+"id": "6275df69-faec-401e-988f-962bd8f8c86e",
+"t": "depth-limited"
+},
+{
+"id": "7f2b5d7a-c9fc-42ed-a5de-45041cb13e89",
+"t": "identity rule, 16x16"
+},
+{
+"id": "1772bf86-f714-4a34-bfe3-1114b8f941db",
+"t": "8.54"
+},
+{
+"id": "b0c16cca-5620-4eb2-bcaf-f6b642fce43a",
+"t": "10.1"
+},
+{
+"id": "a48ba7f7-db85-4fe9-b64b-fb915ca7ceb6",
+"t": "8.53"
+},
+{
+"id": "e4627cb0-2d06-47bc-b0a5-eb40d70762aa",
+"t": "8.92"
+},
+{
+"id": "96ae9782-c30a-4061-8e07-6f859beec941",
+"t": "9.69"
+},
+{
+"id": "1ddd386b-eeff-4453-8238-5572588bf4ba",
+"t": "9.01"
+},
+{
+"id": "45bd316c-56f8-41b2-af03-bb1ee12accbe",
+"t": "identity rule, 24x24"
+},
+{
+"id": "0ff4b189-f94f-47a3-8672-957e83ab6fbb",
+"t": "19.3"
+},
+{
+"id": "3500f677-32a8-4208-9ef6-1eac1859c12c",
+"t": "25.4"
+},
+{
+"id": "7dee153b-42c8-45a0-9e24-9f7335395b35",
+"t": "19.1"
+},
+{
+"id": "0677a33d-61fe-4bcc-b4f4-31d410cc5cc9",
+"t": "18.7"
+},
+{
+"id": "7f3b8267-fb71-412f-b23d-cacada6287f0",
+"t": "19.9"
+},
+{
+"id": "c2c35157-afdf-4bf7-9a97-902610886cfa",
+"t": "19.7"
+},
+{
+"id": "47d0862f-f16e-4dc2-a191-d6c2427727e0",
+"t": "shipped rule, 16x16"
+},
+{
+"id": "94beb59d-8989-4139-9574-07856d526f33",
+"t": "144"
+},
+{
+"id": "ccc68512-3aaf-4f3a-b439-7551a733b8f6",
+"t": "20.6"
+},
+{
+"id": "3b107662-2e36-4445-b66a-fb59a6c0d7f8",
+"t": "18.9"
+},
+{
+"id": "5ee03940-e431-411e-a668-6368293824a5",
+"t": "141"
+},
+{
+"id": "1c76f609-c019-4580-bd3c-9abafa898192",
+"t": "17"
+},
+{
+"id": "81dd7bcb-199e-419d-a776-a7f688873465",
+"t": "18.2"
+},
+{
+"id": "f5f58a65-42cf-4514-bdae-05a42f108fc0",
+"t": "shipped rule, 24x24"
+},
+{
+"id": "c07487bf-fe43-4bfd-bae9-f462c7458e49",
+"t": "678"
+},
+{
+"id": "bdf2c102-d0a9-4970-b98f-ff29cd47c120",
+"t": "42.8"
+},
+{
+"id": "b4fd05b1-c2fc-484d-b3cd-f70e2e7e582e",
+"t": "42.2"
+},
+{
+"id": "36a0690d-2a67-4fac-8197-430e72ea3263",
+"t": "637"
+},
+{
+"id": "f588cda7-a323-4694-816b-d93e21fb8092",
+"t": "38.9"
+},
+{
+"id": "517e5750-2608-464c-bc77-010520835fa3",
+"t": "41.1"
+},
+{
+"id": "5232164a-0440-4d3a-ae45-28b6d2341553",
+"t": "So yes: limited this way, #2681 stops recording what these calls never see again."
+},
+{
+"id": "677bad71-9886-4f24-bf1a-19a6d531e626",
+"t": "The floor is back where it was before #2681 (8.53 ms at 16x16 against 8.54), and the shipped rule keeps its gain (18.9 ms against 20.6 with the whole memo, and 144 before)."
+},
+{
+"id": "68cfcedf-5889-4b32-ba9b-087089fd7ade",
+"t": "The two drivers disagree on how big the rise was (18% in this report's, which runs many variants and sizes in one process, 9% in the floor driver's three variants); the limit removes it in both at 16x16."
+},
+{
+"id": "9263eb48-6895-41bb-a74e-67656c13c4a3",
+"t": "At 24x24 the floor driver's mean is 19.7 ms against 18.7 before, but one of its three rounds ran long (18.9 / 21.5 / 18.6 ms), and this report's driver puts it at 19.1 against 19.3."
+},
+{
+"id": "2ff1f8a8-7fc5-4165-b652-8201bc28fb58",
+"t": "On GitHub the trial branch passes Fast checks; the full tests pass too, with a new test (a list inside a part of the pushed value is not remembered) that is the only one of 4,417 to fail when the limit is taken away."
+},
+{
+"id": "bb7b4f4e-561f-4213-94c1-1521010309e6",
+"t": "What the limit could give up: a value recognized deeper inside a later push, as when shapes already checked one by one are checked again inside a list. #2681 was first measured on #2635's woods picture (the Scenes slide), so Matthew asked: re-measure #2681's woods picture on #2635 with the depth limit, on GitHub's runners, and if it keeps the gain, propose the limit on #2681."
+},
+{
+"id": "291179de-c068-49ed-84d3-774489f6909e",
+"t": "The 2026-10-13 Firefox driver was lost with a crash's scratch folder; its node harness survived and is now test/Test_PicView.re on the trial branch trial/2635-memo-depth (#2635's head 2b080af683, the same limit, and memo_depth made a reference so one build can time every setting)."
+},
+{
+"id": "93c1e662-4881-43c0-9377-212d651c178a",
+"t": "Program A is the Scenes slide's program up to its picture, B the same with the woods picture's view; each run times both at every setting in turn, after a full GC. .github/workflows/picview.yml builds the test runner and runs that group alone, on three runners at once, 21 runs each."
+},
+{
+"id": "1d5841aa-3129-4327-91f0-8205c282bfcd",
+"t": "Every setting gives the same result."
+},
+{
+"id": "00013d95-d25e-49f2-877b-eef2488c489a",
+"t": "runner"
+},
+{
+"id": "72578f20-488f-4717-804d-598d365aa301",
+"t": "off"
+},
+{
+"id": "9f2043d9-42cd-4a46-8758-7e7547e0fba0",
+"t": "depth 1"
+},
+{
+"id": "406d7f3c-3608-4dc2-a937-6da79ebd58a0",
+"t": "depth 2"
+},
+{
+"id": "c7b3d8c1-65a4-49d1-981e-d153c783b741",
+"t": "depth 3"
+},
+{
+"id": "ffb6c000-b4d4-4083-b162-7636dfcf03d6",
+"t": "whole"
+},
+{
+"id": "cb2463a3-d5ab-4ee3-8dd9-9edb71b4a092",
+"t": "depth 1 keeps"
+},
+{
+"id": "5b42c84a-0a74-4f6f-8486-1eb86bb67ab0",
+"t": "1: EPYC 7763 64-Core"
+},
+{
+"id": "f5a09a1b-5d54-4360-a974-4c34bcb2dd46",
+"t": "2,823"
+},
+{
+"id": "12fb2c2e-ea77-467a-9edf-c3ff36f51645",
+"t": "2,434"
+},
+{
+"id": "a5858321-c296-479a-b405-bcbdaa160d20",
+"t": "2,402"
+},
+{
+"id": "6c469a2b-623e-460b-bcbc-36b2ea52f898",
+"t": "2,390"
+},
+{
+"id": "ec107782-504e-47ac-847d-2d2883c8ed55",
+"t": "2,416"
+},
+{
+"id": "3f2a43ca-aa92-496b-9c07-58cd8b11ba24",
+"t": "96%"
+},
+{
+"id": "9c8fe677-dad2-49cb-bea6-bf419303fb04",
+"t": "2: EPYC 7763 64-Core"
+},
+{
+"id": "40b75be1-f86d-4841-964a-38ca63390393",
+"t": "2,601"
+},
+{
+"id": "b5a64d9c-4681-475f-b005-b63767e893eb",
+"t": "2,283"
+},
+{
+"id": "c57cafc3-8520-4886-8ad7-2bce64a5cbce",
+"t": "2,264"
+},
+{
+"id": "479aeba4-87f1-4fbf-b189-554b2f9add46",
+"t": "2,236"
+},
+{
+"id": "4a08afb9-0a69-49c9-b137-14750e959524",
+"t": "2,214"
+},
+{
+"id": "ed798bee-6509-497d-8d6f-713cc3b171df",
+"t": "82%"
+},
+{
+"id": "f4ea6275-3130-47ef-8976-3188cb416468",
+"t": "3: EPYC 9V74 80-Core"
+},
+{
+"id": "546a7f8c-a009-4bfb-ae89-828e22083b25",
+"t": "2,061"
+},
+{
+"id": "6f6b6397-9f06-45ec-aad1-587fb5f06b4b",
+"t": "1,786"
+},
+{
+"id": "aeef6dca-bd29-4856-81d6-db9c48d2f804",
+"t": "1,764"
+},
+{
+"id": "07eb2e65-6032-425e-ac03-02326353cba5",
+"t": "1,756"
+},
+{
+"id": "955ff695-490c-45a7-8aa0-dc103ee5e5c1",
+"t": "1,749"
+},
+{
+"id": "0219fd3d-261b-4a68-b0cb-a8517bda0382",
+"t": "88%"
+},
+{
+"id": "00671714-3924-4b08-ad40-fe803e82c489",
+"t": "The fastest of 21 runs, ms, program B (the Scenes program with the woods picture's view)."
+},
+{
+"id": "2049b505-6258-4d2b-9709-3cd6c05f4e8f",
+"t": "Depth 1 keeps is its share of the whole memo's gain over off."
+},
+{
+"id": "af6d4941-2d02-4cae-b3fb-476ab8557fd2",
+"t": "Two earlier single runs of 9 disagreed, one finding depth 1 kept none of the gain and the other nearly all: each setting's runs fall in two clusters about 500 ms apart, so a median of nine can land in either."
+},
+{
+"id": "417e8b4f-f7a4-4912-b85e-963645fea95a",
+"t": "Hence three runners, the fastest run, and the median beside it (70-92% by the median)."
+},
+{
+"id": "c6ff19cf-cff9-46a9-b4f2-4a73179fd311",
+"t": "The raw runs are in data/floor/picview_a1e0189045/."
+},
+{
+"id": "198617d8-4c19-47e2-9fcb-275ab9073ff3",
+"t": "Depth 1 keeps 82-96% of the memo's gain on the woods."
+},
+{
+"id": "84b3e035-5115-49ac-89b4-415ba4c378be",
+"t": "Deeper limits keep a little more of it and give back part of the library's floor:"
+},
+{
+"id": "cde643b6-b647-4741-85cb-6de51cc6979c",
+"t": "has_type asked and told to"
+},
+{
+"id": "468c3495-2dd6-44e9-a248-318c0ab7c882",
+"t": "library floor, 16x16 (ms)"
+},
+{
+"id": "9d89dce1-c825-435b-a611-caab172278da",
+"t": "against before"
+},
+{
+"id": "d781bee9-4e79-4c56-9f12-a7a304a0d9c7",
+"t": "woods gain kept"
+},
+{
+"id": "6d1e317c-7c09-40fe-b5c0-9651074ed1cb",
+"t": "no memo (before)"
+},
+{
+"id": "a045c14c-988f-4b2d-ae8d-9b882a0dd531",
+"t": "8.54"
+},
+{
+"id": "9bb6d5a0-1f37-4a31-bbf2-23359d9a11da",
+"t": "+0%"
+},
+{
+"id": "a023ebbe-e7c6-44ac-97f3-69cd741babf3",
+"t": "0%"
+},
+{
+"id": "fb378fd6-4df5-42d4-9c02-281eae848650",
+"t": "depth 1"
+},
+{
+"id": "2a4aba12-24d3-48a3-828f-d7f7eaed41e4",
+"t": "8.53"
+},
+{
+"id": "29247c1a-07ee-4c18-802c-a26f6c115a59",
+"t": "+0%"
+},
+{
+"id": "e4ab5316-0817-4bc7-bb8d-55965a792668",
+"t": "82-96%"
+},
+{
+"id": "d1786f49-1382-4b78-b14b-f0a32c09bebc",
+"t": "depth 2"
+},
+{
+"id": "0fa556bf-32f3-4122-81e3-13c5719761a8",
+"t": "9.55"
+},
+{
+"id": "08369c6b-7b78-4412-897c-73f74845b2f7",
+"t": "+12%"
+},
+{
+"id": "86ce9fee-e677-4842-a2f3-b556e5d29c36",
+"t": "87-103%"
+},
+{
+"id": "277e624b-9f3a-419d-b03b-f80612016865",
+"t": "depth 3"
+},
+{
+"id": "c4202b3d-8c04-41b3-a743-076fed1548bd",
+"t": "10.5"
+},
+{
+"id": "007ce30d-7e73-41e6-9f1f-c5beb7ac53e2",
+"t": "+23%"
+},
+{
+"id": "35ff54eb-3be4-4875-8681-3b3542e899b3",
+"t": "94-106%"
+},
+{
+"id": "dd46bde2-785d-4f02-b07f-f1ee4ab21410",
+"t": "whole (#2681)"
+},
+{
+"id": "4b436add-cbd1-4b5f-b8bb-21e15c15a56a",
+"t": "10.1"
+},
+{
+"id": "73742120-047f-4b69-99fa-102483bc3b9c",
+"t": "+18%"
+},
+{
+"id": "254702dc-2823-4c4b-b793-ab9515fb6c68",
+"t": "100%"
+},
+{
+"id": "10b72b42-7321-417e-b679-06b4fa493fad",
+"t": "The floor is this report's driver, two rounds each; depths 2 and 3 were timed in a later session than the rest, and this laptop's run-to-run noise is about 10%."
+},
+{
+"id": "be0b6eb7-2759-450a-9f15-bf2e3ed6b9ec",
+"t": "Writes per 16x16 identity call: 3 at depth 1, 276 at depth 2, 532 at depth 3, 2,580 with the whole memo."
+},
+{
+"id": "c509c8d9-35cb-4ded-880a-0da956541733",
+"t": "So depth 1 is the limit to propose: no rise in the library's floor, the annotated rule's gain kept in full, and most of the woods' gain."
+},
+{
+"id": "55d2274c-7d4b-41a8-8285-e5979dc23175",
+"t": "The World room's move, in the game."
+},
+{
+"id": "af81c9e9-306f-4a6f-8aef-26a805c31ce6",
+"t": "Left: the 🗺️ World design tab, the world's grid (6 by 7; the default world, Messed Up Dress Up 0.0.408); the forest clearing, D4, is selected, the castle beside it, E4."
+},
+{
+"id": "27485fa9-8115-4932-88da-1ed22dd44548",
+"t": "Right: the clearing, the friend at its east way, its arrow saying where it leads (the castle, E4); and the castle, the friend at its west way, back to the clearing."
+},
+{
+"id": "4760cefe-8147-44c7-b66b-8a602a72ea7f",
+"t": "Walking through is the event Way(\"E\") this report times: the rule finds the square east of the player in cells and answers GoSquare(4, 3, \"W\", Done) if it has a way back west (the rule counts from 0, so D4 is (3, 3))."
+},
+{
+"id": "c65afe4b-282a-444c-a27f-fc6447bd6dc8",
+"t": "Every arrow is shown here (🔬 Inspection's 🧭 all arrows); a player sees one when near it."
+},
+{
+"id": "3a58661e-5253-4c24-ab6d-dac48e1df190",
+"t": "Pictures from GitHub's runner (kids-choice-games, branch shots-535, tools/shots.mjs)."
+},
+{
+"id": "cbe36ba7-b31c-456b-91cb-c517d7fce362",
+"t": "The game compiles each room's module once (runProgram) and keeps the JS function Hazel gives back for the room's on_event."
+},
+{
+"id": "ad509bbc-76c0-4482-abaf-e7f2f99f9054",
+"t": "On each event it calls that function with two arguments, Globals and Event."
+},
+{
+"id": "df099f02-90a4-4cf4-afba-ffaaf869b04e",
+"t": "For the World room, Globals holds the player's position, the map size and cells, a list with one record per square: {col, row, kind, ways}."
+},
+{
+"id": "8ba1156f-ed01-40ca-8e82-3e70d04d9d46",
+"t": "The game rebuilds it on every event (0.098 ms in JS at 16x16, negligible)."
+},
+{
+"id": "947c01b5-874d-4e19-9f8b-5f1c1b10c891",
+"t": "Inside the library (src/web/HazelLibCore.re, function_of), each call then:"
+},
+{
+"id": "b3b34b7e-aba6-4b16-8c9b-50151d1da718",
+"t": "runs of_js on each argument."
+},
+{
+"id": "9dddcea9-4e83-4772-8a5f-ae98024097d6",
+"t": "This does not build Hazel values: arrays become ListLit syntax, objects a Tuple of TupLabels, and every node gets a fresh id (Exp.fresh, which calls Id.mk, a UUID)."
+},
+{
+"id": "ce0b0d72-5869-48f4-99a7-a97cabc48afa",
+"t": "256 cells make about 4.6k nodes."
+},
+{
+"id": "9a78680b-2e38-4f27-892a-f33074a426b0",
+"t": "builds Ap(f, arg) and evaluates it from scratch, with no statics and no reuse."
+},
+{
+"id": "37ef60b6-2f0d-4870-bf3f-c56d7965a568",
+"t": "the evaluator steps the argument back into a value, one node at a time, through the whole stepping pipeline (Transition.re's ListLit, Tuple and TupLabel cases)."
+},
+{
+"id": "ac6bf568-61cb-4497-b05e-8e707d89fcda",
+"t": "matching the parameter pattern (g : Globals, e : Event) pushes the type ascription through the whole record (Ascriptions.re), allocating a fresh Asc node and id per element even where nothing changes."
+},
+{
+"id": "b905d4df-5662-4a56-bbe4-1589b8985093",
+"t": "runs the rule, then converts the (small) result back with to_js."
+},
+{
+"id": "eed0a7b7-61bf-422b-ba10-2547c330c148",
+"t": "A 16x16 call with an event the rule ignores (| _ => Done) costs 13.8 ms; the same call with no cells costs 0.44 ms."
+},
+{
+"id": "f0e8badb-81ed-4c24-a3f8-2fe50d71f4bb",
+"t": "That difference is steps 1, 3 and 4 alone, about 3 µs per node."
+},
+{
+"id": "1b29c9a9-9685-4c5c-acd8-3728e82e00a7",
+"t": "Its profile shares are in Figure 2; Id.mk is about 20% of all time, and the top self-time entry is caml_subarray_to_jsbytes, the byte copy in its UUID."
+},
+{
+"id": "2e199a32-cddb-4996-8e4e-f4dd021bc2f0",
+"t": "Figure 2."
+},
+{
+"id": "6e543079-ffa9-40e2-8a45-911d756c67c5",
+"t": "Where the floor of a 16x16 call goes, from a 3 s profile of the dev build: re-stepping the converted literal, pushing the parameter ascription, of_js, and GC with the rest."
+},
+{
+"id": "96476e73-59b5-4b89-88e9-71eff2f85dcd",
+"t": "Profiled times run long; the shares are what to read."
+},
+{
+"id": "331cb8be-ff2f-4cd9-bc48-385d43d767ff",
+"t": "The World rule finds the target square with a recursive helper:"
+},
+{
+"id": "c17d2305-06fc-4112-a7bf-18a44b071db6",
+"t": "Hazel's evaluator treats a pattern with a type ascription as a run-time check: PatternMatch.re wraps the argument in Asc(d, ty) and Ascriptions.transition_multiple pushes it through the value, element by element and field by field."
+},
+{
+"id": "e52956dc-93ec-444d-985c-15925a75d48f",
+"t": "So find(rest, c, r) re-checks all of rest, at every step."
+},
+{
+"id": "bb3cb76a-f8d6-46c5-bffb-4d03477c9399",
+"t": "A walk to index i in a list of length L costs about i × L."
+},
+{
+"id": "8cb88c76-e3c8-4dda-8d90-dfe342875686",
+"t": "In a profile of a deep find, 58.6% of the time is in transition_multiple under matches_inner."
+},
+{
+"id": "f75553b6-cd9a-42dc-99a6-552bcd099bf9",
+"t": "That is also why the game's own figure, 40 ms, is lower than this report's 144 ms: the cost depends on where the target sits in the list."
+},
+{
+"id": "36d0a6cb-829b-4bbe-b2b9-bbccc55c23a0",
+"t": "With all four ways set, a target at index 1 costs 18 ms at 16x16 and the last one 244 ms; removing only the annotation brings the last to 33 ms (8x8: 23 to 8.9 ms)."
+},
+{
+"id": "d36eba32-18da-469e-a093-706d18ed20b9",
+"t": "The Square room's find and doors helpers are annotated the same way, which fits a lever with 40 doors taking about 85 ms."
+},
+{
+"id": "c924f664-8073-46fe-83f9-0e1d830f258b",
+"t": "Figure 3."
+},
+{
+"id": "6a745367-6532-4cf7-9071-9e38a3b4c9c9",
+"t": "One 16x16 World call, by version of the rule, in the three builds; every version returns the same GoSquare."
+},
+{
+"id": "aca3545c-ef71-43f0-91c9-235296af474b",
+"t": "Index arithmetic takes one nth at r*cols+c; held converts the map once into a Hazel closure (24.8 ms at setup) and calls it per event; identity is a rule that ignores its argument, so it is the floor."
+},
+{
+"id": "a8d6ce1e-0c2f-4234-846d-001ee6579eec",
+"t": "Only the shipped rule's bars move far, and only at + #2681."
+},
+{
+"id": "21466e99-9791-49a6-92db-6adcc91cecfc",
+"t": "map (cells)"
+},
+{
+"id": "cdb90ee6-1c3d-4060-923d-9be37f96814f",
+"t": "shipped"
+},
+{
+"id": "31bfa921-37d7-4d74-8259-250723da89d4",
+"t": "unannotated"
+},
+{
+"id": "36d0f2ec-95e4-476e-93ae-baa9f718b086",
+"t": "identity"
+},
+{
+"id": "2bcffe14-d7fd-48ab-879c-d0f39665be58",
+"t": "held"
+},
+{
+"id": "d26b8385-080c-472d-bed9-6163b9ec1ff6",
+"t": "neighbours"
+},
+{
+"id": "841c2072-64fa-4e95-9b2e-93fd9fa1eb0b",
+"t": "before"
+},
+{
+"id": "f0af9faa-5e2e-4b3e-8040-eba88d2e515c",
+"t": "+ #2681"
+},
+{
+"id": "897d61cf-036b-4d05-a04e-888f6d7ca8e2",
+"t": "after"
+},
+{
+"id": "1a050016-1adb-4a71-89b9-828b381c9184",
+"t": "before"
+},
+{
+"id": "ae423583-e157-4296-9060-40bff6e11e92",
+"t": "after"
+},
+{
+"id": "12c4223e-10c8-4866-8fdc-023e7b164305",
+"t": "before"
+},
+{
+"id": "ec65d5fe-09f3-4631-89c9-78fe8da28d93",
+"t": "after"
+},
+{
+"id": "f2b8c5d0-45ba-41da-b81d-db6dd64a9857",
+"t": "before"
+},
+{
+"id": "570ba9c1-9911-43a0-9d57-cdabae4bef8f",
+"t": "after"
+},
+{
+"id": "842d705d-00fe-43c5-9844-731d4c153ed2",
+"t": "before"
+},
+{
+"id": "27a9cbc5-722d-4727-8507-a7f4fcc2dcba",
+"t": "after"
+},
+{
+"id": "4d696c6d-bb6b-4645-9992-0e4f3c687c11",
+"t": "3x3 (9)"
+},
+{
+"id": "0d4e598f-0cc8-42c2-9d38-410c6099c528",
+"t": "1.62"
+},
+{
+"id": "d1df5787-55b8-4b04-bb43-a7bf936ea642",
+"t": "1.53"
+},
+{
+"id": "a0616fdb-1729-4ce2-a169-a0cf6fe5cec5",
+"t": "1.32"
+},
+{
+"id": "f6516115-fada-47d8-9131-622999ab6002",
+"t": "1.06"
+},
+{
+"id": "b2599233-dc3b-4efb-8cbc-34e832516cfd",
+"t": "1.09"
+},
+{
+"id": "e8a41536-f1ee-4a14-ba44-08e0609a56b1",
+"t": "0.675"
+},
+{
+"id": "3ba25104-3e4d-4782-886b-f6e4543ad362",
+"t": "0.769"
+},
+{
+"id": "bda92653-1d3a-4cc3-bcd8-320ceb5ba9bf",
+"t": "0.721"
+},
+{
+"id": "a62cb02a-3526-4710-ae94-c71010029c78",
+"t": "0.722"
+},
+{
+"id": "29ad0a37-c54b-425d-b517-9df6841b9782",
+"t": "0.782"
+},
+{
+"id": "464a7a89-d7ef-4566-b708-3025549a4380",
+"t": "0.803"
+},
+{
+"id": "29d2345d-9644-40a2-b326-806d784a830d",
+"t": "4x4 (16)"
+},
+{
+"id": "811bc18f-46f9-4934-be1d-9f808a5210ae",
+"t": "2.78"
+},
+{
+"id": "e2bae941-47b5-40af-9420-3aa25b55dae4",
+"t": "2.33"
+},
+{
+"id": "3bfbb9ff-07ae-4560-9dec-827edadeccf3",
+"t": "1.93"
+},
+{
+"id": "0c4ea2e4-7ced-4c0b-8381-aeb23506e171",
+"t": "1.54"
+},
+{
+"id": "42e47263-266e-44ce-807d-f29f605f33df",
+"t": "1.68"
+},
+{
+"id": "136a6e2f-dfc6-4b20-a26b-214b0d654ae4",
+"t": "0.565"
+},
+{
+"id": "83252042-309f-4168-bbeb-279f11f657ed",
+"t": "0.569"
+},
+{
+"id": "5b9d50dc-9e9e-4a2e-99f4-2d4bdb810607",
+"t": "1"
+},
+{
+"id": "d9091efa-d3a7-4612-89fe-a53f1382a253",
+"t": "1.02"
+},
+{
+"id": "e2bd4608-64cd-42d3-95d0-422d0d1a423c",
+"t": "0.881"
+},
+{
+"id": "7e19d5a3-01d2-4f11-9fb9-5d230628aba9",
+"t": "0.886"
+},
+{
+"id": "05ae688e-ca8e-48f4-9aa4-ed3945e52501",
+"t": "6x6 (36)"
+},
+{
+"id": "762b9fb2-f0c9-443e-a527-79c563d430da",
+"t": "6.42"
+},
+{
+"id": "618c821e-9420-492b-a36f-5027f4240a5c",
+"t": "3.56"
+},
+{
+"id": "1b84352d-327c-4fa6-bc4d-1c3526d8dbd2",
+"t": "3.11"
+},
+{
+"id": "e5b29878-0cf8-4e4e-ad3b-8a727a746cd2",
+"t": "3.43"
+},
+{
+"id": "e78efae1-e5c4-4743-8756-5070aa93db75",
+"t": "3.13"
+},
+{
+"id": "3555b865-f8c9-4cad-80c8-c1e9f46c5ba5",
+"t": "0.999"
+},
+{
+"id": "6ab0647b-63ac-4e37-8a18-b74bc6608883",
+"t": "1.18"
+},
+{
+"id": "3f15e3a8-60e6-40b5-89d7-7bb18b8e14ff",
+"t": "2.31"
+},
+{
+"id": "0a63046a-c9bf-46b4-b7df-088fda7204d6",
+"t": "1.88"
+},
+{
+"id": "cdf1ff03-17f5-4162-ae8c-de0f1e519e86",
+"t": "0.955"
+},
+{
+"id": "7f21e10e-ac71-4fa3-b937-32668998f583",
+"t": "0.863"
+},
+{
+"id": "1b59511b-4781-4559-89eb-567f41648f6a",
+"t": "8x8 (64)"
+},
+{
+"id": "310ab319-74c6-4405-afa1-dac79071cd6f",
+"t": "16.3"
+},
+{
+"id": "351cf416-c11a-49d7-84e6-19f5e4589fc7",
+"t": "5.33"
+},
+{
+"id": "3c1cc2a7-1471-482c-9a37-2b36bac8d7d3",
+"t": "5.56"
+},
+{
+"id": "058245d4-3a46-4cb3-a13c-4115f0670d7f",
+"t": "5.01"
+},
+{
+"id": "7f320df4-6836-472b-be7f-9fab17ef76cc",
+"t": "5.11"
+},
+{
+"id": "d3d82491-e845-4877-8e03-6c350fe9164b",
+"t": "2.42"
+},
+{
+"id": "965d4cd9-30a2-448f-bebf-09aac826c23e",
+"t": "2.6"
+},
+{
+"id": "3072798f-f7f6-408a-853a-59f5a2caf446",
+"t": "3.06"
+},
+{
+"id": "75946b90-7c1a-4ef4-b5b4-b246b6d0169f",
+"t": "2.88"
+},
+{
+"id": "be91bc5f-64f9-4f3e-8d75-ce0d0120be4b",
+"t": "0.908"
+},
+{
+"id": "82af84dd-d54c-467a-bb1e-6a164a05d8e4",
+"t": "0.863"
+},
+{
+"id": "c3d9f0c7-9de1-40b2-beef-dc5a706b447c",
+"t": "12x12 (144)"
+},
+{
+"id": "a6111d89-d561-45b1-82de-18d78c37ad3d",
+"t": "50.3"
+},
+{
+"id": "5d6d7c8c-4d0c-4270-a5a2-ad57e81fb341",
+"t": "12"
+},
+{
+"id": "d6a85ed3-210d-4ce2-a62e-2e0c78086b0f",
+"t": "10.9"
+},
+{
+"id": "933f23c7-6b65-4d90-93b4-1a806b1defeb",
+"t": "9.96"
+},
+{
+"id": "bd70cfde-855c-4f10-bc4e-bfb352ce6893",
+"t": "10.6"
+},
+{
+"id": "bc261c7d-fb76-430c-a08f-41ffa372a1e6",
+"t": "4.71"
+},
+{
+"id": "7acd021f-851d-4f89-a04f-52c205b16798",
+"t": "5.75"
+},
+{
+"id": "6164bbab-9794-4cf0-879e-72eabefab83c",
+"t": "6.34"
+},
+{
+"id": "c8365b20-e96d-4f21-b5fb-63b07a65fca0",
+"t": "5.96"
+},
+{
+"id": "d49d0f8a-4fec-4dce-a954-249681586df4",
+"t": "1.12"
+},
+{
+"id": "77317241-b44b-4884-af47-79d36d6f0976",
+"t": "0.856"
+},
+{
+"id": "2f2a2de9-b938-4bb7-877d-084e969798e1",
+"t": "16x16 (256)"
+},
+{
+"id": "9223e0b8-a7e9-437c-962c-7af149e6f2cf",
+"t": "144"
+},
+{
+"id": "fc3138a7-5207-4744-aded-71b123b1381a",
+"t": "20.6"
+},
+{
+"id": "096c7ae2-3191-4d94-a562-205eca0a052a",
+"t": "19.1"
+},
+{
+"id": "99433cf2-af5b-4406-8a57-120457594032",
+"t": "18"
+},
+{
+"id": "d469c425-274f-4bea-b1d6-cbe5f47ef0b2",
+"t": "19.4"
+},
+{
+"id": "662cba0b-170f-462e-ada0-76a90ab827be",
+"t": "8.54"
+},
+{
+"id": "55207a81-a5f4-48b7-a0c0-5c4e8f263871",
+"t": "10.6"
+},
+{
+"id": "46972f38-5a7e-45f0-b5de-1143b3a0600e",
+"t": "10.8"
+},
+{
+"id": "f1b51083-1eae-4bc2-b766-ebe7bf10909a",
+"t": "10.7"
+},
+{
+"id": "c3f47317-95c9-41f1-bfde-fd4732371b4a",
+"t": "0.889"
+},
+{
+"id": "55467eb0-830b-4fed-a816-e2aa2ddd75af",
+"t": "0.832"
+},
+{
+"id": "1cf49d98-881b-4aba-9a8b-130e0d2c64dc",
+"t": "24x24 (576)"
+},
+{
+"id": "80857e95-ba75-46ea-a3bd-ce121d6e8d11",
+"t": "678"
+},
+{
+"id": "3ca8153c-100f-455b-a185-3a8d1c54b000",
+"t": "42.8"
+},
+{
+"id": "bd3ef67f-7cce-44f1-b182-5521a7cad10d",
+"t": "45.9"
+},
+{
+"id": "c1aed18f-7619-4a95-bb66-bafb43ce063f",
+"t": "40.8"
+},
+{
+"id": "8e463176-92fb-4a6e-af31-e49ea8911e9f",
+"t": "42.6"
+},
+{
+"id": "e4333a48-7fe8-40ce-ab38-fcbbf386ca9f",
+"t": "19.3"
+},
+{
+"id": "d822532e-26be-4a07-b5b8-b6b5ecef1963",
+"t": "25.3"
+},
+{
+"id": "67037277-b76d-44a1-a53e-5d2aaf536709",
+"t": "26.2"
+},
+{
+"id": "58ca79af-88a1-4221-a72c-72dddb40ef43",
+"t": "26.1"
+},
+{
+"id": "7d4034a8-e3c4-4eeb-8c96-5941fcd5043d",
+"t": "1.21"
+},
+{
+"id": "6a18696c-7748-471d-8cd8-dc9ab11b2a81",
+"t": "0.931"
+},
+{
+"id": "dcfeeb96-6273-4dea-ba36-af0d2acd57a4",
+"t": "Growth exponents from 64 to 576 cells, before / after: shipped 1.70 / 0.96, unannotated 0.96 / 0.97, identity 0.95 / 1.03."
+},
+{
+"id": "f1231c34-0b76-45f9-9c78-3b4a80bb6fa8",
+"t": "Every round of every build is in data/prs/."
+},
+{
+"id": "8d8f1571-39c4-452c-9f2d-745964296169",
+"t": "program"
+},
+{
+"id": "6540e416-27b9-4765-9634-71e3660d33a7",
+"t": "before"
+},
+{
+"id": "ddb02362-3398-4b44-bef5-34b5c6d4f7c6",
+"t": "after"
+},
+{
+"id": "abab5ec1-4873-4260-8548-94f61a5c1825",
+"t": "walk L=64 i=0"
+},
+{
+"id": "1edd56a1-31be-4a4a-bd6e-e45548e1c878",
+"t": "1.451"
+},
+{
+"id": "3d243d94-4fb3-4987-8f05-cc4c6298d171",
+"t": "1.704"
+},
+{
+"id": "2eb1084a-cd6c-48d9-961b-b266367d8212",
+"t": "walk L=64 i=32"
+},
+{
+"id": "6e4fe0fd-3e1b-4b08-82a8-958905af8a2e",
+"t": "2.512"
+},
+{
+"id": "067fd03c-3980-40e6-8b78-6a27cd705d41",
+"t": "3.262"
+},
+{
+"id": "db03a4bc-31ec-4611-b00e-12d88d63ddd1",
+"t": "walk L=256 i=0"
+},
+{
+"id": "85e3853d-cebd-4653-b18e-52c5fc0ff45c",
+"t": "1.443"
+},
+{
+"id": "362957b6-ed12-4100-bc51-f1df643ca0ad",
+"t": "1.478"
+},
+{
+"id": "a77b4ffe-999c-4864-a7e9-05bdb68f2ca1",
+"t": "walk L=256 i=32"
+},
+{
+"id": "8fbb193a-7437-4922-b352-934723e47eff",
+"t": "2.767"
+},
+{
+"id": "38106da2-ec48-44a9-9107-9687bdc92bb1",
+"t": "2.97"
+},
+{
+"id": "ce6e640a-e6e4-47ce-b980-263b99b71e2d",
+"t": "walk L=256 i=64"
+},
+{
+"id": "6e143355-d5fe-47bf-8b8b-ed252d036830",
+"t": "4.409"
+},
+{
+"id": "347beb16-0969-4dfb-8a85-ea2b34bc6169",
+"t": "4.757"
+},
+{
+"id": "ab7e9e21-a4d0-4559-b0e7-c1fee034a9f3",
+"t": "walk L=256 i=128"
+},
+{
+"id": "1a37f877-aab0-4c59-9249-1d9d7a45367a",
+"t": "6.55"
+},
+{
+"id": "2f9da3e0-251f-49b0-bdd7-67190d3c3ea8",
+"t": "7.05"
+},
+{
+"id": "5d44f13e-fd56-4979-b9c3-9473a63354fd",
+"t": "walk L=1024 i=0"
+},
+{
+"id": "3cf04463-b8e6-46f7-8bfd-7295cb8911ed",
+"t": "7.319"
+},
+{
+"id": "b887704e-5812-4a68-aac7-7e42861104f7",
+"t": "6.74"
+},
+{
+"id": "90da8c5e-281a-4cf3-a492-3311c2313563",
+"t": "walk L=1024 i=32"
+},
+{
+"id": "2cbb530b-fd1f-4852-97d5-8d9bff84a2fc",
+"t": "8.77"
+},
+{
+"id": "90547cc3-7f70-4209-ba02-5c1d807cbfd2",
+"t": "7.95"
+},
+{
+"id": "6c0806e5-cf1e-4a76-b897-94290680f0b3",
+"t": "walk L=1024 i=64"
+},
+{
+"id": "52594e7f-50af-49b8-a7b8-b14cf6790e7f",
+"t": "11.646"
+},
+{
+"id": "5557d549-453a-42b0-bda4-979af77593ad",
+"t": "9.294"
+},
+{
+"id": "419783ec-862d-4e3f-8375-b9e5c99745ef",
+"t": "walk L=1024 i=128"
+},
+{
+"id": "355d82d3-1edc-4e7b-ba6e-235de9a167b5",
+"t": "14.712"
+},
+{
+"id": "4d5e925b-8140-47cf-b72c-26d3411a7bbe",
+"t": "12.51"
+},
+{
+"id": "10e84d7d-c9b4-4ee0-bf64-005ec7f4db30",
+"t": "countdown i=0"
+},
+{
+"id": "30556d61-287c-4cff-a8eb-9d286f7774bf",
+"t": "0.037"
+},
+{
+"id": "db8305e2-1aeb-44d0-8a4a-d267f3620223",
+"t": "0.023"
+},
+{
+"id": "5293e03b-7f0a-49b2-bdd2-9d5fecfabec3",
+"t": "countdown i=32"
+},
+{
+"id": "37c9476d-0c24-479d-8757-3b98e60b5bae",
+"t": "0.766"
+},
+{
+"id": "455a2e43-128a-497d-a476-5b38105d0013",
+"t": "0.69"
+},
+{
+"id": "04c60146-71e3-4b1c-8193-d6f3aab93f45",
+"t": "countdown i=64"
+},
+{
+"id": "8f8eb853-976a-4e4f-94b1-bf3f43081612",
+"t": "1.873"
+},
+{
+"id": "1e130bc8-a6f7-4962-859e-8b5e7efaaf5d",
+"t": "1.505"
+},
+{
+"id": "064c4df8-dda6-4127-868d-48c90ee71134",
+"t": "countdown i=128"
+},
+{
+"id": "e19ab968-b1dd-45cc-a1be-47c1a47971c0",
+"t": "3.836"
+},
+{
+"id": "60093163-2175-4082-83e9-c552bd302439",
+"t": "3.162"
+},
+{
+"id": "615f15f6-1915-41b2-8905-0231c8496e0d",
+"t": "countdown i=256"
+},
+{
+"id": "986f265e-2d7b-4f1c-a06d-0f7225e752a1",
+"t": "8.121"
+},
+{
+"id": "5da99f31-d134-48e0-afbc-be840881052f",
+"t": "7.355"
+},
+{
+"id": "a335301a-7761-4333-bcdd-cf09c9f2bd1a",
+"t": "The first draft's numbers, one run of the measured build, kept for the record; the reruns above agree with it within the rounds' noise."
+},
+{
+"id": "97021080-981c-45a9-b2b2-1408f1cf016a",
+"t": "map (cells)"
+},
+{
+"id": "ccce0802-95c8-4300-90eb-c27113527b11",
+"t": "JS Globals"
+},
+{
+"id": "05c41b3c-3d51-4963-8a7d-2c30f9e50134",
+"t": "identity, no ascription"
+},
+{
+"id": "8da5b6bc-be66-4039-935a-72ab2776598f",
+"t": "identity"
+},
+{
+"id": "4c8423ea-d437-4b55-bb14-8ba96c9e2b0f",
+"t": "game's World"
+},
+{
+"id": "fce87024-0dee-4639-aad7-95aad0136fb3",
+"t": "shipped"
+},
+{
+"id": "a79f0d5c-0a25-4c8a-b9cd-8c66d24b2fac",
+"t": "unannotated"
+},
+{
+"id": "8cd3e1c6-8bc4-4494-ac43-45be75057734",
+"t": "index"
+},
+{
+"id": "3f2bb33c-bae1-474d-bd0e-0b1acc2d0035",
+"t": "neighbours"
+},
+{
+"id": "9949da8f-196f-48c1-833c-e98d7ec7635b",
+"t": "held"
+},
+{
+"id": "f006270a-c5e1-4c8b-90bd-eeab90a9c9c4",
+"t": "held setup"
+},
+{
+"id": "eb86a7fb-85df-43ba-8985-67782c0dbfe2",
+"t": "3x3 (9)"
+},
+{
+"id": "cb93f79b-efe5-4d27-8d4f-ed762d9f8d49",
+"t": "0.004"
+},
+{
+"id": "8415ad0a-f063-48ed-96a9-1f9ef71f040f",
+"t": "0.68"
+},
+{
+"id": "73f31992-87ae-482a-9b14-a493d4fbc750",
+"t": "0.531"
+},
+{
+"id": "6f843864-daf9-4dae-8d07-56cc702fd1a1",
+"t": "2.92"
+},
+{
+"id": "b9c55f1d-1a87-4a1d-8e73-f039b184988a",
+"t": "1.38"
+},
+{
+"id": "142253ef-7fc7-4a41-8f19-5d5c9a7577cb",
+"t": "1.24"
+},
+{
+"id": "3fd59011-ffe1-4e61-b1ac-54c79b05f764",
+"t": "1.14"
+},
+{
+"id": "5cecae09-f482-40f6-a599-bfa60f371337",
+"t": "0.865"
+},
+{
+"id": "c475684e-d8db-4676-ae95-ae117c3eeddb",
+"t": "0.733"
+},
+{
+"id": "1dc3167a-5df7-43fd-bb06-6bd2d2e4ee5d",
+"t": "2.64"
+},
+{
+"id": "1cfcc1a8-3c18-494b-8097-0ec6d146a08a",
+"t": "4x4 (16)"
+},
+{
+"id": "89de3fb1-5360-4b12-bc55-4596c3f28351",
+"t": "0.007"
+},
+{
+"id": "19e49550-7a66-46c1-8c45-94c6ee41a541",
+"t": "0.524"
+},
+{
+"id": "65490a85-67ad-4132-8abc-1508799caecc",
+"t": "0.516"
+},
+{
+"id": "7402eed0-afbd-4fb3-b7b6-4a0a99e35aac",
+"t": "3.45"
+},
+{
+"id": "f6b9c513-f863-4b57-aadd-4d02dc9aa53d",
+"t": "2.73"
+},
+{
+"id": "58d37f1d-b3c2-408e-84af-8d986082ff20",
+"t": "1.8"
+},
+{
+"id": "a78f2bea-f59a-48e7-81f0-2a3a4813fd90",
+"t": "1.62"
+},
+{
+"id": "eedcf89d-299f-46e6-99cf-99ea284e21de",
+"t": "0.996"
+},
+{
+"id": "476c0336-3e7f-40f8-89ae-3436dc5ad52a",
+"t": "1.12"
+},
+{
+"id": "0695bb5b-02e7-4d6e-8c65-ca1dbb50dc03",
+"t": "3.02"
+},
+{
+"id": "252814ba-6780-4962-82d0-350dd832a35c",
+"t": "6x6 (36)"
+},
+{
+"id": "6aaf3ea5-54c3-43d8-bbf5-9b8829a21f90",
+"t": "0.02"
+},
+{
+"id": "ff41452b-101f-4e58-9994-914d586e03e8",
+"t": "0.997"
+},
+{
+"id": "12259e1a-7756-463d-ba96-8a5a99dc9cdc",
+"t": "1.12"
+},
+{
+"id": "155eaf42-d11b-4974-909b-9612b35db7c4",
+"t": "7.02"
+},
+{
+"id": "b6d4ba13-5c46-4171-b5e6-153956590537",
+"t": "6.12"
+},
+{
+"id": "0945a3a9-417f-4707-a2ef-55ea415ea3b2",
+"t": "3.09"
+},
+{
+"id": "4cc51bfd-76de-4785-a946-15b9044785d2",
+"t": "2.91"
+},
+{
+"id": "a16b2206-8f3f-4e32-9260-331f793a957b",
+"t": "0.922"
+},
+{
+"id": "5868a9d2-488e-48fb-8de9-591d16872d06",
+"t": "2.22"
+},
+{
+"id": "3d688474-b179-4085-999d-3e2548f7f0c2",
+"t": "4.9"
+},
+{
+"id": "e6cfdab0-f94f-4094-ba57-114807d8e43e",
+"t": "8x8 (64)"
+},
+{
+"id": "563c8b17-04b9-484e-b831-1b6a80d61e29",
+"t": "0.019"
+},
+{
+"id": "e91ee0c0-7e98-4d3e-ac9e-f6efdfe6ec0d",
+"t": "2.01"
+},
+{
+"id": "d192cb25-c6f4-4270-ae2d-7b1dcd37aa66",
+"t": "2.4"
+},
+{
+"id": "da95cbf9-eb70-4191-96a7-2ac2860de401",
+"t": "15.2"
+},
+{
+"id": "0d4ae071-41ec-438e-9710-c19e98dcaf7f",
+"t": "14.7"
+},
+{
+"id": "ba9b3e91-2572-4ecd-9d9b-2e88916bb2fc",
+"t": "4.73"
+},
+{
+"id": "8127df30-07a4-4904-8b8c-17e5f3680761",
+"t": "4.42"
+},
+{
+"id": "f33ec8d9-bd6b-44c9-8b59-140c551278dc",
+"t": "0.891"
+},
+{
+"id": "24b52b48-bfd0-42dd-9da9-641e9c300c76",
+"t": "3.1"
+},
+{
+"id": "a84a76a8-cce7-4054-bf05-ef4b0bca4cd0",
+"t": "6.86"
+},
+{
+"id": "7c1cbc9b-4584-452b-ac8e-a22a722b71ac",
+"t": "12x12 (144)"
+},
+{
+"id": "8fa0fd76-e9bf-4918-b385-9e6199d0182e",
+"t": "0.048"
+},
+{
+"id": "7319b3f9-b70e-4d75-bc3e-1a2be18920ff",
+"t": "4.31"
+},
+{
+"id": "ebde2213-18c7-4ef2-8ae7-5d1ec1e7fe04",
+"t": "5.67"
+},
+{
+"id": "d5963f71-382b-4e9e-b2e8-c60d2a4b27ba",
+"t": "56.1"
+},
+{
+"id": "73ba7df8-8b8b-46f7-9572-3e7e1498bd4b",
+"t": "53.7"
+},
+{
+"id": "8e9bab12-1921-4c39-8b09-af9656879e5a",
+"t": "10.8"
+},
+{
+"id": "e2f7d1e5-e172-4231-b48b-2de660f6958b",
+"t": "9.88"
+},
+{
+"id": "b640f32a-fae1-40fc-ac4c-da2029e108e8",
+"t": "0.892"
+},
+{
+"id": "a7de94cd-13ec-457e-bd88-ed0e85e5de5d",
+"t": "7.02"
+},
+{
+"id": "09eb700d-ca02-4d9f-8272-ea3d70ca5245",
+"t": "14"
+},
+{
+"id": "b428d917-a5e2-455e-a605-f540159c51b2",
+"t": "16x16 (256)"
+},
+{
+"id": "f457770d-67d4-44eb-9044-2c4681b6670c",
+"t": "0.098"
+},
+{
+"id": "34d91c93-4f44-48ec-b7cc-d3130ff34bc2",
+"t": "8.06"
+},
+{
+"id": "6af37ea2-2921-4f11-92de-c02cc3440e5e",
+"t": "9.53"
+},
+{
+"id": "e2c8e184-2ffe-4ef3-ab6b-5f2f72b6a6cc",
+"t": "157"
+},
+{
+"id": "bd0cd34f-fe59-4e5b-8486-892dd6a5ae5a",
+"t": "153"
+},
+{
+"id": "32cf4381-e3a2-4566-840b-532101fbcf2a",
+"t": "22.6"
+},
+{
+"id": "11f7153e-aa5a-4371-b86e-84093743f5a0",
+"t": "17.1"
+},
+{
+"id": "78a2a166-a7ce-4f9d-8df7-69e0a9930578",
+"t": "0.96"
+},
+{
+"id": "80adbfb4-3015-466a-9f60-0f960bf5b620",
+"t": "12.4"
+},
+{
+"id": "13ec0916-bc4c-41dc-89e6-a2cf899053a6",
+"t": "61.8"
+},
+{
+"id": "a5e1f877-5e39-4dbb-8e65-a261273f68e7",
+"t": "24x24 (576)"
+},
+{
+"id": "0d7e31ea-14a7-49a6-9e45-65fb62fb20c0",
+"t": "0.241"
+},
+{
+"id": "21d192e9-7f3c-4cca-82bd-d1645ce15088",
+"t": "18.5"
+},
+{
+"id": "340cd592-acda-485e-b6c7-a5bb61faa411",
+"t": "21.7"
+},
+{
+"id": "87df40eb-8edf-4500-b013-92687459ec90",
+"t": "806"
+},
+{
+"id": "bacd7de0-0a9f-4bd1-88da-e5a2661f3b9d",
+"t": "735"
+},
+{
+"id": "a9f49bc5-980d-4b21-99f6-7fd2ff3af0fc",
+"t": "45.5"
+},
+{
+"id": "77de7658-9709-4101-baea-8d6b1968c684",
+"t": "40.5"
+},
+{
+"id": "133c4083-10c6-486f-859d-db76f781ef80",
+"t": "1.93"
+},
+{
+"id": "7a10d29f-8cd5-4d83-9548-7a0e3522e897",
+"t": "56.7"
+},
+{
+"id": "3045cadb-768c-4a49-be4e-eb1ddbd6b07f",
+"t": "113"
+},
+{
+"id": "839e2d3b-4ec9-4800-8956-2c09c5f18a19",
+"t": "game's World is the rule as the game compiles it; shipped is the same text rebuilt in the driver (they agree within noise above 8x8)."
+},
+{
+"id": "9e461d31-d76c-47d5-8bc5-25e527fa658b",
+"t": "Growth exponents from 64 to 576 cells: shipped 1.78, unannotated 1.03, index 1.01, identity 1.00, held 1.32, neighbours 0.35."
+},
+{
+"id": "dbb6a3fb-0ea7-4c6d-acd5-eb18ddefa3de",
+"t": "program"
+},
+{
+"id": "10ecc829-7ce4-4a0c-9b9f-7d7cdb538af3",
+"t": "ms"
+},
+{
+"id": "cef85e9d-365e-4066-995d-d9e4ed90513e",
+"t": "walk L=64 i=0"
+},
+{
+"id": "a5d610f6-d0b7-4d52-b11f-568bc9957077",
+"t": "1.141"
+},
+{
+"id": "8a745053-c335-4234-b6e4-fae7f1fcef0f",
+"t": "walk L=64 i=32"
+},
+{
+"id": "e577ca63-1745-4da0-aa16-72ab3c319b16",
+"t": "3.204"
+},
+{
+"id": "8df99343-f578-4cd7-9dc7-ea0c91bbf876",
+"t": "walk L=256 i=0"
+},
+{
+"id": "c072445c-341c-4674-b7fa-8958b5222794",
+"t": "1.823"
+},
+{
+"id": "2c609568-0f79-46a1-8a00-bbf0ab3ff390",
+"t": "walk L=256 i=32"
+},
+{
+"id": "4f1350f0-77d8-4ed6-8e63-20befcdb6ddc",
+"t": "4.301"
+},
+{
+"id": "69e541d0-81cc-44f5-a8d3-7f40c547b77b",
+"t": "walk L=256 i=64"
+},
+{
+"id": "bb258331-e275-4643-8b56-b5edb175359f",
+"t": "6.567"
+},
+{
+"id": "49db6451-9124-47f9-a1cf-3bfdd6978545",
+"t": "walk L=256 i=128"
+},
+{
+"id": "bb4bdd4e-cdbc-4800-8ba2-1bab6a40ab81",
+"t": "10.72"
+},
+{
+"id": "c7b99f91-bbe6-4f00-98a9-7f25567cc794",
+"t": "walk L=1024 i=0"
+},
+{
+"id": "43352768-edf6-4732-bbfb-c9c6f6b2e1e7",
+"t": "9.053"
+},
+{
+"id": "5c3aa2c3-f417-493d-8606-003860d890a7",
+"t": "walk L=1024 i=32"
+},
+{
+"id": "ec70c1d0-0be3-4a0d-ba99-f5dc6b7d4870",
+"t": "10.289"
+},
+{
+"id": "b9b1e2be-7c6b-4890-aed4-d533035bd754",
+"t": "walk L=1024 i=64"
+},
+{
+"id": "03202f05-b798-41db-9763-d836e2b13546",
+"t": "13.069"
+},
+{
+"id": "f9b0aa2a-603a-4052-bf02-997d8f623b89",
+"t": "walk L=1024 i=128"
+},
+{
+"id": "63baad2e-f12d-4e1c-a8b4-64041d033937",
+"t": "15.818"
+},
+{
+"id": "1534e0f0-8293-4cf4-bc85-d0792da20cf5",
+"t": "countdown i=0"
+},
+{
+"id": "32c172b2-eb8f-4472-8fe8-f17b422f787c",
+"t": "0.024"
+},
+{
+"id": "01efc5d3-af44-4b7d-a77b-838d47592167",
+"t": "countdown i=32"
+},
+{
+"id": "6cebd3de-c591-4fc0-b887-92138fef37e2",
+"t": "0.778"
+},
+{
+"id": "7e7ad540-72cc-45ad-8454-8458710629cb",
+"t": "countdown i=64"
+},
+{
+"id": "a81c23fd-7c53-48f8-bf04-a543f0ea7fc3",
+"t": "1.631"
+},
+{
+"id": "c9634512-1bba-4de2-9132-92083093cbbc",
+"t": "countdown i=128"
+},
+{
+"id": "a3e7db2f-24fd-47e6-a6f5-87c7e080aac3",
+"t": "3.55"
+},
+{
+"id": "6e216e63-c8ee-4d91-a96a-0503bd7018c9",
+"t": "countdown i=256"
+},
+{
+"id": "c0783b1a-ad85-4832-8ecf-574902af9ba2",
+"t": "9.225"
+},
+{
+"id": "a87c0051-048b-4b68-b507-a3394f1de4e7",
+"t": "A walk goes to index i of a list of length L held in a closure; at i = 0 it still costs O(L), since the held list is re-stepped when it is substituted into the call."
+},
+{
+"id": "d1815a30-e2b0-45a0-9cdd-de6e73ab9547",
+"t": "The countdown uses no data at all."
+},
+{
+"id": "51c4f02d-0553-4c3d-b308-77f5c17e262a",
+"t": "measure"
+},
+{
+"id": "667627fb-a5bd-4ae6-a813-758edb0cc6cb",
+"t": "value"
+},
+{
+"id": "be51e446-13ef-4890-b82f-5b9fd5ce3862",
+"t": "World 3x3, node p50 / p95"
+},
+{
+"id": "f9219ca3-b7b7-47d0-ade9-e8f0b7dcc3f1",
+"t": "2.03 / 2.98 ms"
+},
+{
+"id": "d9204c16-db97-4e32-824a-9c2b9af5c375",
+"t": "World 8x8, node p50 / p95"
+},
+{
+"id": "95d4ccdc-421a-404b-98b5-8285f325a5ab",
+"t": "8.53 / 10.2 ms"
+},
+{
+"id": "7093e381-1d0b-42b2-a3d3-f64c42cdbabc",
+"t": "World 16x16, node p50 / p95"
+},
+{
+"id": "9a0da5ad-3c09-4979-9779-e0894ee71d04",
+"t": "40.0 / 47.0 ms"
+},
+{
+"id": "a05060ac-9a6f-4298-be39-c03e4ced60a5",
+"t": "World in plain JS"
+},
+{
+"id": "cebbb5f0-9e45-4a35-b281-74c4c4b909bd",
+"t": "0.003 ms"
+},
+{
+"id": "292d55ba-640e-4107-8f3a-8e73159a0f5b",
+"t": "FallPit, WayOut"
+},
+{
+"id": "2836c772-b7fd-40f4-a135-e9144126f923",
+"t": "1.47, 2.11 ms"
+},
+{
+"id": "8aaef1c7-0f7a-4220-bdb7-438839be79a9",
+"t": "lever with 2, 8, 40 doors"
+},
+{
+"id": "016f1760-2a02-4361-94f3-5dabd9cbce97",
+"t": "1.5, 5.1, about 85 ms"
+},
+{
+"id": "8c342762-ab58-40c9-9e0f-37f123a70cbf",
+"t": "browser (Chrome, 8 runners): Hazel adds per event"
+},
+{
+"id": "39f1aa01-9989-4480-b3d6-d1d3c2054bce",
+"t": "0.4-3.2 ms (red lever on EPYC 7763: 9.4 to 12.1 ms)"
+},
+{
+"id": "e8d664d6-9852-4aa5-862e-cf8a839d5d04",
+"t": "browser: page load, Hazel vs JS"
+},
+{
+"id": "0bec3fc3-9d53-4ba0-8e62-0b37375787f0",
+"t": "about 525 vs 270 ms"
+},
+{
+"id": "9968c8f7-cc64-4ed1-9add-413f6255f1bc",
+"t": "browser: first compile of the rules"
+},
+{
+"id": "0771838b-9289-4e28-89ba-bd84b67b8cdc",
+"t": "340-520 ms"
+},
+{
+"id": "4818e61c-b127-4b9b-8b0e-503b11e8459c",
+"t": "browser: heap, Hazel vs JS"
+},
+{
+"id": "002be228-8469-4876-b48d-e29f9df90be2",
+"t": "67 vs 51 MB"
+},
+{
+"id": "3ea9d4db-2c27-4f61-9faa-c078efc2e65a",
+"t": "The browser rows are the phase-1 comparison on GitHub's runners, on the small rooms of the shipped game; they show that at the game's real sizes Hazel adds a few milliseconds per event, and that the large maps of this report are where it stops fitting a 16 ms frame."
+},
+{
+"id": "210866b3-bd8d-43b7-bf7f-ae66d9664efc",
+"t": "Drop type annotations on recursive helpers (World's find, Square's find and doors): 144 to 18 ms at 16x16 on the measured build; linear instead of quadratic."
+},
+{
+"id": "08f45c6e-85d9-4fcf-9bf5-4d18f9973bfd",
+"t": "Not needed once #2681 is in, which gives the same without touching the rules."
+},
+{
+"id": "6f5b459d-2035-49e9-bdfc-70cf372258ac",
+"t": "Pass only what the rule needs: the neighbouring cells, not the map."
+},
+{
+"id": "37e8bd7f-f4d8-4c1c-839a-208ada8c3b41",
+"t": "Flat at about 0.9 ms at every size."
+},
+{
+"id": "653abb9e-8a47-4c0b-82bd-2db32cf507af",
+"t": "All 17 Globals fields go to every room today, and each is converted and re-stepped per call."
+},
+{
+"id": "16461945-057d-4ac4-9d26-27f62dfb44b8",
+"t": "Do not re-step a converted value."
+},
+{
+"id": "05bc69d8-d977-4f92-804f-96a4728b23cc",
+"t": "Have of_js produce something the evaluator treats as final (or bind the argument in the environment and apply to a variable)."
+},
+{
+"id": "d19b37b5-b60b-4e20-93ee-d416f339eff6",
+"t": "About half the floor."
+},
+{
+"id": "4f65be55-d8c3-4dd4-a65b-f6ec52681f12",
+"t": "An ascription fast path: this is #2681, measured above."
+},
+{
+"id": "754a1662-a12a-4f7b-8b8d-143ed8241a48",
+"t": "It remembers which values are known to have a type, so the recursive find(rest, ...) re-check is one lookup: the annotated rule becomes linear without changing it (144 to 20.6 ms at 16x16)."
+},
+{
+"id": "8177d8e3-cf2e-4845-981e-21fe92bd5f7e",
+"t": "It is open, on top of #2661."
+},
+{
+"id": "eb46631e-4861-43aa-b63e-5bdf80b3c504",
+"t": "What it does not do is cheapen a value's first push, which it now makes about a quarter dearer by recording it; checking a fresh value without allocating would."
+},
+{
+"id": "bfbbd861-99ac-490f-98c5-8e0cc269407e",
+"t": "A cheaper Id.mk, without Uuidm.v4's byte copy under js_of_ocaml: about a fifth of all time."
+},
+{
+"id": "c44712f1-b370-4003-bd4d-9affb15ff925",
+"t": "Cut the per-step pipeline when nothing uses it: the state merge, reuse check and probe sampling run on every step even with no probes and no reuse (8.1%, 8.0% and 6.8% inclusive in the walk's profile)."
+},
+{
+"id": "1ebe4adc-c23b-4cfc-a286-d651efe7ee4c",
+"t": "Fix 2 already brings the shipped rule onto the unannotated one, on its branch."
+},
+{
+"id": "3295f879-c22d-4017-81a7-228431c6540f",
+"t": "Fix 1 would take the floor to perhaps a third of today's, and with it the first-push cost #2681 adds; fix 4 is what would make a linear walk cheaper."
+},
+{
+"id": "5eb4912a-2108-4050-be92-7ba2d35cb0b7",
+"t": "None of them makes Hazel's walk cost what JS's does (under 1 µs); a rule's design still decides whether the call depends on the map's size."
+},
+{
+"id": "bf43c792-8d56-494c-934d-658cd60e24b9",
+"t": "Matthew: Let's use it to help me really review our JS library for Hazel, and how well it integrates when required or wanted."
+},
+{
+"id": "34032edc-9cb5-4b86-8c5f-8c16f5146d53",
+"t": "This report leans on the library (#2711, and #2719 for the frame) in four ways."
+},
+{
+"id": "1afa0859-fb57-4046-a5bb-44535aeba8b8",
+"t": "Here is each, what worked, and what was rough."
+},
+{
+"id": "f7451ecd-1f73-49d6-b077-da2b9f9cc903",
+"t": "The rough parts are tickets now."
+},
+{
+"id": "6da07880-7de7-4803-aae3-b0763a89cf36",
+"t": "use"
+},
+{
+"id": "07f68923-c618-42cf-98de-e8be1c4c45c3",
+"t": "how"
+},
+{
+"id": "97cdd83f-83cb-4d44-9154-1eefc42f878e",
+"t": "what worked"
+},
+{
+"id": "d59d2abb-9758-4d90-8536-920f43482549",
+"t": "what was rough"
+},
+{
+"id": "611d32ea-9501-4867-973c-5d29dbba5345",
+"t": "ticket"
+},
+{
+"id": "7c738447-05dc-4447-b266-9a4bdd5a7791",
+"t": "timing every rule (node)"
+},
+{
+"id": "5d8ffcc7-ecb7-4ca8-94c5-26e490a39d1d",
+"t": "Hazel.run(text) on hazel-lib.js, then the function it gives back called from JS (drivers/r25.mjs)"
+},
+{
+"id": "c391de66-bc7e-471c-ab41-4575d7d19100",
+"t": "One script, no build: GitHub's Deploy build of any branch is a library to time (the four trial builds here)."
+},
+{
+"id": "304e6f14-0693-47ca-923b-ef99feb6c21e",
+"t": "A Hazel function comes back as a JS function; records, lists, strings and constructors convert both ways."
+},
+{
+"id": "6a06e45d-0dd9-4fca-8392-476514687370",
+"t": "Every call converts its argument to syntax with fresh ids and re-steps it (the floor, 31 µs a cell)."
+},
+{
+"id": "dd91008c-c0df-4dff-8160-cb337e43c12e",
+"t": "No way to keep a Hazel value across calls except a closure (held)."
+},
+{
+"id": "91213e42-49e1-4b1c-9b77-83a781b174f5",
+"t": "No step count, so per-step costs are inferred from times."
+},
+{
+"id": "3e784504-ee93-4b0d-88db-f940f37fd77a",
+"t": "^ticket(539)"
+},
+{
+"id": "0f358ce3-b88e-4f08-9d5b-2327869164f6",
+"t": "the game's rules"
+},
+{
+"id": "133640b6-2d5e-4488-a62d-1d1788b2f780",
+"t": "Hazel.runProgram({preamble, modules, tail}), a function per room (25-scripting.js)"
+},
+{
+"id": "0ab21f8d-1d58-4b3e-8049-22bf86e78b61",
+"t": "Named modules with their own errors; the game plays the same with 🧩 on (^ticket(531)'s checks)."
+},
+{
+"id": "1871016b-b584-468c-8b1e-15cbf8d065a4",
+"t": "Compiling the rules costs 0.8 s before the PRs (0.4 s after, above), first event or load."
+},
+{
+"id": "b157e490-6295-46fa-8614-319cc844d858",
+"t": "Handlers pay the boundary on all of Globals."
+},
+{
+"id": "5d6a1c47-2dc8-4dce-add3-296fa7c8e80b",
+"t": "^ticket(540)"
+},
+{
+"id": "c21a4f1c-9976-4f1a-9ff8-5837b79473a2",
+"t": "the tiles under each listing"
+},
+{
+"id": "15cc5d5c-4709-4c8d-b965-ccea1d749aea",
+"t": "the embed frame, index.html#embed, protocol 1: set a program, get ready, size, status"
+},
+{
+"id": "66ab070d-146f-4be0-84e7-632496235495",
+"t": "The protocol is small and did what it says: ready, then the program drawn with statics and Hazel's marks, its height and its verdict back."
+},
+{
+"id": "0532b219-f6b5-43b7-bafe-f949a5c9ddd2",
+"t": "The cell is a static view: no caret, no selection, so the tile shapes never show (Matthew: They don't show up during selection)."
+},
+{
+"id": "755baee9-8604-44fd-97f5-c9f866928125",
+"t": "A whole Hazel app per frame."
+},
+{
+"id": "dc7fd7b8-fc7d-45b0-8d04-46fdbf576c8a",
+"t": "It draws, sizes and reports only while it can render: a hidden or background page gets height 0 and no status."
+},
+{
+"id": "dda59fc8-b8e7-437c-8eb0-15c91ddf2d6f",
+"t": "It takes programs only from origins compiled into it (matthewhammer.org, localhost)."
+},
+{
+"id": "b1cb66bb-8ffa-4c4b-a3ff-8e10355d7622",
+"t": "^ticket(538)"
+},
+{
+"id": "ee6dac8d-b337-4de3-80f8-ceebf9246d27",
+"t": "the run boxes"
+},
+{
+"id": "85da589a-6d16-427f-8c37-cee3e0c138f4",
+"t": "hazel-lib.js as a plain script from hazel.org, Hazel.run on the first click"
+},
+{
+"id": "45276136-1e57-4582-8afd-607ef0d133d6",
+"t": "A page runs a listing in the reader's browser in a few lines: the value back, in Hazel's notation, and its time (neighbours only, 8x8: GoSquare(4, 4, \"W\", Done), about 3 ms after a 0.1 s compile)."
+},
+{
+"id": "0b1bbc5f-b9c2-4402-a0ef-e1bfeef68f9e",
+"t": "2.8 MB to load; the build to load is a branch's folder on hazel.org, which moves when the branch is pushed; nothing in the library says which version or protocol it is."
+},
+{
+"id": "517561df-7b2b-4ba3-becf-242b2957f072",
+"t": "^ticket(537)"
+},
+{
+"id": "e3ca32fe-f91a-4fc0-a8a4-aafbf4aa5018",
+"t": "What the library could add, in order of what this report needed most:"
+},
+{
+"id": "16d451b1-b944-45d2-ac21-ba3cdb2e2ed8",
+"t": "A selectable read-only view: the embed's cell with a caret and selection but no edits, so the tiles show."
+},
+{
+"id": "fbac6333-4aca-4667-8e96-ce1bb5495f95",
+"t": "Hazel has one already (CodeSelectable, used for results); a branch wiring it into the embed is being built (embed-selectable, ^ticket(538))."
+},
+{
+"id": "8da41cab-9088-4997-963b-ba951814d4f1",
+"t": "Calls that do not convert what they were given before: final values from of_js, or a handle to a value already in Hazel, so a rule called per event pays for what changed, not for the world (^ticket(539))."
+},
+{
+"id": "34102cd1-0df0-46be-8ef5-fb6b7e82487f",
+"t": "A view mounted in the page, not a frame (Hazel.mountEditor, #2711's planned next feature): one app for every listing on a page, drawn where the page is, off screen or not."
+},
+{
+"id": "0287872a-571c-4a7c-b6f3-4575ce9b8e11",
+"t": "Counts as well as times: evaluation steps and conversions per call, so a report can say what a call did, not only how long it took."
+},
+{
+"id": "8da1f243-640e-41ed-a53b-d9b56d78d193",
+"t": "A version a page can ask for: the library's build and the embed's protocol, from the library itself, and a stable URL per release, so a page does not follow a branch."
+},
+{
+"id": "8ccbd636-afa0-4445-8ea4-8c7802f5b7d9",
+"t": "Asymptotic analysis of every event handler in the game's Hazel rules (matthewhammer/kids-choice-games#2, ^ticket(531)), against a world (the game's JSON world data) of size N."
+},
+{
+"id": "13f17c83-96b1-4e49-80ea-53aff28cb60f",
+"t": "Matthew: Each one should be O(1) or at the worst, O(log N), for a world (json data file) of size N."
+},
+{
+"id": "01eb4285-0cc3-4a1e-b251-2e144c09f801",
+"t": "For each room's on_event and each event it takes: its cost in N, counting the call boundary (today every call converts and checks all of Globals, so even a handler that does nothing is O(N)), and a version meeting the bound."
+},
+{
+"id": "7d408185-936b-4adf-8fe4-033779895730",
+"t": "Known so far: World's Way is O(N) in the cells (the find walk; quadratic with its annotation before #2681) and O(1) given only the neighbours (neighbours only); the Square's levers are O(doors), quadratic through the annotated find and doors; the Castle's FallPit and WayOut are O(rooms) through index_of and nth."
+},
+{
+"id": "82779542-3213-4db2-b21e-023b8ff875ce",
+"t": "The boundary itself is the first thing to take out of N: pass each handler only what it reads, or hold the world in Hazel once and pass only what changes, as held does, with lookups that are not walks."
+},
+{
+"id": "9318e561-9f87-4188-83f8-ca12ee3b6ad3",
+"t": "Change the World and Square rules on matthewhammer/kids-choice-games#2: no annotations on recursive helpers, and neighbours only in World's Globals; re-time the game's moves at 16x16."
+},
+{
+"id": "f65db94f-b4c6-4895-a2b1-507205c8ff28",
+"t": "Land #2661 and #2681 in dev, then rebase #2711 and #2719 on it: the game gets the linear rule without changing its rules."
+},
+{
+"id": "dee60cf9-6b46-4fff-bdb6-9cca6e8f49b7",
+"t": "(Measured here on trial/r25-2681.)"
+},
+{
+"id": "9842a219-cffe-4099-b904-070fe5c8992f",
+"t": "The depth-1 limit is proposed on #2681 (the proposal, with these numbers); if taken, its two commits go onto #2681's branch."
+},
+{
+"id": "3eb2ce60-b850-4cd9-9d33-d0209cbc1ff4",
+"t": "Prototype of_js producing final values, and time the identity rule's floor."
+},
+{
+"id": "7a3510d5-5675-4c0d-a065-95c99b403cea",
+"t": "Pin the noise floor: two rounds give a spread under 18% for nine in ten of the times; five would say more."
+},
+{
+"id": "551c724e-e68a-4fd4-a95f-8be123171289",
+"t": "Measure the compile's halving PR by PR (#2603, #2651, #2608)."
+},
+{
+"id": "478af830-4bbb-4233-bedd-ffc96f896d02",
+"t": "Node v22.23.2 on the Ubuntu laptop (Intel i7), one process at a time."
+},
+{
+"id": "2155a002-9734-47f1-a8b6-fc3d71cf747e",
+"t": "The library is hazel-lib.js from #2719 at 0d66c36618: the minified build for every time, the dev build hazelLib.bc.js for named profiles (3 s each)."
+},
+{
+"id": "8de7aa8e-5d71-4a75-92ba-ed6a405863bb",
+"t": "The rules are the game's at 2ebda59ab4."
+},
+{
+"id": "53c349f5-67ac-48bc-b7a7-90d640cdef77",
+"t": "Each time is one p50 over 20-60 reps after warm-up; for that first run the noise floor was not measured, so treat differences under about 10% as noise (the reruns below give it: under 18% for nine in ten times)."
+},
+{
+"id": "74faab45-88ec-407c-b4b2-4b57b6bc0814",
+"t": "The target cell is mid-map, at (n/2-1, n/2), moving east; every variant's result was checked against the game's World handler."
+},
+{
+"id": "825caa2e-8a18-4d46-b540-49f4fae373a4",
+"t": "The library exposes no step count, so per-step costs are inferred from timings."
+},
+{
+"id": "f8d61bd9-cb63-4676-a9c2-1f32d0151f16",
+"t": "The drivers are in drivers/ (r25.mjs for the sizes, steps.mjs, profheld.mjs, and the earlier prof.mjs and prof_noann.mjs; they read the game and library from local checkouts); the data is in data/, and the profiles, too big to keep, are summarized in data/profiles.json."
+},
+{
+"id": "dcefd031-1a74-47ac-8fd7-9b0ae687108e",
+"t": "Before and after the PRs: drivers/prs.sh runs r25.mjs on GitHub's Deploy builds of three branches (hazelgrove/build, <branch>/hazel-lib.js): js-library-embed at 0d66c36618, trial/r25-2681 at 9e461fcc09 and trial/r25-all-perf at 8756a15dfc, in two rounds with the builds interleaved (before, + #2681, after; then again), one node process at a time, pinned to two threads and niced, as this laptop needs."
+},
+{
+"id": "70f7d8fa-28d3-4415-b0ca-c83d9349dce7",
+"t": "Every time above is the mean of the two rounds; each round is in data/prs/, with each build's compile times."
+},
+{
+"id": "8f6492e8-1d06-4a04-bb18-f91a2552c719",
+"t": "The builds and the 14 PRs are in data/prs.json."
+},
+{
+"id": "5749d0cd-a2f5-4520-a5cf-7fe89f01c4f4",
+"t": "The per-step costs are one round per build (steps.mjs)."
+},
+{
+"id": "2d90f90d-bb0a-472b-bac9-1225317cae90",
+"t": "The figures and the first table use these reruns; the first run is the first draft's, kept as it was."
+},
+{
+"id": "80d94ea4-29a8-4272-ac8f-d6a0035bf815",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "68a60ab9-fce7-4975-98ce-27170be1eaed",
+"t": "The same, with any raw files that survive, is in 025/data/."
+},
+{
+"id": "f9a7d172-5b3e-48b1-8ec0-e9a492599821",
+"t": "Matthew asked for this report to be set beside three lines of work: the semantics of game interfaces, the adventure-game engines Messed Up Dress Up draws on, and Scratch and its kin."
+},
+{
+"id": "e6255d45-e845-4485-806d-1d8ca3d1df46",
+"t": "Each frames the same question this report measures: what an event handler is given, and how its cost grows with the world."
+},
+{
+"id": "0cef0e9a-29c7-4b7d-b1aa-f4e3453b949c",
+"t": "In Languages of Play: Towards Semantic Foundations for Game Interfaces (Chris Martens and Matthew A."
+},
+{
+"id": "1da73e47-d4c1-4e91-a6ee-8eb82377f235",
+"t": "Hammer, 2017), a game's interface is a programming language of player intent."
+},
+{
+"id": "e1ffd120-5fab-4df0-ab74-566b89546e48",
+"t": "Its syntax is the intents the game recognizes."
+},
+{
+"id": "0f5cd9ea-edaa-4024-a214-844f87f57e21",
+"t": "Its operational semantics is the mechanics, as rules for a step from a state and an intent to a new state and a response."
+},
+{
+"id": "f14d29f8-2ba9-4146-b193-2d76720540f6",
+"t": "Its type system is a contextual interface, in which only what makes sense in the current state can be said."
+},
+{
+"id": "ee27ba36-a386-4a75-b47c-73ec60262643",
+"t": "^report(20) sets the paper beside Messed Up Dress Up at length, and the game's page cites it."
+},
+{
+"id": "35174c59-db06-49ce-b1db-b2cd734166ea",
+"t": "The World rule measured here is one such step: on_event : (Globals, Event) -> Cmd takes a state and an intent (Way(\"E\")) to a response (GoSquare(4, 3, \"W\", Done))."
+},
+{
+"id": "d2b248e7-0ff2-463e-ab77-78edcdb7e3f1",
+"t": "The paper's contextual interface has a cost reading that this report adds."
+},
+{
+"id": "3286be5f-0e80-4e47-b72b-f20bbf420046",
+"t": "A step that is given only its context (neighbours only: the squares a move can reach) is both well-scoped in the paper's sense and O(1) in the world."
+},
+{
+"id": "3f792ae9-fc9d-4098-ad16-378a3c82e30b",
+"t": "A step given the whole world, as the library's boundary gives it today, is O(N) before it does anything."
+},
+{
+"id": "49224c82-7d6c-4355-b1c8-676e889089b2",
+"t": "The asymptotic next step (O(1) or O(log N) per handler) amounts to asking that each rule's input be its context, not the world."
+},
+{
+"id": "ad7689bc-caf4-43bd-a2b7-52211fc9074e",
+"t": "Messed Up Dress Up's places, rooms and ways out follow the graphical adventure games of that era:"
+},
+{
+"id": "63b02534-5f64-4f86-90da-cdc82bdbac93",
+"t": "Sierra On-Line's AGI (the Adventure Game Interpreter, from King's Quest, 1984) and its successor SCI (1988);"
+},
+{
+"id": "159ea20c-c468-4658-9c39-9b4d3fc31fd9",
+"t": "Lucasfilm Games' SCUMM (the Script Creation Utility for Maniac Mansion, 1987, later Monkey Island);"
+},
+{
+"id": "6b2a7e56-7f99-4cd2-a9b4-13cd07ff57cd",
+"t": "Gray Design Associates' Hugo's House of Horrors (David P."
+},
+{
+"id": "9bff81d6-52d6-462c-b803-cce5e89abd2f",
+"t": "Gray, 1990) and its sequels."
+},
+{
+"id": "df09c305-c69a-4f06-9348-b63afdccf659",
+"t": "Their worlds were rooms, each with its own scripts: what happens on entering, on a verb used on an object, on walking to an edge."
+},
+{
+"id": "4198b5c2-64de-4f6c-89a9-d4218384ecc3",
+"t": "The scripts were written in small languages run by an interpreter, on PCs thousands of times slower than today's."
+},
+{
+"id": "7ef4f009-67dc-4bf3-81fd-38b265cdba9f",
+"t": "What made that work is the shape this report arrives at."
+},
+{
+"id": "3893e024-39bf-4c85-8593-dfbf1f6b30c1",
+"t": "A handler touched its room's objects and a few numbered flags and variables, and no event scanned the whole world."
+},
+{
+"id": "403194f6-4813-4ab2-a89c-b9e5ed4a4d2e",
+"t": "Dress Up's rules already have the same shape, a module per room with an on_event, but the library's boundary ships the whole world into every call."
+},
+{
+"id": "9ba6d602-5e14-4535-8347-6302ccec5f77",
+"t": "Those engines met the O(1)-per-event goal by construction; Hazel's rules can meet it the same way, by what they are given (neighbours only) or by holding the world once (held) with lookups that are not walks."
+},
+{
+"id": "20952109-e4b3-4333-8958-58e0fe29ad37",
+"t": "Scratch (MIT Media Lab) is built on the same event-handler shape: sprites with scripts that start on an event (\"when this sprite is clicked\", a broadcast message)."
+},
+{
+"id": "2c9d7c71-3c42-4bf4-b5e3-b0b26f870cbf",
+"t": "Its blocks are a structure editor in which a script cannot be malformed, as Hazel's tiles are."
+},
+{
+"id": "a4ead3fd-a058-4758-bac0-a5c9ceae38ee",
+"t": "Its kin take the idea in different directions:"
+},
+{
+"id": "bd1729ae-6299-4e07-bf21-bc7308f7dd2a",
+"t": "Snap! adds first-class procedures."
+},
+{
+"id": "bc3ce577-2a6c-4d0a-bc7a-7a487e1ac054",
+"t": "Alice teaches objects through 3D scenes."
+},
+{
+"id": "c48cfb38-9020-43cd-825a-7fcc337c7ef3",
+"t": "Kodu writes rules as \"when ... do ...\"."
+},
+{
+"id": "4dfe7c2e-ece3-4f13-9693-4cc8900ec91c",
+"t": "Bootstrap has students write a game as pure functions over a world value, one handler per event (a key, a tick), in Racket and in Pyret."
+},
+{
+"id": "1e588353-70d4-4297-aaca-122d21b51d06",
+"t": "That is closest to the rules here: a handler is a function from the world and an event to a new world or a command."
+},
+{
+"id": "2ffb74f5-5b07-47d3-834b-fad3425a2d45",
+"t": "Two differences matter for this report."
+},
+{
+"id": "9e22541c-817e-43d8-a2fc-8f65be42d537",
+"t": "First, Hazel's rules are typed and stay meaningful while half-written (holes), with the game's own controls inside them as livelits."
+},
+{
+"id": "7c7df578-d648-49be-a06f-304af4055ec9",
+"t": "Second, the cost question is the same one: Bootstrap's handlers are given the whole world value, as Dress Up's are here, and what a handler is given decides whether it grows with the world."
+},
+{
+"id": "d2770ab6-059b-4a98-9af9-309e035f4b02",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "995892c5-4875-44ca-981f-f84477a4a21d",
+"t": "In the same line of work (Hazel as a JavaScript library, and game scripts in it), after this report: ^report(27), ^report(28), ^report(29), ^report(30) and ^report(32)."
+},
+{
+"id": "71bf0789-9338-4a6d-8f5e-5e987cacdb43",
+"t": "The library became the hazeljs package on npm, with hazel-jit inside it (^report(63), ^report(67)); Gnome world became the larger Hazlet, its rules and then its drawing in Hazel (^report(64), ^report(70), ^report(75))."
+},
+{
+"id": "61928a19-aa5f-4128-b345-da505e205ffb",
+"t": "Where the work goes on: the rest of Gnome world’s JavaScript into Hazel, toward a livelit of the whole game (^report(77)), with Hazel calling the page’s own objects (^report(78))."
+},
+{
+"id": "c6e03ac8-f1a4-4e8d-ba23-9b346ce3ba22",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

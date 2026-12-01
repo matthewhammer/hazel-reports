@@ -16,8 +16,16 @@
 "t": "With the field cells Hazel already has, which write a page’s objects in place, it leaves 95.4% of the game’s own JavaScript still to port needing nothing Hazel lacks, and all of the drawing and the update."
 },
 {
-"id": "f51e4a40-88a0-44cd-a76e-e5a9c97d80fd",
-"t": "Gnome world’s birds drawn by it match the JavaScript in every pixel, at about 1.15 times the buffer’s time; the gap is Hazel building colour text, 30 times slower than JavaScript, because the jit calls string_of_int through a table and checks every Int sum for overflow."
+"id": "777a1cac-4921-46df-b14f-cff2d8f2c23e",
+"t": "Gnome world’s birds drawn by it match the JavaScript in every pixel."
+},
+{
+"id": "bb86f3b9-ada6-4a8f-afcb-371d8e5d1e3b",
+"t": "Building each colour’s text at every write, they took about 1.17 times the buffer’s time; with the text taken from the page’s table, as the buffer’s replay does, 0.94 times: direct calls slightly faster than the buffer."
+},
+{
+"id": "d2bd5b11-14d1-4247-a597-8d54ae4462ce",
+"t": "What is left beyond it, callbacks into Hazel, works today with a one-line adapter in the page."
 },
 {
 "id": "1f9cb535-ff20-4848-96dc-6fe291370203",
@@ -48,8 +56,8 @@
 "t": "Measured on the birds: every pixel the same; the times, and a getter on every write."
 },
 {
-"id": "fadbc8b6-d61c-4d2f-ac61-6a6616542882",
-"t": "The gap left: colour text, and the jit’s builtins and Int sums."
+"id": "f43bf791-3199-491f-8c7a-4fec10256e99",
+"t": "The gap, and closing it: a new string for every colour; the page’s table closes it."
 },
 {
 "id": "0d9e1a98-4d60-496c-b60b-221546e43830",
@@ -432,12 +440,52 @@
 "t": "The clock and the dice can be called (performance.now, Math.random) or handed in, as the rules take them now; handed in keeps a step repeatable."
 },
 {
+"id": "7b26f757-7f6e-4678-93b9-4931e6f856d1",
+"t": "Why not all of it, by call?"
+},
+{
+"id": "51baa8c7-d12d-4d45-a119-d7f833cebad0",
+"t": "Because what is left goes the other way: the browser calling Hazel, later."
+},
+{
+"id": "5fe4dcc8-c050-45c4-8750-3091767ff7b7",
+"t": "(Matthew: “Why can’t we handle 100% of the JS with enough uses of this Call-on-an-Obj feature?”) call lets Hazel call the browser and have its answer now."
+},
+{
+"id": "ba1d5958-8702-42b5-bd78-c5f17f6f3cd9",
+"t": "An event handler, a frame, a timer (addEventListener, requestAnimationFrame, setTimeout) is the browser keeping a function and calling it when the event comes; a result that comes later (IndexedDB, fetch, a file read) is the same, a promise or an onsuccess calling a function when it is done."
+},
+{
+"id": "cbd99e36-4167-4c1e-b79b-ee830ce74d11",
+"t": "An action runs once, in order, and cannot wait."
+},
+{
+"id": "0b571c6a-d751-4cc3-b3ee-df7bb523eb72",
+"t": "What it takes is a Hazel function the browser can call that runs its action, and that works already: handed through call, a compiled Hazel function reaches the page as a JavaScript function; called, it gives its action back, and running that does the update (tested: a counter handed to the page as fun dt -> onTick(c, dt), called back twice, went 0, 0.5, 0.75)."
+},
+{
+"id": "848fbb43-9ea1-4b0d-8a79-5a5976346c31",
+"t": "So one line in the page, e => f(e)(), makes any Hazel function a browser callback; or a builtin, callback(f), would make one Hazel can hand to addEventListener or .then itself."
+},
+{
+"id": "40686cff-86a8-4e9f-86bb-89fe4c356684",
+"t": "With that, nothing in world/app.js is beyond Hazel in kind."
+},
+{
+"id": "0b98c920-39f4-4d01-bc50-a629a96c1e5f",
+"t": "What remains, beyond the porting: what the browser hands back is untyped; a callback runs as an action of its own, after the one running; and Hazel cannot catch an error a host’s method throws."
+},
+{
 "id": "3662e208-4d8b-4f6f-961e-428c7c58102f",
 "t": "Every pixel the same; and, round by round on one runner, the birds by call take 1.07 to 1.16 times the buffer’s time (2.75 to 3.53 ms against 2.51 to 3.12 for 100 birds)."
 },
 {
 "id": "fbf58092-652e-4ce0-bb3b-d011aab6cd69",
 "t": "At first they took about 1.5 times: the jit tested that a field was there by reading it, and a canvas’s fillStyle getter writes the colour out as text."
+},
+{
+"id": "3deb4360-0c02-4ba3-9533-9c7fdbd49ea1",
+"t": "Eleven rounds, the ways in a turning order (run 46688490103), medians: all JavaScript 2.58 ms, the buffer 3.46, call 3.95 (1.17 times the buffer, round by round), and call with each colour’s text from the page’s table 3.26 (0.94 times): section 8."
 },
 {
 "id": "ae3212e2-2138-4036-9025-c4f19a0746ab",
@@ -472,60 +520,132 @@
 "t": "The runner was noisy (all JavaScript 1.98 to 3.45 ms), so the comparison that holds is within a round: call above the buffer in each."
 },
 {
-"id": "40420bf0-4d40-48d1-9d3d-8f8a9cb3eeb5",
-"t": "The rest of the gap is Hazel building each colour’s text: 2,900 colours, about a frame’s, take 0.39 ms in Hazel and 0.014 in JavaScript, about 28 times; the buffer sent numbers and left the text to the page, which keeps a table."
+"id": "5351342f-815c-4c8f-9742-0ea3b79e6289",
+"t": "The gap is a new string for every colour: the birds by call make each colour’s text (\"rgb(122,74,38)\") at every write, about 2,900 a frame, where the buffer’s replay takes the same text from a table it fills once."
 },
 {
-"id": "c0b42007-8f0f-4402-a3ef-050e8701dc62",
-"t": "Taken apart, in Node, with the same loop around each:"
+"id": "d3173b19-dbfa-4b0b-8e83-743fcd4763f1",
+"t": "Given the page’s table through call, the birds by call take 0.94 times the buffer’s time, round by round, every pixel the same; the jit’s own code for the colour is not most of it."
 },
 {
-"id": "3bce2596-4d0d-486d-8b3d-69131d8fa3ef",
-"t": "2,900 times"
+"id": "b131d97e-4e48-4467-bdfd-a2f95ee5547f",
+"t": "100 birds, eleven rounds (run 46688490103)"
+},
+{
+"id": "3c22f6b4-a10c-4487-be64-9e2b675aa3b2",
+"t": "median ms"
+},
+{
+"id": "2c8759eb-352e-4a1f-9536-cd232e49a09b",
+"t": "times the buffer, round by round"
+},
+{
+"id": "20a033e9-aa53-40a2-9ee5-95d38dfb9afe",
+"t": "all JavaScript"
+},
+{
+"id": "ecf3f178-e1f3-4bb7-8c27-ade1e1095513",
+"t": "2.58"
+},
+{
+"id": "d32e824b-f178-4658-a1d5-0d847060b3b7",
+"t": "0.75"
+},
+{
+"id": "3648277a-c971-4355-9172-2f1bd90b5b7e",
+"t": "the buffer and the page’s replay"
+},
+{
+"id": "307dac73-efea-4528-b910-e70e5775bdac",
+"t": "3.46"
+},
+{
+"id": "13b4ef92-69ad-4ee9-801d-c07b10119fc7",
+"t": "1"
+},
+{
+"id": "11e3fc32-a92a-414a-93a8-053d1c1ee99c",
+"t": "call, each colour’s text made by Hazel"
+},
+{
+"id": "66fb5501-28db-4256-bbd6-9709a28e47c5",
+"t": "3.95"
+},
+{
+"id": "6e76aa36-fbb0-4ecf-8177-6d8869a9898a",
+"t": "1.17"
+},
+{
+"id": "5fd91597-8181-4883-b92a-5d565945bdd2",
+"t": "call, each colour’s text from the page’s table (BirdsCallH.hz)"
+},
+{
+"id": "dbe373be-c583-4007-87b0-1cc067546e76",
+"t": "3.26"
+},
+{
+"id": "3bfb3afd-d0fb-4187-bb6e-02381f01270f",
+"t": "0.94"
+},
+{
+"id": "b7f71454-904f-4a2d-b896-275ad61c1946",
+"t": "The colour itself, made 2,900 times by the jit’s code, run on its own runtime, and by hand-edited copies of that code (Node):"
+},
+{
+"id": "95bbf7a1-02fb-42b0-8873-b7e7de38b12a",
+"t": "2,900 colours’ text"
 },
 {
 "id": "03c556db-3c1c-4f3f-934f-3b5e32d7f967",
 "t": "ms"
 },
 {
-"id": "8fb980ff-00c4-4c95-bdaf-a63478454617",
-"t": "the loop alone"
+"id": "ecdff18c-ad81-49e6-bdaa-8cdd4b9ab416",
+"t": "the jit’s code, as it is"
 },
 {
-"id": "9d5a4dca-b4fb-462a-850c-3aa6f6ec971c",
-"t": "0.017"
+"id": "a9c45a73-6f84-4e64-8a1d-b547c1197eb4",
+"t": "0.225"
 },
 {
-"id": "c2dcf1df-a511-428b-ac6b-b168f564016d",
-"t": "the Int sums only (k / 65536, k / 256 - (k / 65536) * 256, …)"
+"id": "8a15b672-6ee7-4b49-9a44-a5249bedb8ed",
+"t": "… its builtins called as JavaScript’s own (String, not $R.b[\"string_of_int\"])"
 },
 {
-"id": "37280f85-4657-4d64-8eb4-cdce6c4f98bb",
-"t": "0.116"
+"id": "4408a1a4-4d1b-4446-bd41-9419f8e93c6b",
+"t": "0.189"
 },
 {
-"id": "e426ec73-1b6b-4e21-81bd-2b1f3fe9b726",
-"t": "the text only (\"rgb(\" ++ string_of_int(7) ++ …)"
+"id": "094507ff-95ae-4d35-9fee-dd0a46dee513",
+"t": "… its Int sums written plainly, not $R.idiv, $R.imul, $R.isub"
 },
 {
-"id": "aff3a36b-5524-408f-9836-a8e56e45ee75",
-"t": "0.235"
+"id": "8f758538-bcac-4ea8-b24a-2ae142e1cef4",
+"t": "0.195"
 },
 {
-"id": "39981d49-3ecd-4188-9ce1-0203dd2fd13f",
-"t": "the whole colour (rgbS)"
+"id": "8eee7428-9b07-4e1c-a6c0-231e95171027",
+"t": "… without the step counted at the function’s start"
 },
 {
-"id": "dfd0a3ee-5a03-473d-b9a0-c5222b35d910",
-"t": "0.387"
+"id": "b9ccae12-73c4-419a-b8a3-95e2c7557b41",
+"t": "0.188"
 },
 {
-"id": "fc411db9-e3fd-4680-90e4-a67122897313",
-"t": "JavaScript’s template, for comparison; with the replay’s table"
+"id": "051ce2c6-0d1e-4014-be8a-fe94970fa4e2",
+"t": "… all three"
 },
 {
-"id": "f4605b3d-3c18-4597-b5a6-a5f8c579f050",
-"t": "0.014; 0.018"
+"id": "798dd781-9adb-4a9a-a860-1baaa0be42c1",
+"t": "0.160"
+},
+{
+"id": "1f36a1f1-60f4-44ad-9bc2-844f7e6374c3",
+"t": "a JavaScript template string"
+},
+{
+"id": "9270e5b7-9708-4b80-98ba-0e4801d63700",
+"t": "0.138"
 },
 {
 "id": "68a47a72-a017-4819-bc8c-9a885abf058e",
@@ -536,24 +656,28 @@
 "t": "The jit’s JavaScript:"
 },
 {
-"id": "0bd4428a-0547-4208-a62c-73a92f2073c9",
-"t": "Two things in it cost: the builtins go through a table (($R.b[\"string_of_int\"])(…), $R.b[\"int_of_float\"]), and each Int sum is a runtime call ($R.idiv, $R.imul, $R.isub) that checks for a result past 253, since Hazel’s Int is 64 bits and turns into a BigInt there."
+"id": "76719d7e-8113-42a1-9bd5-0a21ca186930",
+"t": "So Hazel’s colour is about 1.6 times JavaScript’s own, and the three edits to the jit’s code would take it to 1.16 times: about 0.06 ms a frame of the birds’ gap of about 0.5."
 },
 {
-"id": "ebd5925f-7e78-4c48-824f-c93002a2b95c",
-"t": "Ways to close it, none made yet:"
+"id": "48f6d886-9454-4359-9803-a7c2da9f3e92",
+"t": "The rest is that the text is made at all: JavaScript making it would pay 0.14 ms a frame too, and the canvas reads each new text again."
 },
 {
-"id": "d6bad29c-9743-4e43-9631-4c421f52812f",
-"t": "The known builtins compiled as JavaScript’s own: string_of_int as String(n), float_min as Math.min, written inline, not looked up (^report(75)’s first next step, met again)."
+"id": "c4a87f79-648a-40b2-9488-291cb45100af",
+"t": "(A first measurement said 30 times; its loops were not alike, and JavaScript’s, its strings only measured, likely never made them."
 },
 {
-"id": "c4848bd1-c0c3-4e7f-a037-64e5895c6f44",
-"t": "Int sums that cannot overflow written plainly: here every operand is under 224; a sum of two such is safe, and the jit could know it from the operands (a colour’s parts, an index)."
+"id": "37b04bc7-36c7-4599-ac57-a89fa05db67a",
+"t": "It is withdrawn.)"
 },
 {
-"id": "664078d8-98df-46ed-9bd8-48c53c4394cb",
-"t": "The colours made once: a bird’s colours depend only on its kind, so their text could be made once per kind, in Hazel, not at every write; a change to the module, not the language."
+"id": "d615e3bb-820c-4377-b80f-4865f61f573f",
+"t": "What closes it, then, is a colour’s text made once: from the page’s table through call, as measured; or by Hazel once for each of a bird’s colours (they depend only on its kind), a change to the module."
+},
+{
+"id": "2d8c834d-b4e7-41e8-a492-2473531a9bd9",
+"t": "The first of the jit’s three edits is made on the trial branch (1b2b4b4513: String and Number written as themselves), a small gain for any program that makes text; the other two are not: an Int sum written plainly is only right where it cannot pass 253, and a function can skip its step only where it calls no other."
 },
 {
 "id": "e76a01fb-b654-4141-bbbb-f919a744baac",
@@ -580,8 +704,12 @@
 "t": "For Html.App’s canvas (^report(77)) the buffer may still be the right shape for the view, and call the way to everything else; a question for the design, Cyrus’s."
 },
 {
-"id": "7b05e2d9-8439-4d17-a421-c04088b110b2",
-"t": "Callbacks and results that come later: an event handler or a timer calling Hazel, an IndexedDB read finishing; in the app, subscriptions and commands. call does not give them."
+"id": "6a7c92ef-b61a-4454-aae7-d6cd4597c6ef",
+"t": "Callbacks and results that come later: they work today with one line in the page (section 6); a callback builtin would let Hazel hand a function to the browser itself."
+},
+{
+"id": "2992508b-1bdd-42fc-a352-5c892dff5d27",
+"t": "In the app they are subscriptions and commands."
 },
 {
 "id": "bfbcac6f-e624-4165-b330-d45573aa8d99",

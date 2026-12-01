@@ -1,0 +1,1178 @@
+[
+{
+"id": "cc33851c-d19d-4585-a0d9-b563159bf0e3",
+"t": "A design note for dev."
+},
+{
+"id": "c76fce3a-2931-4a9f-b42d-d9571c5b3e55",
+"t": "Closed, first-order values (numbers, strings, booleans, lists, tuples, constructors) pay for the generality of open terms wherever they go: ids on every node, environments substituted into them, a hash of every node to share them."
+},
+{
+"id": "985e921c-8044-42c0-8165-80dd7d2fd260",
+"t": "Matthew, 2026-11-08: \"let's try to do something systematic for dev that solves this, at the cost of another representation form for first-order data, and no closures\", and then: \"I'm imagining a special case of Value (or whatever it is called in the core language) def that's especially efficient to serialize for first-order data.\""
+},
+{
+"id": "beb46840-190a-481b-8cf3-437ef239d2cc",
+"t": "And: \"Fumola is more efficient than Hazel for these values, and we should try to experiment with these other, more efficient design ideas and submit a plan to the group based on what we find.\""
+},
+{
+"id": "f5b2c195-d499-44f3-be62-815b45c94392",
+"t": "This note proposes that value form, how it is made and sent, and the experiments to run first; the plan for the group comes from what they find."
+},
+{
+"id": "9f7129bd-9579-44f8-97d0-c6021cfdd2f9",
+"t": "The goal: a 60 fps floor for small edits; on the Witch slide a step now shows in 19 to 24 ms, its run compiled, and the probes wait 1.4 to 2.0 s for the worker."
+},
+{
+"id": "1fee932b-3ac4-4f5e-90ce-7df1c717b1f2",
+"t": "Why: the same cost, found again and again; last on the Witch slide, where one module written out in a probe's environment was 3.8 MB of a 5.4 MB answer."
+},
+{
+"id": "f28345bd-056f-40e3-ad6f-9bdb10fd1862",
+"t": "The form: a Data term, a value made only by the evaluator, with no ids, holes, closures or environments inside it."
+},
+{
+"id": "eb776aef-c04a-4add-8011-1c57f267be05",
+"t": "Beside Fumola's Value: Fumola keeps values apart from terms, and its first-order cases serialize as they are; the cases here are those, inside Hazel's terms."
+},
+{
+"id": "eae7965d-19b2-42a0-9a82-9e82c04a9c83",
+"t": "Why it is cheap to send: no ids, no sharing to find, numbers packed; or not encoded at all, as plain JS values over the browser's own copy."
+},
+{
+"id": "8cc413c1-cb07-4fdc-974d-4b0175ceb586",
+"t": "Which code made a value: kept beside it, keyed by the code's id, as probe samples already are, and as Fumola's graph keeps it; never in the value."
+},
+{
+"id": "6422ebaf-ba10-45af-82c4-6d88340cb564",
+"t": "When a value becomes data: first where values leave the evaluator, then in the evaluator itself."
+},
+{
+"id": "29e74b38-bdac-4d63-87ae-88bd1fb9c959",
+"t": "Where it pays, in order: probe samples, the worker's messages, livelit models, hazel-jit, the evaluator."
+},
+{
+"id": "9e13fb1b-fa88-4887-b91c-f905449fcd31",
+"t": "What it costs: a second form wherever values are read, and the same answers both ways."
+},
+{
+"id": "203bf70c-7d77-4a12-b577-735d346630ac",
+"t": "What it is not: no sharing, no closures, no holes, no types inside."
+},
+{
+"id": "47a56873-b152-46e4-a061-e2a0a65b1194",
+"t": "The experiments: the same values as Hazel's terms, as data, and as Fumola's values, sent, built and read; measured before anything is proposed."
+},
+{
+"id": "0556f128-7286-4dab-ab13-8b7721c84d74",
+"t": "Experiment 1: sending the Witch's picture: as data, 3.0 times smaller and 2.5 to 4.3 times quicker to send than as terms; as JS values or JSON, quicker still once made; Fumola's side beside it; and treemaps of where the bytes are."
+},
+{
+"id": "62e013f4-2f96-4ace-8f71-fe5b0d3b4ec8",
+"t": "Experiments 3, 4 and 5: a run mints about 189,922 ids, 0.2 to 0.3% of the evaluator's time to mint; printing the picture is 50 to 54 times quicker as data; into JS, about the same either way; Fumola's door into JS is slower than either."
+},
+{
+"id": "34531b81-3508-4926-926f-6ab9bd590b02",
+"t": "Experiment 2, a first slice: built node by node, the picture costs about the same as data as it does as terms without ids; an id with its tag, kept in a tree, costs 59 to 91 ns, so a run's ids are 1.0 to 2.5% of the evaluator."
+},
+{
+"id": "11066eb6-7e98-4b4e-b66f-8771b8419a69",
+"t": "Building values as data would save at most a couple of percent: the evaluator's time is its own work, so the run has to be compiled."
+},
+{
+"id": "20363b50-8d31-4695-a8d0-477f20890111",
+"t": "The plan for the group: written from the experiments and from two slices tried on the livelits branch, which took the Witch's worker answer from 590 to 198 KB; a draft of its slices, and questions for Matthew."
+},
+{
+"id": "a937e4e1-18ae-4f12-856c-e40d023f78c8",
+"t": "A slider's step drawn in 16.7 ms, a 60 fps floor for small edits, as a JS app holds."
+},
+{
+"id": "347ebbdb-18e5-4c85-b577-2874afa844c0",
+"t": "On the Witch slide a step now shows in 19 to 24 ms and a drag runs at about 58 frames a second, the slide's run compiled in the page (^report(51)); the probes still wait for the worker's run, whose answer comes 1.4 to 2.0 s after the step."
+},
+{
+"id": "f887e6eb-a764-402e-b76c-3dcae676363f",
+"t": "Matthew, 2026-11-08: \"I'd really like Hazel to have a floor of 60FPS for small edits (sliders changing), just like in JS (but well beyond there, obviously).\""
+},
+{
+"id": "1a88a04d-e971-4fa8-9b12-064492f38725",
+"t": "And: \"And each obstacle is worth studying, and overcoming.\""
+},
+{
+"id": "6fd073c5-6059-4563-a1ba-9aeca3a75b5e",
+"t": "When this note was begun, a small edit on the Witch took 1.3 to 1.7 s, about 80 to 100 times the goal (^report(46), two cuts, and sharing dropped): the worker's evaluator 0.81 to 0.92 s; the page's own work, about 0.4 to 0.8 s, most of it the whole slide's view drawn again, about 117 ms each time and five times an edit; the trip between the worker and the page, 79 to 102 ms."
+},
+{
+"id": "680ef229-32cc-405d-8121-ac0ff4e1fd79",
+"t": "First-order data is one obstacle among these: it is in what the evaluator builds and in what the worker sends, and the trip it shortens is now the probes'."
+},
+{
+"id": "66572eb8-ac5f-4854-a1a8-a3671d4b003c",
+"t": "Hazel holds every value as a term, and a closed, first-order value pays for what a term can be: open, holed, a closure over an environment."
+},
+{
+"id": "eb0bbaff-cd29-4b15-8aee-eda3a474e4be",
+"t": "The cost has come up again and again:"
+},
+{
+"id": "ce307356-cef0-4b6e-95e5-1d190e7ae438",
+"t": "Probe samples."
+},
+{
+"id": "392fc76d-3935-4e0d-b886-1763be02b00b",
+"t": "A sample keeps, beside its value, the bindings its expression names, each value with the environment substituted into it (Sample.Env.elide)."
+},
+{
+"id": "7b4a9d46-1c8f-4b00-8401-98d864f09f3d",
+"t": "On the Witch slide, the ⇓ toggle's probe on the program's last line, a closed, first-order tuple of a few bytes, kept the Drawing module that way: 3.8 MB of the worker's 5.4 MB answer (^report(46), what the answer holds)."
+},
+{
+"id": "11e2e4bb-9c1d-4a82-8bdc-ce4d454a6272",
+"t": "With function-holding values left out, the answer was 0.42 MB, most of it the picture written out again in four samples, each copy fresh (two cuts)."
+},
+{
+"id": "b4d617bb-ac88-41f6-95f4-1f55cf11304e",
+"t": "The trip between the worker and the page."
+},
+{
+"id": "596864a5-c738-434b-bf8e-a744aa4776f6",
+"t": "Encoding a term with every node's ids, then a hash of every node to share what the page held, then decoding it: 70% of a small edit on that slide (the trip), and the sharing cost more than it saved once the answer was small; it is gone from the answers (Matthew: \"drop sharing\")."
+},
+{
+"id": "4a78dc4f-390f-4ec9-ab15-3f5e11f1034d",
+"t": "hazel-jit."
+},
+{
+"id": "dbcefbd2-2c49-458f-a617-3a4d51551405",
+"t": "A compiled view's model goes into JS, and its answer came back as terms: the way back was most of a compiled render, and making ids for it a large part (^report(45))."
+},
+{
+"id": "9f760f39-f38f-4f1d-b186-5ec071520a45",
+"t": "Before that.^ticket(666), how much sharing is lost passing data to and from the worker; ^ticket(681), JS values converted directly at the call boundary; ^ticket(710), lists as trees; ^ticket(513), the sharing itself; and the note in CachedStatics.compute_targets, where samples' environment copies were once about 80% of retained memory."
+},
+{
+"id": "3b6eae07-f23d-4c17-ac3f-1576a882fc27",
+"t": "Dev pays more than the branches measured there."
+},
+{
+"id": "8e9f0b41-e1de-42c2-9740-e446c38b4f60",
+"t": "Its worker's answer is the run's value and final state as they are: not pruned, with the observation trace, and with the whole incremental cache, which goes to the page and comes back with the next request (WorkerServer.Request.value.prev)."
+},
+{
+"id": "10e26f3a-88ba-423c-bbf7-0305fefc4292",
+"t": "A new value form in the core language: Data, a closed, first-order value with nothing inside it but data."
+},
+{
+"id": "f62c1aae-e926-4220-8216-ac1792e2ded7",
+"t": "Dev has no type of values apart from terms: a value is a term that ValueChecker calls a Value."
+},
+{
+"id": "0079fe09-2c66-466b-b615-da74a23260b3",
+"t": "So the special case is a term:"
+},
+{
+"id": "c806cfdd-8847-4115-9e68-0b31782baa11",
+"t": "No source ids."
+},
+{
+"id": "a75873f3-a51f-4ec4-ba66-177bc7e3806b",
+"t": "A value has none: not below the Data node, and not on it, whose tag is one shared, empty tag, not a fresh id per value."
+},
+{
+"id": "18de859c-cbd0-49cf-bdeb-b62057a93900",
+"t": "Which code made a value is kept beside it (below)."
+},
+{
+"id": "aa7f2ec5-e722-4062-bf79-82cf1923469a",
+"t": "(Matthew, 2026-11-08: \"IMO -- Values should not have source ids."
+},
+{
+"id": "7b6cdbbb-7455-433c-9d2b-0e2a4df46a87",
+"t": "That makes very little sense."
+},
+{
+"id": "ec9fccd4-4408-440f-9e55-48046be7da26",
+"t": "That association should be stored elsewhere --- like a global DCG, in the case of Fumola.\")"
+},
+{
+"id": "79e0fb17-e538-40cd-abba-5fe9c1d8c182",
+"t": "Nothing inside but data."
+},
+{
+"id": "7b5cc4fa-ab26-41a9-a9c4-24d16b17e018",
+"t": "No holes, no closures, no environments, no ascriptions."
+},
+{
+"id": "c8ff3c24-22c3-4f1b-9953-9073f8ef4b5a",
+"t": "So it is closed: substitution passes over it without a walk, and a probe sample keeps it as it is."
+},
+{
+"id": "e8003d81-1eef-4cbc-ab78-78c33e263616",
+"t": "Made only by the evaluator."
+},
+{
+"id": "5781f1ba-251b-4417-8db2-04eeb7e3355a",
+"t": "The user's syntax has no way to write it, and the statics never see it in a program; only values are ever data."
+},
+{
+"id": "cf2b994a-622f-41f9-9347-003000356f8f",
+"t": "Types."
+},
+{
+"id": "b7e43244-4249-4757-b135-2626762660fe",
+"t": "A term's constructor carries its type for the statics of results (Constructor(string, option(option(typ))))."
+},
+{
+"id": "d7af7387-cb19-406f-b67e-62e75439f12c",
+"t": "Data does not, below its root: the Data node can carry the value's type once, where the evaluator knows it, and turning data back into a term reads the constructors' types from it."
+},
+{
+"id": "f0fba3af-8970-438d-bd43-55e8e09574b4",
+"t": "Big numbers.Atom.t as dev has it: Int and Nat are big integers, SInt a machine one."
+},
+{
+"id": "6dc54c3d-618f-47ec-8350-5422f8e65e29",
+"t": "Fumola keeps its values apart from its terms, and each first-order case of its Value is plain data that serializes and deserializes as it is."
+},
+{
+"id": "174ad5c8-d704-4f44-9d0b-30c00bc6ff59",
+"t": "The cases proposed here are those cases, inside Hazel's terms."
+},
+{
+"id": "d33afc2f-5814-4b3a-ace0-e5df2f7062b8",
+"t": "(Matthew, 2026-11-08: \"For comparison --- Fumola has a Value type."
+},
+{
+"id": "3527bdf9-2718-44ed-b87c-283b350a043f",
+"t": "Each first-order case of Value (most of them) is simple to serialize and deserialize.\")"
+},
+{
+"id": "36e31be9-b60d-4487-8d3b-7b7d6b4e0c13",
+"t": "Fumola's Value (crates/fumola_semantics/src/lib/value.rs, at cb2bcf5): Null, Bool, Unit, Nat and Int (big), Float, Char, Text, Blob, Array, Tuple, Object, Option, Variant (a name and an optional value); then the cases that are not data: pointers, closed functions, primitive functions, modules, quoted code, actors, Adapton's pointers, times, spaces and histories, thunks."
+},
+{
+"id": "9b09c5f8-77f6-49ef-938b-ef130a7d57f0",
+"t": "Every case derives serde's Serialize and Deserialize; the first-order ones need nothing more, and values come in from JSON as they are (fumola_define_json, #148 in the Fumola repo)."
+},
+{
+"id": "b362221b-4b6a-4288-b6e6-10eaffb38417",
+"t": "No ids in a value."
+},
+{
+"id": "b68fbf66-2943-4f14-82c1-c35bcd1c8781",
+"t": "The program's ids are in its terms, and a value is not a term, so a value carries none: the cost Hazel's terms pay at every node is not there to pay."
+},
+{
+"id": "d33c76dd-afea-4580-abcf-b44eae0a451d",
+"t": "Which code made a value is in the run's graph (below)."
+},
+{
+"id": "374f7d21-ae24-40d3-855d-6140a3838e4a",
+"t": "No sharing written."
+},
+{
+"id": "e789ff90-8e90-491f-872e-2944583727ed",
+"t": "Arrays and tuples are persistent vectors (im-rc), shared by reference in memory and cheap to grow and index; serde writes a shared value where it is met, as a tree."
+},
+{
+"id": "4a5de8a0-2b67-4832-9349-8f2377b9de23",
+"t": "That is what Matthew expects of data here."
+},
+{
+"id": "e6c779d5-b142-455f-ad8c-913fbf626b31",
+"t": "What Hazel's form takes from it."
+},
+{
+"id": "f037f556-d774-4d4f-ab4b-f392eb49d8c3",
+"t": "The same shape: Data's Atom, List, Tuple and Ctor are Fumola's atoms, Array, Tuple and Object, and Variant; no ids; each case encoded as it is; and the same line between data and the rest, closures on the other side."
+},
+{
+"id": "abfb3a43-bc54-49d7-a26c-fa22024040bd",
+"t": "What differs."
+},
+{
+"id": "46e0058a-a3e2-46dc-be10-ea84e5c4c228",
+"t": "In Hazel a value is a term, so that a result can hold holes and be stepped and printed as code."
+},
+{
+"id": "7869df1c-a6a6-44e6-908c-df9416058f27",
+"t": "So Data is a case of the term, made by the evaluator, not a separate type the evaluator returns."
+},
+{
+"id": "4daa6def-58d2-4e59-9c51-e38736cfbb70",
+"t": "A separate value type, as Fumola has, every result a value and terms kept for holes and the stepper, is the larger alternative; it would change the evaluator and the stepper throughout, and is not proposed here."
+},
+{
+"id": "8a7d5300-16b8-4b90-9b1c-34874ff2c0b8",
+"t": "Three things a term costs to encode that data does not: its ids, a search for sharing, and boxed numbers."
+},
+{
+"id": "24075c4b-e4de-463e-afe6-3ce344fbf8be",
+"t": "And data could skip encoding altogether."
+},
+{
+"id": "3b4bd710-fd7d-4b20-96a8-b6d684258562",
+"t": "No ids."
+},
+{
+"id": "e1acd328-e39b-45a8-a209-4a3fe1e58da7",
+"t": "Every term node carries an id tag (IdTagged.IdTag.t): its ids, each a 16-byte UUID, and the secondary runs, incomplete tiles and lexeme the editor keeps for a written term, empty for one the evaluator made, but there."
+},
+{
+"id": "9fd97c02-3afd-49a8-bf0b-8e764f6879a1",
+"t": "A list of 1,000 numbers as terms is about 1,000 cons blocks, 1,000 term records, 1,000 id tags with their id lists and UUIDs; as data, 1,000 cons blocks and the numbers."
+},
+{
+"id": "d22661cd-7410-4a19-825b-6efcade65cbd",
+"t": "No sharing to find.Marshal keeps a table of every block it has written, so that a block met twice is written once; for terms with environments that is needed."
+},
+{
+"id": "c9e565f9-d8c9-4c94-a9a9-4eb7f03c7664",
+"t": "Data is not expected to share (Matthew, 2026-11-08: \"in first order data --- we don't expect any\"), so it can be written as a tree, with no table: Marshal's No_sharing, or an encoder of its own."
+},
+{
+"id": "d7d49f05-9bd4-4d3d-8b51-ace54ebfbe7d",
+"t": "Numbers packed."
+},
+{
+"id": "4a5f9c12-b9b1-4969-9332-14e4b798836c",
+"t": "An encoder of its own can write a list of floats as one array of floats: the Witch's 924 points are 1,848 numbers, about 15 KB as doubles, against about 0.13 MB for the picture as terms (an estimate from ^report(46)'s readings, not measured)."
+},
+{
+"id": "4ea31858-fdb9-4e4a-a838-525d9b576cf2",
+"t": "Or not encoded at all."
+},
+{
+"id": "afc447bf-0aa4-47d5-9571-896bcec90f24",
+"t": "Data turned into plain JS values (arrays, numbers, strings) crosses postMessage by the browser's own structured copy, in native code, with no Marshal in js_of_ocaml on either side."
+},
+{
+"id": "ae176219-7ca5-48e4-8498-d887495cfe86",
+"t": "The browser's copy recurses: it overflowed on deep terms (#2368), so a long list would cross as an array, its depth that of the data's nesting, not its length."
+},
+{
+"id": "12af1a0a-2a88-49b1-b896-582363fcb62c",
+"t": "A message would then be its terms, encoded as now, and beside them the data, as JS values."
+},
+{
+"id": "c4ac6db2-c8df-454e-819c-7b02bcca1fd1",
+"t": "Which of these to build first is a measurement: the first slice times each on the answers it changes."
+},
+{
+"id": "058b5e16-c07e-4ac1-b14c-2c4dae9b4af9",
+"t": "A value carries no source ids; the association between a value and the code that made it is kept elsewhere, keyed by the code's id."
+},
+{
+"id": "9b91b490-4d01-4e03-b51c-2f150e132845",
+"t": "Hazel already keeps most of it that way."
+},
+{
+"id": "5c594fa4-1f60-44c8-bcb4-ba26e8eeeb44",
+"t": "Already beside the value."
+},
+{
+"id": "9a9d804e-6fd5-4c2d-b38b-a5d9ef78ba2a",
+"t": "A probe's samples are keyed by the probed expression's id (Sample.Map: a syntax id to its samples); a test's reports by the test's id (TestMap); the observation trace names the code of each span it opens and closes; a livelit's model is found by the model's id in the samples."
+},
+{
+"id": "b89096d7-434f-4900-98d2-6ea0d3475e66",
+"t": "In Fumola, a global graph."
+},
+{
+"id": "5b12fe70-d503-4c53-8d38-9fda86f0e92c",
+"t": "In Fumola's graphical mode, a run's demanded computation graph names each node by a symbol and a time and records its thunk and the value it holds; asking which code made a value is a question for the graph, not for the value."
+},
+{
+"id": "dd9d9f4b-e0f5-49ce-aedd-57cdf0d30ac5",
+"t": "What reads a value's ids on dev today (added 11-08, 10:27; a read of dev at 782249bbd0, its four key points checked by hand): about 30 places in 8 groups, and none maps a first-order value back to its source."
+},
+{
+"id": "abdd3ff7-72be-46ff-b886-a79092f3dbc7",
+"t": "The run's final value already has none: Evaluator.finish gives every node of it a fresh id (Exp.replace_all_ids)."
+},
+{
+"id": "0e386ea7-3736-43ea-be25-9685e616ddbb",
+"t": "Source ids reach values by copying, not by design: a value built by a rule keeps the annotation of the code it came from, so probe samples and their environments carry source ids, and a looked-up variable's value gets a fresh one (fast_copy(Id.mk()))."
+},
+{
+"id": "9567054b-334c-4ee5-a761-66297805c47c",
+"t": "Works as it is, or better without ids: the evaluator's own reads (the id of the term about to be evaluated: probe targets, reuse checks, the incremental cache; ids on values there are a hazard the code already guards against); ids copied through casts, which nothing reads in the value case; equality and hashing, which ignore ids; the worker, which only carries them; samples matched to projectors, already keyed by the code's id."
+},
+{
+"id": "fd179146-f369-4160-ab67-246f29433a92",
+"t": "Code, not data: the one link from a runtime value back to source, a call-stack frame's function definition, comes from a closure's function, which the data form leaves alone; tests and theorems are keyed by their own term's id."
+},
+{
+"id": "dc6422c9-44fa-4512-ad25-5347d1e16a8b",
+"t": "The real work: two readers that type a sample by running statics on it and looking up the value's own id (DynamicTypInfer.type_of_sample, TableTransforms.get_dynamic_type): they need a typer for data, or a term made from the data with fresh ids."
+},
+{
+"id": "70db286c-cbee-49aa-9da4-5b6aba65a0a7",
+"t": "And printing (every probe chip and result view, through ExpToSegment) and the stepper, which need values as terms with unique ids, not source ids: one conversion from data to a term, shared."
+},
+{
+"id": "0550b288-c8ef-44ef-ae0c-3dba03a98a33",
+"t": "Where the evaluator mints ids for values, the cost a data form removes: the final value re-identified whole; every variable lookup; terms the rules build (a closure, an application, a list's cons and concatenation, a tuple's extension); every x :: xs match on a list literal, for the tail; one ascription per element when a type is pushed through a value; every substituted value in a sample's environment; builtins' results; and the stepper, the whole program at every step."
+},
+{
+"id": "2f3e8f19-303a-4c4c-a235-83032afd4bdf",
+"t": "First where a value leaves the evaluator; then in the evaluator itself."
+},
+{
+"id": "cbe9a7c4-fb5c-462c-8e25-26baa6ad748e",
+"t": "At the edges."
+},
+{
+"id": "68477df0-12a8-4f8b-9b03-b1f67151f12a",
+"t": "A check, Data.of_term : Exp.t => option(Data.t), walks a value and gives up at the first function, closure, hole or open term; Data.to_term makes the term back, with fresh ids, only when something needs a term (a probe's drawer prints a term today)."
+},
+{
+"id": "33c772a3-ed90-47f9-b326-788294885350",
+"t": "Where the statics know the value's type, a first-order type (no arrows, nothing unknown: Typ.has_fun_up_to_aliases and its like) says so before the walk."
+},
+{
+"id": "a108e714-de1b-4d2e-9d3d-a4623615b430",
+"t": "In the evaluator."
+},
+{
+"id": "4d81a1ad-98e2-441e-99e6-76e46f3ab731",
+"t": "A tuple, list or constructor whose parts are all data is made as data, so values stay data as they are built, and are never turned into data at the edges."
+},
+{
+"id": "4c350df9-166d-41ad-8d30-216746c4788a",
+"t": "Then pattern matching, the builtins on lists and numbers, equality and printing read data directly: a match of hd :: tl against Data(List([a, ...rest])) binds hd to a and tl to Data(List(rest))."
+},
+{
+"id": "91a09314-28b3-471e-b682-3aef54f8443b",
+"t": "This is the larger change, and the one that keeps values from ever being terms."
+},
+{
+"id": "8befc00a-0794-4189-81fd-14ce5564d7ac",
+"t": "Probe samples (dev)."
+},
+{
+"id": "2e280cc9-d155-4cb5-9738-7e974196da09",
+"t": "A sample's value, and each binding in its environment, is data, or opaque (a function, or a value holding one), or, only when it is open, a term."
+},
+{
+"id": "073f825d-4a04-4e0c-ac5f-d8b0b54dc63e",
+"t": "The drawer turns data into a term when it draws it, once per sample shown."
+},
+{
+"id": "4ed661df-3c04-41ec-9f11-9f9279e07bf3",
+"t": "This fixes the Witch's case at its root, and every probe on dev with it."
+},
+{
+"id": "ca834637-283a-44ce-8fa3-e4c74a583644",
+"t": "The worker's messages (dev)."
+},
+{
+"id": "09d0daf2-252f-4845-9a65-e3c78847ba07",
+"t": "The program's value, the samples, and the incremental cache's states, in both directions, carry data; measured as bytes and as encode and decode time on each side."
+},
+{
+"id": "e13f663d-d3ec-4575-9dc1-212559e41161",
+"t": "Livelit models (the livelits branches, then dev when they land)."
+},
+{
+"id": "02050821-5179-4f7c-b0e8-bd62e5bf8834",
+"t": "A model is first-order by design, written into the program as a literal: data from the start, and each livelit's samples with it."
+},
+{
+"id": "bc3eb3be-32dc-48bb-9ff0-7d009fc9a2bf",
+"t": "hazel-jit (^report(45))."
+},
+{
+"id": "a36d8dc9-4b90-4075-86c6-1e61731a28df",
+"t": "Data into JS and back, directly: arrays, numbers, strings, with no term made on the way back; ^ticket(681)'s idea, and the diffs of ^ticket(715) on data."
+},
+{
+"id": "dc40057f-f858-4701-8640-abe12d812bbd",
+"t": "^ticket(710)'s lists as trees would be a change to Data.List, not to every term."
+},
+{
+"id": "636fb637-fc72-46ad-b81c-cbd0275aab17",
+"t": "The evaluator (above): values built as data."
+},
+{
+"id": "c902e907-81a6-484e-b8ef-d7f5915b18c8",
+"t": "A second form wherever values are read: the matcher, the builtins, equality (a data value against the same value as a term), printing, ValueChecker, the probes' drawers and their custom renderers (about ten places read sample.value in ProbeProj on dev)."
+},
+{
+"id": "9e10f514-39f2-4761-884c-2f0c83052ee3",
+"t": "The edges come first because they need only of_term and to_term."
+},
+{
+"id": "2d0d1679-13a2-465f-9af7-0c9fe3503a54",
+"t": "The same answers both ways."
+},
+{
+"id": "dd66b5bc-79c2-4cfc-8836-d9424c9cf5c6",
+"t": "Tests: to_term(of_term(v)) equal to v up to ids for every value the test programs make; and every program's results, probes and tests the same with data on and off."
+},
+{
+"id": "4c09f9eb-73ac-441b-b2f0-938f12e7fcae",
+"t": "No sharing."
+},
+{
+"id": "bed4b198-d683-47aa-9e88-1e808c8cea9c",
+"t": "A value held twice is written twice."
+},
+{
+"id": "4eabe1f8-5ef2-4231-857b-d62a4d1b4b29",
+"t": "Matthew does not expect data to share; a message that grows because of it would show in the measurements."
+},
+{
+"id": "54b5b1bc-5ad2-4a66-a984-69e55df627a5",
+"t": "Floats.Atom.t compares floats by their printed form; data keeps that."
+},
+{
+"id": "e3133f56-c602-47f6-b0bd-0277f42c6f0f",
+"t": "Not a change to holes or to open terms: anything that is not closed, first-order data stays a term, and behaves as it does now."
+},
+{
+"id": "95eb93a6-367b-4535-8089-bd07e4065f9b",
+"t": "No closures in data, and no holes; no sharing; no types below the root."
+},
+{
+"id": "468b555f-34b0-48af-9089-d18ceb475afe",
+"t": "Programs, and the editor's terms, are untouched: only values can be data."
+},
+{
+"id": "bf95d66e-fa3e-44a2-bc76-8cebd8f9a0d4",
+"t": "Before a plan goes to the group, the same values measured each way: as Hazel's terms today, as the data form here, and as Fumola's values, which already work this way."
+},
+{
+"id": "b17de6d4-f0f8-45f8-b09f-31b3abb54b96",
+"t": "Where things stand on the Witch slide (^report(46)): with a module kept out of a probe's environment, the trace cleared and the answers unshared, a small edit takes 1.3 to 1.7 s, and the worker's evaluator is 0.81 to 0.92 s of it, 50 to 64%; the trip is 5 to 8% (two cuts, and sharing dropped)."
+},
+{
+"id": "92431794-b51e-440a-97a4-908ec49011dd",
+"t": "So the evaluator, building values as terms, is now the larger cost, and sending them the smaller."
+},
+{
+"id": "1f20808a-32dc-404c-a266-2ff9fba170da",
+"t": "Sending.Done 11-08 (below)."
+},
+{
+"id": "b2949fb8-057a-40d1-b1ff-f215cf82c403",
+"t": "The Witch's picture (133 shapes, 924 points, 046/data/witch/picture.json) and a probe-heavy answer, encoded and decoded: as Hazel's terms by Marshal (today); as data by Marshal with no sharing table; as data packed (numbers in float arrays); as plain JS values by the browser's structured copy; and as Fumola's Value through serde (its JSON door, and a binary form)."
+},
+{
+"id": "46c04796-c757-48e2-9730-e4f67badaa6c",
+"t": "Bytes, and ms each way, in Node and in Firefox."
+},
+{
+"id": "c3b06d1e-5d1d-4219-9968-fa16925ae992",
+"t": "Building.A first slice done 11-08 (below): the picture's nodes built three ways, outside a run, as a ceiling."
+},
+{
+"id": "e7c48758-6a4d-4596-8a70-44c4a939f303",
+"t": "It puts building values as data at a couple of percent of a run at most, so on this evidence a prototype evaluator would cost more than it could save."
+},
+{
+"id": "52c4f931-0c66-4b63-b366-9524fea48e45",
+"t": "The picture built by each evaluator: Hazel's today (terms, a fresh id per node); Hazel's with a prototype of the data form (values built as data); Fumola's."
+},
+{
+"id": "addf02b8-0b49-4d6b-bdc1-facf1292fcae",
+"t": "Time, and blocks allocated."
+},
+{
+"id": "241c9433-373f-4aa2-b7c1-ddc6bda428b8",
+"t": "^report(29) already set the two evaluators side by side on eight small programs: Hazel took half Fumola's steps, and each cost about 20 times as much: 2.6 µs a pass against 0.13 µs a step."
+},
+{
+"id": "2ac89929-3abd-43db-98b1-d9a2c6513e6e",
+"t": "(Corrected 11-08, 08:33: this said about 15 times, from ^report(29)'s series card; its text says about 20.)"
+},
+{
+"id": "901ab39d-6b5f-4a45-848f-ed3935c209f7",
+"t": "Ids.Done 11-08 (below)."
+},
+{
+"id": "c74e581b-dccd-4ef4-8f0a-039d6c4e8c01",
+"t": "How many fresh ids a run makes on the Witch slide, and what making them costs (^report(45) measured one id at a time; in ^report(29)'s profiles, fresh ids were 46% of one program's time); the first count of what reads a value's ids (above)."
+},
+{
+"id": "4c6a8852-7d0b-4c12-8bdf-b8395b8ceb09",
+"t": "Reading.Done 11-08 (below)."
+},
+{
+"id": "192ed5ba-ea5d-43ba-b59d-3dc1994fd4ef",
+"t": "A probe's drawer printing a sample: a term today; data turned into a term; data printed directly."
+},
+{
+"id": "5b407713-89fe-40a1-a949-f36047156971",
+"t": "Into JS.Done 11-08 (below), hazel-jit's trip in and Fumola's through fumola_wasm."
+},
+{
+"id": "493fbdc2-280e-4bf7-b154-fee0dd50cb18",
+"t": "The picture into a compiled view: from Hazel's terms (hazel-jit's trip in, ^report(45)), from data, and from Fumola's values through fumola_wasm."
+},
+{
+"id": "2b3f43a5-4afe-403a-be68-88ba6ca574c8",
+"t": "Where they run: Hazel's in Node on GitHub's machines (the test build is too heavy for the laptop) and in the Firefox check; Fumola's on the laptop, from its own repo (a cold build is about 3 minutes)."
+},
+{
+"id": "0fc58f53-bf1a-4ab3-9696-fd0821489559",
+"t": "Each result goes into this report as it comes, with its commit and run."
+},
+{
+"id": "755f1f56-2ffc-4ccb-a65c-d1488add8446",
+"t": "As data, the Witch's picture is 3.0 times smaller than as Hazel's terms (48.0 KB against 142.2 KB), and its trip by Marshal, encoded and decoded, takes 4.38 to 7.28 ms against 15.0 to 25.7, 2.5 to 4.3 times less."
+},
+{
+"id": "4fdd245b-baba-4272-9f55-1908d0455510",
+"t": "As plain JS values it would cross by the browser's own copy in 0.58 to 1.09 ms, once made JS (0.61 to 0.81 ms), or as JSON in 0.54 to 1.28 ms both ways."
+},
+{
+"id": "d558ae82-d062-4d50-b8ba-a91a791b51ee",
+"t": "Fumola, natively, reads the same picture from JSON into its Value in 1.04 ms."
+},
+{
+"id": "8262856a-c6ba-46f1-a2f6-5408eca7d76d",
+"t": "The Witch's picture, sent as"
+},
+{
+"id": "c44b7508-bf98-4a01-9805-3f4954d10439",
+"t": "KB"
+},
+{
+"id": "8d588737-0d59-4bb6-8a92-874e0f1e1e26",
+"t": "encode, ms"
+},
+{
+"id": "b5ec9df4-d4d7-4311-ab25-a19689b1d6df",
+"t": "decode, ms"
+},
+{
+"id": "8daddabf-bd44-4578-b0aa-6ec2b81d9173",
+"t": "Hazel's term, by Marshal (today)"
+},
+{
+"id": "e506733f-0187-4e85-a661-b39f42099017",
+"t": "142.2"
+},
+{
+"id": "40a0cf0a-a938-415a-aebc-40c8efe2653e",
+"t": "9.67 to 12.0"
+},
+{
+"id": "4ba8db03-61e1-4298-bbcc-5b9a89155f1c",
+"t": "4.00 to 14.3"
+},
+{
+"id": "b7a66ad3-c5e4-4fc7-ae5c-7af6796fbccd",
+"t": "data, by Marshal"
+},
+{
+"id": "62bcb145-642d-4be6-b4a1-764394f83fba",
+"t": "48.0"
+},
+{
+"id": "11a7ac63-365a-4af8-8ba0-ee5a4e1b4f85",
+"t": "3.12 to 5.20"
+},
+{
+"id": "24bd5cff-ba5a-459a-b543-483d7496641b",
+"t": "1.25 to 2.08"
+},
+{
+"id": "112a199f-3738-4737-8bab-0ba61c0b4121",
+"t": "data, by Marshal with no sharing table"
+},
+{
+"id": "f7d89e38-77e8-49ba-8048-eddb8cba0043",
+"t": "62.0"
+},
+{
+"id": "7507396c-8d24-4612-9eee-63f049617f42",
+"t": "1.79 to 3.86"
+},
+{
+"id": "028dfd74-7554-479d-b6bb-d850b089ec98",
+"t": "larger: a string met twice is written twice"
+},
+{
+"id": "06293691-8196-45e7-9e27-3c9f339bf8d4",
+"t": "data made plain JS values, by structuredClone"
+},
+{
+"id": "1558f8e2-bc8c-4d31-8eab-dc909732a6e5",
+"t": "0.61 to 0.81 (made JS) + 0.58 to 1.09 (the copy)"
+},
+{
+"id": "b251cbe4-9bb5-40e0-ba02-14b582029f5f",
+"t": "what postMessage does with JS values"
+},
+{
+"id": "73fc5186-53f2-42a4-b0eb-b23b27120952",
+"t": "data made plain JS values, as JSON"
+},
+{
+"id": "717f161d-2c15-4b49-9ff9-1b4a8b50ec6c",
+"t": "66.3"
+},
+{
+"id": "5820b8d9-bdfe-41d4-998e-ff73cfcb3ae7",
+"t": "0.61 to 0.81 (made JS) + 0.33 to 0.81"
+},
+{
+"id": "2c24dd16-f6d5-4054-9af9-8a600f7e92f5",
+"t": "0.21 to 0.47"
+},
+{
+"id": "38cde0f3-328f-4e3f-9da1-292eec140360",
+"t": "Fumola's Value, from JSON (json_in)"
+},
+{
+"id": "dc66c99f-bb59-4e36-8480-02f03b273f21",
+"t": "44.3"
+},
+{
+"id": "ee23cca5-c28c-4efe-aede-cba7dbccf5ca",
+"t": "1.04"
+},
+{
+"id": "f3810532-c41c-414a-b739-791422c2983a",
+"t": "native, on the laptop"
+},
+{
+"id": "0fbbe945-0845-4c80-b6b1-2c9dbaa71a1a",
+"t": "Fumola's Value, through its serde derive (JSON)"
+},
+{
+"id": "f1de1a65-c4ff-41b3-aac5-41de8036770e",
+"t": "113.8"
+},
+{
+"id": "26a36e3f-d945-4235-8874-bd0d51761b6d",
+"t": "0.27"
+},
+{
+"id": "46cb4926-2e51-4e28-aa40-288e6596cfc1",
+"t": "0.99"
+},
+{
+"id": "cac17c00-9791-46ab-a257-63ff1a48fc21",
+"t": "native, on the laptop; tagged, so wordier"
+},
+{
+"id": "736b097a-faa4-48f1-a50d-fa0fd935a57d",
+"t": "Times in Firefox are ranges over the check's runs (42493347395, 42494174912, 42494936942, 42495801262); Firefox's clock there ticks in whole milliseconds, and each time is the median of five batches of at least 25 ms."
+},
+{
+"id": "2852cd7f-b061-41f4-b504-c5a8771351ab",
+"t": "What was measured."
+},
+{
+"id": "fb8cbda7-cdb1-45fe-9302-1e16e8e69fbb",
+"t": "In the page, from the last answer the worker sent on the Witch slide after a slider's step: the picture, the probe sample with the most nodes as data (5,636), sent each way (DataExperiment, on trial/694-view-jit; 480a30a8dd, run 42493347395, 42494174912, 42494936942, 42495801262)."
+},
+{
+"id": "760d5b64-90c4-45b3-9611-95bd6cda47d5",
+"t": "Every one of the answer's 108 samples converts to data (108): together 275.9 KB as terms, 144.7 KB as data."
+},
+{
+"id": "266d5765-75fd-4055-b378-b33bb10f8e33",
+"t": "No sharing table: larger, not faster."
+},
+{
+"id": "5efbcb4e-7b93-4b83-bd0f-842b959e266c",
+"t": "Data written with Marshal's No_sharing is larger, because a string met twice (a shape's colour, its kind) is then written twice; and it is hardly faster to write."
+},
+{
+"id": "860d580c-131f-4ec5-834d-3e718ab532d3",
+"t": "Data is not expected to share, but its strings do, by accident of the evaluator; an encoder of its own could keep a table of strings alone."
+},
+{
+"id": "cdc7f38c-1baa-495b-9ad4-57ca745c9cd5",
+"t": "Making data from a term."
+},
+{
+"id": "2c9cc822-4120-49f4-acc6-1dd83fca5bf4",
+"t": "The prototype turns a value term into data after the fact, in 0.83 to 2.54 ms for the picture."
+},
+{
+"id": "5cb8b23d-943f-4d6c-b96c-5e90ace625a0",
+"t": "(The first version took 110 ms: it stripped the ascriptions of the whole subterm at every node, so it was quadratic."
+},
+{
+"id": "6fb00200-9ca3-4109-922d-09de453fa95b",
+"t": "Matthew: \"can we fix the quadratic cost?\""
+},
+{
+"id": "77b5c644-dee3-4463-bbcf-85cf1aa8a52f",
+"t": "It peels each node's own now.)"
+},
+{
+"id": "76938454-44b6-4a32-913e-08c2b247a7b9",
+"t": "In the evaluator's form, a value would be made as data and never converted."
+},
+{
+"id": "b154a6aa-673e-4400-b41c-998d20f068c8",
+"t": "Fumola beside it (native, on the laptop, a release build; ^report(29) measured Fumola's wasm at 1.2 to 1.5 times its native time): the picture's JSON is 44.3 KB; read into a Value in 1.04 ms; written through Value's own serde derive in 0.27 ms and read back in 0.99 ms (that form tags every case, so it is wordier than the plain JSON)."
+},
+{
+"id": "cfda30d0-2089-4299-8776-b3e3bf5d249d",
+"t": "Hazel's numbers are Firefox's on GitHub's machines; the two are not the same machine, so read the comparison to within a factor of two or so."
+},
+{
+"id": "f131d710-cf52-4404-9ebc-8f6695ba5316",
+"t": "The picture's bytes as Hazel's terms and as data, drawn as treemaps: each rectangle's area is its bytes, each shape an outer rectangle split into what its bytes are."
+},
+{
+"id": "2e36e6dd-03f2-421f-b1e6-d22c8629a415",
+"t": "Treemaps are Ben Shneiderman's, from the University of Maryland's Human-Computer Interaction Lab (1991), made first to show where a disk's space goes; the layout here is the squarified one of Bruls, Huijsing and van Wijk (2000), which keeps rectangles near square so their sizes compare by eye."
+},
+{
+"id": "0c1e3e22-c86f-4eb7-869e-ed46d305ed50",
+"t": "(Matthew, 2026-11-08: \"I'd really like to see 'tree maps' as figures (2d, not 1d) ... for before and after the first-order representation is applied.\")"
+},
+{
+"id": "025e9a8f-29e2-4cf3-a728-fff3cbcc2851",
+"t": "Treemaps (Ben Shneiderman's, University of Maryland, 1991; the squarified layout of Bruls, Huijsing and van Wijk, 2000): each rectangle's area is its bytes."
+},
+{
+"id": "8400df3e-c934-482f-8a8c-094b2c70fb97",
+"t": "Each outer rectangle is one of the picture's shapes, named where it is large enough, and is split into what its bytes are; each amount a difference of exact Marshal sizes, taken shape by shape as each adds to the shapes before it, so the shapes add up to the whole and what they share (the types every constructor carries, a repeated string) is counted once, on the first shape that uses it (DataExperiment.tree)."
+},
+{
+"id": "63cfad8f-a511-4cfd-9608-52d8f1a7cd61",
+"t": "Firefox on GitHub's machines, run 42495801262 (480a30a8dd)."
+},
+{
+"id": "91502a3d-4327-4c79-a4b1-bbd6c1288ba1",
+"t": "Hover a rectangle for its bytes."
+},
+{
+"id": "df2f648b-5287-4b10-99d5-63f9adb91663",
+"t": "As Hazel's terms, the picture's ids and tags are 55.8 KB of its 142.2 KB (39%); the rest of the terms' structure 38.4 KB; the data's own structure 32.2 KB; and the data itself, its numbers and strings, 15.8 KB, 11% of the whole."
+},
+{
+"id": "85078cd5-f2e7-445e-8766-b99bad347c38",
+"t": "As data, only the last two are left: 48.0 KB."
+},
+{
+"id": "a1e2f02d-d0d5-4786-81be-6772798a6933",
+"t": "Each amount is a difference of two exact sizes: the term against the same term with every id tag one shared tag; that against the data; the data against its numbers and strings alone; each taken for the picture's 133 shapes in turn, as each adds to those before it."
+},
+{
+"id": "822bc00d-24a2-4025-a846-302404999290",
+"t": "The first shape, the frame, carries the types every shape's constructor shares, so it is large as a term and nearly nothing as data."
+},
+{
+"id": "60f698d1-c43e-47bf-9518-c960503df73b",
+"t": "Data pays most at the edges: printing the Witch's picture as data takes 1.83 to 2.03 ms against 91.8 to 110.3 ms as a term, 50 to 54 times less, and sending it 2.5 to 3.9 times less (experiment 1); carrying it into JS takes about the same either way (1.0 to 1.1 times)."
+},
+{
+"id": "f5835fef-3803-49a3-a1c8-412bb46ef33a",
+"t": "Inside the run, minting ids is a small part: a run mints 188,718 to 189,922 ids, 12 to 14 ns each, about 2.2 to 2.6 ms, 0.2 to 0.3% of the evaluator's 0.84 to 1.00 s."
+},
+{
+"id": "09e4fb73-4c46-4002-916c-9d442591d721",
+"t": "(Matthew, 2026-11-08: \"push on this\".)"
+},
+{
+"id": "c302d654-9369-4416-91c2-2749f9e26d45",
+"t": "The same check as experiment 1, on the Witch slide's small edits: the id counts from run 42504537594 (e69234eb95), the times from runs 42536466518, 42537027939 (e1967c3a40), each the median of five batches of at least 300 ms."
+},
+{
+"id": "49d5cfd3-9fb0-4fcc-b353-69c14fa1aca1",
+"t": "(Corrected 11-08, 16:58: this section first gave an id as 157 ns to mint, so minting 3.0 to 3.6% of the evaluator, and the trip into JS as 1.4 times quicker from data."
+},
+{
+"id": "a48c50a0-d4e6-4c28-835e-6b89ab120982",
+"t": "Those were timed in batches of 25 ms, which one garbage collection of the page's heap can fill, and two later runs timed that way disagreed by up to five times (experiment 2)."
+},
+{
+"id": "2b92a6d6-5f4d-408d-a31f-973919c2e997",
+"t": "Timed in batches of at least 300 ms, an id is 12 to 14 ns, minting is 0.2 to 0.3% of the evaluator, and into JS is about the same either way."
+},
+{
+"id": "d6f58aff-1e9f-4b07-a4b6-c8c684443b7e",
+"t": "Printing held: 50 to 54 times quicker as data, 38 before.)"
+},
+{
+"id": "58c6dd95-ddf2-4c00-998e-9bd30646f7e8",
+"t": "Ids (experiment 3).Id.mk writes its running count into every id it makes, so an id minted before a step and one after it tell how many were made in between, with Id.mk untouched (WorkerServer.id_count)."
+},
+{
+"id": "1a62368c-f9ac-4f45-8116-872f4b5a1f55",
+"t": "Each run in the worker mints 188,718 to 189,922, the same number for the same edit every time; the page mints 3,109 to 3,111 for an edit with compiled views on, and up to 37,124 with them off, when the interpreter draws the picture's view anew."
+},
+{
+"id": "60230681-66d2-4d95-8f64-b3b3dfc763d5",
+"t": "One id costs 12 to 14 ns to mint in the page."
+},
+{
+"id": "081a69b9-e812-4ca9-8a0a-d0bb49e61da0",
+"t": "That is minting alone: each id's tag (a record and a list), the terms around it, and the garbage of all of it are not in that number, and with them, kept in a tree, an id costs 59 to 91 ns (experiment 2), a run's ids 1.0 to 2.5% of the evaluator."
+},
+{
+"id": "cea66776-eae3-485c-b840-4bcc0cfd1f78",
+"t": "So taking ids out of values saves a couple of percent of the run; the run's larger costs are the evaluator's own (^report(29): its stages and trampolines, 37% of a loop)."
+},
+{
+"id": "3ea76661-1bb1-4752-b632-fdefea9f957c",
+"t": "Reading (experiment 4)."
+},
+{
+"id": "b350d0bd-b5da-4c82-a22f-c0eddb5d1b1d",
+"t": "The picture printed as a term, as the CLI prints a result and much as a probe's drawer does (ExpToSegment, then Printer), takes 91.8 to 110.3 ms for 51.1 thousand characters; printed as data, 1.83 to 2.03 ms for 48.3 thousand."
+},
+{
+"id": "22add9ab-d9a4-4489-bfbd-5110f20fe3d9",
+"t": "A probe on a value this size costs a frame's budget several times over just to show."
+},
+{
+"id": "a3bea621-add1-437f-83b9-18f36880b646",
+"t": "Into JS (experiment 5). hazel-jit's own conversion of the picture from a term into JS values (HazelJitValue.to_js) takes 0.64 to 0.72 ms; from data, 0.60 to 0.71 ms: about the same. hazel-jit's trip in is already lean; reading past the term's records and tags costs it next to nothing."
+},
+{
+"id": "1a5ac035-d283-49bf-af32-d8fa22e2e393",
+"t": "Fumola's side (11-08, Node on the laptop, three runs): through fumola_wasm's doors the picture goes into an instance in 0.81 to 0.83 ms (fumola_define_json, from its 44.3 KB of JSON) and comes out to JS values in 9.25 to 9.43 ms: 8.23 to 8.39 ms to write it as the tagged JSON the Hazel side decodes, 160.1 KB with a tag on every node (value_to_json, building a serde_json::Value tree, then its text), 0.75 to 0.78 ms for JS to parse that, and 0.27 to 0.28 ms the call costs on a constant."
+},
+{
+"id": "666e8471-0548-4537-9cd4-03f0774c713e",
+"t": "Fumola's values are cheap to hold and natively quick to write (0.27 ms through serde, experiment 1); its door to JS, as built for Hazel, is not."
+},
+{
+"id": "0d79f170-7226-4981-bf1a-c92f7814d6a3",
+"t": "A different machine and engine from Hazel's numbers (Node on the laptop, Firefox on GitHub's), so the comparison is of shape: the door's own text costs more than either of Hazel's trips in."
+},
+{
+"id": "5f1d4c13-e0ff-4fa4-8130-c719bc83296e",
+"t": "The script is 047/data/exp_718_fumola_js.js; Fumola at cb2bcf5."
+},
+{
+"id": "d11abc9d-aa7c-4f86-9284-3bb1f0d2cb1d",
+"t": "Building values as data would save the evaluator a couple of percent at most."
+},
+{
+"id": "a3eab511-9981-4d17-8b85-86f47eea1c49",
+"t": "Built node by node, the Witch's picture takes 0.94 to 1.34 ms as Hazel's terms with a fresh id on every node, 0.30 to 0.34 ms as terms with no id minted, and 0.31 to 1.38 ms as data, about what terms with no ids cost."
+},
+{
+"id": "e5bb2fd2-68b0-4805-96bf-e94d8d4465ae",
+"t": "An id with its tag, kept in a tree, costs 59 to 91 ns a node; a run mints 188,718 to 189,922, so 11 to 17 ms, 1.0 to 2.5% of the evaluator's 0.68 to 1.08 s."
+},
+{
+"id": "f6c028f8-5c5b-4b39-b530-f6462466c5b9",
+"t": "The evaluator's time is its own work, not the values it builds: to reach 60 fps the run itself has to be compiled (^ticket(722))."
+},
+{
+"id": "cac3334b-cf0b-4cdb-888f-d6a14ab3c75c",
+"t": "The same check, on the Witch slide (e1967c3a40; runs 42536466518, 42537027939), each time the median of five batches of at least 300 ms."
+},
+{
+"id": "f05b856a-f2e2-4559-b30d-db69380c5d43",
+"t": "What was built."
+},
+{
+"id": "d031c6d3-5522-4a5e-99b7-56ebd7cddf9b",
+"t": "The picture's 5,636 data nodes, rebuilt from its data three ways (DataExperiment.build_term and build_data): as terms with Exp.fresh at every node, as the evaluator builds a value today; as terms with Exp.temp, the one shared tag, so no id, no tag record and no list of ids; and as data."
+},
+{
+"id": "5b7bcdf5-06ce-47be-96a8-a17bb75c1599",
+"t": "As a term the picture has 10,948 nodes, since a label and a constructor's name are nodes of their own."
+},
+{
+"id": "2100cbb9-3b96-4dfd-836e-9890c7282038",
+"t": "Per term node: 86 to 122 ns with a fresh id, 27 to 31 ns with none, 29 to 126 ns as data."
+},
+{
+"id": "523e77d6-a377-4260-8f05-ef2ce98b0f90",
+"t": "What an id costs."
+},
+{
+"id": "7e78c9bd-93c6-4073-a70c-94f666ebd4de",
+"t": "Minted and dropped in a loop, 12 to 14 ns."
+},
+{
+"id": "a59523fc-9b09-4c06-8e5f-80e14e8c83c8",
+"t": "Kept in a tree with its tag (a 16-character JS string, a record and a one-element list), 59 to 91 ns more per node than a term with no id: what it allocates and keeps."
+},
+{
+"id": "1a8bec7f-e3ab-49f5-a108-30b6a21cb168",
+"t": "The noise."
+},
+{
+"id": "59b92402-a189-4076-98f0-0a211b156339",
+"t": "The data build is the noisiest of the three: its batches ran from 0.17 to 1.93 ms, and the difference between data and terms with no ids is lost in that."
+},
+{
+"id": "91b55cf1-902c-4cc5-ba55-ca040fe53141",
+"t": "Against today's terms, building as data saves at most 11 ms of a run, 1.6% of the evaluator, and in one of the two runs nothing."
+},
+{
+"id": "81dd7e69-61ff-4426-8267-13d0da3b505f",
+"t": "Why even that is high."
+},
+{
+"id": "388dadda-c9ab-47d2-bc76-0bea2dd27fd0",
+"t": "The run mints one id for each term it rebuilds and each environment binding; the numbers above count each as a node built and kept, as the picture's are."
+},
+{
+"id": "e7b23f02-e920-4fe2-8163-f1b2781d7118",
+"t": "Many of a run's terms die young, which costs less."
+},
+{
+"id": "8e772dae-b51d-4315-828f-a8ec63e257db",
+"t": "(Before publishing, 11-08: a first draft of this experiment put the ceiling at 17 to 36% of the evaluator."
+},
+{
+"id": "259661f3-a32d-4441-adad-89bc7daddd61",
+"t": "It was timed in batches of 25 ms, and a second run of the same commit timed terms with no ids as 3 times slower than with fresh ids, which no cost explains: a 25 ms batch is shorter than one garbage collection of the page's heap, so a batch holding one reads several times too slow (runs 42535123022, 42535708383)."
+},
+{
+"id": "645e3a86-a0ca-4e8f-b1b7-f144170a1f90",
+"t": "Experiments 2 to 5 are now timed in batches of at least 300 ms, which spreads a collection over the calls that cause it, and every batch's time is kept."
+},
+{
+"id": "303d8e8f-e823-4434-a0f0-763f862b5cce",
+"t": "Experiment 1's times were taken in 25 ms batches too; over its runs they agreed in direction, and they are next to be timed again.)"
+},
+{
+"id": "59819bde-5ee9-48f6-bc85-690da843e0f7",
+"t": "Written from the experiments, for the group: which form, which edges first, and what each costs and saves, as measured."
+},
+{
+"id": "fc6701b5-61d5-4944-b650-e3f87647bccb",
+"t": "What they say so far (11-08): the data form pays at the edges, 2.5 to 3.9 times quicker to send, 50 to 54 times quicker to print, and needs only one shared conversion back to a term on dev (what reads a value's ids); inside the evaluator, building values as data saves a couple of percent at most, ids and tags and all (experiment 2's first slice), so the 60 fps goal needs the run itself compiled (^ticket(722); ^report(46), compiling the run) or made incremental."
+},
+{
+"id": "0f63f24f-eedf-42e0-833a-01409298e664",
+"t": "The data form is for the edges: what the worker sends, and what the page prints."
+},
+{
+"id": "6a80e353-71ab-40df-90b7-061959c85ee7",
+"t": "At the edges it did what the experiments said, on the livelits branch (trial/694-view-jit, the Witch slide in Firefox, ^report(51), builds 19 and 20)."
+},
+{
+"id": "598f5c29-cfb0-40eb-871c-f139861b8c0c",
+"t": "Weighed by part, the worker's answer was 590 KB, 112 KB of it a final stream the page set aside on arrival, now not sent; the result's first-order sample values, 17 a result, its picture among them, now go as data and are made terms again in the page, and none has come back different."
+},
+{
+"id": "e81a4c06-9b11-4192-a0ad-98d6ace5a426",
+"t": "The answer is 198 KB; the worker's encoding 21 to 29 ms, from 72 to 107; the page's decoding 7 to 8 ms, from 24 to 31."
+},
+{
+"id": "fc944271-b842-4b98-9d32-cc36231c4b50",
+"t": "What is new is the two conversions, as slices 2 and 3 below expect: 29 to 41 ms in the worker making the data, a check of each value's way back included, and 6 to 17 ms in the page making terms again."
+},
+{
+"id": "c2d57f86-51de-40a7-9c42-f15651f1f4eb",
+"t": "Both go when samples are made as data and the page draws data."
+},
+{
+"id": "9b3cc392-dc09-44b7-9744-e6244f489960",
+"t": "The first try, on build 11, made the answer larger (0.89 MB): it rebuilt the samples of the 216 cached states its messages carried, and lost the sharing among them; with no final stream, only the result's own 108 samples are rebuilt."
+},
+{
+"id": "bff81406-251f-4703-a2a6-803fef9e7c36",
+"t": "A draft of the slices:"
+},
+{
+"id": "edc37bba-1494-4f05-b178-830b7674ab1d",
+"t": "Data, of_term and to_term, with the round-trip tests and the list of what reads a value's ids on dev (above), and a Node benchmark on dev: a program whose probes name a module and a list of a thousand records, its worker answer's bytes and its encode and decode time, as terms and as data (each way of sending, above)."
+},
+{
+"id": "f54186f0-5e96-49f4-8e3b-289f54cd9e14",
+"t": "Probe samples as data: the sample's value and environment; the drawer draws data."
+},
+{
+"id": "8f0fe519-d7f5-4379-a069-5d2157329116",
+"t": "Measured with that benchmark and on dev's deploy in Firefox."
+},
+{
+"id": "7f5d1479-1d78-4395-b163-9f86ed084f8e",
+"t": "(Tried at the edges on the livelits branch, above: made data where the answer is sent and terms where it arrives.)"
+},
+{
+"id": "ce14b11b-a045-4bfd-bbf0-281fdfe04d16",
+"t": "The worker's messages: the value and the cache's states, and the way of sending the first slice found fastest."
+},
+{
+"id": "811bf282-b576-4dd7-aca4-968f0d8a6861",
+"t": "(On the branch, results only: a result carries one state, and a stream's many cached states share their samples, which rebuilding them lost.)"
+},
+{
+"id": "2e607741-02d2-47a1-ae98-9c4a15612455",
+"t": "The Data term in the evaluator: values built as data; the matcher, the builtins, equality and printing."
+},
+{
+"id": "8cda9dab-981f-45cc-9c05-5b62343419f2",
+"t": "The livelits branches: models and livelit samples as data, and hazel-jit's trip; measured on the Witch's small edits (1.9 to 2.4 s when this note was begun, two cuts; on the branch now, a step shows in 19 to 24 ms with the run compiled, and the probes' answer is the edge left, ^report(51))."
+},
+{
+"id": "e025d579-e0c0-40da-a362-a49d93688d1f",
+"t": "The name: Data, or something else?"
+},
+{
+"id": "493e6c15-34ff-4cac-b495-d2645b3a97ab",
+"t": "Lists: an OCaml list, cheap to cons; an array, cheap to send and to index; a persistent vector, as Fumola's arrays are; or a level tree, as ^ticket(710) asks?"
+},
+{
+"id": "41b41ba1-0efb-4247-a740-22b2e04d67c5",
+"t": "Is the evaluator's form (slice 4) in scope from the start, or the edges first, as here?"
+},
+{
+"id": "04dcd4ef-ff19-4096-85e5-ac11fcfdb182",
+"t": "And is a separate value type, as Fumola has, worth weighing instead?"
+},
+{
+"id": "db1d68e9-071b-4a84-84b4-001537216c45",
+"t": "Constructors' types: carried once at the root, as here, or not at all, the statics finding them again?"
+},
+{
+"id": "628f7b3a-8f2c-47aa-8249-e75cecf4ffb6",
+"t": "Dev as read: 782249bbd0 (2026-11-06), in a worktree of its own: the expression terms (Grammar.exp_term), Atom.t, ValueChecker, Sample.Env.elide, CachedStatics.compute_targets, WorkerServer's request and answer, and ProbeProj's reads of a sample's value."
+},
+{
+"id": "f670f7de-43d9-4fc6-acc8-668ad120bc82",
+"t": "Fumola as read: cb2bcf5 (2026-10-22), value.rs and fumola_wasm's JSON door."
+},
+{
+"id": "83dee010-327f-474e-a0ff-fef751e78465",
+"t": "The Witch's current numbers (1.3 to 1.7 s an edit) are ^report(46)'s, after the two cuts and the sharing dropped."
+},
+{
+"id": "2889f8e9-4f94-484f-9418-e48f59c0b99a",
+"t": "The other numbers are ^report(46)'s too, measured on the livelits line (trial/694-view-jit) in Firefox on GitHub's machines; none is measured on dev yet."
+},
+{
+"id": "63c1064d-d0e5-4169-8da4-a7c0f80f3aaa",
+"t": "The 15 KB for the Witch's points is arithmetic, not a measurement."
+},
+{
+"id": "178456ab-24cb-4c44-a9ef-2768b9fd378e",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "8eb60670-83cd-4131-a2ca-c406fbd43b5c",
+"t": "The same, with any raw files that survive, is in 047/data/."
+},
+{
+"id": "5e135060-f5f9-46d3-bbaa-42829477c648",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "c7e5850b-09e9-4611-994e-5f465343f21f",
+"t": "In the same line of work (hazel-jit), after this report: ^report(49), ^report(50), ^report(51), ^report(52) and ^report(54)."
+},
+{
+"id": "3d48c778-f995-4e3c-bb34-a1aae6885af2",
+"t": "hazel-jit is hazelgrove/hazel#2859 for dev, stacked on #2873’s arrays, cells and actions (^report(74)), and inside the hazeljs package (#2857)."
+},
+{
+"id": "c785087e-93f2-441f-bea9-23be52d8ce6b",
+"t": "In Gnome world it compiles the rules and every part of the drawing (^report(75)); its action mode writes the page’s arrays in place, and, on trial, call lets compiled Hazel call the page’s objects themselves (^report(78))."
+},
+{
+"id": "6af69418-3bf2-484a-85c7-087a3e233bc9",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

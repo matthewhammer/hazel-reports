@@ -1,0 +1,790 @@
+[
+{
+"id": "a6b11dc0-02c3-4d02-b5ec-1aa437cfc4b5",
+"t": "^report(29) found that a Hazel step costs about 15 Fumola steps, and that most of the difference is the machinery Hazel's evaluator runs around each rule for its live features, paid even where no feature is in use."
+},
+{
+"id": "08330504-cae3-4fff-b1ac-205facd14c6d",
+"t": "What could be done about it, what would each option cost those features, and which should come first?"
+},
+{
+"id": "7a304e67-8d93-46a1-bb0f-ca68cf70c73f",
+"t": "Ideas for Cyrus and Matthew to weigh."
+},
+{
+"id": "3f8fd160-5fc0-4f6d-95b8-c72b77c41f10",
+"t": "Short answers."
+},
+{
+"id": "7ad9af31-8159-453c-b494-1c27f4419509",
+"t": "Where the time goes: on a loop, the rule itself is 7% of a call."
+},
+{
+"id": "95c649a7-bc0c-4eae-ac38-ee2eceb46bcb",
+"t": "The five stages that wrap every pass and their trampolines are 37%, garbage collection 36%."
+},
+{
+"id": "64c0937c-e3dc-426e-8719-2481feaa276b",
+"t": "For a reference to a held list it is 66% stages and trampolines, and for a list loop 46% minting fresh ids (before the fix in ^report(29)'s trials)."
+},
+{
+"id": "08e58903-1aa2-4760-aa69-466dda2ec7ff",
+"t": "Probes, the stepper and reuse across edits need that machinery."
+},
+{
+"id": "f5b5d73a-6561-4cba-824e-ff7132d93b53",
+"t": "The library's calls and a game's rules use none of them, yet pay it all (Figure 1)."
+},
+{
+"id": "088c2932-c3ad-43f7-8373-3ace1dd1c570",
+"t": "A loop's profile in four parts; the rule is the small green one."
+},
+{
+"id": "5ac2ce0a-f31b-4d2a-a8b2-9b33fb4119c5",
+"t": "All three programs in Figure 1."
+},
+{
+"id": "215e046b-c4f9-4418-8ea5-26487feb6730",
+"t": "The cheapest option is built and measured: a fast path that returns a term already final without its five stages, when nothing is probed, reused or published (idea 1)."
+},
+{
+"id": "85ec7172-e632-4937-a71d-adba918781b7",
+"t": "A third fewer passes on a loop (14,009 to 9,007), about 8% less time, and a held list of 3,000 referred to 32x faster (3.9 to 0.122 ms)."
+},
+{
+"id": "3227af2d-7c7a-4b3a-8bc3-28d782b573de",
+"t": "Every evaluator test passes unchanged, and it costs no feature anything."
+},
+{
+"id": "86b72555-9cbd-4a65-8c8a-f0669eb42950",
+"t": "Before (grey) and after (green) the fast path; ^report(29)'s runs on GitHub, median of four jobs."
+},
+{
+"id": "384a0f0a-6f82-4e2e-ba2c-8db94e4e3cfc",
+"t": "Next cheapest, not yet tried: when a step is taken, take the next one in place instead of going back through all five stages (idea 2)."
+},
+{
+"id": "7e93ff75-239f-49bf-96f5-dba01e18f6dc",
+"t": "Today every pass that steps re-enters the whole stack, and on the library's path nothing in the stack can use it."
+},
+{
+"id": "cd124703-7d4b-4109-9e49-cbdb4e1f5783",
+"t": "About 30 lines, under the same conditions as idea 1."
+},
+{
+"id": "688f45f0-62fe-4f60-9da0-ccaf93bf0ace",
+"t": "Its saving is an estimate, at most the stages' and trampolines' share of what the fast path leaves."
+},
+{
+"id": "405cb4fc-e08f-4d2d-afdb-986183a958aa",
+"t": "The question for Cyrus: beyond these two, the options split."
+},
+{
+"id": "7b331f33-6f26-46b7-a1f1-2ac65477c902",
+"t": "Either the library gets a second, plain driver for the same rules (idea 3: no stages at all, guarded by running every evaluator test through both), or the one driver learns to pay per term only for what watches it (idea 6: helps the editor too, but every live feature must be kept working through the rewrite)."
+},
+{
+"id": "3d7049f8-2884-416a-8702-86e1983c5324",
+"t": "Values as a type of their own, as Fumola has them (idea 8), removes the cause, but it is a research-sized change."
+},
+{
+"id": "a1e235f4-4629-4999-9d44-667f2f85869b",
+"t": "Suggested order: land idea 1, try idea 2, then measure what is left before choosing between 3 and 6."
+},
+{
+"id": "d8a02a2e-12f6-4dd9-bfb6-cbb18fd85649",
+"t": "Ids and allocation (ideas 4 and 5) are worth a trial each, since garbage collection is the largest single share on a loop."
+},
+{
+"id": "e5c01f84-041f-4f5f-8582-335f9c097196",
+"t": "Hazel's evaluator asks for each subterm's value by calling itself, on a trampoline so that deep recursion does not overflow JavaScript's stack."
+},
+{
+"id": "ae2e0203-99db-4638-bab1-ba093653aced",
+"t": "Every call passes through the same stages before the rule for the term is applied (src/language/dynamics/Evaluator.re, read here at baa35eab57):"
+},
+{
+"id": "1ce14eac-c7be-41e3-a6b9-b7ac081a1d6e",
+"t": "eval_5, state merge: at the top level, a fresh state record for the term, appended to its parent's after."
+},
+{
+"id": "ce014548-747c-4a72-a7cf-026bf3002e95",
+"t": "eval_4, reuse: was this term's value kept from the previous run?"
+},
+{
+"id": "6adcd685-2865-4830-ae04-44a944b263aa",
+"t": "On a hit, the kept value and state are spliced in; on a miss at the top level, an entry is made for the next run."
+},
+{
+"id": "8da02242-cd64-4cf6-b33a-acbff4bc2d55",
+"t": "eval_3, probe sample: is this term probed?"
+},
+{
+"id": "ff05b678-b421-4238-a1bd-d6d37de0741b",
+"t": "If so, open an observation span before and close it, with the value, after."
+},
+{
+"id": "8b8ee4b9-c4d8-40d4-bb15-eadb54f168c5",
+"t": "eval_2, until final: take one step; if the result is not final, evaluate it again from the top, through all five stages."
+},
+{
+"id": "41a97113-279a-48bc-bebc-153a6329fb34",
+"t": "eval_1, effects: apply the step's effects to the state (stack frames, tests, probe data): a new state record each pass, with the step count one higher."
+},
+{
+"id": "a5b801a9-8c48-4f3c-968c-e45246e598ea",
+"t": "Then the reuse map is updated."
+},
+{
+"id": "a9eec182-39af-484e-abf8-0250881cffb5",
+"t": "eval_0: the rule itself (Transition.re), with the stages above as its way of evaluating subterms."
+},
+{
+"id": "847cd643-c31f-4394-97fb-17f9c5ef8a26",
+"t": "Each stage binds its result with a let.trampoline, so one pass makes about five trampoline closures and continuations, plus the state records."
+},
+{
+"id": "5b3870e4-0f3c-4779-a4f7-44fd74cc62c7",
+"t": "These stages are what make probes, the stepper and reuse across edits work."
+},
+{
+"id": "cb170ad4-74f4-482b-b95f-a63105a19e21",
+"t": "They run on every pass, including passes over numbers and lists that are already values, and including programs that use none of those features."
+},
+{
+"id": "7c6ba2a6-ebef-4318-be34-2ccbaeb3cb04",
+"t": "Figure 1."
+},
+{
+"id": "760d8fa9-7ecf-46de-b563-35f62b1e5a46",
+"t": "Where a Hazel call's time goes, by the OCaml file each profile sample's code came from (js_of_ocaml's runtime helpers counted with their caller)."
+},
+{
+"id": "b691beb5-b3bf-4b5f-b294-8668c006634a",
+"t": "These are ^report(29)'s profiles of the calls alone, set-up excluded, on a build that keeps OCaml's names (embed-520's dev build, 2026-10-21, whose evaluator is the same shape as the timing build's)."
+},
+{
+"id": "cbf0c936-6d7f-4670-916b-61abd991f293",
+"t": "Profiled times run long, so read the shares, not the milliseconds."
+},
+{
+"id": "ad6cf901-c9df-4183-b050-affecd4888c1",
+"t": "Under the bars: which of the ideas below aims at each part."
+},
+{
+"id": "095903d3-e292-4c84-84ae-0bb4dc759c4e",
+"t": "part of the time"
+},
+{
+"id": "c684897b-03d1-45aa-bc81-389b5f9b72c8",
+"t": "count(5000)"
+},
+{
+"id": "f23dc5a4-a8ac-4410-8c0a-b96215b7986f",
+"t": "sumbuild(1000)"
+},
+{
+"id": "cb6b78af-ca9f-4269-bc6a-d4b9f2f9154c",
+"t": "h_ref(3,000)"
+},
+{
+"id": "bde2d0af-2b85-412f-a402-9caa036c9e99",
+"t": "the evaluator's stages (Evaluator.re, EvaluatorState.re, IncrEval.re)"
+},
+{
+"id": "29a8f789-eb66-4589-9ff2-e67d4fc32863",
+"t": "25.0%"
+},
+{
+"id": "e45c2b80-854f-42b7-9bd7-00306a5427e4",
+"t": "5.8%"
+},
+{
+"id": "40ac7086-7e8f-4e1a-a12d-e668cc85c188",
+"t": "43.6%"
+},
+{
+"id": "d2651d8e-de98-4898-8887-e1350934505f",
+"t": "trampolines (Trampoline.re)"
+},
+{
+"id": "bd1af0ae-dc54-4e53-a527-82cf8d24810b",
+"t": "11.7%"
+},
+{
+"id": "b48099bd-dc7e-48fa-9d36-d2d41bc7827f",
+"t": "3.5%"
+},
+{
+"id": "a40acc13-ed7a-4b6c-9876-5111d68f4869",
+"t": "22.4%"
+},
+{
+"id": "00ca8b94-e834-488c-961e-3d12148b02f4",
+"t": "garbage collection"
+},
+{
+"id": "c6f0193a-eef1-4ee9-8c1b-912475b01e27",
+"t": "36.4%"
+},
+{
+"id": "0094ae63-e396-410e-a042-14bbc02561a7",
+"t": "15.8%"
+},
+{
+"id": "fb834254-fda4-4a8a-8d06-05f427cabac3",
+"t": "13.7%"
+},
+{
+"id": "3e295258-1c5d-41f0-8888-2bc3c62080b1",
+"t": "fresh ids (Id.re)"
+},
+{
+"id": "18c91930-f0ae-4692-b911-bc5c0e714285",
+"t": "4.0%"
+},
+{
+"id": "576141f0-eae3-4a3a-adbc-8a1a232bf8fd",
+"t": "46.2%"
+},
+{
+"id": "acdaa59a-f258-4fb5-ba2d-a98d226d4e98",
+"t": "0.1%"
+},
+{
+"id": "7d812e4a-91b8-4d82-ba27-c0f40c9e0b5b",
+"t": "pushing types through values (Ascriptions.re)"
+},
+{
+"id": "64da042c-9fee-420e-92ed-88bdb87af600",
+"t": "0.0%"
+},
+{
+"id": "2052f8a2-87eb-428d-aa55-bdb945f129e5",
+"t": "9.3%"
+},
+{
+"id": "0adbb4cf-eacb-4f1e-9c3b-3d1d3b0093c5",
+"t": "0.0%"
+},
+{
+"id": "5319a82f-9a7e-4127-b36f-05dbcf1abc25",
+"t": "terms and their ids (IdTagged.re, DHExp.re, Exp.re, ...)"
+},
+{
+"id": "88d070bb-0e02-45bd-92bf-03f3c00912ea",
+"t": "1.2%"
+},
+{
+"id": "e73430ae-f021-4f83-a956-8bb4f22c159a",
+"t": "7.3%"
+},
+{
+"id": "04fa3fbb-abc0-4d43-af25-94d073133ee4",
+"t": "1.5%"
+},
+{
+"id": "201f0b00-b753-435d-9ec4-7ccf6bece4a9",
+"t": "environments (Environment.re)"
+},
+{
+"id": "f6c0e236-e5f3-4e99-9367-e9ecba9715e3",
+"t": "7.2%"
+},
+{
+"id": "b427da32-4de9-499c-8519-a114445706a8",
+"t": "2.3%"
+},
+{
+"id": "f73e5741-1ccb-464e-b4bb-d9bbf2136ab6",
+"t": "0.2%"
+},
+{
+"id": "f77630f4-17b6-4a00-9d77-ea40f576aa7d",
+"t": "the step's rule (Transition.re, PatternMatch.re, Unboxing.re)"
+},
+{
+"id": "ba591d6b-62a3-4965-a00b-424ac0200c45",
+"t": "7.0%"
+},
+{
+"id": "e51949ff-39b9-468f-849a-f72910977cd1",
+"t": "3.0%"
+},
+{
+"id": "ea462aa1-9fd4-45dc-b84a-ebc3b4c49ca9",
+"t": "6.7%"
+},
+{
+"id": "736feb0d-9b2c-4fbd-9c97-5e8ccbaddbd9",
+"t": "everything else"
+},
+{
+"id": "18de426d-5098-485f-bd2c-7063363f9632",
+"t": "7.3%"
+},
+{
+"id": "d84c8b8d-da4c-40e8-b252-1485cc01f954",
+"t": "6.8%"
+},
+{
+"id": "ae166dc5-56f9-4ede-bb22-8fef2d40b9e3",
+"t": "11.8%"
+},
+{
+"id": "5de8f472-6aaa-4c6d-86e0-e1370deb73b7",
+"t": "total, profiled"
+},
+{
+"id": "6146f87d-ffdd-4226-ac4d-eb9b39170d8c",
+"t": "2,836 ms"
+},
+{
+"id": "8bc56ff3-10b5-45bd-87ef-9f0d5d2117f8",
+"t": "2,508 ms"
+},
+{
+"id": "80d4a9f1-8990-497e-b06d-9257aed0f9e8",
+"t": "1,238 ms"
+},
+{
+"id": "3b5aeecf-c667-4de9-901c-90a7083a6ab9",
+"t": "The list loop's ids and re-typing are a separate story, already fixed on a trial branch (^report(29), #re-type: sumbuild of 3,000 went from 6.1 s to 0.69 s)."
+},
+{
+"id": "8ca06933-a1ce-419f-8c56-ad2777517109",
+"t": "This report is about the rest: the cost every pass pays for features that are not in use."
+},
+{
+"id": "fbbb5aab-4662-4cba-a5a6-7b86d18a1180",
+"t": "For each: what it removes, what is known about the saving (measured, or an estimate from Figure 1's shares, as an upper bound), what it would cost the live features, and how much code it touches."
+},
+{
+"id": "73bae5d7-7a25-4b2d-8fe4-810914f87a2c",
+"t": "Line counts are from the files at baa35eab57."
+},
+{
+"id": "c7445a96-4a65-426d-8a4d-3ca146e0d59e",
+"t": "idea"
+},
+{
+"id": "0cd85251-87ba-44b0-a229-82dc6c6b47a2",
+"t": "removes"
+},
+{
+"id": "eb658a9e-f737-4354-bf37-8fc17b338851",
+"t": "saving"
+},
+{
+"id": "0a073158-55f5-4625-ba69-632bc1f56e93",
+"t": "costs the features"
+},
+{
+"id": "8894f97e-3c1a-4681-a726-1504383b07ee",
+"t": "touches"
+},
+{
+"id": "af6e0eba-d70d-476f-8ed5-4ce5d18ae38f",
+"t": "1. fast path for values"
+},
+{
+"id": "f786e531-6601-48c5-8d4e-b140719fdc70",
+"t": "the five stages, for a term already final"
+},
+{
+"id": "328e8b5f-5ea3-4f78-a1bf-91069566c6e5",
+"t": "measured: a third of a loop's passes, ~8% of its time; a held list's reference 32x"
+},
+{
+"id": "071cff4d-45ba-444a-af31-206684ea3c45",
+"t": "nothing: taken only when no feature is in use"
+},
+{
+"id": "788f0f89-093c-4fc8-a042-1145e9c813fc",
+"t": "~90 lines, Evaluator.re"
+},
+{
+"id": "57f60a6d-33d1-420c-8979-264f12b089c0",
+"t": "2. step in place"
+},
+{
+"id": "845d3b29-5048-420f-a90c-7fe3965ec465",
+"t": "re-entering the stages after each step"
+},
+{
+"id": "7b56592a-2683-4353-bd41-2d5659c3ae56",
+"t": "estimate: at most ~37% of a loop (stages and trampolines), likely much less"
+},
+{
+"id": "72fba385-4a65-4422-8cfb-213edaf5de03",
+"t": "nothing: the same conditions as 1"
+},
+{
+"id": "67cc97e4-84d9-4a95-af7f-eec0ad51ce1a",
+"t": "~30 lines, Evaluator.re"
+},
+{
+"id": "6bf75e13-6bfa-4636-9e29-a9af4e8e93e8",
+"t": "3. a plain driver"
+},
+{
+"id": "f130a87e-a148-4866-8239-2e96d49d39ed",
+"t": "all stages and the state record, for the library's calls"
+},
+{
+"id": "7620fddf-b8d2-41c5-a58b-65596079d530",
+"t": "estimate: at most ~37% of a loop, plus some of the garbage"
+},
+{
+"id": "45a1cfe9-366e-46a9-a7df-9bfd99901c53",
+"t": "nothing in the editor; a second driver to keep in agreement"
+},
+{
+"id": "2911ca16-c7e4-4677-8d14-6ba1e768e033",
+"t": "~150 new lines; Transition.re shared, unchanged"
+},
+{
+"id": "6a8867a9-96ff-429f-ac57-e864b4928956",
+"t": "4. fewer allocations a pass"
+},
+{
+"id": "df1dcdf8-7244-4ccb-8aa9-06fe523d1485",
+"t": "a state record and ~5 closures each pass"
+},
+{
+"id": "f7baeed4-8983-4bd0-89cf-ad5217c15e05",
+"t": "unknown: garbage collection is 36% of a loop"
+},
+{
+"id": "7eb5c18d-1a06-477a-b99c-8f1bd322e1ef",
+"t": "nothing; internal"
+},
+{
+"id": "a5ed30f2-8599-4056-be04-e7cd06a29a31",
+"t": "EvaluatorState.re (300), Evaluator.re (768)"
+},
+{
+"id": "7cda4958-836e-47a7-ad8b-79d10593bd37",
+"t": "5. cheaper ids"
+},
+{
+"id": "b456849c-e475-4219-b593-a28211bfd40c",
+"t": "a UUID made a JS string per fresh id"
+},
+{
+"id": "11a485c2-61ae-45af-81ba-f68cdc7b5005",
+"t": "estimate: 4% of a loop; less than 46% of the list loop since the re-typing fix"
+},
+{
+"id": "38ef9c27-59ea-4432-af66-33d3d69bc4e3",
+"t": "none, if saved files still read"
+},
+{
+"id": "514d6e8e-691e-4f9a-9c8b-8ff3d350d68b",
+"t": "Id.re, used everywhere; saved files hold ids"
+},
+{
+"id": "104580dc-7a6e-4ab7-be85-a18015bcdaf2",
+"t": "6. pay per watched term"
+},
+{
+"id": "fc5411bd-4986-452b-8bf5-6d4063ce6018",
+"t": "the stages' layers, where a term is not watched"
+},
+{
+"id": "d50df072-d5dc-43d7-a163-6196b56b11f5",
+"t": "estimate: most of 2's and 3's, in the editor too"
+},
+{
+"id": "a4473e7c-c0f2-45d6-97bf-ec98d5f67a0a",
+"t": "all features must keep working through a rewrite"
+},
+{
+"id": "e86d26de-32d6-44c7-aa7f-4000bbb838da",
+"t": "the stages, ~350 lines of Evaluator.re"
+},
+{
+"id": "77069f64-624d-402e-b525-2f1f1632a1e4",
+"t": "7. remember finals"
+},
+{
+"id": "2f331e78-05ae-4f93-8071-05eafe6f29dd",
+"t": "visiting a value again, by identity"
+},
+{
+"id": "90201e29-1c3a-4b58-ac79-e2a073120bd5",
+"t": "estimate: the editor's share of what 1 saves"
+},
+{
+"id": "cac8ad73-ac0c-4cdc-81d6-d1e285a5544f",
+"t": "none known; memory for the table"
+},
+{
+"id": "398179b5-c567-4b7e-be1f-898055d83690",
+"t": "~60 lines, Evaluator.re"
+},
+{
+"id": "7ffa1875-73da-44da-a96d-ef91592bdfa3",
+"t": "8. values as their own type"
+},
+{
+"id": "410da8c1-5f70-44cd-b134-ff94177d6745",
+"t": "the cause: values are expressions, so they are visited"
+},
+{
+"id": "5170d9fd-730c-4faa-b4da-e05df3e9ee23",
+"t": "estimate: all re-visits, by construction"
+},
+{
+"id": "7726f2d8-14a5-464f-ab65-be9744c45140",
+"t": "the stepper shows values as expressions; probes sample them"
+},
+{
+"id": "71e5d54a-e7ee-451f-896e-96f530161d94",
+"t": "Transition.re (1,412), Unboxing, PatternMatch, Substitution, the stepper"
+},
+{
+"id": "d4f38563-babd-41c3-991c-a00599f769e0",
+"t": "When an evaluation has no probe targets, no previous run to reuse and no outbox to publish to (the library's calls and an app's update; the editor always has statics, so it never takes this path), a term that is already final is returned at once: an atom, a constructor, a function's closure, or a list or tuple of these, followed 16 levels deep."
+},
+{
+"id": "466819fb-b940-428f-99ae-8f14dfccea10",
+"t": "The step count goes up by the passes the stages would have made, so it reads the same."
+},
+{
+"id": "2c5548a0-3b63-4f31-b84c-012df29ce5a3",
+"t": "On trial branches trial/r25-fastpath (with pass counters) and trial/r25-fastpath-best (baa35eab57, for times), CI green on both."
+},
+{
+"id": "ab16478c-fc0d-4cc2-868d-e32144d7b899",
+"t": "^report(29)'s table has every program."
+},
+{
+"id": "4e9dc4da-1f0d-4a18-88bb-16fa467690c6",
+"t": "The loop gets about 8% faster for a third fewer passes, because a pass that finds a value is cheaper than one that steps."
+},
+{
+"id": "9ac98a88-b471-4ceb-bed7-ce82311f332c",
+"t": "The reference to a held list drops to 7 passes at every size, since the library writes the held list into the function as a literal and the fast path now skips it whole."
+},
+{
+"id": "072855c9-9651-4083-96f3-eb93132a4b6d",
+"t": "In eval_2_until_final, a step whose result is not final evaluates the result through evaluate, which runs the five stages again from eval_5: a fresh state record and merge at the top level, a reuse check, and a probe lookup, each with its trampoline bind."
+},
+{
+"id": "1eb74146-9291-4974-9468-6a9ebea97965",
+"t": "With no targets, no previous run and no outbox, none of those stages can do anything for the stepped term."
+},
+{
+"id": "30f58726-1138-43c0-aa68-3e661d5f5e43",
+"t": "So under idea 1's conditions, eval_2 could loop on eval_1 directly until the term is final."
+},
+{
+"id": "e94855f7-1de2-4413-81cf-5204c2d81ddf",
+"t": "On a loop nearly every pass left after idea 1 is a step (9,007 of count(1000)'s), so this is where the remaining stage cost sits."
+},
+{
+"id": "805429e0-d058-4671-977f-3ee75dde14dd",
+"t": "The saving is at most the stages' and trampolines' share (37% of a loop), less what each step must still do."
+},
+{
+"id": "05649148-7e0f-41d1-b8e7-5eaafa5dce92",
+"t": "It needs a trial before any number is claimed."
+},
+{
+"id": "7d2a7b2c-9ff5-439a-b3b4-b558bc22a810",
+"t": "With probes present it must not apply: a delegating step re-evaluates the same probed term inside its result, and the stages are what notice."
+},
+{
+"id": "6e24dd21-7cd1-4141-a391-3e91a08b316b",
+"t": "Transition.re's rules are already written once over an evaluation mode (Transition(EvaluatorEVMode)), with the stages supplied as the mode's way of evaluating subterms."
+},
+{
+"id": "221a7956-2a62-4f95-a473-6f8cb1ba2b68",
+"t": "A second mode could evaluate subterms directly, keeping only a step count and the tests' results: no state record per pass, no reuse map, no observation trace."
+},
+{
+"id": "fd8f4961-9d5a-4bcc-b52e-f1dd311f8eee",
+"t": "The library's run and its calls would use it, and the editor would keep the full driver."
+},
+{
+"id": "48f0971b-e442-4d7f-9794-17bab32dfa11",
+"t": "The rules stay shared, so they cannot drift apart."
+},
+{
+"id": "5b345ed7-c4bd-4974-abe8-5dcfd773eb67",
+"t": "The drivers could, so the guard is a differential test: every evaluator test is run through both drivers, and the values and step counts must agree."
+},
+{
+"id": "77894195-4537-4367-9ac3-ee4fa3557d11",
+"t": "The saving is again bounded by the stages' and trampolines' share, plus whatever garbage the state records make."
+},
+{
+"id": "3ee82b84-c418-4c2a-a251-d03258420b7a",
+"t": "Ideas 1 and 2 recover part of it without a second driver, so measure after them."
+},
+{
+"id": "3376ed88-1627-4556-a7bd-86eed1309a65",
+"t": "Each pass copies the state record (about ten fields) to raise the step count by one, in EvaluatorState.update, and makes the stages' trampoline closures."
+},
+{
+"id": "6e0581ba-03fb-4100-b86e-cf72836e825b",
+"t": "Garbage collection is the largest single share of a loop (36%)."
+},
+{
+"id": "dfad201e-98c3-45bc-a730-7c5edbdf7c9e",
+"t": "Holding the step count in a mutable cell for the duration of an evaluation, and fusing the stages' binds where no stage has work, would cut both."
+},
+{
+"id": "778a71d1-5a28-436d-8d52-69bf9c046e5f",
+"t": "This is invisible to the features, but the state record is shared with the stepper and the trace, so the change is spread out."
+},
+{
+"id": "dcb67db7-df57-40db-acb6-a9ac6987c82c",
+"t": "Try it on a trial branch and read the garbage share again."
+},
+{
+"id": "f86b1bc6-c020-40af-9cdc-ec494e99f5de",
+"t": "A fresh id is a random 128-bit UUID, and under js_of_ocaml its bytes are made into a JS string."
+},
+{
+"id": "8590ac33-5be2-46e8-86d7-edd6fe4d7576",
+"t": "That was 46% of the list loop before the re-typing fix minted fewer, and is 4% of a loop."
+},
+{
+"id": "4240a7ce-655e-4f8b-a29e-69a18a18e5a4",
+"t": "An id that is an integer, or a string from the start, would cost less."
+},
+{
+"id": "e9a1c55d-7618-4719-8f11-e945ec1b1e2e",
+"t": "But ids are keys across the whole editor and are saved in files, so the change would be wide."
+},
+{
+"id": "433ebe11-587e-44c9-b56e-1220c4870284",
+"t": "Measure the list loop again with the re-typing fix first: what is left may not be worth it."
+},
+{
+"id": "ec492922-34a4-4959-8e85-9e7ece7a7814",
+"t": "Ideas 1 and 2 switch the stages off only when no feature is in use anywhere."
+},
+{
+"id": "eba2191a-6328-48c3-94ae-3b5a99420617",
+"t": "The editor always has some feature in use, but it watches few terms: a handful of probes, and reuse only at the top level, outside function bodies (the code already says so: Function bodies are not incremental-cache boundaries)."
+},
+{
+"id": "be3920f1-0353-49eb-b0b6-75066864f026",
+"t": "Folding the five stages into one function that checks once whether anything watches this term, and takes the plain way when nothing does, would bring most of ideas 2 and 3 to the editor as well."
+},
+{
+"id": "40ad08c6-059b-4205-a3fa-02e871756658",
+"t": "This is the larger rewrite: every live feature must keep working through it, and the evaluator's probe, stepper and reuse tests are the guard."
+},
+{
+"id": "1acfa6ce-6f78-4f49-9f45-e1a769de653e",
+"t": "Remember by physical identity every term the evaluator has found final (with Util.IdentityTable, as the has_type memo of #2681 does), and return it at once when asked again, before the stages."
+},
+{
+"id": "40f0e1e5-adec-4708-9b0c-26c8724c0e6a",
+"t": "For the library's path, idea 1 and keeping closures whole (^report(29)'s first fixes) already cover this, so what remains is the editor's path, where idea 1 does not apply."
+},
+{
+"id": "769b0093-1aa4-48e9-8c60-f91e6567c399",
+"t": "It has not been measured there."
+},
+{
+"id": "9f57e9fd-a043-41ad-86f4-b85a568ed9b3",
+"t": "Fumola's machine keeps values as a type of their own, beside expressions, so a value is never evaluated again: a large part of why its step is cheap (^report(29), #fumola-step)."
+},
+{
+"id": "bb97d4da-0002-424d-ba32-d0dad00dae65",
+"t": "In Hazel a value is an expression that happens to be final, so the evaluator visits it to find that out, and ideas 1, 2 and 7 each avoid one kind of visit."
+},
+{
+"id": "0ef05894-3c43-46f0-901c-13c49283ef16",
+"t": "A separate value type would remove the cause."
+},
+{
+"id": "711fbabc-8d63-49e6-af4c-5d29cb0ebee9",
+"t": "But the rules (1,412 lines), unboxing, pattern matching and substitution all work on expressions, the stepper shows values as expressions, and probes sample them."
+},
+{
+"id": "aff8f65c-6db2-4694-a8e6-2ab63ea0dad3",
+"t": "That is a research direction, to weigh once the cheaper ideas show how much is left."
+},
+{
+"id": "1867f752-3c98-42e5-8d10-ab94347dbf4a",
+"t": "Open idea 1's fast path as a PR (today on trial branches stacked on ^report(29)'s builds), with its tests unchanged and ^report(29)'s table as its evidence."
+},
+{
+"id": "ea8ce61f-2d78-4ab2-8e7c-2a53010aa133",
+"t": "Try idea 2, stepping in place, on a trial branch over the fast path, and time it on GitHub's runners on ^report(29)'s programs (count, fib, h_walk, sumbuild), both builds alternating on each runner."
+},
+{
+"id": "aa10763c-5dc7-4775-8ad8-d1935e67c4a1",
+"t": "Profile the loop again on that build: what share is left in the stages, the trampolines and the garbage."
+},
+{
+"id": "dbcee5d6-00d5-407c-9e70-8a62720b9849",
+"t": "That number decides between a plain driver (idea 3) and paying per watched term (idea 6)."
+},
+{
+"id": "a64a119f-c972-4675-bc8d-17eb41cd9ed5",
+"t": "Try idea 4's step counter in a mutable cell, and read the garbage share before and after."
+},
+{
+"id": "dfeb0371-99ee-4a82-9b5b-6bc0984925d3",
+"t": "Time the list loop with the re-typing fix alone, to see whether cheaper ids (idea 5) still matter."
+},
+{
+"id": "008ac95f-058f-4d75-817c-e38c4a6efeba",
+"t": "Ask Cyrus which shape is welcome in the evaluator: a second driver beside the editor's, or one driver that pays per watched term."
+},
+{
+"id": "417b8039-8573-4efe-ab73-6370dfea2f9e",
+"t": "No new measurements."
+},
+{
+"id": "1f870ce3-56a1-479f-8299-6057736e4bc1",
+"t": "The profiles and the fast path's numbers are ^report(29)'s: its profiles of the calls alone on embed-520's dev build (2026-10-21; 029/data, prof_*.json), and its fast-path table from GitHub's runners, four jobs with the two builds alternating on each runner, median of the jobs (#fix-fast-path)."
+},
+{
+"id": "bc2a4165-5a09-457f-94c3-4e5059b8ce25",
+"t": "The description of the stages and the line counts come from reading Evaluator.re, EvaluatorState.re and the files named, at baa35eab57 (trial/r25-fastpath-best)."
+},
+{
+"id": "e66885d2-f756-434a-b850-1616da43b57a",
+"t": "Every saving marked as an estimate is an upper bound read off Figure 1's shares, not a measurement: steps are not time, and these need trials before any number is claimed."
+},
+{
+"id": "32b2568c-dd99-4c68-b21c-c6f2ff41c933",
+"t": "Figure 1 is drawn by 035/gen035.py from ^report(29)'s files."
+},
+{
+"id": "a1daa3eb-7bfe-4d2b-84f6-036a78fd5eb0",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "fbbc1df4-c48f-4b4c-863f-24edfab6d558",
+"t": "The same, with any raw files that survive, is in 035/data/."
+},
+{
+"id": "69ad9f4e-28ba-47b3-a6cd-963802b04f96",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "dd35e498-76c9-42cc-9162-09b15a6ca30d",
+"t": "In the same line of work (the editor’s speed, and the PRs for it), after this report: ^report(36), ^report(38), ^report(48), ^report(53) and ^report(58)."
+},
+{
+"id": "23ead3f7-6028-4219-86cc-b9a6fe2f9e7d",
+"t": "The costs this line measured were not cut one at a time in the end: Hazel was compiled instead. hazel-jit ran livelits’ views and then whole slides (^report(45), ^report(50), ^report(52)), gave the interpreter’s answers (^report(54)), and is now hazelgrove/hazel#2859 for dev (^report(65)), on top of #2873, Hazel’s arrays, cells and actions (^report(74)), with #2857, the npm package, on top of it."
+},
+{
+"id": "15b796b1-1469-46ed-bbad-e46629d65a8f",
+"t": "Where the work goes on: whole programs moved into Hazel and compiled, Gnome world first (^report(75) to ^report(78))."
+},
+{
+"id": "eff4a5d5-015b-4d24-9132-ea14f6bfb3c8",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

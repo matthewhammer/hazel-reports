@@ -18,6 +18,8 @@ CALL, EX, PEB, UN = J("call.json"), J("examples.json"), J("pebble.json"), J("unl
 T = CALL["times"]
 med = lambda xs: sorted(xs)[len(xs) // 2]
 RD = T["chrome_in"]["rounds"]
+R11 = T["rounds11"]["rounds"]; CV = T["colour_variants"]["ms"]
+pr11 = lambda k: sorted(a / b for a, b in zip(R11[k], R11["buffer"]))[len(R11[k]) // 2]
 per_round = [c / b for c, b in zip(RD["call"], RD["buffer"])]
 
 def code(src, lang, note=""):
@@ -106,7 +108,7 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 078 · Hazel’s call · 2026-12-01, revised {updated} MST · <span class="wip">work in progress</span> · after report 077</p>
 <h1>{TITLE}</h1>
 <p class="sub">Matthew, 2026-12-01, of ^report(77)’s survey of what the page’s JavaScript needs from the browser: “We may need a monadic/effectful way to issue method calls on an object”; then “Yes, trial call”; and: “let’s write a report about this call feature, where it fits, what it does, how much of our ‘JS into Hazel’ task it unlocks, and some concrete examples of Hazel and post JITJS.” It is on a trial branch of Hazel, <code>trial/908-call</code>, off the hazeljs package branch; ^ticket(919) and ^ticket(922).</p>
-<p><b>In short: <code>call(o, "m", args)</code> is an action that calls a host object’s method when it runs, and hazel-jit compiles it to <code>o["m"](…)</code>, the browser’s own call. With the field cells Hazel already has, which write a page’s objects in place, it leaves {unl(G)}% of the game’s own JavaScript still to port needing nothing Hazel lacks, and all of the drawing and the update. Gnome world’s birds drawn by it match the JavaScript in every pixel, at about {med(per_round):.2f} times the buffer’s time; the gap is Hazel building colour text, 30 times slower than JavaScript, because the jit calls <code>string_of_int</code> through a table and checks every Int sum for overflow.</b></p>
+<p><b>In short: <code>call(o, "m", args)</code> is an action that calls a host object’s method when it runs, and hazel-jit compiles it to <code>o["m"](…)</code>, the browser’s own call. With the field cells Hazel already has, which write a page’s objects in place, it leaves {unl(G)}% of the game’s own JavaScript still to port needing nothing Hazel lacks, and all of the drawing and the update. Gnome world’s birds drawn by it match the JavaScript in every pixel. Building each colour’s text at every write, they took about {pr11("call"):.2f} times the buffer’s time; with the text taken from the page’s table, as the buffer’s replay does, {pr11("call_table"):.2f} times: direct calls slightly faster than the buffer. What is left beyond it, callbacks into Hazel, works today with a one-line adapter in the page.</b></p>
 
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -117,7 +119,7 @@ body = f'''<body><main>
 <li><a href="#update">An update through field cells</a>: a pebble falling, written in place.</li>
 <li><a href="#unlocks">What it unlocks</a>: the page’s JavaScript by what it needs, before and after.</li>
 <li><a href="#measured">Measured on the birds</a>: every pixel the same; the times, and a getter on every write.</li>
-<li><a href="#gap">The gap left</a>: colour text, and the jit’s builtins and Int sums.</li>
+<li><a href="#gap">The gap, and closing it</a>: a new string for every colour; the page’s table closes it.</li>
 <li><a href="#next">What it does not do yet</a>, and the questions for the design.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
@@ -173,10 +175,12 @@ body = f'''<body><main>
 {"".join(f'<tr><td class="l">{E(lbl)}</td><td>{d["chars"] // 1000}k</td><td>{d["needs"].get("logic", 0) + d["needs"].get("property", 0):.1f}%</td><td>{d["needs"].get("method", 0)}%</td><td class="l">{E(", ".join(f"{k} {v}%" for k, v in sorted(d["method_on"].items(), key=lambda kv: -kv[1]) if v >= 0.5))}</td><td>{d["needs"].get("callback", 0) + d["needs"].get("async", 0):.1f}%</td></tr>' for lbl, d in [("the game’s own code still to port", G), ("… the drawing left", D), ("… the update around the rules", UP), ("the page around the game", PG), ("all the JavaScript with no Hazel counterpart", NC)])}
 </tbody></table></div>
 <p class="note">“Unlocks” means needs nothing Hazel lacks, not ported: each piece is still to write in Hazel and to hold to the JavaScript, as the drawing’s parts were. The clock and the dice can be called (<code>performance.now</code>, <code>Math.random</code>) or handed in, as the rules take them now; handed in keeps a step repeatable.</p>
+<p><b>Why not all of it, by <code>call</code>? Because what is left goes the other way: the browser calling Hazel, later.</b> (Matthew: “Why can’t we handle 100% of the JS with enough uses of this Call-on-an-Obj feature?”) <code>call</code> lets Hazel call the browser and have its answer now. An event handler, a frame, a timer (<code>addEventListener</code>, <code>requestAnimationFrame</code>, <code>setTimeout</code>) is the browser keeping a function and calling it when the event comes; a result that comes later (IndexedDB, <code>fetch</code>, a file read) is the same, a promise or an <code>onsuccess</code> calling a function when it is done. An action runs once, in order, and cannot wait. What it takes is a Hazel function the browser can call that runs its action, and that works already: handed through <code>call</code>, a compiled Hazel function reaches the page as a JavaScript function; called, it gives its action back, and running that does the update (tested: a counter handed to the page as <code>fun dt -&gt; onTick(c, dt)</code>, called back twice, went 0, 0.5, 0.75). So one line in the page, <code>e =&gt; f(e)()</code>, makes any Hazel function a browser callback; or a builtin, <code>callback(f)</code>, would make one Hazel can hand to <code>addEventListener</code> or <code>.then</code> itself. With that, nothing in <code>world/app.js</code> is beyond Hazel in kind. What remains, beyond the porting: what the browser hands back is untyped; a callback runs as an action of its own, after the one running; and Hazel cannot catch an error a host’s method throws.</p>
 
 <h2 id="measured">7. Measured on the birds</h2>
 <p><b>Every pixel the same; and, round by round on one runner, the birds by <code>call</code> take {min(per_round):.2f} to {max(per_round):.2f} times the buffer’s time ({min(RD["call"]):.2f} to {max(RD["call"]):.2f} ms against {min(RD["buffer"]):.2f} to {max(RD["buffer"]):.2f} for 100 birds). At first they took about {T["chrome_getter"]["ms"]["call"] / T["chrome_getter"]["ms"]["buffer"]:.1f} times: the jit tested that a field was there by reading it, and a canvas’s <code>fillStyle</code> getter writes the colour out as text.</b></p>
 <ul>
+<li><b>Eleven rounds, the ways in a turning order</b> (run {E(T["rounds11"]["run"])}), medians: all JavaScript {med(R11["js"]):.2f} ms, the buffer {med(R11["buffer"]):.2f}, <code>call</code> {med(R11["call"]):.2f} ({pr11("call"):.2f} times the buffer, round by round), and <code>call</code> with each colour’s text from the page’s table {med(R11["call_table"]):.2f} ({pr11("call_table"):.2f} times): section 8.</li>
 <li><b>Pixels</b>: in Chrome, {E(CALL["pixels"]["chrome"])}; in Node, {E(CALL["pixels"]["node"])} (doubles, where the buffer agreed only as 32-bit floats).</li>
 <li><b>Without a canvas</b>: in Node, against a canvas whose methods do nothing, 100 birds take {nop["call"]:.2f} ms by <code>call</code>, {nop["write"]:.2f} ms to write the buffer and {nop["replay"]:.2f} ms more to replay it, {nop["js"]:.2f} ms in JavaScript. So, the canvas aside, <code>call</code> costs what writing the buffer does and saves the replay.</li>
 <li><b>A getter on every write</b>: a field’s write tested the field with <code>o["fillStyle"] !== undefined</code>, a read; on a plain object that is cheap, on a canvas it runs the getter, which writes the current colour out as text, about 5,000 times a frame for 100 birds. Testing with <code>"fillStyle" in o</code> runs no getter (trial/908-call c0a08efa93); the birds went from about {T["chrome_getter"]["ms"]["call"] / T["chrome_getter"]["ms"]["buffer"]:.1f} times the buffer to {med(per_round):.2f}.</li>
@@ -184,30 +188,34 @@ body = f'''<body><main>
 <figure class="fig">{FIG3}
 <figcaption>Figure 3. The birds three ways on one runner, five rounds of 100 frames each, the rounds in order. The runner was noisy (all JavaScript {min(RD["js"]):.2f} to {max(RD["js"]):.2f} ms), so the comparison that holds is within a round: <code>call</code> above the buffer in each.</figcaption></figure>
 
-<h2 id="gap">8. The gap left: colour text</h2>
-<p><b>The rest of the gap is Hazel building each colour’s text: {ct["per"]:,} colours, about a frame’s, take {ct["ms"]["rgb"]:.2f} ms in Hazel and {ct["js_template"]:.3f} in JavaScript, about {ct["ms"]["rgb"] / ct["js_template"]:.0f} times; the buffer sent numbers and left the text to the page, which keeps a table.</b> Taken apart, in Node, with the same loop around each:</p>
-<div class="wrap"><table class="nums"><thead><tr><th class="l">{ct["per"]:,} times</th><th>ms</th></tr></thead><tbody>
-<tr><td class="l">the loop alone</td><td>{ct["ms"]["loop"]:.3f}</td></tr>
-<tr><td class="l">the Int sums only (<code>k / 65536</code>, <code>k / 256 - (k / 65536) * 256</code>, …)</td><td>{ct["ms"]["arith"]:.3f}</td></tr>
-<tr><td class="l">the text only (<code>"rgb(" ++ string_of_int(7) ++ …</code>)</td><td>{ct["ms"]["strings"]:.3f}</td></tr>
-<tr><td class="l">the whole colour (<code>rgbS</code>)</td><td>{ct["ms"]["rgb"]:.3f}</td></tr>
-<tr><td class="l">JavaScript’s template, for comparison; with the replay’s table</td><td>{ct["js_template"]:.3f}; {ct["js_table"]:.3f}</td></tr>
+<h2 id="gap">8. The gap, and closing it</h2>
+<p><b>The gap is a new string for every colour: the birds by <code>call</code> make each colour’s text (<code>"rgb(122,74,38)"</code>) at every write, about 2,900 a frame, where the buffer’s replay takes the same text from a table it fills once. Given the page’s table through <code>call</code>, the birds by <code>call</code> take {pr11("call_table"):.2f} times the buffer’s time, round by round, every pixel the same; the jit’s own code for the colour is not most of it.</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">100 birds, eleven rounds (run {E(T["rounds11"]["run"])})</th><th>median ms</th><th>times the buffer, round by round</th></tr></thead><tbody>
+<tr><td class="l">all JavaScript</td><td>{med(R11["js"]):.2f}</td><td>{pr11("js"):.2f}</td></tr>
+<tr><td class="l">the buffer and the page’s replay</td><td>{med(R11["buffer"]):.2f}</td><td>1</td></tr>
+<tr><td class="l"><code>call</code>, each colour’s text made by Hazel</td><td>{med(R11["call"]):.2f}</td><td>{pr11("call"):.2f}</td></tr>
+<tr><td class="l"><code>call</code>, each colour’s text from the page’s table (<code>BirdsCallH.hz</code>)</td><td>{med(R11["call_table"]):.2f}</td><td>{pr11("call_table"):.2f}</td></tr>
+</tbody></table></div>
+<p>The colour itself, made 2,900 times by the jit’s code, run on its own runtime, and by hand-edited copies of that code (Node):</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">2,900 colours’ text</th><th>ms</th></tr></thead><tbody>
+<tr><td class="l">the jit’s code, as it is</td><td>{CV["jit"]:.3f}</td></tr>
+<tr><td class="l">… its builtins called as JavaScript’s own (<code>String</code>, not <code>$R.b["string_of_int"]</code>)</td><td>{CV["builtins_direct"]:.3f}</td></tr>
+<tr><td class="l">… its Int sums written plainly, not <code>$R.idiv</code>, <code>$R.imul</code>, <code>$R.isub</code></td><td>{CV["plain_int_ops"]:.3f}</td></tr>
+<tr><td class="l">… without the step counted at the function’s start</td><td>{CV["no_fuel"]:.3f}</td></tr>
+<tr><td class="l">… all three</td><td>{CV["all_three"]:.3f}</td></tr>
+<tr><td class="l">a JavaScript template string</td><td>{CV["js_template"]:.3f}</td></tr>
 </tbody></table></div>
 {code(CALL["rgb"]["hazel"], "hazel", "Hazel:")}
 {code(jsfmt(CALL["rgb"]["js"]), "js", "The jit’s JavaScript:")}
-<p>Two things in it cost: the builtins go through a table (<code>($R.b["string_of_int"])(…)</code>, <code>$R.b["int_of_float"]</code>), and each Int sum is a runtime call (<code>$R.idiv</code>, <code>$R.imul</code>, <code>$R.isub</code>) that checks for a result past 2<sup>53</sup>, since Hazel’s Int is 64 bits and turns into a BigInt there. Ways to close it, none made yet:</p>
-<ol>
-<li><b>The known builtins compiled as JavaScript’s own</b>: <code>string_of_int</code> as <code>String(n)</code>, <code>float_min</code> as <code>Math.min</code>, written inline, not looked up (^report(75)’s first next step, met again).</li>
-<li><b>Int sums that cannot overflow written plainly</b>: here every operand is under 2<sup>24</sup>; a sum of two such is safe, and the jit could know it from the operands (a colour’s parts, an index).</li>
-<li><b>The colours made once</b>: a bird’s colours depend only on its kind, so their text could be made once per kind, in Hazel, not at every write; a change to the module, not the language.</li>
-</ol>
+<p>So Hazel’s colour is about {CV["jit"] / CV["js_template"]:.1f} times JavaScript’s own, and the three edits to the jit’s code would take it to {CV["all_three"] / CV["js_template"]:.2f} times: about {(CV["jit"] - CV["all_three"]):.2f} ms a frame of the birds’ gap of about {med(R11["call"]) - med(R11["buffer"]):.1f}. The rest is that the text is made at all: JavaScript making it would pay {CV["js_template"]:.2f} ms a frame too, and the canvas reads each new text again. (A first measurement said 30 times; its loops were not alike, and JavaScript’s, its strings only measured, likely never made them. It is withdrawn.)</p>
+<p>What closes it, then, is a colour’s text made once: from the page’s table through <code>call</code>, as measured; or by Hazel once for each of a bird’s colours (they depend only on its kind), a change to the module. The first of the jit’s three edits is made on the trial branch (1b2b4b4513: <code>String</code> and <code>Number</code> written as themselves), a small gain for any program that makes text; the other two are not: an Int sum written plainly is only right where it cannot pass 2<sup>53</sup>, and a function can skip its step only where it calls no other.</p>
 
 <h2 id="next">9. What it does not do yet</h2>
 <ul>
 <li><b>The interpreter</b> has no host: in the editor, a <code>call</code> stays as it is. A livelit that draws must run compiled, or the interpreter must be handed the host’s objects, as hazeljs hands it a page’s arrays.</li>
 <li><b>Methods are untyped</b>: a call’s arguments and answer are gradual. A host’s object could be typed with its methods as well as its fields, a record of functions to actions; not on trial.</li>
 <li><b>A view that is not data</b>: drawn by <code>call</code>, a frame is a run of effects, not a value a livelit could keep, show or diff, as the buffer is. For Html.App’s canvas (^report(77)) the buffer may still be the right shape for the view, and <code>call</code> the way to everything else; a question for the design, Cyrus’s.</li>
-<li><b>Callbacks and results that come later</b>: an event handler or a timer calling Hazel, an IndexedDB read finishing; in the app, subscriptions and commands. <code>call</code> does not give them.</li>
+<li><b>Callbacks and results that come later</b>: they work today with one line in the page (section 6); a <code>callback</code> builtin would let Hazel hand a function to the browser itself. In the app they are subscriptions and commands.</li>
 <li><b>Making objects</b>: no <code>new</code>; a page can hand in its own makers (a canvas, a <code>Path2D</code>) as objects with methods.</li>
 </ul>
 

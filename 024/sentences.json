@@ -1,0 +1,3206 @@
+[
+{
+"id": "5899a929-160a-40a2-8d2d-a088d8d1ddb2",
+"t": "How is Hazel built around #2651 (Statics: a module binding analyzes its definition once, not twice), and what does the PR change in that architecture?"
+},
+{
+"id": "27fdf0b9-692d-4c77-83a4-40a70fe7c6a8",
+"t": "Matthew Hammer and Alexander Bandukwala, who owns Modules II, reviewed #2651 together on 2026-10-21, aiming to merge it that day."
+},
+{
+"id": "ac647576-3533-46a0-ad08-eb66927612dc",
+"t": "Matthew had tested its behaviour, and asked how Hazel is built around it: the subsystems an edit passes through, the representations they share, the protocols between them, and the PR drawn in those terms."
+},
+{
+"id": "9bf4011d-d393-4dd1-8e91-4aeea64ee303",
+"t": "Read, and six module programs run with the command-line tool (the runs), at dev 962a7cb009 and at 29c08fd8fa, the PR's head until fa3eef62ce and b5a3e1d90a, pushed during the review, which change only comments and one test's name."
+},
+{
+"id": "5b785913-6510-4287-88bf-d9c0a98a47fa",
+"t": "Short answers."
+},
+{
+"id": "3198c259-f634-4949-b7d9-b7016fd1ec65",
+"t": "From reading the code at those two commits, and from running six module programs with the command-line tool built at each (the runs); nothing was timed for this report (the measurements quoted are the PRs' own: #2651's, and those of its follow-up #2717 (Statics: a module binding is a non-recursive let))."
+},
+{
+"id": "35ba08bc-78ec-4016-8cf0-89c2be891a39",
+"t": "Alexander's answers are his, given on 2026-10-21: in the review and in conversation, relayed by Matthew, and since then in comments on #2651, linked where they are cited."
+},
+{
+"id": "94846938-a32c-4c3f-a886-e611a3315dc3",
+"t": "As of 13:34 MDT every question for Alexander is answered, and none holds up the merge."
+},
+{
+"id": "132887fa-7843-4d27-a03a-e56c45653d41",
+"t": "On dev a module binding analyzes its definition three times; #2651 makes it two, and with #2603 (a let is analyzed once unless it refers to itself) one.module M = def in body is checked as let M = def in body."
+},
+{
+"id": "304b2498-224f-4c4a-8416-6611f14e2639",
+"t": "The let runs a recursion probe over def and then its real pass; the ModuleExp case then ran a third, direct pass only to get an elaboration the real pass had already recorded (the PR)."
+},
+{
+"id": "4b94934b-50b4-45bd-9558-d9f295cf098a",
+"t": "Analyses of a module literal's definition per binding."
+},
+{
+"id": "489a9f14-87a8-464a-8922-0225efe006a5",
+"t": "The architectural change is small and specific: one case of the statics walk now takes another's result from the info map."
+},
+{
+"id": "ed63cc04-9307-448b-bf9d-8d33ee9c0814",
+"t": "Statics keeps one record per expression id, the last write winning, and every case writes its node's record, elaboration included. #2651 reads elab_term at the definition's id instead of computing it again, the kind of read-back statics already does elsewhere (statics)."
+},
+{
+"id": "c37a45a3-1b59-42c7-bdce-8f83e1be0cb8",
+"t": "The let writes; the ModuleExp case reads back."
+},
+{
+"id": "ac0b4853-21b3-4635-b139-09fd6120ac39",
+"t": "Nesting multiplies: the innermost definition was analyzed 3depth times on dev; it is 2depth with #2651, and once with #2603 as well."
+},
+{
+"id": "1caae065-2a49-4047-9499-b52c1c937b0c",
+"t": "This holds where a module … in sits inside another binding's definition; a module item inside braces is a plain let, and only #2603 changes it (the cost)."
+},
+{
+"id": "5c22ab98-8d81-4124-b119-cf468e321ffc",
+"t": "Analyses of the innermost definition, by depth."
+},
+{
+"id": "33fc0b96-9c9b-48d5-a120-7dbea6ce9dd3",
+"t": "Two results change, both through the one-member signature lift, and Alexander accepted both.module M : { let x : Int } = { let x = 1; let y = 2 } in M.x, a type error that still runs, gave the module's raw source on dev and gives 1 with #2651: dev's result was a bug in the auto-labelling of one-member tuples."
+},
+{
+"id": "3072ebb0-e566-41d1-a0dc-968a72474f53",
+"t": "The same corner with a plain value, = 5, gives 5 on dev and gets stuck with #2651 (the runs)."
+},
+{
+"id": "1a2e3f09-94c1-4ea4-9cb1-cb3839d9ab72",
+"t": "Alexander accepted that on the PR (his comment): a bare value under a module signature should be stuck and a static error, which Modules II part 1 already gives, so dev's missing error is temporary and #2651 needs no special case; the test for it goes on part 1 (the corner)."
+},
+{
+"id": "fa8f93b1-f7fe-4da0-b43e-045a1ebf5ea1",
+"t": "M.x before and after, for the extra-member module."
+},
+{
+"id": "df086342-73ae-4414-bf20-8eb1305e9640",
+"t": "A definition that names its own module is still an error, through a guard on the let's fixpoint; Alexander suggested a cleaner signal, now a draft follow-up."
+},
+{
+"id": "b12abe4c-6902-4320-aee2-86bfeca14795",
+"t": "When the let wrapped the definition in a fixpoint, #2651 analyzes it directly, as dev did, and reports the name as unbound."
+},
+{
+"id": "ed525874-00e1-40b7-8fd4-8af2cb784e6c",
+"t": "Alexander's suggestion: tell the let analysis not to try the recursive case for a module binding; the guard, the fallback and the recursion probe then all go away."
+},
+{
+"id": "e0204f75-1c7b-4e30-89d9-b55b57866716",
+"t": "He has since found that the guard also matches a fixpoint the user wrote, module m = fix f -> …, which then loses only the speed-up (his comment)."
+},
+{
+"id": "0a80795e-0d79-4e6d-8fc2-16feda8b8fcb",
+"t": "His signal is now the draft follow-up #2717 (Statics: a module binding is a non-recursive let), on #2651's head: a module binding is a non-recursive let, by an argument to the let, so names_itself and its fallback are gone and a module's definition is analyzed once."
+},
+{
+"id": "8814ec2d-81ef-40f8-9390-d2d09043acb2",
+"t": "Its tests include his two fix programs: the first runs to 6 with no errors and is analyzed once; the second reports m unbound at the inner m."
+},
+{
+"id": "a62906ab-a3ae-487d-95b8-a83dc18a68f9",
+"t": "Nested module bindings no longer multiply the cost: a chain of ten nested function modules took 31.04 and 29.59 s to analyze with #2651, and 1.43 and 1.45 s with #2717, two runs each, where the command-line tool's startup alone takes 1.27 to 1.42 s (the guard, What next)."
+},
+{
+"id": "7fec1d71-0147-4430-92e4-284b821b5a78",
+"t": "The second commit's guard."
+},
+{
+"id": "22040525-3f8a-4831-9512-751123c20990",
+"t": "#2651 merges cleanly into today's dev and with #2603; against Modules II it conflicts on one line, in parts 2 to 9."
+},
+{
+"id": "b897dd1a-9a94-46c1-8a43-fe2791fe19a2",
+"t": "The resolution keeps the read-back and adds ~coercible=true to the fallback."
+},
+{
+"id": "830f47a5-e9c3-4c01-ae92-5225b7c201e9",
+"t": "Alexander answered that #2651 does not conflict with Modules II in substance, so the order does not hold up the merge (question 2)."
+},
+{
+"id": "862cf53d-a3b2-4b35-9f77-bc9cb622b74d",
+"t": "CI is green at its head: at fa3eef62ce, and at b5a3e1d90a, which only renames a test (the review)."
+},
+{
+"id": "76a6341b-9c21-42da-bf13-d16f82946b98",
+"t": "Three-way merges, run read-only on 2026-10-21."
+},
+{
+"id": "89ebed53-2769-4fe9-9113-8b58f8584025",
+"t": "All five questions for Alexander are answered, one of them for now, and none holds up the merge; three design questions go to Cyrus."
+},
+{
+"id": "00b9aec8-d3e0-445f-b76c-32b29c487a28",
+"t": "Four were answered in today's review and in conversation."
+},
+{
+"id": "1f8883dc-4ae3-4681-9f76-b256cb8957fc",
+"t": "The fifth, which tests to pin, was settled on #2651, where Alexander now gives his feedback: the bare-value test goes on Modules II part 1, and the draft follow-up #2717 (Statics: a module binding is a non-recursive let) pins the self-naming test to its mark (questions)."
+},
+{
+"id": "947e4105-93ed-4dad-99c5-35ff92a977f1",
+"t": "The questions and where they stand."
+},
+{
+"id": "7b048400-3713-47b7-a1d5-b1e047c624da",
+"t": "Hazel is a structure editor: the program is always a tree of tiles, and every edit leaves a program that can be typed and run."
+},
+{
+"id": "357b7e1d-138a-46e6-855d-8fe7b4164755",
+"t": "An edit passes through five subsystems in a fixed order, all on the page's main thread except evaluation (Figure 1)."
+},
+{
+"id": "34106a90-49f5-4b61-b2ad-f5e0373ee5c6",
+"t": "The editor."
+},
+{
+"id": "7acae4e8-2ad9-4e3f-bb91-dab971579222",
+"t": "The program is a segment: a list of pieces (tiles, grout, whitespace, projectors), where each tile has an id and child segments (Base.re:3-28)."
+},
+{
+"id": "12f4991c-04b9-4ce3-ab9a-ce5330658f17",
+"t": "The zipper is the caret's place in that tree (ZipperBase.re:13-20)."
+},
+{
+"id": "c7a0bd3d-d305-4cd8-a02d-e0bc8e0926df",
+"t": "A key press becomes an Action, wrapped as Perform (CodeEditable.re:343), and Perform.go edits the zipper, consulting the previous statics as it does (Editor.re:146-184)."
+},
+{
+"id": "eec107a4-c340-4396-92ea-6a80676aef46",
+"t": "MakeTerm."
+},
+{
+"id": "4394040c-b4c7-4d40-858c-4fef2f0051a2",
+"t": "Turns tiles into a term, Exp.t, and gives each term node the ids of the tiles that make it up (MakeTerm.re:290-306)."
+},
+{
+"id": "020e8277-8a32-4ce5-82b5-886ae052aa36",
+"t": "For statics it first fills in the pieces missing from the visible segment, its canonical completion (MakeTerm.re:1997-2013)."
+},
+{
+"id": "3e119bb4-b32b-4195-b77b-6ab7648dda23",
+"t": "Statics."
+},
+{
+"id": "5efdf1a0-677a-4446-8c3a-c01384c830b2",
+"t": "One recursive walk over the whole term, from an empty map (Statics.re:4350-4381), that types and elaborates at once."
+},
+{
+"id": "cbfcaa0b-e945-46bb-b12a-a09066dc1967",
+"t": "It returns the info map, one record per expression id, and the elaborated program."
+},
+{
+"id": "13fe490d-4ca3-46fc-a68b-b158c38defc0",
+"t": "It runs on the main thread, 225 ms after typing stops, or at once after a projector's commit (CodeWithStatics.re:93-141)."
+},
+{
+"id": "cf4c869c-8a30-4a11-b4f3-c95b1cbbdf76",
+"t": "Evaluation."
+},
+{
+"id": "20c8f952-c171-4f19-9e87-24c786cfe7fb",
+"t": "The elaborated program goes to the eval worker by postMessage, with a slice of the info map (EvalInfo) and the previous run's cache (EvalResult.re:250-293)."
+},
+{
+"id": "9c15975a-aee9-40db-a4a4-157f3c114003",
+"t": "The worker evaluates in slices; for a program of at least 2,500 EvalInfo entries it also reuses earlier results, keyed by expression id, and below that it evaluates from scratch (WorkerServer.re:300-304)."
+},
+{
+"id": "4fb70945-d44c-4d8b-89fb-6fe90e995b16",
+"t": "Results back."
+},
+{
+"id": "1eb85fc0-4888-45fa-87e5-5b1e62b0e069",
+"t": "The worker's messages come back as actions: values, probe samples and test results."
+},
+{
+"id": "0937d153-5772-488a-aa06-29632cb98a1d",
+"t": "The page updates its model, recalculates without running statics again, and redraws, error marks included."
+},
+{
+"id": "c0207851-81fc-44c1-9130-362a38183e39",
+"t": "Figure 1."
+},
+{
+"id": "ad25928e-078c-4768-b1b9-3b0946fd315b",
+"t": "The five subsystems an edit passes through, on dev at 962a7cb009, and the eight places that read the info map, with the fields each reads."
+},
+{
+"id": "3dfb412d-a2cb-4124-9f77-ef6ce7c724ce",
+"t": "The ModuleExp case is a reader only with #2651."
+},
+{
+"id": "7ad5e6a7-fa4c-402a-8921-59b92a881dab",
+"t": "Every reader looks a record up by id."
+},
+{
+"id": "b069b81f-389c-43a1-90b6-a872152a9e93",
+"t": "So whichever analysis writes a node's record last decides what the cursor inspector, the error marks, completion, projectors, probes and the worker's reuse check all see (StaticsBase.re:10-11: add_info is a plain Id.Map.add)."
+},
+{
+"id": "bac691ed-e430-44a2-9e33-d9ead2ae4b27",
+"t": "That is what gives #2651 its architectural side: it changes which analysis writes last inside a module's definition (the PR)."
+},
+{
+"id": "263471d1-2c6b-4ebd-a254-a30ab326b5ed",
+"t": "On dev statics is one walk of the whole program per refresh."
+},
+{
+"id": "d23c2d32-91eb-4543-a19e-2b5d1bf15d1f",
+"t": "Andrew Blinn's #2469 (Modular editors), not yet on dev, adds DefStatics: statics per top-level definition, with the context passed from one to the next, so that an edit re-analyzes the edited definition and those that read a name it changed (DefStatics.re:3-102469 head)."
+},
+{
+"id": "1a915ac1-5e10-4f59-8795-caf79691926d",
+"t": "Inside one definition the walk is the same, so #2651 applies under both."
+},
+{
+"id": "13138004-34ff-4701-a0bb-a33fd29eb4ba",
+"t": "The subsystems pass five things along: the segment, the term, the info map, the elaborated program and EvalInfo."
+},
+{
+"id": "f382490f-99b8-4311-a69f-73dd10cab49c",
+"t": "What ties them together is the id."
+},
+{
+"id": "6e1751a6-2e69-4979-a1ca-ddb2ee454838",
+"t": "MakeTerm gives a term node its tile's id, statics files the node's record under that id, EvalInfo keeps the node's elaboration under it, and the worker keys its probe samples and cached results by it (Figure 2)."
+},
+{
+"id": "de7da52e-57a2-46ea-9f1c-861aa6b9530c",
+"t": "A term made inside statics can carry an id it borrows: the ModuleExp case builds its let with the ModuleExp's own id (IdTagged.re:175-183, used at Statics.re:2737-2741), so that let's record lands where the binding's would."
+},
+{
+"id": "fb395994-15fa-40c9-bb54-21c2db5ff0b9",
+"t": "Figure 2."
+},
+{
+"id": "21ea857a-3425-4ce3-905a-a7c27341e8f2",
+"t": "One id, a1, across five representations: the tile, the term node, its Info, its EvalInfo entry, and what the worker records for it."
+},
+{
+"id": "cf4975d4-5863-4f9e-a755-cd3fe8caafd9",
+"t": "Each consumer meets the others at the id."
+},
+{
+"id": "24b9f178-633f-4cb4-a224-fee2709a8f74",
+"t": "Representation"
+},
+{
+"id": "694a752e-5ce4-4d98-9c1d-e3d575d47b93",
+"t": "Defined at (dev)"
+},
+{
+"id": "9f6b3212-8c45-44da-bedb-41159a491ea3",
+"t": "What it holds"
+},
+{
+"id": "b684076b-07c1-492a-9350-96bf48315ae0",
+"t": "Made by"
+},
+{
+"id": "3d17694a-784d-4d20-8f79-8a520303b1a6",
+"t": "Read by"
+},
+{
+"id": "f721b253-d692-416c-b470-67ab0f342677",
+"t": "Segment, piece, tile"
+},
+{
+"id": "1b1e237f-fec2-4f42-b1dd-0974eb632f3e",
+"t": "Base.re:3-28"
+},
+{
+"id": "39e84863-e498-48ab-a24d-17b01d5c4190",
+"t": "the editor's source: tiles with ids and child segments, grout, whitespace, projectors"
+},
+{
+"id": "b1559455-85b7-41a4-a033-1b49ba497e67",
+"t": "Perform.go edits"
+},
+{
+"id": "fbe10c54-5ac2-4c2b-b5c5-c9d03e55831e",
+"t": "MakeTerm (both parses), the layout, printing"
+},
+{
+"id": "05e279bc-f623-4220-ae5a-928ee4e10028",
+"t": "Zipper"
+},
+{
+"id": "1c8e34b1-d4cc-4af2-8f53-fe04db1d0bdd",
+"t": "ZipperBase.re:13-20"
+},
+{
+"id": "f4f7fd7b-3b6b-4a0a-9ab9-43c3674141ae",
+"t": "the caret's place in the segment: selection, relatives, caret, probes"
+},
+{
+"id": "fc0921da-d98b-4a82-8361-f0d7e2ddba3f",
+"t": "Perform.goEditor.re:173-174"
+},
+{
+"id": "50c71702-162f-4638-8690-321df7c971c2",
+"t": "CachedStatics (probe ids, the parse), the syntax cache, Indicated.ci_ofIndicated.re:228-236"
+},
+{
+"id": "128c74ce-8d9c-4724-9b5f-a97523df75f0",
+"t": "Editor model"
+},
+{
+"id": "6fcee95c-0df6-43e9-b140-b1000e8fc975",
+"t": "Editor.re:13-32"
+},
+{
+"id": "837a11b2-6c6b-47fe-b451-0e658f335511",
+"t": "root sort, the zipper, and the syntax cache (layout, projector shapes)"
+},
+{
+"id": "4677dd30-491c-49c7-8558-faddb4b46116",
+"t": "Editor.Update.update and calculate"
+},
+{
+"id": "815f0df4-028d-4096-a853-8a92e4af7a51",
+"t": "the code views"
+},
+{
+"id": "95460629-245a-49d4-8cca-cbb866083aab",
+"t": "Exp.t"
+},
+{
+"id": "73f55dc4-98f0-4398-93c4-9474556ca27b",
+"t": "TermBase.re:254-258; exp_t is Annotated.t(exp_term, 'a)Grammar.re:79, with the constructors of exp_termGrammar.re:27"
+},
+{
+"id": "0bce44f3-1683-45d3-9820-a281f4e8b4e0",
+"t": "one tree for user terms and elaborated terms (DHExp includes Exp, DHExp.re:11); each node carries its ids, as IdTagged.tIdTagged.re:114, and its first id is its rep id IdTagged.re:165-166"
+},
+{
+"id": "f9d98a81-e211-4a01-b436-fe5712e6a840",
+"t": "MakeTerm MakeTerm.re:290-306; statics' elaboration"
+},
+{
+"id": "c8f85940-0da6-4e94-b401-9a5ce3c7e9be",
+"t": "statics, the evaluator, projectors"
+},
+{
+"id": "72c10125-222d-40a9-b171-ebb10132491e",
+"t": "Info map"
+},
+{
+"id": "8bcf9e59-d4ba-4e9b-8cc3-269f4d748861",
+"t": "StaticsBase.re:4-11"
+},
+{
+"id": "11e298b8-3110-478d-8a5f-456dc5890bcd",
+"t": "Id.Map from id to Info; the last write wins"
+},
+{
+"id": "0ea3dec9-1853-4ba0-98ea-1f170eb7103a",
+"t": "add in the walk Statics.re:204-269"
+},
+{
+"id": "7a9c7454-3cf1-44e2-8687-7818e4f5798e",
+"t": "the eight readers of Figure 1"
+},
+{
+"id": "4117c7b5-e80b-4c3f-9506-8a2e32839e0a",
+"t": "Info.exp"
+},
+{
+"id": "45f8c5de-dcdd-4106-82cb-f46440601df7",
+"t": "Info.re:35-53"
+},
+{
+"id": "d0e9588f-4f87-4159-a703-b421d614372c",
+"t": "one expression's statics: context, expected type, type, marks, co-context, elaboration"
+},
+{
+"id": "2a25f706-bafe-406e-b50f-49954d934e11",
+"t": "add; the lift Statics.re:356-357; the FixF patch Statics.re:2216-2228"
+},
+{
+"id": "fbc9ad19-ae25-47b2-bdba-0d8924c7900b",
+"t": "the readers above; elab_term also the ModuleExp case, with #2651Statics.re:2775-2780PR"
+},
+{
+"id": "05a96faf-3a00-47af-9dca-c9138d4df813",
+"t": "Ctx"
+},
+{
+"id": "141ae780-cf0f-43d3-b810-8bb93bfd4b4a",
+"t": "Ctx.re:37-57"
+},
+{
+"id": "c52f1d22-d9bf-45eb-a08d-1721828a53f0",
+"t": "variables, constructors, type aliases and livelits in scope, newest first"
+},
+{
+"id": "fcbc6c5e-e7b2-46cd-a8b5-7a69b8a7d323",
+"t": "binders: patterns, TyAlias, the module alias Statics.re:2124-2151"
+},
+{
+"id": "9997b661-7d95-4605-ac62-db888de1bee6",
+"t": "variable lookup Statics.re:691-705, completion TyDiCtx.re:192-201"
+},
+{
+"id": "ed5e0a72-10a9-45f6-8b3a-7adb0026d28a",
+"t": "CoCtx"
+},
+{
+"id": "b005e96f-00ac-47a6-bcd0-7e130f576d95",
+"t": "CoCtx.re:30-53"
+},
+{
+"id": "fc54e3ae-fc6a-40b2-b603-41e6062765b6",
+"t": "each free variable's uses, with the type each use expects"
+},
+{
+"id": "5927eb26-18ee-47ea-8d31-96b69ba1763a",
+"t": "variables; union and mk at binders"
+},
+{
+"id": "df5cb3d8-3f88-45c1-87bb-9648355013ff",
+"t": "unused-variable warnings, requires_fixfStatics.re:2172-2181, probe targets StaticsBase.re:46-53"
+},
+{
+"id": "69b90591-57bc-4bf1-b6b3-08929f80ccc9",
+"t": "CachedStatics"
+},
+{
+"id": "3e04daab-e2d0-4078-8b00-2f66549e7de0",
+"t": "CachedStatics.re:4-13"
+},
+{
+"id": "ef3a9ae0-55cf-489d-8d73-2bc173d39fa2",
+"t": "term, elaborated program, info map, error and warning ids, probe targets"
+},
+{
+"id": "7cff6eb4-2a46-4338-bd0b-8a1bcecada92",
+"t": "CachedStatics.initCachedStatics.re:188-226"
+},
+{
+"id": "2e01d859-e982-4292-a1fb-99aa2a4cea78",
+"t": "the editor, EvalResult, Perform.go"
+},
+{
+"id": "f5ded451-e9c1-47a4-b487-5e14c2450d0a",
+"t": "EvalInfo"
+},
+{
+"id": "25161120-8d92-4d0a-a931-bcbd61e4622a",
+"t": "EvalInfo.re:18-29"
+},
+{
+"id": "3665f4ae-4a63-46d4-9b93-86b99a9f8095",
+"t": "for each expression id: its elaboration, co-context and probe targets"
+},
+{
+"id": "f0fc7e80-49d7-4229-861b-59d7bebcd3b8",
+"t": "of_info_mapEvalInfo.re:56-74"
+},
+{
+"id": "51844d70-abfd-4cb3-aca3-437739dd9dff",
+"t": "the worker's reuse check IncrEval.re:313-353"
+},
+{
+"id": "22903558-d17f-4a55-a93f-c761807c37bf",
+"t": "Worker request and messages"
+},
+{
+"id": "c6ad3da1-749e-4615-ae93-6ee91efd7dcb",
+"t": "WorkerServer.re:7-89"
+},
+{
+"id": "70d6879b-a05e-450a-ab54-3ca07a0198c5",
+"t": "{expr, eval_info_map, prev}; Ack, ReusePlan, Stream, Result"
+},
+{
+"id": "3a84a71a-e76d-433f-aa2a-7d73b5ce726b",
+"t": "EvalResult.calculateEvalResult.re:270-293"
+},
+{
+"id": "f9012ed3-563f-4a3a-b02b-b8df3a99845a",
+"t": "the worker; the page through EvalRequest.re:6-41"
+},
+{
+"id": "637b77e3-96dc-4a2d-8cc7-b281dc083684",
+"t": "Dynamics"
+},
+{
+"id": "463cf31e-4d6b-46a2-ac95-7853364b49c7",
+"t": "Dynamics.re:50-55"
+},
+{
+"id": "a695f15b-c290-4f54-aceb-6a7c4d9b03a3",
+"t": "probe samples, test results and theorems, by id"
+},
+{
+"id": "53f3dc0c-6c7a-4323-bbb0-e421cfc02d33",
+"t": "the worker's evaluator state"
+},
+{
+"id": "7cceea87-19a2-4998-8562-7eb272a0d9bd",
+"t": "probe views, the test panel, the syntax cache"
+},
+{
+"id": "14528b39-b48f-4104-b355-910add605ca2",
+"t": "Each row's links point to dev at 962a7cb009, except the read-back, which is at #2651's head (marked PR)."
+},
+{
+"id": "a87edf92-fb49-4ac2-b453-6c4c158b7a05",
+"t": "User terms and elaborated terms share one type, so an elaboration is an ordinary Exp.t whose ids mostly match the source."
+},
+{
+"id": "173b390b-b3da-4a5b-b00b-f486515000a0",
+"t": "Figure 3 follows one key press."
+},
+{
+"id": "1ebf0d17-9bd6-4188-8900-8a4cd0692e5e",
+"t": "Every action goes through an update phase and then a calculate phase (Main.re:73-110):"
+},
+{
+"id": "aebd7672-b683-4203-8c82-a7f97351a4de",
+"t": "The key becomes an action, Perform(Insert(c)) (CodeEditable.re:343), and Editor.Update.update runs Perform.go on the zipper with the statics of the previous refresh (Editor.re:146-184)."
+},
+{
+"id": "1016d569-ae8f-4242-9e06-3385ab4e0331",
+"t": "The calculate phase asks the debounce whether to run statics."
+},
+{
+"id": "31f1fc9c-f45d-4dff-b51e-2dcfcb30656b",
+"t": "While typing it says Defer and starts a 225 ms timer; when the timer fires it dispatches a refresh that says Force (CodeWithStatics.re:104-140)."
+},
+{
+"id": "4bc9c1d7-56ae-4002-b8df-0ba78acca295",
+"t": "Statics runs on Force, on an edit that is not deferred, or when the set of probes changed (CodeWithStatics.re:200-204)."
+},
+{
+"id": "1a0270c8-22e0-4211-a69f-c6f479c47f31",
+"t": "CachedStatics.init parses the zipper for statics, runs Statics.mk over the whole term, and derives the error ids, warning ids and probe targets (CachedStatics.re:188-226, CachedStatics.re:99-135)."
+},
+{
+"id": "81c41302-1bb6-4348-b960-c60a7bd9fd32",
+"t": "The time it takes shows in the debug sidebar's Statics timer (CodeWithStatics.re:188)."
+},
+{
+"id": "7991503a-f2f9-469e-94a4-38d3a2cd4da4",
+"t": "Editor.Update.calculate refreshes the completion buffer from the record at the caret, the syntax cache and the probes (Editor.re:186-230)."
+},
+{
+"id": "bbf724c7-9d6b-4c61-b2ba-c0f2792e5dfc",
+"t": "EvalResult.calculate projects the info map to EvalInfo every time it runs (EvalResult.re:270-275)."
+},
+{
+"id": "72c73c54-7ba5-4633-9cb8-68eef78cb39f",
+"t": "It queues a request for the worker only when the elaborated program (compared ignoring ids), the settings or the probe targets changed (EvalResult.re:251-261, EvalResult.re:279-293)."
+},
+{
+"id": "a796b767-b2dc-4f09-afe3-a3503f4ce45d",
+"t": "The worker answers with messages, Figure 4; each comes back as an action, which updates the result and recalculates without running statics again."
+},
+{
+"id": "4d2dbbae-5ff4-4f6d-8f71-b379db3dc367",
+"t": "Figure 3."
+},
+{
+"id": "aadf9245-9bc3-4467-8314-23bc6ac6aa81",
+"t": "One edit's round trip on dev, as a sequence of calls between the parts of the main thread and the eval worker."
+},
+{
+"id": "28578f4e-0982-4460-9a2c-30b4ef2e75bd",
+"t": "Notes on a lifeline are work done there."
+},
+{
+"id": "cc1bef73-0917-479b-90cd-bad030d4b292",
+"t": "Statics runs once per refresh, after the debounce, not on every key while typing."
+},
+{
+"id": "847633a6-264b-4de5-9f16-4cd4c8bb84ee",
+"t": "The worker's protocol is in WorkerServer.re:7-89."
+},
+{
+"id": "4feca114-14cc-49ee-999c-0cbdbe4c53b2",
+"t": "A request carries, for each editor, the elaborated program, the EvalInfo slice and the previous run's incremental cache, Marshal-encoded."
+},
+{
+"id": "9bc32328-df25-4e28-bca7-b30dfc432715",
+"t": "The worker posts an Ack at once; then a ReusePlan, its prediction of what it can reuse, for every batch it plans (WorkerServer.re:495-506, WorkerServer.re:431-439); then a Stream message after each slice of 5,000 steps (WorkerServer.re:271); and last a Result."
+},
+{
+"id": "82b5c1e1-ff69-467f-a4f1-f8fb5b02f07f",
+"t": "Below 2,500 EvalInfo entries the prediction is empty and the worker evaluates from scratch, without the previous run's cache (WorkerServer.re:300-304, WorkerServer.re:315-319, WorkerServer.re:366)."
+},
+{
+"id": "a36a3f54-3dab-4dcb-ac4a-49a39fc46ca1",
+"t": "The page restarts a worker that has not acked in 5 s (15 s from a cold start), up to three times, and gives up on a request after 20 s (WorkerClient.re:5-11)."
+},
+{
+"id": "cfb5e3b7-4743-44fe-9780-6971ba22cc5e",
+"t": "Its callbacks become result actions (EvalRequest.re:6-41)."
+},
+{
+"id": "22c60908-aba5-4668-af63-4891edbf74eb",
+"t": "Figure 4."
+},
+{
+"id": "efbcf983-ad0b-46d2-87bf-7ee67eca01db",
+"t": "The eval worker's messages on dev, as a sequence diagram: the page's actions for each message on the left, the worker's scheduling on the right, and the page's timeouts at the bottom."
+},
+{
+"id": "b57d4f5f-ce07-439f-b144-d9c2070f96eb",
+"t": "Reuse is where statics and the worker meet, for a program of at least 2,500 EvalInfo entries; a smaller one is evaluated from scratch, with no reuse check (WorkerServer.re:300-304, WorkerServer.re:366)."
+},
+{
+"id": "489b2643-f1fd-4cb2-9e47-eb40db896114",
+"t": "At each expression, the worker's reuse check compares the elaboration EvalInfo recorded at that id with the one the cached result was computed from, then the provenance of the free variables in the record's co-context, then the probe targets (IncrEval.re:313-353)."
+},
+{
+"id": "db4fec85-f2c1-484b-8414-b6f4e11b6914",
+"t": "So what statics writes at an id matters to the worker as much as to the editor: the same last write is what both see."
+},
+{
+"id": "870d5009-02ef-4d02-ba24-1e8ee18f1a77",
+"t": "Statics is one function, uexp_to_info_map, called on every expression (Statics.re:191-201)."
+},
+{
+"id": "d20e8061-cc7b-405f-a5eb-1ac36a0c9283",
+"t": "It takes the context (what is in scope), the expected type, the term and the map, and returns the term's record, its elaboration and the new map."
+},
+{
+"id": "ca01cf12-a3be-4981-8d24-40add206e127",
+"t": "Each case analyzes the children it needs, passing context and expected type down and getting records and elaborations back, and ends by calling add (Statics.re:204-269). add works out the error marks, the inspector's message and the fixed type, builds the record, writes it at every id of the term, and returns the same elaboration it wrote (Statics.re:268)."
+},
+{
+"id": "cb9b1449-a493-419d-93c4-81a9ecaed67e",
+"t": "So the walk has two outputs at once: the map, and the root's elaboration, which Statics.mk returns for the evaluator (Statics.re:4350-4381)."
+},
+{
+"id": "20fc394f-4d0b-4619-ba0f-e11b9bcfe2dd",
+"t": "Figure 5."
+},
+{
+"id": "b1178f3c-c67b-4f37-9ab4-ebed4c5d63fb",
+"t": "The statics walk on dev, for a let."
+},
+{
+"id": "77d9088f-23cd-4c34-82eb-1fb8b8931118",
+"t": "What goes down (context, expected type) is solid; what comes up (record, elaboration, map) is dashed."
+},
+{
+"id": "8545fb5d-94c2-432c-bfd7-562bbeb66333",
+"t": "Every case ends in add, which writes the record and returns the elaboration it wrote."
+},
+{
+"id": "780a105a-082f-4969-a805-dccf5f6f6b42",
+"t": "Two more facts about the map matter for #2651."
+},
+{
+"id": "8ae636a2-bc7f-4864-8d61-0d73f79e38a7",
+"t": "Some passes throw their map away: probes such as the let's recursion probe (Statics.re:2070) analyze a whole subterm and keep only its type."
+},
+{
+"id": "5f5745fb-ec26-4aae-9892-d8d90817f4b4",
+"t": "And statics already reads its own map back in the middle of the walk: the let's fixpoint patch (Statics.re:2216-2228), the ModuleExp case's class override (Statics.re:2743-2756), and a module's type, built from the records of its exported patterns (ModuleHelpers.re:413-439). #2651 adds one more read of the same kind."
+},
+{
+"id": "a696414f-f1d9-494f-885b-ce3e77435c2e",
+"t": "Figure 6."
+},
+{
+"id": "8ac4c30a-2f65-4e3f-904b-44e045837ab7",
+"t": "The fields of Info.exp at dev, grouped by colour: context in, mode, self, co-context out, and the terms."
+},
+{
+"id": "e05bd386-9952-4575-8833-b5eaf19526fd",
+"t": "The elaboration, elab_term, is the field #2651 reads back."
+},
+{
+"id": "e83eb349-6a06-4e76-89ea-6c1f1039cfcf",
+"t": "Hazel's statics has long been described in terms of a mode (analyze against a type, or synthesize one) and a self (what a term gives, errors included), and both used to be types of their own; Matt Keenan removed them (d22a778d64, Mode, 2025; ae3f3edde3, Self, 2026)."
+},
+{
+"id": "19060dd4-5924-4b80-b51a-e3dd7b59f6ad",
+"t": "Today the mode is just the expected type, ana: Unknown(SynSwitch) means synthesize (StaticsBase.re:263)."
+},
+{
+"id": "54a41f44-cfbb-47bf-918e-392013863831",
+"t": "The self is the synthesized type, elab_syn_ty, with the marks and message add computes, and ty is their meet with the expected type (StaticsBase.re:268-277)."
+},
+{
+"id": "1adfbdee-f3b8-4e9b-965c-15b0815c19db",
+"t": "The context goes down: a list of entries, newest first (Ctx.re:37-57)."
+},
+{
+"id": "1e49069f-8856-43c5-8a59-6eede7c6d956",
+"t": "A variable looks itself up there and reports itself unbound if it is missing (Statics.re:691-705)."
+},
+{
+"id": "9cecac10-4473-471e-a908-51d4d07fbafd",
+"t": "The co-context goes up: each free variable with the ids of its uses (CoCtx.re:30-53)."
+},
+{
+"id": "1900b094-3e20-4961-b4bd-d01ebea4b5a6",
+"t": "A binder takes its own names out (CoCtx.re:43-53), which is how unused variables are found, how a let decides it needs a fixpoint, and how a probe knows which bindings to capture (StaticsBase.re:46-53)."
+},
+{
+"id": "f48c8787-0d9e-42d9-a9c5-84785e12c619",
+"t": "There is no separate elaborator."
+},
+{
+"id": "8445660f-8f48-44df-90a0-e5335512b7ba",
+"t": "Matt Keenan's cc620bbbdc (\"delete elaborator\", committed 2026-04-17) folded it into statics: each case builds its node's elaboration from its children's, and add records it."
+},
+{
+"id": "3cf14a61-4542-4617-b34a-c89acef65e75",
+"t": "One detail of that port is the subject of #2651."
+},
+{
+"id": "52d39ab0-d2d0-4d91-b765-788071ea9d83",
+"t": "The old elaborator elaborated a module binding's definition by reading the info map, with no second analysis (Elaborator.re:518-524a81e3188fd); the port turned that into a second call to the walk, def_elab_direct (Statics.re:2757-2762). #2651 returns to reading the map."
+},
+{
+"id": "7fde3762-b5eb-4d36-ad4e-de718b24b8ed",
+"t": "Figure 7."
+},
+{
+"id": "7620f1e8-a413-423a-8995-5d4b9564dc8d",
+"t": "The Let case at dev, pass by pass: dashed passes throw their map away; solid ones write the info map."
+},
+{
+"id": "8706af50-4852-429f-839b-a6525cd4001c",
+"t": "Right: the analyses of the definition this costs, on dev and with #2603."
+},
+{
+"id": "9bb79d7e-7a3e-4b71-a400-765475a8279a",
+"t": "A let analyzes its definition more than once (Statics.re:2023-2248)."
+},
+{
+"id": "98574d6c-b578-4a81-a5d5-c52b7af6be0a",
+"t": "It first types its pattern, then runs a recursion probe: a full analysis of the definition in the pattern's context, map thrown away (Statics.re:2070)."
+},
+{
+"id": "5db9e76c-09ea-48c8-aa99-d0b3f46ef187",
+"t": "Whether the let is recursive is decided by shape alone: one bound variable and one function of arrow-like type (Statics.re:2024-2039, Statics.re:2076)."
+},
+{
+"id": "0d99590f-3770-40f9-80fd-8864de10b564",
+"t": "If not, one real pass analyzes the definition in the outer context (Statics.re:2079)."
+},
+{
+"id": "dbfde24e-1a54-45ca-aa97-db50f79610b3",
+"t": "If so, two more passes are thrown away and a final one runs with the name in scope (Statics.re:2090-2122)."
+},
+{
+"id": "4a0e3848-d5d8-4267-93da-cabfc4e99b4b",
+"t": "The body follows, then the pattern again with the body's co-context, for unused-variable warnings (Statics.re:2152-2155)."
+},
+{
+"id": "fd2ec1b2-2e14-4d57-b1bc-2ef3591c43f4",
+"t": "Last, the let builds its elaboration: the definition aligned to the pattern's labels and given the function's name, or, when the definition uses its own name, wrapped in a fixpoint, FixF (Statics.re:2172-2230)."
+},
+{
+"id": "6f8717e0-edbc-482a-9e69-636c4170f1b0",
+"t": "So on dev every let analyzes a definition that is not a function twice, and a function four times, and these multiply with nesting. #2603 (a let is analyzed once unless it refers to itself), open, skips the probe for a definition that is not a function, and keeps the probe as the final analysis for a function that neither uses nor shadows its own name (Statics.re:2070-20892603 head, Statics.re:2113-21622603 head)."
+},
+{
+"id": "11ce106c-e8b2-4f0c-89d6-3611aa908bfc",
+"t": "On dev a module is \"a syntactic gloss over labeled tuples\" (modules.md:5)."
+},
+{
+"id": "7de36568-4f97-42a5-97dc-f57d0167a574",
+"t": "A module literal { … } is lowered to a chain of lets and type aliases ending in a labeled tuple of its exported names (ModuleHelpers.re:286-337, ModuleHelpers.re:162-171) and analyzed as that (Statics.re:2693-2724)."
+},
+{
+"id": "08296a80-a4c8-4ced-b541-2bc1ac9af88a",
+"t": "A signature is a type that desugar_sig turns into a labeled product, dropping its type items (Typ.re:615-657)."
+},
+{
+"id": "1c1306a5-7e20-4d54-b1cd-670375bd7eac",
+"t": "Andrew Blinn built this module system and the module keyword in February 2026 (b0735de6d6 to 131f508825)."
+},
+{
+"id": "4369fd08-93ee-47fa-9718-36dd4af914c4",
+"t": "module M = def in body is a ModuleExp, and it has no typing rule of its own."
+},
+{
+"id": "70a5c913-7a47-44f4-8eba-2ebc3562b3ec",
+"t": "Its case on dev (Statics.re:2725-2772) does seven things, Figure 8:"
+},
+{
+"id": "a39b65dc-a88f-4859-be63-e7d2e720718c",
+"t": "Records the name's cursor info, an InfoMPat (Statics.re:2728-2735)."
+},
+{
+"id": "db3843c1-3b17-4269-a57a-1360324058f1",
+"t": "Turns the name pattern into an ordinary pattern, desugaring a signature annotation to a labeled product (ModuleHelpers.re:51-60)."
+},
+{
+"id": "dc3491ba-6968-4f0d-9c33-af4e4647cff5",
+"t": "Builds Let(pat, def, body) and gives it the ModuleExp's own id (Statics.re:2736-2741)."
+},
+{
+"id": "2b52734f-d9b6-4b4e-92b3-5adee0dba20f",
+"t": "Analyzes that let (Statics.re:2742): the probe and real pass over def, the body, and the pattern, whose record overwrites the name's InfoMPat."
+},
+{
+"id": "45e50d68-0a01-48a4-8746-e3dfd6dc5e0f",
+"t": "Changes the class in the let's record to ModuleExp (Statics.re:2743-2756), which step 7 overwrites anyway."
+},
+{
+"id": "077847aa-29cb-4248-ac3e-e4b35dbafdff",
+"t": "Analyzes def again, directly, against the signature or nothing, to get def_elab_direct (Statics.re:2757-2762)."
+},
+{
+"id": "551fd578-66df-4787-8e0c-61404962c46d",
+"t": "This pass's records overwrite the let's for every node inside def."
+},
+{
+"id": "c3f0a6ad-d991-4a41-aeeb-fa80bd7229d3",
+"t": "Builds the binding's elaboration with moduleexp_elab and adds the ModuleExp's record (Statics.re:2763-2772)."
+},
+{
+"id": "55e00be0-f92b-4c00-9297-24c61b7a96ab",
+"t": "Figure 8."
+},
+{
+"id": "cfb16b36-c8f3-4e1e-9d85-ad553b8fe855",
+"t": "The ModuleExp case's steps at dev, and which ids each writes in the info map."
+},
+{
+"id": "a3c2c0ee-91ec-44ee-8d82-1b7163cfcf55",
+"t": "Step 6 is the one #2651 replaces with a lookup."
+},
+{
+"id": "ab1b6d92-ef17-4598-a49c-09fddc441893",
+"t": "moduleexp_elab takes the let's elaboration and swaps its definition for def_elab_direct, and strips the signature from the pattern (ModuleHelpers.re:447-456, ModuleHelpers.re:364-371)."
+},
+{
+"id": "996d25a7-8d0a-4987-af19-039682c1cac0",
+"t": "That drops everything the let put around the definition: the label alignment, the function's name (Exp.re:544-551) and a fixpoint."
+},
+{
+"id": "1e917b75-a1bf-4710-8ad5-b82bc29ded2f",
+"t": "The alignment is the one that matters on dev."
+},
+{
+"id": "13fe7d94-376f-4868-82c3-9aaa4adf4475",
+"t": "Against a one-member signature, alignment would wrap a module's let-chain as (x = whole module) (LabeledTupleHelpers.re:49-75), and dev's test module M : { let x : Int } = { let x = 42 } in M.x gives 42 only because of the swap (Test_Evaluator_Modules.re:123-129)."
+},
+{
+"id": "9d5064ba-b61a-4b83-8d5e-e505962fcd6f",
+"t": "Stripping the signature means a module is not sealed at run time on dev: its value keeps every member."
+},
+{
+"id": "699a7405-ce69-4619-9076-4e9928b8ec23",
+"t": "Figure 9."
+},
+{
+"id": "0c82af72-73d1-4a3a-95e6-ccfe90073b8f",
+"t": "Left, the let's elaboration of a module binding at dev; right, what moduleexp_elab makes of it."
+},
+{
+"id": "c93c49e0-e32f-42cd-bbd0-006442d4dd0d",
+"t": "The four things it drops are below."
+},
+{
+"id": "95baec3f-9259-4550-9e2b-3c66a1fa24dd",
+"t": "The name enters the body's context twice (Figure 10)."
+},
+{
+"id": "538ed235-3868-4698-a58d-4bdcaae9050e",
+"t": "As a value, the pattern binds a variable whose type is the module's labeled product (Statics.re:3164-3193)."
+},
+{
+"id": "8e2f0d69-e32b-4ee8-a4b4-ac8b1b0f7fac",
+"t": "As a type, the let adds an alias under the module's name for its type members (Statics.re:2124-2151)."
+},
+{
+"id": "e7a9554d-2a2f-453a-b688-cc706b2c6235",
+"t": "A capitalized M parses as a constructor, and the Constructor case turns it into the variable when a variable is its newest binding (Statics.re:1561-1597)."
+},
+{
+"id": "a062b885-0290-4945-b373-8c17066b4a51",
+"t": "M.x is then a labeled-tuple projection (Statics.re:1278-1420; at run time Transition.re:1024-1058), and M.T a type projection through the alias (Typ.re:481-500)."
+},
+{
+"id": "e9b5e534-2501-4ea9-bcf3-139a55035744",
+"t": "Figure 10."
+},
+{
+"id": "65efdf4e-ce92-48c5-829a-528fa0d4289f",
+"t": "A module's members at dev: the body is lowered to a type alias and let chain ending in a labeled tuple; the binding adds a variable and a type alias to the context; member access is projection."
+},
+{
+"id": "62176731-e084-48ca-91fe-e25e47407dd2",
+"t": "Alexander Bandukwala's Modules II stack replaces \"modules are labeled tuples\" with modules of their own: #2493 (part 1: first-class signature types and module values), #2494 (part 2: sealing at explicit coercion sites) and #2495 (part 3: abstract type members, sealing, path types), then parts 4 to 9, #2498, #2500, #2501, #2503, #2508 and #2510, the last of them the standard library as modules."
+},
+{
+"id": "d0b03cb0-57a5-4174-a001-48e318f42153",
+"t": "A signature stays a signature type, a module literal elaborates to a module value, and a binder's signature seals the value at run time."
+},
+{
+"id": "64c4ea19-93b0-4675-a482-39784bde036f",
+"t": "Two things on his stack touch #2651's code."
+},
+{
+"id": "1db12963-115d-43c2-863a-2fd7dbacbd90",
+"t": "Parts 2 to 9 keep the direct pass, now with ~coercible=true (Statics.re:2833-2834part 2, Statics.re:2973-2974part 9), and their moduleexp_elab keeps the signature, because it is what seals (ModuleHelpers.re:617-627part 2)."
+},
+{
+"id": "6d8aaca5-4497-40f9-b33b-d2874a8556dd",
+"t": "His docs already say a module binding \"elaborates to that Let\" (modules.md:496-497part 9)."
+},
+{
+"id": "f2cd0b11-9c5a-4b49-b27a-9c1e5deba5d7",
+"t": "Questions 2 and 4 ask what that means for #2651."
+},
+{
+"id": "cbad388e-68bb-4a60-9a30-037543eeba79",
+"t": "#2651 is four commits by Matthew Hammer, +54 and −5 lines in three files: e3013b0360 reads the definition's elaboration back, and 29c08fd8fa brings back the error for a definition that names its own module and adds two tests."
+},
+{
+"id": "47edcae6-132d-4a8d-971a-f7e80332580c",
+"t": "Two more, pushed during the review at Matthew's word in answer to Alexander's comments (on the code comments, on the test's name), change only comments and a test's name: fa3eef62ce rewrites the comments, one per binding, and b5a3e1d90a renames the evaluator test."
+},
+{
+"id": "5dbb5e5b-60a7-400e-8793-ef10a546ff0a",
+"t": "This report reads the code at 29c08fd8fa; at fa3eef62ce the same code sits at names_itself (Statics.re:2762-2766fa3eef62ce), the read-back (Statics.re:2773-2778fa3eef62ce), the fallback (Statics.re:2779-2786fa3eef62ce) and the call to moduleexp_elab (Statics.re:2788-2789fa3eef62ce)."
+},
+{
+"id": "578bb7d3-0d0d-4555-8270-90f297626edb",
+"t": "It is part of #2609 (Performance Challenges (Fall 2026)), finding 7, statics re-analyzing whole subterms, the same kind of problem as #2603."
+},
+{
+"id": "42441480-d9fc-4c17-9522-cc8b28e4c843",
+"t": "The idea in one sentence: the let already recorded the definition's elaboration at the definition's id, before wrapping it, so the ModuleExp case can look it up instead of analyzing the whole definition again (Figure 11)."
+},
+{
+"id": "71376d55-9705-4c4a-8a28-2ce092496fc4",
+"t": "The lookup is safe because the map is passed along explicitly and started empty for this run (Statics.re:4354-4362), and because passes that throw their map away never reach it: the record found is the one the let's real pass wrote in this very call."
+},
+{
+"id": "d9dd66eb-b6b0-48bb-ab52-d363d42db373",
+"t": "Figure 11."
+},
+{
+"id": "a2b41fbb-7a23-4ca5-ae86-0a92a5bd22dd",
+"t": "The ModuleExp case before (dev at 962a7cb009) and after (#2651 at 29c08fd8fa; the two later commits leave its code unchanged)."
+},
+{
+"id": "5cf51f65-67ce-45b2-86ae-b1afe79dad16",
+"t": "Both share the let's analysis; before, a direct pass overwrites the definition's records; after, they are read back, and the direct pass runs only as the fallback."
+},
+{
+"id": "bba7319f-bbce-4c35-ad35-8776a1032db3",
+"t": "Below, the writes at the definition's ids in order."
+},
+{
+"id": "05267130-c004-4115-84b4-7a6d0785d666",
+"t": "Both feed the same call, ModuleHelpers.moduleexp_elab(~def_elab_direct, expanded_elab) (Statics.re:2763-2764; Statics.re:2790-2791PR)."
+},
+{
+"id": "de1579f6-d9c2-4e74-989b-750c5af10752",
+"t": "At 29c08fd8fa the PR's comment said the read-back works because \"add records exactly the elab_term it returns\" (Statics.re:2757-2763PR)."
+},
+{
+"id": "04dfbd36-02b6-4e11-b5c1-c2475a569bab",
+"t": "That is true of add (Statics.re:268) but not of one path of the walk, the one-member-signature lift (below)."
+},
+{
+"id": "85c1a471-4ce6-45bb-9545-cf01ccb91d4d",
+"t": "Alexander pointed this out on the PR (his comment), and fa3eef62ce corrected the comment: it now says that under singleton-label lifting (autolabel_singleton_tuple) the info holds the inner elaboration, not the lifted term (Statics.re:2767-2772fa3eef62ce)."
+},
+{
+"id": "8d5cc03a-004d-47ab-a8c5-08f456bffbdc",
+"t": "He also asked for one comment per binding, saying what its value is rather than the PR's history, and the same for the tests' comments; fa3eef62ce does both (Matthew's reply)."
+},
+{
+"id": "ff7df72d-1937-44b4-9bc9-ce3ece243883",
+"t": "Figure 12."
+},
+{
+"id": "ede83c29-1880-4d6c-8b72-5fd6824ef367",
+"t": "How module F = fun x -> F(x) in 1 is handled: the let analyzes it recursively and records no error; the first commit read that back and lost dev's error; the second sees the let's fixpoint and runs the direct pass, which reports F, as dev did."
+},
+{
+"id": "42c3e5ff-a7b3-4322-95e7-5af1a18cf10f",
+"t": "Right: Alexander's suggested follow-up, now the draft #2717."
+},
+{
+"id": "f1e11c6f-9ee9-4bcb-aaf4-c727a097054d",
+"t": "The first commit lost an error. module F = fun x -> F(x) in 1 is one variable bound to one function, so the let takes its recursive path and analyzes the definition with F in scope: no error."
+},
+{
+"id": "a1403455-0754-439c-85e2-40b879edf90c",
+"t": "On dev the direct pass then analyzed it again in the outer context, where F is not a variable, and marked it a free constructor (Statics.re:1598-1606, ConstructorStaticsHelpers.re:61-64), overwriting the let's records."
+},
+{
+"id": "65e9a4e3-949c-4752-8ef6-1a154eba237d",
+"t": "With the read-back, nothing overwrote them, so the error was gone; the correctness review in ^report(21) found it by running both commits."
+},
+{
+"id": "627fb91c-c855-4a7b-977a-15d82bd24cdb",
+"t": "29c08fd8fa adds names_itself: if the let's elaboration is Let(_, FixF(_), _), the let saw the definition use its own name, and the direct pass runs as before (Statics.re:2764-2774PR)."
+},
+{
+"id": "27396e00-873a-4ab9-9b46-3919ba9629c0",
+"t": "The fixpoint is the signal because the let removes the name from the co-context of the definition's record (Statics.re:2216-2228), so the record itself cannot show the self-reference."
+},
+{
+"id": "1e10dfba-5401-4c9f-a410-c3e7b992e283",
+"t": "A test pins the error (Test_Statics_Modules.re:406-413PR)."
+},
+{
+"id": "85c6e361-7517-4b2e-9d58-61f6c6580a75",
+"t": "Run with the command-line tool, the program reports \"Constructor is not defined\" at the inner F (1:21) and runs to 1, at dev and at 29c08fd8fa alike; so does the same definition under a signature, module F : Int -> Int = fun x -> F(x) in 1 (at 1:34), which takes the fallback's other arm (the runs)."
+},
+{
+"id": "5e9e9024-ba4a-4e51-8b1b-47351f5d4778",
+"t": "Found in review: the guard also matches a fixpoint the user wrote."
+},
+{
+"id": "fe7d1013-eb7a-4a12-8cb8-3a4b4ddeb357",
+"t": "Alexander found on #2651 (his comment) that module m = fix f -> fun x -> … f(x - 1) in m(3) elaborates to Let(_, FixF(…), _) too, because fix itself elaborates to a FixF."
+},
+{
+"id": "2a96a32b-d53e-4fc3-b607-36998f7f1a95",
+"t": "So the read-back is skipped and the definition is analyzed a third time, after the let's recursion probe and its own pass."
+},
+{
+"id": "b514cece-5643-4bb4-b3cc-5226749dc5bd",
+"t": "On Modules II part 1 with #2651 merged, a temporary print in that match fired for every module … = fix … he tried (four programs), and not for a fix inside a module body."
+},
+{
+"id": "1535a5dc-62d8-43d0-bf80-9009aaa6e673",
+"t": "The results match dev, and only the speed-up is lost, but the check does not test what names_itself claims to."
+},
+{
+"id": "e56e6be5-2c99-417b-bc0a-aafd72211d83",
+"t": "Telling the two apart by shape is hard: skipping whenever the definition is a fix would also skip module m = fix g -> fun x -> … m(x - 1), which, as he read it, gets its unbound-m error from the fallback."
+},
+{
+"id": "87ecdf64-2019-4ccd-b63b-b57bb6c81a42",
+"t": "(Building the follow-up found that on #2651 the let's own analysis already reports that m as unbound: a FixF has no function count, since Exp.get_num_of_functions returns None for it, so the let is not recursive there, and the fallback then reports the same mark again, at the same id."
+},
+{
+"id": "99a8837f-d710-482c-b9c3-8320f42958f0",
+"t": "With names_itself made to skip a fix, the error is still reported; what the skip keeps is the recursion probe, two analyses per module instead of one.)"
+},
+{
+"id": "af82b1d1-6e0a-4265-960a-ba81064d6704",
+"t": "So, he concludes, the signal belongs in the let analysis itself: an argument that makes a module binding non-recursive (his suggestion in question 3), with no shape check and no fallback, and fix still the way a module binds a recursive function."
+},
+{
+"id": "74f3faaf-c39b-4063-8237-a1b86dcd8cc6",
+"t": "It can be a follow-up, to keep #2651 small."
+},
+{
+"id": "a41f948b-fe15-44c1-ab7b-fef09a7cec5e",
+"t": "It also depends on the answer to the question he asked on the PR (his comment; For Cyrus): if binding a module to a function becomes a static error, neither a self-naming function nor a module … = fix … can reach this code, and names_itself could go."
+},
+{
+"id": "8c3ad947-052b-4635-b640-009a820312e9",
+"t": "Matthew agreed (his reply) and chose a follow-up: the draft #2717 (Statics: a module binding is a non-recursive let), opened on 2026-10-21 at 20:31Z against dev, on #2651's head b5a3e1d90a."
+},
+{
+"id": "cfbe9bc3-6ea0-42ce-a581-5a5db8d21d10",
+"t": "It does not wait on that question: with it a module's definition is analyzed once whatever the definition is, apart from the one exception below."
+},
+{
+"id": "2013d980-48a6-442d-a639-08afa7bdf140",
+"t": "The follow-up, #2717."
+},
+{
+"id": "da1afcb1-f0e9-40d7-87f6-f849ffc64f6a",
+"t": "In Statics.re, uexp_to_info_map takes a new argument, ~check_rec, true by default."
+},
+{
+"id": "fd6fae93-2f74-463b-b111-e8c116300285",
+"t": "It applies only to the term it is called on, so a let inside the definition or in the body is still recursive as usual."
+},
+{
+"id": "643927df-c355-4212-aa6d-eba0117b876c",
+"t": "With it false, the let runs no recursion probe and has no recursive branch: it analyzes the definition once, in the outer context, where the bound name is not in scope, so the let itself reports a self-reference, and it never wraps the definition in a FixF."
+},
+{
+"id": "6007527e-2f6a-4823-821a-d5e3276871e0",
+"t": "The ModuleExp case passes it false to the let it expands to, and the singleton-label pre-pass passes it along."
+},
+{
+"id": "bfe79430-a60a-4c69-9b0c-b8d9b49e8cc6",
+"t": "That removes names_itself and its fallback; the definition's elaboration is still read back from the let's record, as on #2651."
+},
+{
+"id": "e032041f-a4d2-40b4-9c68-06243d84269e",
+"t": "Counted from the let rule, #2651 analyzes a module's definition four times when it is a function that does not name the module, five when it does, three for a fix and two for anything else; #2717 analyzes it once."
+},
+{
+"id": "e022725e-4434-40dc-a0bb-a0f8c52f1f2a",
+"t": "The one exception is not new: a module binding checked against a one-label product type such as (a = Int) costs three analyses, through the pre-pass."
+},
+{
+"id": "0db09884-7ec5-4ae4-896e-09a226ba195d",
+"t": "One statics result changes, for a definition that uses the name it shadows: in module F = fun (x : Int) -> x > 0 in module F = fun x -> F(x) in F(1) + 1 the inner F is now the outer module, so F(1) is a Bool and + 1 is an error, which agrees with the evaluator (both builds run it to true + 1)."
+},
+{
+"id": "db76b9af-cf50-43ab-b5d5-3262a7aa9ac4",
+"t": "A module item inside braces is still lowered to a recursive let, as on dev."
+},
+{
+"id": "90772f4a-51e7-4a5d-8020-a60a575ed55d",
+"t": "Its tests, and what it was measured to cost, are in What next."
+},
+{
+"id": "0a2063a5-0111-4db3-9837-1f8822cd3147",
+"t": "Figure 13."
+},
+{
+"id": "262f40f0-eb56-4654-9472-cc4785198d2d",
+"t": "Full analyses of a module binding's definition at dev, with #2651, with #2603 alone, and with both, for three kinds of definition, counting the let's recursion probe."
+},
+{
+"id": "d3c9a219-c2a6-43a9-83fa-0b0a12e7ceb4",
+"t": "Counted from the code, not measured."
+},
+{
+"id": "4e567918-d6a3-4cc4-8787-ff9ebdb0ad77",
+"t": "Definition"
+},
+{
+"id": "65d0055a-3e75-4cab-990c-291b22edcd34",
+"t": "dev"
+},
+{
+"id": "dc0f36c8-ad25-4eac-b4ff-63e9fb3a1a86",
+"t": "#2651"
+},
+{
+"id": "850d35a0-a34b-4c84-834c-3c45093f6053",
+"t": "#2603 alone"
+},
+{
+"id": "aa1cffcd-137f-41fc-8d5a-3817078032cb",
+"t": "both"
+},
+{
+"id": "fec50337-cc6b-4024-9d8d-abb318772338",
+"t": "Where the passes are"
+},
+{
+"id": "047db493-4ed1-4352-8260-7d839b19dbdb",
+"t": "a module literal, module M = { … } in body"
+},
+{
+"id": "2455e361-9b77-43a8-9215-d4e297f8fcbb",
+"t": "3"
+},
+{
+"id": "9dddf1eb-3560-498b-a38c-ff7ab02c55db",
+"t": "2"
+},
+{
+"id": "805854d5-841f-496f-b5ed-96421392d4d2",
+"t": "2"
+},
+{
+"id": "a20cd4cd-c8b3-4193-bc93-46ae5da438e6",
+"t": "1"
+},
+{
+"id": "b3254753-7c86-4e2a-8c2d-3bab7b6ac01f",
+"t": "probe Statics.re:2070, real Statics.re:2079, direct Statics.re:2762"
+},
+{
+"id": "fa1abb3e-6cbf-4af8-bac2-b5cb760b6a50",
+"t": "a function that does not name the module, module F = fun x -> x + 1 in F(2)"
+},
+{
+"id": "c188df1b-7aa6-44d7-b0cd-65bf56228622",
+"t": "5"
+},
+{
+"id": "2c822adb-7ce8-4689-9cbe-caf9654a004c",
+"t": "4"
+},
+{
+"id": "ae41985b-786b-4563-b185-6e0bd8d97d02",
+"t": "2"
+},
+{
+"id": "b3d6e7b3-dbbd-4b6e-bfbc-9a4ddae7707c",
+"t": "1"
+},
+{
+"id": "f93f75e4-2877-4184-abf4-d4e2b63ea4b7",
+"t": "probe, two dropped and a final pass Statics.re:2090-2122, direct"
+},
+{
+"id": "45e1902d-bfd0-4b6c-9b0a-f601e867c41e",
+"t": "a function that names it, module F = fun x -> F(x) in 1"
+},
+{
+"id": "5a931f46-c083-42be-ac73-22dc15f793d9",
+"t": "5"
+},
+{
+"id": "e9c9b7a6-1e2b-4469-9394-5e081d3fc7a6",
+"t": "5"
+},
+{
+"id": "dc5336ef-80bf-45ad-b566-f7f683cfcb61",
+"t": "4"
+},
+{
+"id": "85d736cc-b52c-453e-a609-8ec7d6439bec",
+"t": "4"
+},
+{
+"id": "685205cd-d9ff-4e0d-88fa-55ccd581a049",
+"t": "as above; #2651 falls back Statics.re:2781-2788PR; #2603 reuses the probe as the first dropped pass Statics.re:2135-21392603 head"
+},
+{
+"id": "a5c065f9-e85f-41ba-ab63-e94923e13f7a",
+"t": "So on today's dev #2651 takes a module literal's definition from three analyses to two; the third is the let's recursion probe, which #2603 removes."
+},
+{
+"id": "cd413797-7ea4-4d03-beac-e2d0e0492b5c",
+"t": "The PR's title, \"once, not twice\", counts only the ModuleExp case's own extra pass; it is exact for the whole binding once both PRs are in."
+},
+{
+"id": "82258066-b06c-4fad-b5f7-c0d17ff31865",
+"t": "Inside the definition, every member is itself a let and pays the let's own count again."
+},
+{
+"id": "b39c8234-6985-4543-9998-4a6fc858a454",
+"t": "Figure 14."
+},
+{
+"id": "c138b63a-a4cc-441d-aa47-35acefa5f228",
+"t": "Analyses of the innermost definition when module bindings sit inside each other's definitions, on a log scale: each level multiplies by 3 on dev, 2 with #2651 or with #2603 alone, and 1 with both."
+},
+{
+"id": "9dec85bb-eb27-49c8-ad86-d9e454a3b53c",
+"t": "Counted from the code."
+},
+{
+"id": "7d1582be-4b37-4909-aa97-067ffb1eb5ba",
+"t": "Nesting multiplies, but only one kind of nesting goes through this case."
+},
+{
+"id": "bad25666-49a7-4fa1-a3c8-3879b8fd1251",
+"t": "A module … in inside another module binding's definition pays the binding's factor at every level: 3depth analyses of the innermost definition on dev, 2depth with #2651, one with #2603 as well."
+},
+{
+"id": "3505d886-9e5e-4a41-a606-945005ce7a7f",
+"t": "A module Inner = { … } item inside braces is lowered to a plain let (ModuleHelpers.re:300-304), so it pays only the let's factor, 2 per level on dev, which #2603 removes and #2651 does not touch."
+},
+{
+"id": "ee680d83-225c-4ea5-98c1-2dbf616596f8",
+"t": "Dev's only module program, hazel-programs/docs/reference/modules.hz, nests by items: module Outer = { module Inner = { … } } in (modules.hz:64-69)."
+},
+{
+"id": "f1566bd0-533c-4bf1-801a-a335479476ae",
+"t": "Measured, by the PR (not in this report)."
+},
+{
+"id": "8ca0b836-b4d6-4e80-af27-594460abecb6",
+"t": "On dev the effect is within the noise: on an 800-function module made up for timing, statics was about 0.13 s of 6 s, and whole-command times overlapped (6.06 and 6.74 s before, 5.26 and 6.05 s after, two runs each)."
+},
+{
+"id": "9fb64ffe-ca36-4408-9195-4c0e889a6ec9",
+"t": "On the livelits branch #2635 (livelits × modular editors), where a module holds the livelit definitions, a profile of the Shirt and Pants slide put 1.79 s of its 4.2 s of statics in the second pass, and the command line's statics went from 6.7 s to 4.3 s, against 4.1 s for the same slide with the module flattened into top-level lets (two runs each, within 0.3 s; #2609, finding 7)."
+},
+{
+"id": "0cec1518-cb22-4a51-94f4-70e9cde74b7e",
+"t": "That branch also carries #2603's change (as b9e7561323) and per-definition statics, so these are not dev's numbers."
+},
+{
+"id": "e0869b74-da76-48ea-ad7f-1263f8a477fc",
+"t": "^report(17) and ^report(1) list these numbers too."
+},
+{
+"id": "c5276b7f-08ca-40f4-a3d1-7a7bc9ef1000",
+"t": "Matthew has tested #2651's behaviour; what a review adds is the argument for why the result is the same, and where it is not."
+},
+{
+"id": "aa8d6431-1a99-4bb2-a82f-7d9eedfe010d",
+"t": "The table gives each check, what reading the code found, and where."
+},
+{
+"id": "fc26d4be-685a-4cef-81ef-0277f20a81e9",
+"t": "The earlier reviews of this PR are ^report(17) (merge plan: wave 1, small and independent) and ^report(21) (a draft, not yet published; correctness, which found and confirmed by running both corners the second commit settles)."
+},
+{
+"id": "8c4a0b20-d90f-4e3e-af55-8ffaae134e23",
+"t": "What a reviewer checks"
+},
+{
+"id": "ebe9c161-781b-4f15-b8fd-5cc3026f7337",
+"t": "What the reading found"
+},
+{
+"id": "f0694a24-21d8-422a-bd77-fb8a70b05d08",
+"t": "Where"
+},
+{
+"id": "318811cf-459e-4d55-a305-c1d5cee2af4e",
+"t": "Is the read-back the same as the direct pass?"
+},
+{
+"id": "409ebdff-74ce-4828-b7c0-efa1681c40b1",
+"t": "Yes, in the let's non-recursive branch, with one exception."
+},
+{
+"id": "6ee1dc48-8569-401c-b551-9d16c6d0bfbb",
+"t": "There the let's real pass and dev's direct pass get the same context (the ModuleExp's), the same expected type (p_syn.ty is the signature already desugared by mpat_to_pat, met with syn; desugar_sig ignores its context and changes nothing the second time), the same term and the same flags; only the ancestors list differs."
+},
+{
+"id": "618767bf-a8fb-4a16-8b89-9f222cd0bfa3",
+"t": "And the elaboration recorded is the one returned on every path that ends in add."
+},
+{
+"id": "34f90516-5611-42d6-9a2b-15c280928585",
+"t": "The exception is the lift (next row)."
+},
+{
+"id": "6f16e1fd-eeff-4e32-9f21-7ce470c0ddf3",
+"t": "Statics.re:2079, Statics.re:2757-2762, ModuleHelpers.re:51-60, Typ.re:615-657, StaticsBase.re:268-277, Statics.re:268"
+},
+{
+"id": "52a89402-a451-4d2c-a8b6-522df01e59de",
+"t": "Where does it not hold?"
+},
+{
+"id": "233cf33b-2c4d-479f-a7e4-1ebc0305992b",
+"t": "Under a one-member signature the definition is lifted: autolabel_singleton_tuple records the bare analysis but returns (x = raw source)."
+},
+{
+"id": "608c0ebf-6036-4413-a598-e6aa89d6bbcf",
+"t": "The extra-member module now gives M.x = 1 (dev: its raw source; confirmed by running in ^report(21)); Alexander confirmed 1 is right."
+},
+{
+"id": "a938ffd2-dc56-4fd7-a264-c40c48cf6ef3",
+"t": "A plain value under that signature gives 5 on dev and gets stuck with #2651 (the runs); Alexander accepts that too, since Modules II part 1 makes it stuck and a static error (his comment; below)."
+},
+{
+"id": "8255c8dd-9c79-47af-88a1-7b388d6672ed",
+"t": "Statics.re:310-358, Statics.re:2778-2791, Test_Evaluator_Modules.re:86-96PR"
+},
+{
+"id": "20af58a0-fcbc-4d32-bce0-968b696e66f0",
+"t": "A tuple literal under a product signature"
+},
+{
+"id": "21c0f5e1-37e0-43eb-90be-8b91a16afdff",
+"t": "The let rearranges a tuple definition to the pattern's labels before analyzing it, so the read-back is the rearranged tuple's elaboration where dev's direct pass analyzed the original."
+},
+{
+"id": "bb7437b9-d827-405b-94e4-54cf7ee8c39e",
+"t": "The tuple case rearranges its own elaboration the same way, so the result should match; a test would settle it."
+},
+{
+"id": "307c1e46-a97b-416a-a97a-0e74739b8029",
+"t": "Statics.re:2054-2069, Statics.re:1117-1132"
+},
+{
+"id": "a961b91b-21cc-4a2d-b620-36fc9617cc68",
+"t": "What does the editor see inside the definition now?"
+},
+{
+"id": "26e2227c-0846-4e97-baa9-faf0b36b372c",
+"t": "The let's records, not the direct pass's."
+},
+{
+"id": "8ee58f8f-ab97-4ccb-871e-124206493b70",
+"t": "Two differences, neither in the elaboration: the ancestors list has the ModuleExp's id twice, as the body's already did (auto-probes drop adjacent repeats); and inside a function-valued module that does not name itself, the recorded context contains the module's own name, so completion can offer F inside F, where using it is an error."
+},
+{
+"id": "631b27f2-4ebb-457c-becf-eab9ea0f3623",
+"t": "Dev never showed F there."
+},
+{
+"id": "45b9afe6-3f68-4dfc-8754-b3895ebe1ca7",
+"t": "Alexander's flag (question 3) would remove it."
+},
+{
+"id": "b3f7aeed-7edb-410e-8daa-47885c542959",
+"t": "Statics.re:270, Statics.re:2737-2741, AutoProbePerform.re:81-93, Statics.re:2090-2122, TyDiCtx.re:28-39"
+},
+{
+"id": "8c786f1e-e889-47b9-9fa9-b0c547e1bd05",
+"t": "Can the fallback be reached?"
+},
+{
+"id": "502330ac-80f2-4bac-b5b1-de80a15ccece",
+"t": "The self-naming arm, yes: that is the second commit's case."
+},
+{
+"id": "f239db6f-6aa9-42ab-9f69-4d5848d378f3",
+"t": "The 'no record found' arm looks unreachable: every analysis ends in add at the term's ids, and the map starts empty each run."
+},
+{
+"id": "98c105ee-aec8-41d3-ab58-e93ffbd5cd3d",
+"t": "It is defensive."
+},
+{
+"id": "fc113f72-1b3f-46d4-ac92-89d0313160b7",
+"t": "Codecov's one missed patch line is the fallback's signature arm, Asc(_, typ) => typ, reached by a module with a signature whose definition names the module, or is a fix the user wrote; module F : Int -> Int = fun x -> F(x) in 1 reaches it when run, and reports its error as dev does (the runs)."
+},
+{
+"id": "aa39b7cd-a3f9-4285-b362-0bbaacd9c184",
+"t": "The self-naming arm is also reached by a definition the user wrote with fix (Alexander's finding, next row)."
+},
+{
+"id": "26395272-b528-4493-af53-d12f69b2d5d5",
+"t": "Statics.re:2781-2788PR, Statics.re:2784PR, Statics.re:4354-4362"
+},
+{
+"id": "fc1d9020-a919-4be1-9e3f-3427a51b4bb6",
+"t": "Is the self-naming signal robust?"
+},
+{
+"id": "d68ba22d-eb93-4bb5-81b5-8ef4c8be7917",
+"t": "It reads the shape of the let's elaboration."
+},
+{
+"id": "1673d231-4b30-4fea-8014-5fc248283534",
+"t": "If the let ever wraps its fixpoint differently, the check turns false silently and the error goes away again; only the one test would notice."
+},
+{
+"id": "c6189629-5006-4b0a-87a9-8d08075b93a2",
+"t": "A flag that tells the let not to try the recursive case (Alexander's suggestion, question 3) would not depend on the shape at all."
+},
+{
+"id": "3837a8e5-a8ac-413f-9df7-c47c053ee9b9",
+"t": "Found since, by Alexander: the check is also not exact."
+},
+{
+"id": "bfcaddd6-1242-4fe0-9766-9c681e02219e",
+"t": "It matches a fixpoint the user wrote, module m = fix f -> …, which then takes the old second pass: dev's results, without the speed-up (the guard)."
+},
+{
+"id": "1c8899d0-aced-40c7-a990-f7055c938b5e",
+"t": "He and Matthew agree the signal belongs in the let analysis, and the draft follow-up #2717 (Statics: a module binding is a non-recursive let) puts it there: the module's let is told it is not recursive, so there is no shape to read and no names_itself (the guard, What next)."
+},
+{
+"id": "dd037b1c-0896-4e39-94a7-3e6346cf93b7",
+"t": "Statics.re:2770-2774PR, Statics.re:2188-2230, Alexander's comment"
+},
+{
+"id": "780a1bef-ca2a-48c2-bf14-b0ba0aedb6db",
+"t": "The worker's view"
+},
+{
+"id": "9a3baa8d-667e-4bf3-98e0-723b16b3f27d",
+"t": "Unchanged in the common case, and more consistent: the record at the definition's id and the elaboration spliced into the program are now the same value."
+},
+{
+"id": "d60ae291-52e1-439e-a260-37515774537e",
+"t": "The guard matters here too: without it, a self-naming definition's record would keep the let's patched co-context, which lacks the module's name, beside an elaboration that uses it, so the reuse check would not see changes to that name."
+},
+{
+"id": "3b4a6528-a1e6-461a-9ac1-a3fdace4abdc",
+"t": "IncrEval.re:326-341, Statics.re:2207-2228"
+},
+{
+"id": "a36efc8d-0eef-4434-8ce6-9a9b02d98d46",
+"t": "How strong are the tests?"
+},
+{
+"id": "8f8c51de-715c-40d7-8824-3add1922710c",
+"t": "The statics test passes on any static error anywhere in the program, so it does not pin where the error is or what kind."
+},
+{
+"id": "1487b95b-24ea-462a-8ff7-022eef8e17d3",
+"t": "Untested: a function-valued module that does not name itself (module F = fun x -> x + 1 in F(2), 3), the bare value under a one-member signature, and the fallback's signature arm; all three were run with the command-line tool instead (the runs)."
+},
+{
+"id": "4abdf9ef-ce24-4d5e-a6d5-614cab15be4c",
+"t": "The bare value's test goes on Modules II part 1."
+},
+{
+"id": "36b198a4-bbc9-4041-a98f-302ccdcc9220",
+"t": "The draft follow-up #2717 (Statics: a module binding is a non-recursive let) pins the self-naming test, and its form under a signature, to one FreeConstructor mark at the inner F, and adds module F = fun x -> x + 1 in F(2), 3, as an evaluator test (question 5)."
+},
+{
+"id": "fbd63066-b3a5-4193-8d7b-1c6ba881bc3f",
+"t": "Evaluator tests run without EvalInfo or a previous run, so they never exercise reuse."
+},
+{
+"id": "07776f10-ccf9-47bf-b123-615e379b81e4",
+"t": "Test_Statics_Modules.re:406-413PR, Test_Statics_Prelude.re:225-242PR, Test_Evaluator_Prelude.re:24-27PR, Test_Evaluator_Prelude.re:126-140PR"
+},
+{
+"id": "4da0b9c4-bacf-4842-bff6-91279de69b6f",
+"t": "Is it ready to merge?"
+},
+{
+"id": "18a319ac-2767-451a-a156-1aedb7052a72",
+"t": "Into dev, yes: 19 commits behind, and merges cleanly; dev's only change under src/language since the base is Ascriptions.re (#2679 (an ascription pushed through a value gives the value back))."
+},
+{
+"id": "ce674ac5-7471-4a12-b660-c67c800bb1ed",
+"t": "It merges cleanly with #2603's head too."
+},
+{
+"id": "542bd65d-9c0b-4733-a873-8c0589b43632",
+"t": "Against Modules II, one line conflicts in parts 2 to 9, which Alexander called no conflict in substance (question 2)."
+},
+{
+"id": "5dcce1cb-edad-4317-8931-6f96916b2fc6",
+"t": "On GitHub, Alexander (7h3kk1d) reviewed it from 18:24Z: the extra-member result matches how labeled tuples work, and his sealing PR would make y private (comment); he asked @disconcision whether defining a module to be a function should be an error (comment); and a 🤖 comment found that the stacked comments read as the PR's history and that \"add records exactly the elab_term it returns\" does not hold under autolabel_singleton_tuple (comment)."
+},
+{
+"id": "9e98d709-d354-414c-a181-c133f8889175",
+"t": "At 18:42Z Matthew replied with the bare-value program run with the command-line tool (comment), with \"Done in fa3eef62ce\" (comment), and with a top-level 🤖 comment on the merge order and the tests to add (comment)."
+},
+{
+"id": "7163ac0a-c6f3-4878-bd84-b98cc550b46e",
+"t": "From 18:48Z Alexander chose to accept the bare value's stuck result, option 2: stuck and a static error is right, as Modules II part 1 already gives, so dev needs no special case (comment); found that names_itself also matches a fixpoint the user wrote, module m = fix f -> …, which then takes the old second pass, with dev's results (comment; the guard); and suggested a name for the evaluator test that says what makes the case special and what it asserts (comment)."
+},
+{
+"id": "e875a0da-911d-478c-ac15-8d7e21102c3b",
+"t": "At 19:00Z, at Matthew's word, b5a3e1d90a applied the name (reply), and Matthew replied that the bare-value test goes on Modules II part 1 (reply) and that a prototype of the let-analysis argument was in progress (reply)."
+},
+{
+"id": "a68a99f2-9073-45ea-85e0-d537e4bb1ea0",
+"t": "At 19:08Z Alexander explained the description's 6 → 4 warnings (next row)."
+},
+{
+"id": "a92a00f7-6ab5-45d6-beae-5da037edd78b",
+"t": "At 20:31Z the prototype was opened as the draft follow-up #2717 (Statics: a module binding is a non-recursive let), which cross-references #2651."
+},
+{
+"id": "54049b68-f683-4ea1-b613-3dd69a8e6639",
+"t": "CI: Fast checks and Full tests passed at fa3eef62ce (run 39655086864, 18:59Z); at b5a3e1d90a they passed too, Full tests at 19:26Z (run 39657741479); codecov's comment, updated at 19:27Z, now compares against b5a3e1d and still finds the one missed patch line."
+},
+{
+"id": "66507925-ce63-40d4-a820-34f3db5d2ecb",
+"t": "git merge-tree; GitHub's reviews, comments and checks (read 2026-10-21, 19:34Z; read again at 20:34Z: nothing new on #2651 but #2717's cross-reference)"
+},
+{
+"id": "512e413d-1889-49e9-b92d-bff556fa3cdd",
+"t": "Is the output the same? (the description's 6 → 4 warnings)"
+},
+{
+"id": "08a3f41d-eb19-4944-a1e2-2216f597fe71",
+"t": "The PR's description reports hazel analyze -W on all 73 hazel-programs byte for byte the same before and after, except Measured.WARNING: id … not found lines: 6 before and 4 after on docs/reference/modules.hz."
+},
+{
+"id": "181af4ab-ba27-41c7-a09d-f692d66f0ddc",
+"t": "Alexander settled which two went, and why (his comment)."
+},
+{
+"id": "1ce9b0d6-d778-4372-8efb-cf1d07cd062c",
+"t": "His three runs each at the base 34f9605ddf and at fa3eef62ce gave 6 and 4 every time, with the rest of the output byte for byte the same."
+},
+{
+"id": "d36252c1-be47-45c4-a165-5eef7dc780af",
+"t": "The ids with no source position are minted by autolabel_singleton_tuple, which analyzes fresh terms and records infos with marks at their ids. module M : {let x : Int} = { let x = 1; let y = 2 } goes through the lift: at the base it went through twice, in the expanded let and in the direct pass, and left two copies of its errors in the map; now it leaves one. analyze sorts and dedups every info with marks, so the duplicates showed only as warnings."
+},
+{
+"id": "510c8c6b-0bea-4497-918f-6cfe2ec27fa2",
+"t": "So the info map loses two orphaned duplicate errors: a small improvement, not a change in output."
+},
+{
+"id": "2566877b-b190-4b10-9266-8ae796920538",
+"t": "#2651's description (read 2026-10-21), modules.hz:165base, Alexander's comment"
+},
+{
+"id": "de8b0b52-9d7f-4949-bcc5-27689b456a95",
+"t": "Pre-existing, not this PR"
+},
+{
+"id": "a5340ffc-5e79-4554-a609-1e8b3afc2663",
+"t": "The class override at the ModuleExp's id is overwritten by the final add; docs/modules.md still describes the deleted Elaborator; and the lift returns raw source, so any term needing elaboration under a one-member labeled product reaches the evaluator unelaborated (dev's extra-member result is one case)."
+},
+{
+"id": "467c9ac1-cb21-4694-8626-d73be1fd89ef",
+"t": "And the lift records error infos at fresh ids with no source position, which is what those warnings were: a dev issue of its own, Alexander notes, not for this PR (his comment)."
+},
+{
+"id": "10e2206f-36bd-4d37-bb5c-fb69ad359e36",
+"t": "Statics.re:2743-2756, Statics.re:2765, modules.md:261-264, Statics.re:329-334"
+},
+{
+"id": "0f48d262-3bcf-41a9-abe7-9a34e622b27e",
+"t": "To check the corners by running them, not only by reading, the command-line tool was built at dev 962a7cb009 and at #2651's 29c08fd8fa, and each program below was run and analyzed with it (./hazel run and ./hazel analyze)."
+},
+{
+"id": "50f066b1-7df9-4b89-a930-0cf7b1ab5306",
+"t": "The PR's later commits, fa3eef62ce and b5a3e1d90a, change only comments and a test's name."
+},
+{
+"id": "9329c4e4-bf91-454b-8dcb-bbbdf4c82c2d",
+"t": "The first row was found by reading the code, while checking question 1, and this run confirms it (Matthew's comment on #2651 gave the same)."
+},
+{
+"id": "8549f52c-a94e-4f11-acbd-21fc49122819",
+"t": "Only the first two rows differ between the commits, both through the one-member lift (below), and Alexander accepted both results."
+},
+{
+"id": "0661a413-9a15-4166-b851-87ebf806a76d",
+"t": "Program"
+},
+{
+"id": "ec7f9461-4d52-49f4-9ed4-0fd9956312a2",
+"t": "dev 962a7cb009"
+},
+{
+"id": "a8a1a61e-53a8-4133-9366-70ea4a31bb3e",
+"t": "#2651 29c08fd8fa"
+},
+{
+"id": "047f5724-cfaf-47a1-a091-057cc9c7d2da",
+"t": "The path it takes"
+},
+{
+"id": "5135394e-e4ec-4ca9-a6cf-07a741f238c2",
+"t": "module M : { let x : Int } = 5 in M.x"
+},
+{
+"id": "01a6cbaf-9b16-4bcf-b82f-43c76574a47d",
+"t": "5, no static errors"
+},
+{
+"id": "b629d379-0697-4db4-a2a3-eb15237936cd",
+"t": "5 .x (stuck), no static errors"
+},
+{
+"id": "37a90c01-625d-47ca-a533-512250fc1bd4",
+"t": "the one-member lift, with a bare value (the corner)"
+},
+{
+"id": "ca8e5b04-ebc3-42a8-927a-3e5dc9a3ebfc",
+"t": "module M : { let x : Int } = { let x = 1; let y = 2 } in M.x"
+},
+{
+"id": "360f1c0b-52ff-4433-99e0-e0cff32e44e0",
+"t": "{ let x = 1; let y = 2 } (the raw source), 3 static errors (\"Expecting type Int but got inconsistent type x=Int, y=Int\")"
+},
+{
+"id": "61eef4a6-3dd2-42b5-8360-b8db749bfa1c",
+"t": "1, the same 3 errors"
+},
+{
+"id": "81a2fc50-4996-43ad-a20d-b2a085556d9c",
+"t": "the one-member lift, with an extra member (the corner)"
+},
+{
+"id": "7ce81f43-749d-4ffe-97e7-af599ae81f6f",
+"t": "module F = fun x -> F(x) in 1"
+},
+{
+"id": "3303de6e-cc41-4644-8c78-487ab12631ae",
+"t": "runs to 1; 1 static error, \"Constructor is not defined\" at the inner F (1:21)"
+},
+{
+"id": "c647af30-f516-4284-8cb5-45414bbdaa4d",
+"t": "the same"
+},
+{
+"id": "9cf54d0c-88e6-4437-98eb-46f27a56c252",
+"t": "the guard's fallback (the guard)"
+},
+{
+"id": "441e63dd-139f-4989-9c76-dc7458a37ede",
+"t": "module F = fun x -> x + 1 in F(2)"
+},
+{
+"id": "a2eb144d-0e47-4708-a838-d0fa0c83356f",
+"t": "3, no static errors"
+},
+{
+"id": "194c405f-93f9-473a-8978-5c082e4bebc9",
+"t": "3, no static errors"
+},
+{
+"id": "0abb77a5-fff9-4108-8731-2d2e11618157",
+"t": "the read-back after the let's recursive path, untested in the PR (question 5)"
+},
+{
+"id": "034c24f7-07fd-4f64-add7-f54388b3d955",
+"t": "module M : { let x : Int } = { let x = 42 } in M.x"
+},
+{
+"id": "a9afb38a-28f1-4f4e-8da6-8a445b30ff4f",
+"t": "42, no static errors"
+},
+{
+"id": "4fc58855-3baa-4385-ba07-1392d0af1ca2",
+"t": "42, no static errors"
+},
+{
+"id": "86db1c44-a344-4856-b939-2296f325c8ef",
+"t": "a module literal under a one-member signature, which on dev needs the swap of elaborations (question 4)"
+},
+{
+"id": "ddba5286-625d-4e71-b490-1eef7c93e75d",
+"t": "module F : Int -> Int = fun x -> F(x) in 1"
+},
+{
+"id": "87fc6420-ed4d-4952-860a-3d40cef10743",
+"t": "runs to 1; \"Constructor is not defined\" at the inner F (1:34)"
+},
+{
+"id": "9b1d8a53-29d8-4cdc-9ba5-a2aa11fad587",
+"t": "the same"
+},
+{
+"id": "05f53948-8516-42e2-bdf8-2afb192740ef",
+"t": "the fallback's signature arm, Codecov's one missed line (the checks)"
+},
+{
+"id": "a602f4d0-e89d-4dad-9f5e-7e5d1025fa0e",
+"t": "Figure 15."
+},
+{
+"id": "c96d123e-042b-4d0b-bfad-60c4af309f25",
+"t": "The one-member signature corner, traced at dev and #2651."
+},
+{
+"id": "4136a257-d48b-45da-bb2e-8f1ceb576ebb",
+"t": "The lift records one thing and returns another; dev used what it returns, #2651 uses what it records."
+},
+{
+"id": "d5860a82-ab24-4c8e-a499-8930faf9b858",
+"t": "Alexander's answer of 2026-10-21 is at the bottom."
+},
+{
+"id": "a6efeb5a-accb-4dcf-8c9e-bc62c39c5590",
+"t": "A one-member signature desugars to a one-field labeled product."
+},
+{
+"id": "a9a7e43d-b595-459e-a4f1-260b2c40ab1a",
+"t": "When a definition's own type is something else, the walk lifts it into that product: autolabel_singleton_tuple analyzes a fresh copy against the field's type, records that bare analysis at the definition's ids, and returns (x = …) around the raw, unelaborated source (Statics.re:310-358; it runs from Statics.re:2778-2791)."
+},
+{
+"id": "806ab7e0-7032-492a-a191-527e37692fe8",
+"t": "Dev's direct pass handed what it returns to moduleexp_elab; #2651 reads what it records."
+},
+{
+"id": "17e70077-450f-4ea7-ad4a-337b45959244",
+"t": "For the extra-member module that turns M.x from the module's raw source into 1, which ^report(21) confirmed by running both commits."
+},
+{
+"id": "4082ffe4-43d1-4ea9-bc67-2c4281e7bde2",
+"t": "Alexander's answer: dev's result is a bug from the auto-labelling of one-member tuples, and 1 (or stuck) is right; the PR's test pins the fix."
+},
+{
+"id": "cb7ece2e-363b-446a-ac35-211aefcc3c67",
+"t": "Figure 16."
+},
+{
+"id": "d0eed1e9-3692-4633-a26b-9c3edb82860b",
+"t": "The same corner with a plain value instead of a module: 5 on dev, stuck with #2651."
+},
+{
+"id": "f58d5755-1d2e-496c-a562-a3c1e2bc4ba7",
+"t": "Run with the command-line tool at dev 962a7cb009 and at 29c08fd8fa, with no static errors either way (Matthew's comment on #2651)."
+},
+{
+"id": "53ea0d40-4f69-417a-b6d9-13f64b38e7e3",
+"t": "The same path with a plain value is the one result found where dev gives a value and #2651 does not: module M : { let x : Int } = 5 in M.x has no static error on dev and gives 5; with #2651, M is bound to 5 and M.x projects a label out of an Int, which is indeterminate (Unboxing.re:184-217, Transition.re:1024-1087)."
+},
+{
+"id": "6ef20181-2ee4-4db2-a9a8-7ed215c37c4f",
+"t": "Written with let instead of module, the same program still gives 5, because the let keeps the lift (Statics.re:2182-2187)."
+},
+{
+"id": "c84081cd-bab3-4892-945e-ff1d8c0da2d0",
+"t": "Run with the command-line tool at dev and at 29c08fd8fa, it gives 5 on dev and 5 .x, stuck, with #2651, and no static errors either way (the runs; Matthew's comment on #2651)."
+},
+{
+"id": "4f357fb8-f7d0-4f90-9820-3abdc81126cf",
+"t": "Alexander accepted the stuck result (his comment, option 2 of question 1): a bare value under a module signature should be stuck and a static error."
+},
+{
+"id": "13e7dd82-5e28-48a5-8de9-b0e4798ddf39",
+"t": "Modules II part 1 already does both, with or without #2651: signatures are Typ.Sig there, so the lift never runs, and the program reports \"Expecting type { let x:Int } but got inconsistent type Int\" and evaluates to (5:({ let x:Int })).x."
+},
+{
+"id": "b9f2adce-446d-4077-a7c4-0970c69a83d3",
+"t": "On dev the missing error is temporary, so #2651 needs no special case."
+},
+{
+"id": "bcd6499a-2db5-4bd6-8860-b98e8c2c6c90",
+"t": "Matthew decided that the test for this program goes on part 1, not in #2651 (his reply)."
+},
+{
+"id": "c0898079-0715-4631-b4c8-1ac22e47a701",
+"t": "Whether binding a module to a non-module, a function for instance, should be a static error is a question for Cyrus (below)."
+},
+{
+"id": "275a2ab7-3569-45a2-b8b2-f1289a843e35",
+"t": "It does not hold up the merge; what is left is to name it in the PR's description (What next)."
+},
+{
+"id": "7f9bb628-1a0b-41c1-a3da-21ce5d0ce4de",
+"t": "Figure 17.#2651 among the other work: the finding it answers, the statics PRs beside it, the test that pins its count, Alexander's Modules II stack, Matthew's livelits branches, and Modular editors' DefStatics."
+},
+{
+"id": "196708fa-995d-4ec6-99da-3eabf184049b",
+"t": "Of the open #2609 PRs, #2651 is the smallest that touches statics, and it touches only the ModuleExp case. #2603 (a let analyzed once) merges cleanly with it, and together they bring a module binding to one analysis; #2689 (statics analyzes each expression within a budget), a draft, pins that count, but merged #2651's first commit, e3013b0360, without the guard. #2675 (reuse around a recursive let) changes the let's co-context under a fixpoint, which names_itself does not read (question 3's co-context option does). #2661 (types get a hash) and #2681 (a value known to have a type is not walked again for it) touch other parts of statics and are independent."
+},
+{
+"id": "3abf471b-fd58-416e-86c0-776839c29ffb",
+"t": "The livelits branches #2635 and #2597 (user-defined livelits) carry the read-back without the guard."
+},
+{
+"id": "7ee776bc-cf8a-409a-bf7d-0a1cc1cea474",
+"t": "Modules II keeps the direct pass with ~coercible=true, hence the one-line conflict."
+},
+{
+"id": "04dadeb4-da88-454f-b5ca-5aa71f26797e",
+"t": "Alexander, this section stands on its own. #2651 (Statics: a module binding analyzes its definition once, not twice) stops the ModuleExp case in statics from analyzing a module's definition a second time: module M = def in body is checked as let M = def in body, and the case now reads the definition's elaboration back from the record that let wrote, keeping the second analysis only as a fallback (the picture is The pull request, drawn)."
+},
+{
+"id": "f797e6e2-bd89-4292-a04b-e2e3538b50fe",
+"t": "You and Matthew reviewed it on 2026-10-21, and your answers are below, paraphrased: from that review and in conversation (relayed by Matthew), and since then from your comments on #2651, each linked."
+},
+{
+"id": "312b1d46-baa6-4366-aeda-baf902a79d93",
+"t": "All five are answered, question 3 for now, and none holds up the merge."
+},
+{
+"id": "999db1c1-30a2-4304-bb96-6840238a48a9",
+"t": "From here on, please answer on #2651 itself, as comments there, rather than here."
+},
+{
+"id": "d34cb450-7d44-4128-93b9-8e6000e9a10f",
+"t": "Where they stand: 1 (the one-member signature lift): answered, its bare-value half on the PR (option 2); 2 (the merge order against Modules II): answered; 3 (whether module bindings are recursive): answered for now, for Cyrus, with your let-analysis argument now the draft follow-up #2717 (Statics: a module binding is a non-recursive let); 4 (whether Modules II still needs def_elab_direct): answered; 5 (which module behaviours to pin as tests): answered on the PR."
+},
+{
+"id": "7d6072a3-bf40-4031-9116-f0966a210b48",
+"t": "None holds up the merge."
+},
+{
+"id": "42f5e285-25a0-432b-8027-d2e1a732c01c",
+"t": "Alexander, on dev should module M : { let x : Int } = 5 in M.x keep evaluating to 5?"
+},
+{
+"id": "e3e81ab7-8f27-47f4-9d32-25428e92eb12",
+"t": "If so, #2651 must not read back the bare analysis whenever statics lifted the definition into a one-member signature: either it skips the read-back there, or autolabel_singleton_tuple first records what it returns."
+},
+{
+"id": "a0aa3c2e-641f-4859-a570-91cf47ef9805",
+"t": "Either way it gives up the new result its evaluator test pins for module M : { let x : Int } = { let x = 1; let y = 2 } in M.x."
+},
+{
+"id": "76745b59-14a2-4cbf-8cf4-a82419afe33b",
+"t": "What the answers leave (our reading)."
+},
+{
+"id": "a0da3807-39a0-441b-847c-48a696c1b923",
+"t": "The first settles the extra-member half, so the first option below, drafted before the answer, would undo a fix and is withdrawn."
+},
+{
+"id": "b80be8d2-a052-485b-b486-5cd3deceb12c",
+"t": "The bare-value half is a different program: dev gives 5 with no static error, and #2651 leaves M.x stuck (the runs; Figure 16)."
+},
+{
+"id": "073166d8-254b-4d86-b169-50ec751204d9",
+"t": "The second answer settles it as option 2 below."
+},
+{
+"id": "14502304-8a99-4e7c-a96b-a4f816d3b0f4",
+"t": "What is left is to name it in the PR's description (What next); whether binding a module to a non-module, a function for instance, should be a static error is Cyrus's question (below)."
+},
+{
+"id": "167cc1df-7614-440c-a7a9-aa0e9c227421",
+"t": "Nothing here holds up the merge."
+},
+{
+"id": "c4f31449-1d3b-4b6d-925a-60e584789a2d",
+"t": "Context."
+},
+{
+"id": "fed4dd38-361d-492f-a6de-ef3533aa2d07",
+"t": "On dev a one-member signature desugars to a one-field labeled product."
+},
+{
+"id": "8e330a92-dadb-442f-a479-380f5df8922c",
+"t": "A definition whose own synthesized type has a different shape (and is not unknown) is lifted into it by autolabel_singleton_tuple."
+},
+{
+"id": "c894c8fd-8b37-464b-9dbd-d7592a7e757b",
+"t": "That function records the bare definition's analysis (against the field type) at the definition's ids, but returns (x = def) wrapped around the raw, unelaborated source."
+},
+{
+"id": "88c08801-0f03-489a-babb-f75ecfe3b393",
+"t": "Dev's second, direct pass used that returned tuple, so module M : { let x : Int } = 5 in M.x gives 5 with no static error (run with the CLI, Matthew's comment on #2651)."
+},
+{
+"id": "7ac0b268-066e-4ff8-ac4e-f6153633408f",
+"t": "The extra-member module is a static error on dev, the kind dev's tests call a limitation, and M.x evaluated to its raw source. #2651 reads back the recorded bare analysis instead: the extra-member module now gives M.x = 1, which the PR keeps and pins with a test first named 'runs as itself' and, since b5a3e1d90a, 'Projecting a declared member of a module wider than its signature'."
+},
+{
+"id": "afcc1b7d-b99a-4b3a-a715-e22888dd4dee",
+"t": "For the bare value, though, M becomes 5 and M.x gets stuck, because projecting a label out of an Int is indeterminate (run with the CLI, Matthew's comment on #2651)."
+},
+{
+"id": "031496ec-003e-4afe-b7aa-9660d62b860a",
+"t": "From part 1 (#2493 (first-class signature types)) on, a signature stays a Sig type and is never lifted this way, and your stack seals the extra-member module to { let x = 1 }."
+},
+{
+"id": "fe097a5f-a806-453f-b41b-ddec5b17a306",
+"t": "So this question is about dev only, until your stack lands."
+},
+{
+"id": "e008629d-f362-4efc-ac12-b4c05c164a2e",
+"t": "Evidence (links to the code at the commit named on each):"
+},
+{
+"id": "ad7818da-fc0e-42c2-9b10-68b00fa3a8d0",
+"t": "After a synthesis pass, every expression analyzed against a type that weak-head-normalizes to a one-field labeled product goes through autolabel_singleton_tuple, except when its own type is a one-field product with that same label, or unknown."
+},
+{
+"id": "0fc54f16-5e64-49e4-9ce7-858cba13bb35",
+"t": "Statics.re:2778-2791"
+},
+{
+"id": "5c186382-a6af-4f96-8f0d-90eadb36c680",
+"t": "It analyzes a fresh copy against the field type and returns the surface tuple (l = e) around the raw source."
+},
+{
+"id": "63842c4d-1d0a-4ce5-bd08-58947560faed",
+"t": "It writes the lifted info and then the bare info under the same ids (rewrap keeps the ids), so the info left at the definition's id is the bare analysis: what it records and what it returns differ."
+},
+{
+"id": "e6c01c96-5d19-47fd-995d-a44a074ddc50",
+"t": "Statics.re:310-358 · Statics.re:312-321 · Statics.re:329-334 · Statics.re:356-357 · IdTagged.re:158-164"
+},
+{
+"id": "970fc469-1f37-4e2b-bac9-d691a14848d1",
+"t": "mpat_to_pat desugars { let x : Int } to the one-field product (x = Int): the direct pass's def_ana, and the type the let analyzes def against."
+},
+{
+"id": "b5b23f1b-672f-4fb7-9d81-6d5aae1b0200",
+"t": "ModuleHelpers.re:51-60 · Typ.re:615-646 · Statics.re:2079"
+},
+{
+"id": "404d5fca-9894-4b31-84b2-7b11f60c3f40",
+"t": "Dev's direct pass analyzes def against that product, so the term it hands moduleexp_elab is (x = 5), or (x = raw module) for the extra-member case."
+},
+{
+"id": "87a52697-0449-40e4-8926-b80c54fd6f6b",
+"t": "Statics.re:2757-2764"
+},
+{
+"id": "ce12c1ae-c882-4233-8382-7ad05b1eb5ee",
+"t": "#2651 takes elab_term from the InfoExp at rep_id(def): on this path the bare inner analysis, 5, or the module's own elaboration without the label."
+},
+{
+"id": "68cfc4f6-3a27-41b4-ba58-d8db12497d43",
+"t": "Statics.re:2775-2780PR"
+},
+{
+"id": "493d0c4e-1cfc-4daa-863b-d471a694f222",
+"t": "moduleexp_elab strips the binder's signature, so nothing wraps or seals the definition again at run time."
+},
+{
+"id": "996e66a9-0f94-4430-90d8-7b54dff0c7d4",
+"t": "ModuleHelpers.re:447-456 · ModuleHelpers.re:364-371"
+},
+{
+"id": "97c67857-b93f-4ca5-a70b-83d1281459eb",
+"t": "When Dot meets an Int (a value of the wrong form: not a tuple, and not a list, which Dot maps over), unboxing gives IndetMatch and the step is Indet, so M.x stays stuck."
+},
+{
+"id": "b341dcdf-0da6-491f-812d-060ff16f41ac",
+"t": "Transition.re:1024-1087 · Unboxing.re:184-217"
+},
+{
+"id": "11064e19-6d67-4c2a-93aa-e8fc3e590f29",
+"t": "The lift is meant for plain lets: let x : (l=String) = \"a\" in x elaborates to (l=\"a\")."
+},
+{
+"id": "412b84e6-5729-48ee-a40b-4db28ce90117",
+"t": "Test_Elaboration.re:386-399"
+},
+{
+"id": "0484fd7d-6e62-4d17-be0a-fae2376d6f5f",
+"t": "Dev's statics tests call an extra member a limitation that 'should pass with full modules': it is an error only because modules desugar to products."
+},
+{
+"id": "ad60d7c6-7476-4c48-931e-d92cd95fe954",
+"t": "Test_Statics_Modules.re:373-387"
+},
+{
+"id": "c7fa2896-f490-4aa4-a1b3-07ca987d5a36",
+"t": "The new test asserts M.x = 1; its comment calls the program an error in statics that still runs as the module, and its name says it 'runs as itself'."
+},
+{
+"id": "9da8d899-18f2-47cc-83b3-9339b3e1f92d",
+"t": "Since then fa3eef62ce has reworded the comment (M.x is the member, 1, as a labeled tuple's projection gives), and b5a3e1d90a renamed the test 'Projecting a declared member of a module wider than its signature', as Alexander suggested."
+},
+{
+"id": "012374b9-1138-4dbf-9b50-75f2bc44b38b",
+"t": "Test_Evaluator_Modules.re:86-96PR · Test_Evaluator_Modules.re:86-88fa3eef62ce · Test_Evaluator_Modules.re:90-93b5a3e1d90a"
+},
+{
+"id": "a0dd270c-23a9-45af-9299-3e202c4185fa",
+"t": "The PR description says that on dev M.x evaluates to the module's unelaborated source and with #2651M to (x=1, y=2), kept since the new result looks like the right one."
+},
+{
+"id": "82d56fc4-a964-4e7d-8a09-7f970bf85d31",
+"t": "It does not mention a non-module definition. #2651's description (read 2026-10-21)"
+},
+{
+"id": "a6709204-0a32-40c5-a87f-38117b8176d5",
+"t": "From part 1 on, mpat_to_pat keeps the raw signature (no desugar_sig), and weak_head_normalize has no Sig case, so a signature-ascribed module is never lifted; part 3 also rejects a product annotation on a module."
+},
+{
+"id": "b934f466-bda8-4939-91eb-b8f82f33dbd8",
+"t": "ModuleHelpers.re:47-56part 1 · ModuleHelpers.re:47-56part 3 · Typ.re:675-738part 3 · Test_Statics_Modules.re:1657-1662part 3"
+},
+{
+"id": "d9a76ffa-f29b-4177-b56d-b850952ae41a",
+"t": "In part 1, module M : { let x : Int } = { let x = 1; let y = 2 } in M evaluates to { let x = 1 }."
+},
+{
+"id": "72451f41-7d01-4077-81d8-676b69ab6bdb",
+"t": "Test_Evaluator_Modules.re:196-202part 1"
+},
+{
+"id": "f183b728-6c9c-4d67-b6c4-ab0083915903",
+"t": "Your docs make module M : S = e a coercion site, where extra members are sealed away and the run-time value keeps only the signature's members. modules.md:82-90part 9"
+},
+{
+"id": "411f7d7c-d842-4f60-a45c-bcae86bf2809",
+"t": "Options."
+},
+{
+"id": "dfd7eb2c-b7e0-491c-99e4-8884a7c978a0",
+"t": "Yes, keep dev's results."
+},
+{
+"id": "cdef7771-9c0b-481f-baa7-759669dc80f3",
+"t": "Skip the read-back when the lift ran: narrowly, when the info recorded at def's id was analyzed against the field type rather than def_ana; more simply and a little dearer, whenever def_ana is a one-field labeled product. #2651 then changes neither result the review found."
+},
+{
+"id": "a655c47f-c6c2-4981-b4a7-dd0293884322",
+"t": "Replace its evaluator test with module M : { let x : Int } = 5 in M.x giving 5, and take 'runs as itself' out of the test and the description."
+},
+{
+"id": "d9bd6cb5-b708-41d9-8540-6c46ce92339d",
+"t": "The stuck result has since been run with the command-line tool (Matthew's comment on #2651). recommended before the answerwithdrawn: it would undo the fix Alexander confirmed"
+},
+{
+"id": "1575aacf-061f-4cbc-82d2-d88f51f0f3ba",
+"t": "No: dev need not support a module bound to a non-module value, since Modules II makes it a type error, so #2651 can merge as it is."
+},
+{
+"id": "45480b21-27ab-416e-af8a-9eb6d7845079",
+"t": "Keep only the assertion M.x = 1, which holds on dev with #2651 and on your stack."
+},
+{
+"id": "efbaf7d9-f48c-49f5-a3ea-9c6376c9da4c",
+"t": "Reword the test's name and comment (done in fa3eef62ce and b5a3e1d90a), and the PR description, to say only what holds on both: M.x is the member, not the module's raw source; dev still reports a type error there (the module's type against the field type Int) and does not seal; Modules II seals. chosen by Alexander on #2651; the bare-value test goes on Modules II part 1"
+},
+{
+"id": "bd9a89ec-8420-4e39-aacb-b506bbc3afd1",
+"t": "Fix the cause in a separate PR: make what autolabel_singleton_tuple records at the definition's ids agree with what it returns. #2651 would then need no special case, but the extra-member module's M.x would become the whole elaborated module, not 1."
+},
+{
+"id": "0af44b51-cf24-453c-8fe8-67a3853af1ea",
+"t": "Alexander, can #2651 merge into dev ahead of your Modules II stack, with the one-line conflict in parts 2 to 9 resolved by keeping its read-back and adding ~coercible=true to its fallback?"
+},
+{
+"id": "a1dd765b-0c18-4aa1-8108-ab364d61fbc3",
+"t": "That resolution is right only if, on your branches, the let's recorded analysis of the definition is the same analysis as the direct pass it replaces."
+},
+{
+"id": "eba39b56-cde3-4a5b-a5d8-795b070aeab2",
+"t": "What the answer leaves (our reading)."
+},
+{
+"id": "7a905607-cd7b-4ab1-ad25-ac3051a879d6",
+"t": "Checked with git merge-tree: #2651 is clean against part 1, and against each of parts 2 to 9 there is one conflicting hunk in Statics.re, because part 2 changed the direct pass to go(~ana=def_ana, ~coercible=true, def, m) and #2651 moves that call into its fallback."
+},
+{
+"id": "dfb5b3d5-11d5-4670-9e75-9e9615b707c5",
+"t": "On part 2 the let also analyzes the definition with ~coercible=true (Statics.re:2155-2210part 2), so the read-back reads the same analysis, and the resolution is to add ~coercible=true to the fallback's go: one line to resolve, nothing in substance."
+},
+{
+"id": "185dac56-40f2-4310-a235-1589a8e46f6c",
+"t": "Matthew's top-level 🤖 comment on #2651 states this resolution (18:42Z), for Alexander's stack to apply when it next rebases."
+},
+{
+"id": "807735c6-29f8-4f95-a8d0-766319df1baf",
+"t": "It does not hold up the merge."
+},
+{
+"id": "4ffe6189-6fd8-49fb-b701-4e051ced4d2c",
+"t": "Context."
+},
+{
+"id": "ab4684ac-ffb4-4897-9d17-100c663673e3",
+"t": "On dev, module M = def in body is checked as let M = def in body, and ModuleExp then analyzes def a second time, directly, only to get its elaboration. #2651 reads that elaboration back from the info the let recorded at def's id and keeps the direct pass only as a fallback."
+},
+{
+"id": "0bb5e49a-ac15-49f4-8fed-0ef3ae3d9f3c",
+"t": "Your #2494 (part 2, sealing at explicit coercion sites) changed that same direct-pass line to pass ~coercible=true, so #2651 conflicts on exactly that line with each of parts 2 to 9, while it merges cleanly into dev, part 1 and #2603 (a let is analyzed once unless it refers to itself)."
+},
+{
+"id": "154ffc52-9a4e-4cd3-b86e-7f742177cf5d",
+"t": "As we read your branches, both passes check def against the same type with the same flag: from part 2 every analysis of a let's definition is a coercion site, and from part 1 the binder keeps its raw signature."
+},
+{
+"id": "c00b12fc-8811-475e-a170-a691e32cd5c5",
+"t": "Two other differences look harmless there."
+},
+{
+"id": "16922d90-8d40-4641-830a-049855fdbabc",
+"t": "The let's recursive path has the module's name in scope, which matters only when def uses it, and then the let builds a fixpoint and #2651 falls back."
+},
+{
+"id": "07d530f7-e5d2-4c05-9e1b-0bdf2434ad84",
+"t": "And the read-back is what was recorded at def's id, not what the analysis returned; the two differ only when the expected type is a one-member labeled tuple, which is what a one-member signature desugars to on dev, but not on your branches, where a signature stays a signature type."
+},
+{
+"id": "2a233a45-f064-41d8-a39a-67e8b597ed8b",
+"t": "You would know whether sealing or abstract type members make the two passes differ anywhere else."
+},
+{
+"id": "82fe1d13-a4f7-41c6-a3fa-bb52a941576d",
+"t": "Evidence (links to the code at the commit named on each):"
+},
+{
+"id": "f702be0c-a3bd-4969-a90c-4e451fc1ea77",
+"t": "On dev, after checking the expanded let, the ModuleExp case analyzes the definition again, directly, to get def_elab_direct."
+},
+{
+"id": "64bc2d90-2749-4a39-a14d-fcd053c6adda",
+"t": "Statics.re:2757-2762"
+},
+{
+"id": "22fcb5e1-b640-4d5e-9fa5-541401d31d45",
+"t": "#2651 reads def_elab_direct from the InfoExp the let recorded at Exp.rep_id(def)."
+},
+{
+"id": "5932e046-947e-4f75-b379-5fb037c2ee11",
+"t": "It falls back to the direct analysis, as on dev (no ~coercible exists there), when the let's elaboration is Let(_, FixF(_), _) or no InfoExp was recorded."
+},
+{
+"id": "47b78808-228c-41b3-bfe0-ddee34a3c7f0",
+"t": "Statics.re:2770-2789PR"
+},
+{
+"id": "aa36b7a0-7625-4375-848f-d8073e3549fc",
+"t": "Part 2 changed the direct analysis to go(~ana=def_ana, ~coercible=true, def, m); the same line is still there in part 3 and at the top of the stack in part 9."
+},
+{
+"id": "a81a3fe3-18a4-47df-8a9e-52680d142918",
+"t": "Statics.re:2833-2834part 2 · Statics.re:2853-2854part 3 · Statics.re:2973-2974part 9"
+},
+{
+"id": "e84a1128-9a5e-4cf4-9cea-760cd927a29f",
+"t": "In part 2 the let passes ~coercible=true in all five analyses of the definition (the recursion probe, the non-recursive pass, and the recursive path's three), under the comment that every analysis of it is a coercion site."
+},
+{
+"id": "67da28f3-b943-484f-b503-3e19c5c49a19",
+"t": "Statics.re:2152-2155part 2 · Statics.re:2164-2165part 2 · Statics.re:2177-2178part 2 · Statics.re:2190-2191part 2 · Statics.re:2209-2210part 2"
+},
+{
+"id": "aa4c3670-3cae-4da6-901b-0460c2237ebc",
+"t": "coercible switches the expected-type check from a meet to Typ.coercion, which seals a wider module."
+},
+{
+"id": "65bb927c-b0d0-4320-bbe0-42f8ee8af295",
+"t": "StaticsBase.re:265-271part 2"
+},
+{
+"id": "23781f8d-882a-4ae0-ba03-05346b7a43d5",
+"t": "#2494's description says that Asc, Let (all analyses of the definition), ModuleExp and Ap set ~coercible on their operand. #2494's description (read 2026-10-21)"
+},
+{
+"id": "24f42892-d175-4447-b184-380cbe69114e",
+"t": "From part 1 on, mpat_to_pat keeps the raw signature (later as Pat.of_mpat), and the pattern Asc case reports that annotation as its type, so the let's expected type for def is the annotation the direct pass takes as def_ana."
+},
+{
+"id": "a78cb250-7141-43e0-8892-32bb81e7257e",
+"t": "ModuleHelpers.re:47-56part 1 · ModuleHelpers.re:47-56part 3 · Pat.re:298-306part 9 · Statics.re:3710-3725part 1 · Statics.re:3747-3761part 3 · Statics.re:2848-2852part 3"
+},
+{
+"id": "1c9ca851-f4f6-4b7f-b9ea-3e563b26e2c3",
+"t": "The let wraps def in a fixpoint only when it took the recursive path and def or the binder's annotation mentions the bound name (uses in the body are filtered out); otherwise a function-shaped def is read back from the recursive pass, where the name is in scope but unused."
+},
+{
+"id": "568e191c-b739-49c3-999e-347153e7868f",
+"t": "Statics.re:2233-2242part 2 · CoCtx.re:43-53"
+},
+{
+"id": "b5f4026c-59ce-4fbb-a85c-6d511a69b26b",
+"t": "When the expected type is a one-member labeled tuple, the analysis records the inner analysis at the user's ids but returns the user's term wrapped as a one-field tuple, so what is recorded at def's id and what go returns can differ."
+},
+{
+"id": "799ef770-b569-4d9b-a1b9-048f3634fbde",
+"t": "Statics.re:310-359 · Statics.re:2776-2791"
+},
+{
+"id": "1e01ed80-cfbb-4c99-9ebd-816da5ea7852",
+"t": "On dev a module signature desugars to a labeled tuple, so a one-member signature takes that path; #2651's second commit names this as the one result it changes, and a new test checks it."
+},
+{
+"id": "4691b002-ee0b-47e1-8fcc-db7d7d340a0f",
+"t": "ModuleHelpers.re:51-60 · Typ.re:615-646 · Test_Evaluator_Modules.re:86-96PR"
+},
+{
+"id": "888f4d0e-1cab-4cb0-82d6-2ab836554b37",
+"t": "On the Modules II branches a signature is a Sig type, which weak_head_normalize returns unchanged, so a signature ascription does not take the one-member-tuple path."
+},
+{
+"id": "eb844e52-05ed-456a-92d0-0502e70b86e8",
+"t": "Typ.re:629-690part 2"
+},
+{
+"id": "7788d87b-4a73-4eac-b49d-d8302b146f9d",
+"t": "Part 2's moduleexp_elab keeps the binder's signature ascription, which is what seals at run time, and still swaps def_elab_direct in for the let's definition."
+},
+{
+"id": "26370d9a-d56f-48df-9a7c-5557cb966378",
+"t": "ModuleHelpers.re:617-627part 2"
+},
+{
+"id": "c4329421-9bad-420e-8273-1cd92ebb15c7",
+"t": "A three-way merge of 29c08fd8fa with each part (merge base 34f9605ddf; every part contains dev 962a7cb009) gives exactly one conflict, in Statics.re on that line, for each of parts 2 to 9, and none for part 1; it also merges cleanly with dev and with #2603's head 4aa493c05a. git merge-tree (run 2026-10-21; parts 1, 2 and 9 and dev re-run for this report)"
+},
+{
+"id": "7439e328-670a-42d9-9f14-dd4a8be64bec",
+"t": "Separately, #2603 conflicts with every part, 1 to 9 (TyDiCtx.re, Ctx.re and StaticsBase.re, plus Statics.re from part 2 on)."
+},
+{
+"id": "d803e336-1650-496a-8fdb-785cd57ad2a4",
+"t": "That belongs to #2603's review, not #2651's. git merge-tree of 4aa493c05a with each part (run 2026-10-21)"
+},
+{
+"id": "5ec419f4-8df6-489b-af45-581c2eaca975",
+"t": "Alexander reviewed #2651 on GitHub from 18:24Z on 2026-10-21, and none of his comments raises a conflict with Modules II."
+},
+{
+"id": "ae9a896c-433d-4f48-9bda-988e2da9120b",
+"t": "Matthew's top-level 🤖 comment of 18:42Z gives this question's resolution, ~coercible=true on the fallback, as a statement rather than a question."
+},
+{
+"id": "819d7f4a-7c92-4ad6-9a7c-06ccd7b482d1",
+"t": "GitHub's reviews, review comments, comments and check runs for #2651 (read 2026-10-21, 19:01Z) · Matthew's comment"
+},
+{
+"id": "694702af-06a6-45f2-9c8f-c8568ca313fd",
+"t": "Options."
+},
+{
+"id": "ece6846f-fc02-49a0-b50e-785fdbabbd1e",
+"t": "Merge #2651 into dev now."
+},
+{
+"id": "98c86a28-3509-4f44-ba72-9856973f2a99",
+"t": "When your stack next rebases, keep the read-back and add ~coercible=true to the fallback's go call in parts 2 to 9."
+},
+{
+"id": "d6d4c38f-9555-4d1b-a7e0-9f437b3cbc88",
+"t": "Matthew can send you the resolved hunk. recommended"
+},
+{
+"id": "1676415a-f3fc-4671-b3b4-4376964c8987",
+"t": "Merge parts 1 to 3, or the whole stack, first."
+},
+{
+"id": "9f9dfa44-7669-4aec-bc28-c9e3626265e2",
+"t": "Matthew then rebases #2651 onto it with ~coercible=true in the fallback and reruns the Statics.Modules and Evaluator.Modules groups there."
+},
+{
+"id": "f079b638-63c0-453e-9809-4651be776230",
+"t": "Merge #2651 now."
+},
+{
+"id": "92e2f00e-ae3c-4308-9ed1-ee82600e9e8d",
+"t": "If ModuleExp on your stack can use the let's elaboration as is (see question 4), remove the direct pass there altogether, so the conflict resolves by deleting both sides."
+},
+{
+"id": "33a2ef15-9262-4427-ae4b-a1bf5a70ff84",
+"t": "Hold #2651 until you have decided whether ModuleExp keeps def_elab_direct in Modules II."
+},
+{
+"id": "0a49d367-c900-4df9-8925-54140a531a4b",
+"t": "Alexander, are module bindings meant never to be recursive, items inside { … } included, and if so, would you rather the module expansion tell the let that it is not recursive than have ModuleExp spot self-reference from the fixpoint in the let's elaboration, as #2651 now does?"
+},
+{
+"id": "44d1c158-b493-4fe7-864c-85d9a6926f2f",
+"t": "What the answers settle (our reading).#2651's statics test, which pins the expression form as not recursive, matches the current intent; a module item inside a module body, which is lowered to a plain let and so is recursive, stays as it is until Cyrus decides."
+},
+{
+"id": "a51066b0-6616-4439-9314-4c9fe4d3f2be",
+"t": "His suggestion is the flag of the first option: with it the let reports a self-reference as unbound by itself, names_itself and its fallback are not needed, and a module binding skips the let's recursion probe as well."
+},
+{
+"id": "5b19b36c-c58e-4bd5-8c09-1c12a74fdab0",
+"t": "It went into a follow-up, the draft #2717 (Statics: a module binding is a non-recursive let), for the module … in form; an item in braces is still a recursive let there, and tests pin that split as it is."
+},
+{
+"id": "8a8f1ce4-73bf-47a9-a41c-8aed5e830e34",
+"t": "Its tests include both of Alexander's fix programs (the guard, What next)."
+},
+{
+"id": "f3627698-1a47-4960-bf62-db9e8c8a5c26",
+"t": "Context."
+},
+{
+"id": "f07e15a0-51bd-4e29-b90d-c24ab65fc0e2",
+"t": "A module binding module F = def in body is checked as let F = def in body."
+},
+{
+"id": "f4e4d54a-9456-4404-9994-d516c4dec1a7",
+"t": "The let treats a definition that is one function of arrow-like type as possibly recursive: it analyzes def with F in scope, and wraps it in a fixpoint (FixF) only if def uses F."
+},
+{
+"id": "37ed3cf5-86ff-4211-bddc-518640a103d5",
+"t": "On dev, module F = fun x -> F(x) in 1 is an error only because ModuleExp then analyzed def a second time in the outer scope, where F is a free constructor; that pass's infos, with no F in scope, were also what the editor saw inside def."
+},
+{
+"id": "30edbaeb-c559-4b9a-b652-97192574f259",
+"t": "#2651 keeps the let's infos and reruns the old pass only when the let's elaboration is Let(_, FixF, _) (or def has no recorded info), so that error stays; but inside a function-valued module that does not name itself, the context at the caret now contains F, so completion offers F wherever its type fits, and picking it brings the error back. #2603 accepts a related editor-visible difference for lets, but there the binder was already in scope inside its own function on dev, and only its type there changes."
+},
+{
+"id": "2c5e3bb1-1474-4bb0-a561-c460837ed55c",
+"t": "Meanwhile a module F = … item inside { … } is lowered to a plain let with no such pass, so by our reading it is recursive with no error, on dev and all through the Modules II stack, and no test or doc binds a module to a function."
+},
+{
+"id": "70f72056-25be-4b79-99b8-f3a0db9edb91",
+"t": "Evidence (links to the code at the commit named on each):"
+},
+{
+"id": "c811fc04-c7b6-4fb4-ad5a-fc827f5de370",
+"t": "is_recursive looks only at the shape of the code: one bound variable and one function of arrow-like type count as recursive, whether or not the name is used."
+},
+{
+"id": "39c9b046-a3fd-40d7-ae7b-ddd164fa5684",
+"t": "Statics.re:2024-2039 · Statics.re:2076"
+},
+{
+"id": "a0eb3061-6e78-4fc8-98dc-d621715ffd4f",
+"t": "On the recursive path the let analyzes def in def_ctx, where the bound name is in scope at def's synthesized type, and records those infos."
+},
+{
+"id": "2e771d68-0a71-4122-a770-4a5cdd746260",
+"t": "Statics.re:2090-2122"
+},
+{
+"id": "4158681e-102f-4a9a-9a33-91752b5b12af",
+"t": "A fixpoint is used only when def (or the pattern's types) uses the bound name; the body's uses are dropped by CoCtx.mk."
+},
+{
+"id": "e26cd6a9-816c-4557-985c-ed6c1318407d",
+"t": "The let then removes the name from the co_ctx of def's info, so that info cannot show the self-reference."
+},
+{
+"id": "25d2721c-382a-4a39-b29a-3067afb9cfd6",
+"t": "Statics.re:2172-2181 · Statics.re:2200-2206 · Statics.re:2216-2228 · CoCtx.re:43-53"
+},
+{
+"id": "0671ae15-80e0-4945-a7ae-63b07f9cb259",
+"t": "The let's own co_ctx still contains the name when def uses it, because it unions the unpatched def.co_ctx: a check on expanded_info.co_ctx would also work as a signal, but only without #2675 (incremental evaluation reuses expressions around a recursive let), still open, which removes the name from the let's co_ctx under a fixpoint."
+},
+{
+"id": "52a5ebea-b011-44d1-8b68-8b466272540a",
+"t": "Statics.re:2231-2240 · Statics.re:22442675 head"
+},
+{
+"id": "d910c7d3-b7ce-462a-b789-a3e725784876",
+"t": "Dev's direct pass analyzed def in the outer context after the let and overwrote def's infos."
+},
+{
+"id": "22cf40fd-c0d6-40dd-9d93-d2f97277e2f8",
+"t": "There F is not a variable, so it elaborates as a constructor with a FreeConstructor mark: the error the fallback still reports."
+},
+{
+"id": "4c28a4b0-e19d-4400-95fa-a0029a83f780",
+"t": "Statics.re:2757-2762 · Statics.re:1598-1606 · ConstructorStaticsHelpers.re:61-64"
+},
+{
+"id": "be9b975c-e659-4557-8c20-bf7d9c26e59e",
+"t": "#2651's signal is the shape of the let's elaboration; the direct pass also runs when def has no recorded InfoExp."
+},
+{
+"id": "a53a592f-a5b9-4d5b-842e-08a12f5f4cc9",
+"t": "Its new test's comment says 'modules are not recursive'."
+},
+{
+"id": "8ffe335e-dfdf-4204-a677-4cfb65ec4de7",
+"t": "Statics.re:2770-2774PR · Statics.re:2775-2789PR · Test_Statics_Modules.re:406-413PR"
+},
+{
+"id": "93db9115-02ae-40a9-9566-df10e960f3d7",
+"t": "ModuleExp's elaboration replaces the let's def with the direct (dev) or read-back (#2651) elaboration, so a FixF the let built is dropped either way."
+},
+{
+"id": "ba2fe8c6-b94d-4384-adf8-c921dd26fbb1",
+"t": "ModuleHelpers.re:448-456 · Statics.re:2764-2769PR · Statics.re:2790-2791PR"
+},
+{
+"id": "92002abe-6575-460b-8897-5eeaf02de181",
+"t": "Completion offers the context's variables, at the Info under the caret, whose type is consistent with the expected type."
+},
+{
+"id": "41de9209-8ee6-4760-8c40-7a5e347911f6",
+"t": "TyDiCtx.re:28-39 · TyDiCtx.re:192-201"
+},
+{
+"id": "d83a9634-49ed-4329-bf18-442a018d2a9e",
+"t": "A module F = def item inside a module body is lowered to a plain Let with no fallback, on dev and on every Modules II part; the item's elaboration keeps the let's FixF."
+},
+{
+"id": "7c46a7f7-3edd-4cce-a4c5-930333859994",
+"t": "ModuleHelpers.re:300-304 · ModuleHelpers.re:442-445 · ModuleHelpers.re:265-271part 3 · ModuleHelpers.re:268-274part 9 · ModuleHelpers.re:642-651part 9"
+},
+{
+"id": "3b0e309f-30c0-4e1c-bb7e-4404901209ae",
+"t": "#2603 keeps the probe's analysis for a function that does not mention its binders and whose binders shadow nothing, with the binder in scope at its synthesized type, and calls that an accepted editor-visible difference."
+},
+{
+"id": "bbde6dc2-3b02-49c2-8671-f76e82f3739d",
+"t": "On dev the binder was already in scope there."
+},
+{
+"id": "b53c8f45-fb20-46bf-9e12-aee5c35c5abb",
+"t": "Statics.re:2079-20892603 head · Statics.re:2108-21192603 head · Statics.re:2091-2102 · Statics.re:2121"
+},
+{
+"id": "33a5ae7a-0ee5-42dc-bf4e-006e8ce5fbb8",
+"t": "The only module bound to a function anywhere in the tree is #2651's self-naming test, and part 9 has none. git grep over the whole tree at 29c08fd8fa and b02ce6dab5 (run 2026-10-21)"
+},
+{
+"id": "7e43298c-fffa-481c-805b-aa0f06f554bc",
+"t": "#2493 lists 'No mutually recursive modules' among its limitations and says nothing about a module binding that names itself. #2493's description (read 2026-10-21)"
+},
+{
+"id": "d9fa3922-105a-4e65-ad6c-8381b04bbad9",
+"t": "Options."
+},
+{
+"id": "3ff6d516-4522-45d0-9cbe-5d8746a6a23e",
+"t": "Never recursive, at either level, as in OCaml without module rec."
+},
+{
+"id": "d27062d8-9050-483a-9c9d-bc7bc4eec415",
+"t": "Merge #2651 with the FixF check now, then follow up with a 'not recursive' flag on the let, set by ModuleExp and by the item lowering (for module items only, not let items)."
+},
+{
+"id": "e6061b01-ad2b-413c-bcb8-24011d34ee23",
+"t": "With it the let skips the recursion probe and passes and analyzes def once, in the outer scope, so the error and the editor's context both come out right, and names_itself and the fallback go away. recommended; matches Alexander's suggestion, agreed on #2651; the expression form is now the draft follow-up #2717 (Statics: a module binding is a non-recursive let), and the item form waits for Cyrus"
+},
+{
+"id": "fc9d2f4c-714d-402b-bc6b-503de6163a3d",
+"t": "Keep the FixF shape check as the long-term signal, and add a comment where the let builds its FixF saying that ModuleExp depends on that shape."
+},
+{
+"id": "e367b846-7b83-4030-8c23-3cd9902f56df",
+"t": "Use the module's own name in expanded_info.co_ctx as the signal instead."
+},
+{
+"id": "ef3f2c0d-acf1-4209-8874-6f169208193a",
+"t": "It also fires when def uses an outer binding of the same name, which then only costs the old extra pass."
+},
+{
+"id": "835a5ede-5905-4d88-988b-83cc334b808c",
+"t": "It works only until #2675 merges, which removes the name from the let's co_ctx under a fixpoint."
+},
+{
+"id": "c8de1c43-c97d-4ca5-af4f-c1fafe0b189e",
+"t": "Recursive like let, at both levels: #2651's fallback and its new statics test go away, and ModuleExp's elaboration must take the let's FixF (dev's direct pass and #2651's read-back both drop it), so the module can call itself at run time."
+},
+{
+"id": "97c52a9d-1da0-48b2-93d4-d21f70b5dcd7",
+"t": "Keep dev's split for now (not recursive as an expression, recursive as an item) and decide in a later Modules II part. the state for now, until Cyrus decides"
+},
+{
+"id": "f660f164-e773-48fd-b180-91145a0c03e3",
+"t": "Alexander, on your stack does ModuleExp still need its separate analysis and elaboration of the definition (def_elab_direct, which moduleexp_elab swaps in for the let's), or could a module binding use the let's elaboration as is, as your docs/modules.md already says it does?"
+},
+{
+"id": "bf0f0b6e-42a3-4684-a48e-0c719ad67f5e",
+"t": "What the answer settles (our reading)."
+},
+{
+"id": "d72ea0b1-bce8-448e-8436-30a94c730ae0",
+"t": "The read-back meets the contract moduleexp_elab was built for, so the PR moves toward the original design, not away from it."
+},
+{
+"id": "d14e5289-a190-4d7d-bc8a-458067678227",
+"t": "Whether his stack can drop def_elab_direct altogether, the first option below, is a follow-up there once module binders are not recursive; it does not hold up the merge."
+},
+{
+"id": "fa8f2101-1f7c-4ce6-86a7-e5355775b083",
+"t": "Run with the command-line tool, the module literal that needs the swap on dev, module M : { let x : Int } = { let x = 42 } in M.x, gives 42 at dev and with #2651 alike (the runs)."
+},
+{
+"id": "0a9ea384-bb18-4648-b093-8ca35ac5068a",
+"t": "Context."
+},
+{
+"id": "b283d1dc-4f79-4976-9607-38d34e54dc03",
+"t": "moduleexp_elab builds the binding's run-time term from the let's elaboration, with def_elab_direct (from a second analysis of the definition in the outer context) in place of the let's definition."
+},
+{
+"id": "c94d3553-1169-4ded-ac94-663b43ee8aa1",
+"t": "That drops what the let wraps around a definition: label alignment, the function's name, and, for a recursive function that refers to itself, a fixpoint."
+},
+{
+"id": "9e6e7f7b-2508-48d9-9aad-d8952bd2e08f",
+"t": "On dev, alignment is why the swap matters for a module literal: a module elaborates to a let-chain and a one-member signature desugars to a one-field product, so the let would wrap the module as (x = whole module), and module M : { let x : Int } = { let x = 42 } in M.x gives 42 only because of the swap."
+},
+{
+"id": "c634071b-a00c-446c-a780-4153a24fde0c",
+"t": "On your stack a signature stays a Sig type, which alignment leaves alone; a module literal elaborates to a Module value; the name touches only functions; and a module literal is never treated as recursive."
+},
+{
+"id": "9d61731d-adce-48da-a523-f1a1f47684e2",
+"t": "So for a module literal the let's elaboration already is the direct one."
+},
+{
+"id": "441d5180-6fa2-4e58-bd06-cfe96a21bb9d",
+"t": "What is left is a definition that is a function naming its own module (module F = fun x -> F(x)), where the let adds a fixpoint and, analyzing it recursively, does not report F as unbound; #2651 handles that by falling back to the direct pass, and a non-recursive module binder would remove it."
+},
+{
+"id": "0fed06bf-4021-4475-9502-8d03b735d0e7",
+"t": "The direct pass is also not part of the modules design: it arrived in April 2026 with 'delete elaborator' (cc620bbbdc), and before that ModuleExp elaborated its definition from the info map with no second analysis, which is what #2651 goes back to."
+},
+{
+"id": "9b0d25f0-a688-4fe3-9746-4a6101a9e0fb",
+"t": "Evidence (links to the code at the commit named on each):"
+},
+{
+"id": "6a715612-2a6f-4a53-a7f4-4759dcbcb7f4",
+"t": "moduleexp_elab keeps the let's pattern (with its signature ascription stripped) and body, and puts def_elab_direct in place of the let's definition."
+},
+{
+"id": "27e5783d-05d7-4c97-86cd-2bbc65aeb8d4",
+"t": "ModuleHelpers.re:447-456"
+},
+{
+"id": "598535ba-a4e4-4702-a7f6-f1c6101fb0e0",
+"t": "ModuleExp analyzes the definition a second time, in the outer context, against the binder's annotation, and swaps the result in."
+},
+{
+"id": "f0f223f5-716d-49d4-8ffb-a8f5441819ec",
+"t": "Statics.re:2757-2764"
+},
+{
+"id": "ee8d4017-5914-408f-8c1d-73217863eee5",
+"t": "Both of the let's paths align and name the definition's elaboration; the recursive path, when the binding refers to itself, also wraps it in a fixpoint."
+},
+{
+"id": "02e646f6-f9f3-4bfb-b4bf-5c0cddf60ed7",
+"t": "Statics.re:2172-2230"
+},
+{
+"id": "78ad498a-fa9d-4615-bf5f-cbf895936f3f",
+"t": "On dev a module binder's signature annotation is desugared to a labeled product."
+},
+{
+"id": "429ef43e-8eef-4bd5-8d7f-64d64dcb0de3",
+"t": "ModuleHelpers.re:51-60 · Typ.re:615-657"
+},
+{
+"id": "7ce63bd3-086c-4a26-b960-a666f5ed1f6c",
+"t": "Against a one-field labeled product, alignment wraps any elaboration that is not already a tuple, such as a module's let-chain, into (x = e)."
+},
+{
+"id": "9653cee4-65d3-42f8-99d1-167aa4ce5efd",
+"t": "LabeledTupleHelpers.re:49-75 · LabeledTupleHelpers.re:108-110"
+},
+{
+"id": "ddf93cfa-7c7f-46c6-8d5e-2b790f496f1e",
+"t": "Dev's test that depends on the swap: module M : { let x : Int } = { let x = 42 } in M.x evaluates to 42."
+},
+{
+"id": "adb0ba34-52bb-4d22-ac2c-18073f0f2622",
+"t": "Test_Evaluator_Modules.re:123-129"
+},
+{
+"id": "27cfc0d8-9a86-4734-a67f-15256a3937cd",
+"t": "add_name changes only Fun and TypFun."
+},
+{
+"id": "60ba6e78-0b28-49ee-abde-d6b4e25025c0",
+"t": "Exp.re:544-551"
+},
+{
+"id": "8e7f718d-6b8a-4b67-9527-d77d02f2d66c",
+"t": "A let is treated as recursive only when its definition is a function or a tuple of functions; get_num_of_functions returns None for a Module literal, on dev and on your stack."
+},
+{
+"id": "3144628f-0a1c-4742-8aa2-089c6c17b685",
+"t": "Statics.re:2024-2039 · Statics.re:2076 · Exp.re:407-460 · Statics.re:2241-2256part 9 · Statics.re:2284part 9 · Exp.re:456part 9"
+},
+{
+"id": "0bdae244-4c67-4f0b-a16b-5dfa7ad1611e",
+"t": "#2651 keeps the direct pass for a definition that names its own module: there the let wraps a fixpoint and analyzes the name in scope, while the direct pass reports it unbound; its test is module F = fun x -> F(x) in 1."
+},
+{
+"id": "7f7fa049-904d-4978-a9f8-eb4f43454504",
+"t": "Statics.re:2764-2789PR · Test_Statics_Modules.re:409-413PR"
+},
+{
+"id": "84381752-9c6f-4558-ba86-2155d3b6be7a",
+"t": "On your stack a module literal elaborates to a Module value."
+},
+{
+"id": "970409e3-6d05-4e2f-96f7-976593f6697c",
+"t": "Statics.re:2765-2815part 3 · Statics.re:2925part 9"
+},
+{
+"id": "e49fdd66-425b-435b-8ce5-d4be5843d796",
+"t": "weak_head_normalize leaves a Sig as a Sig, through its fall-through case; LabeledTupleHelpers.re is unchanged from dev through part 9, and its alignment returns a term unchanged when the expected type is not a product; a product annotation on a module is rejected from part 3."
+},
+{
+"id": "b9a47fc2-e8a9-4764-8286-bfc93f9b120a",
+"t": "Typ.re:675-739part 3 · Typ.re:737part 3 · Test_Statics_Modules.re:1657-1662part 3 · LabeledTupleHelpers.re:77part 9 · LabeledTupleHelpers.re:104part 9"
+},
+{
+"id": "f172dbbd-679e-4c9a-a3fa-0c229d9d499c",
+"t": "Your docs say a ModuleExp is checked as Let(pat, def, body) and 'elaborates to that Let'. modules.md:496-497part 9"
+},
+{
+"id": "15f326c1-3563-4439-94f8-813edc0ccbc7",
+"t": "The code on your stack still analyzes the definition a second time (with the same ~coercible=true the let uses) and swaps it in, keeping the binder's signature for sealing."
+},
+{
+"id": "afaa3e35-6442-4d33-a103-4f45c90b1a1b",
+"t": "Statics.re:2968-2976part 9 · Statics.re:2287-2288part 9 · ModuleHelpers.re:671-681part 9"
+},
+{
+"id": "5a8d8746-b266-4b49-8a73-0d023ecc6e57",
+"t": "Before 'delete elaborator' (cc620bbbdc, committed 2026-04-17), the separate Elaborator elaborated ModuleExp's definition from the info map, with no second analysis; def_elab_direct first appears in that commit."
+},
+{
+"id": "3c86d1ce-8d1f-4f90-b8c7-f9cf5983ecf3",
+"t": "Elaborator.re:518-524a81e3188fd · git log -S def_elab_direct"
+},
+{
+"id": "7d2a1511-29b1-4211-9753-06101078f4b6",
+"t": "The info at def's id is not always what the let's analysis returned: when a definition is auto-labelled into a one-field tuple, the analysis returns (x = the unelaborated term) but records the elaboration from before the label, which is why #2651's new one-member-signature test gives 1."
+},
+{
+"id": "355a1785-46cd-4671-81d3-1f2cfb29e69c",
+"t": "Statics.re:310-359 · Statics.re:357 · Test_Evaluator_Modules.re:86-96PR"
+},
+{
+"id": "be3b4c98-0239-4a7f-9db8-84acdcada443",
+"t": "Options."
+},
+{
+"id": "80969f5c-86f8-4623-a301-23a4b0f0b8c2",
+"t": "Nothing is left for a module literal, and for a function definition only the fixpoint and the unbound-name report (plus the harmless name)."
+},
+{
+"id": "00527ed5-4206-403c-81fb-ff8877dd2cf1",
+"t": "Once module binders are not recursive, a follow-up on your stack removes def_elab_direct, the swap in moduleexp_elab and #2651's read-back, and #2651 is then a step needed only on dev. recommended"
+},
+{
+"id": "d7d13bd7-fab1-497d-918d-ecb1484db07f",
+"t": "It still guarantees something else on Modules II (please say what). #2651's read-back is then the long-term shape, and its contract should be written down next to moduleexp_elab: the info at def's id holds the definition's own elaboration, which is what the analysis returned, except when the definition was auto-labelled into a one-field tuple, where it holds the elaboration from before the label."
+},
+{
+"id": "749fc103-0b80-4386-a759-ef6eb9143fa9",
+"t": "Not decided yet: merge #2651 either way and revisit when the stack lands."
+},
+{
+"id": "2380627c-406a-42d0-b239-7c1b083b49b4",
+"t": "Alexander, which of these module behaviours do you want pinned as tests in #2651: the self-naming error at its exact place, a function-valued module that does not name itself, and a module bound to a bare value under a one-member signature?"
+},
+{
+"id": "65106f48-f6f3-407c-a179-2895801979bb",
+"t": "What the answer leaves (our reading)."
+},
+{
+"id": "826fff19-bd16-4591-b3f0-b8f1eba3e387",
+"t": "The second needs nobody: module F = fun x -> x + 1 in F(2) gives 3 under any reading, and gives 3 at dev and with #2651 when run (the runs), and #2717 adds it as an evaluator test (What next)."
+},
+{
+"id": "d9332907-d3bd-4665-80d6-9c6197579d89",
+"t": "The first also follows from the recursion answer: for now the expression form is not recursive."
+},
+{
+"id": "97fe78a9-59b2-4524-8294-58a164bf8f32",
+"t": "None of the three holds up the merge."
+},
+{
+"id": "8dc8233b-da50-4105-9338-52879a7840e9",
+"t": "Context."
+},
+{
+"id": "d74740ca-7917-40c4-8b29-bc30bb5bb1d3",
+"t": "#2651 adds one statics test, module F = fun x -> F(x) in 1, written with inconsistent_typecheck."
+},
+{
+"id": "4e4aacf2-5255-438d-822f-50b85653be63",
+"t": "That helper passes whenever the program has any static error at all, so the test would still pass if the error moved or changed kind; today the error is a FreeConstructor mark ('Constructor is not defined') on the F inside the definition, because a capitalized name parses as a constructor and the fallback analysis runs without F in scope."
+},
+{
+"id": "af802a0a-290f-430f-9223-87b72baf6583",
+"t": "Three paths the PR changes have no test."
+},
+{
+"id": "5e48846c-b94c-4df8-8ca3-a57e06dceae1",
+"t": "The first is the read-back after the let's recursive branch, which a module bound to a function takes even when it does not name itself, such as module F = fun x -> x + 1 in F(2) (expected 3)."
+},
+{
+"id": "5ff3b7bf-c0cf-4604-97a7-172ee01f9655",
+"t": "The second is a module bound to a non-module value under a one-member signature, module M : { let x : Int } = 5 in M.x, which gives 5 on dev but a stuck 5 .x under #2651 (run with the CLI, Matthew's comment on #2651) unless the PR adds a guard."
+},
+{
+"id": "565d6178-4f22-4730-b2b4-cc16aa903c91",
+"t": "The third is the fallback's signature-ascribed arm, the one patch line Codecov marks as missed."
+},
+{
+"id": "bcafd370-80af-4625-82ac-7d644016f255",
+"t": "These behaviours are yours to define, so we would rather pin the ones you consider part of the modules contract."
+},
+{
+"id": "dc0ad9f2-079d-4c71-bd54-c641820a89a4",
+"t": "Evidence (links to the code at the commit named on each):"
+},
+{
+"id": "cf7a0c6c-7303-4c7e-85dd-9b994bcbfae4",
+"t": "The self-naming test is an inconsistent_typecheck case."
+},
+{
+"id": "c119c951-7901-4e67-8bfb-247f6b0d24ef",
+"t": "Test_Statics_Modules.re:406-413PR"
+},
+{
+"id": "e35cafb2-a020-448d-890a-1e84f8f19271",
+"t": "inconsistent_typecheck only checks that the list of static errors is not empty; that list is every info in the statics map that carries marks."
+},
+{
+"id": "0d2ded5d-b914-4b81-bca6-04676ddd89b8",
+"t": "Test_Statics_Prelude.re:142-151PR · Test_Statics_Prelude.re:225-242PR"
+},
+{
+"id": "f05263d7-1cf8-43ab-b969-c886f871dcb4",
+"t": "The error the fallback reports is the FreeConstructor mark at the use of F: Ap analyzes a constructor head against an arrow, syn_marks_ctr finds no constructor F, and the Constructor case finds no variable F in the outer context."
+},
+{
+"id": "4f604f82-96bc-4878-be3f-a18acbb8b53b",
+"t": "Statics.re:1561-1565 · Statics.re:1598-1606 · Statics.re:1705-1718 · ConstructorStaticsHelpers.re:46-67"
+},
+{
+"id": "3c3ebcc0-c759-4c87-a0d9-9e6d95ebf636",
+"t": "Under #2651 the self-naming case reaches the direct analysis only because the let wrapped the definition in a FixF, which names_itself detects."
+},
+{
+"id": "fa388ee9-e66b-438e-8bee-a67db878b6d4",
+"t": "Statics.re:2172-2181PR · Statics.re:2202-2206PR · Statics.re:2229PR · Statics.re:2770-2789PR"
+},
+{
+"id": "2b87a94f-6959-44b4-9cc8-40ebd3849422",
+"t": "A single variable bound to a function with an arrow type takes the let's recursive branch, which analyzes the definition last with the name in scope; with no self-reference no FixF is built, so the read-back is used."
+},
+{
+"id": "d6f60e99-7009-455f-aa95-0e4e06d2ff72",
+"t": "Statics.re:2024-2039PR · Statics.re:2070-2076PR · Statics.re:2090-2123PR · Statics.re:2172-2187PR · Statics.re:2775-2780PR"
+},
+{
+"id": "28b9b9ba-469d-48df-97a7-1414093dc78d",
+"t": "On dev the direct analysis passes the signature, a one-field labeled product, as the expected type, and the singleton-label lift returns the tuple (x=5)."
+},
+{
+"id": "373d9c0c-0a4a-46ab-8cb0-29dacdf69c0a",
+"t": "Statics.re:2757-2762 · Statics.re:2778-2789 · Typ.re:615-646"
+},
+{
+"id": "c6e96652-710b-4520-8958-6c76b52727e1",
+"t": "The lift records the tuple's info at the definition's ids, then overwrites them with the unlabeled inner info, and returns the tuple; so the PR's read-back gets 5, not (x=5)."
+},
+{
+"id": "ece52fa1-5124-4941-b278-8b05f4b90400",
+"t": "Statics.re:310-358"
+},
+{
+"id": "759cdc67-3e33-43e0-9b6f-f5a8b870a521",
+"t": "Projecting a label from a non-tuple value such as 5 is indeterminate, so M.x is stuck."
+},
+{
+"id": "d262417e-8f8e-4563-aaba-870bab0d1931",
+"t": "Transition.re:1024-1086 · Unboxing.re:185-217"
+},
+{
+"id": "4d8b1d11-cd27-4c38-9e33-7fe05170c049",
+"t": "The PR's own evaluator test covers the same read-back for a module value with an extra member, not for a bare value."
+},
+{
+"id": "f4234548-eb72-4f3a-b1dc-7e11cf70f3dc",
+"t": "Test_Evaluator_Modules.re:86-96PR"
+},
+{
+"id": "fdfa79b4-744a-4499-ac49-a33154470c0f",
+"t": "The only module bound to a function anywhere in the tests is the self-naming one, and no test binds a module to a non-module value. git grep over test/ and docs/ at 29c08fd8fa (run 2026-10-21)"
+},
+{
+"id": "2228fa07-4ace-4ac2-9e43-fab3312ee03f",
+"t": "Codecov reports 87.5% patch coverage with one line missing: the fallback's signature-ascribed arm, which was hit on the base."
+},
+{
+"id": "ee0ca094-3948-477e-a824-76be85e83f37",
+"t": "Statics.re:2784PR · Statics.re:2759 · codecov's comment on #2651 (read 2026-10-21)"
+},
+{
+"id": "a0af69c8-41f6-40c5-987f-fec5909f2453",
+"t": "Options."
+},
+{
+"id": "430a680e-c9d3-45ba-b1aa-505d62614d45",
+"t": "(1) Pin the self-naming error to the FreeConstructor mark on F's use inside the definition; (2) add module F = fun x -> x + 1 in F(2), expected 3, which covers the read-back after the recursive branch; (3) add module M : { let x : Int } = 5 in M.x with whatever result the one-member-signature question settles. recommended; (1) and (2) are in the draft follow-up #2717 (Statics: a module binding is a non-recursive let), (3) on Modules II part 1 instead"
+},
+{
+"id": "bbd75d9c-8bad-429e-9c90-4421474d1071",
+"t": "Only tighten the self-naming test now, and add the rest with Modules II."
+},
+{
+"id": "d21b2a77-1736-4b5f-b472-108275ac3e6f",
+"t": "Leave the tests as they are."
+},
+{
+"id": "a1153845-fb37-4b42-8176-50189a5368ba",
+"t": "Three design questions came out of the review that are Cyrus's to decide; Alexander raised the second and third, and has asked a form of the second on #2651 itself."
+},
+{
+"id": "14a5a3d2-9f55-4817-b2aa-dd76a3b4d8f9",
+"t": "None holds up #2651."
+},
+{
+"id": "7a72db80-b0f9-4b33-bda3-98707bdf4374",
+"t": "Should module bindings be recursive?"
+},
+{
+"id": "1e56e426-44c1-40e9-b5d1-842958c05108",
+"t": "Today module F = … as an expression is not (a self-reference is an error, and #2651 keeps it one), while a module F = … item inside { … } is lowered to a plain let and, by our reading, is."
+},
+{
+"id": "b63238a5-af8b-4040-8143-886cba422b4b",
+"t": "Alexander: for now it is fine for modules not to be recursive by default, since recursion has a number of known correctness problems (question 3)."
+},
+{
+"id": "b9f10c1c-24e6-42e0-919a-3e9ae8128650",
+"t": "Should binding a module to something that is not a module be a static error?module F = fun x -> 1 in F(3) is accepted today."
+},
+{
+"id": "20c265c4-6c47-484a-9360-9db4a47dbcb1",
+"t": "With a signature the case is settled: module M : { let x : Int } = 5 in M.x, accepted on dev, is already a static error, and stuck, on Modules II part 1, which Alexander accepted as the intended behaviour, dev's missing error being temporary (question 1)."
+},
+{
+"id": "a7615b15-de51-495e-b540-4d56f58e9b9d",
+"t": "If a module bound to a function becomes an error too, neither a self-naming function nor a module … = fix … can reach #2651's guard, and names_itself could go (the guard)."
+},
+{
+"id": "f80e71b6-4743-4513-9d6a-9a17086e6fb9",
+"t": "Alexander asked a form of this on #2651 on 2026-10-21 at 18:25Z, in a review comment on its self-naming test (Test_Statics_Modules.re:411): \"should this be an error defining a module to be a function?\" (his comment)."
+},
+{
+"id": "5d18a9f3-91e5-4ded-9337-3627307a1327",
+"t": "He addressed it to @disconcision, Andrew Blinn, who wrote the module keyword (b0735de6d6 to 131f508825 are by disconcision, the account Andrew opened #2469 (Modular editors) from), so it can be answered there, by Andrew or Cyrus."
+},
+{
+"id": "3f8b71e0-e372-4bef-b461-2c56481262aa",
+"t": "What should the module keyword add over let?"
+},
+{
+"id": "b3fb37b7-3ea4-406d-a5c3-e574d8e2a61c",
+"t": "Alexander had favoured plain let for module definitions; Cyrus wanted the keyword to do more."
+},
+{
+"id": "342638c7-0a42-419a-8e14-c7de60d1d4a6",
+"t": "Today a module binding is checked as a let that is not recursive (Modules)."
+},
+{
+"id": "1e3b792f-7ee8-4393-b2a8-08b97e063bd9",
+"t": "By Alexander's reading (his agent's, in conversation, relayed by Matthew), which matches ours, the keyword makes the binding non-recursive and allows a capitalized name, and is otherwise a let; #2651 keeps both."
+},
+{
+"id": "744efe66-3a4a-4c84-bd11-6ac640cd024b",
+"t": "Merge #2651: CI is green at its head."
+},
+{
+"id": "cc6c205c-3010-4d20-bd31-bfc4a51b31c0",
+"t": "Every question for Alexander is answered, and none holds up the merge; on question 2 he sees no conflict with Modules II."
+},
+{
+"id": "87b1ff2e-2027-47f6-8d51-c3815a5f0168",
+"t": "CI passed at fa3eef62ce (run 39655086864, Fast checks and Full tests, 18:59Z); at b5a3e1d90a, which only renames a test, they passed too (run 39657741479, Full tests at 19:26Z)."
+},
+{
+"id": "d42072e9-ddd3-43bc-90c9-8d9aff464fac",
+"t": "Merge into dev now, and add ~coercible=true to the fallback when Alexander's stack next rebases (parts 2 to 9)."
+},
+{
+"id": "dad4e352-abc8-4d5b-8f2d-a0a0508bfb1d",
+"t": "Name module M : { let x : Int } = 5 in M.x in #2651's description as a known change, and pin it on Modules II part 1.5 on dev, a stuck 5 .x with #2651, no static errors either way (the runs)."
+},
+{
+"id": "1a83352b-35db-49d5-8d09-ff61e55bb75a",
+"t": "Alexander accepted the stuck result (his comment): stuck and a static error is right, and part 1 already gives both."
+},
+{
+"id": "7b3bc6ff-3fa2-4dc0-b568-942cc07ce8e9",
+"t": "Matthew decided its test goes on part 1, not in #2651 (his reply), where it can assert both the stuck term and the error."
+},
+{
+"id": "862247a5-3dc3-42b8-a2d7-7b6902190230",
+"t": "Tighten the tests: #2717 has them."
+},
+{
+"id": "5fa08884-8a53-4fe6-90c9-dd6138cbf8f6",
+"t": "The follow-up (below) adds module F = fun x -> x + 1 in F(2), expecting 3 (as it gives when run), and the self-naming module under a signature, and pins both self-naming tests to the FreeConstructor mark on F's use."
+},
+{
+"id": "8d20f7b8-6856-4de1-8165-7e386b459cd8",
+"t": "On #2651 alone they would cover the read-back after the let's recursive path and the fallback's other arm (it reports its error when run)."
+},
+{
+"id": "46a90b3d-aeb9-4394-b2bc-86bd8deceef2",
+"t": "Finish the comment fix:fa3eef62ce already took out \"add records exactly the elab_term it returns\", which holds for add but not for the one-member lift, and the new comment names the lift (Statics.re:2767-2772fa3eef62ce)."
+},
+{
+"id": "4d07ae2d-c120-4689-bea4-3e167d594d59",
+"t": "It still presents the no-info arm as a real case (\"or when no info was recorded\") rather than calling it defensive."
+},
+{
+"id": "df36cadf-e448-4cb0-9c9a-c1da403dc0a6",
+"t": "Review the let-analysis argument, now the draft follow-up #2717 (Statics: a module binding is a non-recursive let)."
+},
+{
+"id": "d525927c-d09b-43f7-96c0-c9f233a7fa8e",
+"t": "Alexander's suggestion, agreed on #2651 (his comment; Matthew's reply), and opened as a draft on 2026-10-21 at 20:31Z, against dev."
+},
+{
+"id": "58c64d46-9e1b-4970-9c6d-04cf765bbe44",
+"t": "It depends on #2651: its branch, module-let-nonrec, is three commits on #2651's head b5a3e1d90a (a0a781effe, e3dc50cc0b and ea23dd4930), so until #2651 merges its diff shows #2651's commits too."
+},
+{
+"id": "90b36eea-5db7-4cc2-a0e5-63559743e624",
+"t": "It does not wait on Cyrus: if binding a module to a function becomes an error, a module's definition is still analyzed once."
+},
+{
+"id": "6081cdf3-b8e2-4873-a5ae-75a0a1047512",
+"t": "What it does: a module binding is a non-recursive let, by an argument to the let; names_itself and its fallback are gone, and a module's definition is analyzed once, where #2651 analyzes it two to five times by its shape (the guard)."
+},
+{
+"id": "dc80e4b1-9db4-45da-9c4f-0a867f267d5f",
+"t": "Tests, passing locally at ea23dd4930: Statics.Modules 86, which is 75 on #2651 plus 11 new, the self-naming test now pinned to its one mark; Evaluator.Modules 24, 18 plus 6 new; Statics.Fixpoint (1), Evaluator.Fixpoints (10), Statics.Let (2), Evaluator.Let (5), Elaboration tests (39) and Evaluator.Incremental (41)."
+},
+{
+"id": "ccdd6574-16fd-48e5-976f-03086fd63bfd",
+"t": "The full suite was not run locally; CI was running at its head when this page was finished (run 39671006602)."
+},
+{
+"id": "bd1b7dac-34f8-4d58-8b9a-d853d2872078",
+"t": "Alexander's two fix programs are tests. module m = fix f -> fun n -> if n == 0 then 1 else n * f(n - 1) in m(3) runs to 6 with no errors, and its definition is analyzed once. module m = fix g -> fun n -> if n == 0 then 0 else m(n - 1) in m(3) reports \"Variable m is not bound\" at the inner m (1:52), exactly one mark, Free(\"m\"), and stops at the free m (m(2):Int)."
+},
+{
+"id": "e6713302-1c74-4477-9245-d89f9928b65e",
+"t": "Both statics tests pass on #2651 too, which already gives both answers (the guard); what tells the two builds apart is the cost."
+},
+{
+"id": "37851091-2d9c-4799-93b6-41f89cedc3b6",
+"t": "The cost, measured on the tests' chains of nested modules, module F0 = fun x : Int -> module F1 = … in F1(x) in F0(1) and the same with each definition a fix, where depth n is n + 1 modules: wall times of the command-line tool's analyze, startup included, two runs each; startup alone is 1.27 to 1.42 s on both builds."
+},
+{
+"id": "a17a9a90-5b5e-43b3-ad84-ee0130a70c36",
+"t": "At depth 9 the function chain took 31.04 and 29.59 s on #2651 and 1.43 and 1.45 s with #2717; at depth 10 the fix chain took 16.58 and 15.71 s, and 1.31 and 1.46 s."
+},
+{
+"id": "f1b562df-e6dc-43f7-b137-c8d97c0051ae",
+"t": "From depth 7 on, above startup, #2651's function chain grows about 3.8 to 3.9 times per level, which fits four analyses per module, and its fix chain 2.6 to 3.3 times, which fits three."
+},
+{
+"id": "83b6bbd7-9dfa-4d47-919b-e42d1a3ee70a",
+"t": "With #2717 both chains take 1.25 to 1.55 s at every depth measured, 4 to 12: within 0.15 s of startup's range, and not growing with depth."
+},
+{
+"id": "429446ce-fda7-4aea-84bf-14aeba02b063",
+"t": "Two runs per point is not a benchmark, but the differences on #2651 are far above that spread."
+},
+{
+"id": "e8283d78-ebdf-4da0-acc3-8d81732e60ff",
+"t": "The tests also bound the cost, timed with Sys.time, on the same chains; their names give the depth, so \"twelve nested\" is thirteen modules: the fix chain at depth 12 must check in under 0.5 s, and took 0.0 s with #2717, 197.2 s with #2651's statics, and 1.7 s with names_itself made to skip a fix (the probe alone, which still fails the bound); the function chain at depth 9 must check in under 5 s, and took 0.0 s with #2717 and 44.4 s with the module's let made recursive again; the function chain at depth 7, at one-label types, must check in under 10 s, and took 0.7 to 0.8 s with #2717 and 50.1 s without the flag carried through the pre-pass."
+},
+{
+"id": "1c56a9f9-dc44-49b1-96df-08cc3354e98e",
+"t": "Left open: whether a module item inside braces should be non-recursive too."
+},
+{
+"id": "c0c76f46-72c4-4b7a-a55a-17bc43e8ecd7",
+"t": "It is still a recursive let, and tests pin that split as it is, for Alexander, Matthew and Cyrus to decide."
+},
+{
+"id": "d2619325-9436-43f2-b793-acf0a2475ba1",
+"t": "Its merges with Modules II part 2 (#2494, two conflicts in Statics.re) and with #2603 (one) have resolutions recorded in e3dc50cc0b's message, which parse but have not been built."
+},
+{
+"id": "806f1805-b630-408f-bd1f-f006b047381a",
+"t": "Take the three design questions to Cyrus (For Cyrus): recursive modules (and the item form inside braces), modules bound to non-modules as a static error (asked on #2651 too, Alexander's comment), and what the module keyword should add over let."
+},
+{
+"id": "f62d3745-dbd2-4ad8-9c52-a6414c02d3d6",
+"t": "Alongside them: Alexander says there are a number of other issues with modules, unrelated to this PR's finding, and expects to clean some of them up on the Modules II stack after its first PR, part 1 (#2493), merges (in conversation, relayed by Matthew)."
+},
+{
+"id": "a45873fd-7473-4c9e-913a-3b4033a6df02",
+"t": "Port the guard (29c08fd8fa) to Matthew's livelits branches #2635 and #2597, and redo #2689's merge, which took e3013b0360."
+},
+{
+"id": "8ec757db-e675-4aad-86a0-6ab0722f8fb4",
+"t": "File dev issues for the lift (Statics.re:329-334): it returns raw source, so any term that needs elaboration, analyzed against a one-member labeled product it does not match, reaches the evaluator unelaborated; and it records error infos at fresh ids with no source position, a dev issue of its own, Alexander notes, not for #2651 (his comment; the checks)."
+},
+{
+"id": "76cb3000-3dd4-4f5e-8c86-fb68d1b90098",
+"t": "What was read: dev at 962a7cb009 and #2651 at 29c08fd8fa (first commit e3013b0360, merge base 34f9605ddf), read on 2026-10-21 after fetching both; 29c08fd8fa was the PR's head until fa3eef62ce and b5a3e1d90a, pushed during the review, which change only comments and one test's name."
+},
+{
+"id": "2bcbee3a-2eb9-4ba3-a7b5-a5942b6a36e1",
+"t": "For Modules II, the heads of parts 1, 2, 3 and 9 (c4bae23739, be90bf4b21, 111775a60c, b02ce6dab5); #2603 at 4aa493c05a; #2469 at b5eaa33031."
+},
+{
+"id": "0baa5ff0-675b-42ae-a98c-7f515f62a407",
+"t": "Every file:line in this page links to GitHub at the full commit it names, and each range was checked to exist there."
+},
+{
+"id": "8903eedd-4c7a-419c-b411-fd30e27f6ebc",
+"t": "Six readers of the code, one subsystem each: the edit-to-statics pipeline, the statics core, modules, elaboration to evaluation, the PR itself, and its performance context."
+},
+{
+"id": "5666e5da-b6a1-436f-b516-2b245592b922",
+"t": "They read only."
+},
+{
+"id": "28e824b8-af2a-4fd5-ad7f-7a929cec6de4",
+"t": "Their notes are in 024/data/research-notes.json."
+},
+{
+"id": "d520bfe5-caf5-4341-81c9-184122c3717b",
+"t": "Six programs, run: afterwards the command-line tool was built at dev 962a7cb009 and at #2651's 29c08fd8fa, and each program in the runs was run and analyzed with it (./hazel run and ./hazel analyze)."
+},
+{
+"id": "9205ab61-8a5a-4c72-b4c1-3383f96ab908",
+"t": "The first was found by reading the code, while checking question 1, and the run confirmed it."
+},
+{
+"id": "31dbf4b0-aaf3-496c-81e9-73bcb8dc7032",
+"t": "Nothing was timed for this report."
+},
+{
+"id": "f58c0382-79c4-4679-9567-65e3110b239d",
+"t": "The questions were drafted from two lenses, what a reviewer of #2651 needs and what only the Modules II owner can say, and each was checked for its premise (does the code say what it assumes, line by line at the named commits) and its need (does anything on record already answer it: the PR's conversation, the Modules II descriptions, the docs, the tests)."
+},
+{
+"id": "f35ddf5c-9ed6-4785-9d12-14e47cdd9008",
+"t": "Their checks are in 024/data/questions.json."
+},
+{
+"id": "09383558-b9d2-4e65-9527-d94a522514d9",
+"t": "None was found already answered when they were drafted; Alexander then answered four in the review and in conversation, questions 2 and 4 as recorded on this report's interim page, published during the review, and the fifth was settled on #2651."
+},
+{
+"id": "facb18e8-176f-41c5-aed7-1cdceae314b1",
+"t": "Alexander's answers are from his review with Matthew on 2026-10-21 and from conversation that day, relayed by Matthew and paraphrased here; from then on he answered on #2651, and those answers are paraphrased with a link to each comment."
+},
+{
+"id": "0ba5aa66-0be5-4a49-be5d-f0889c3a1efa",
+"t": "The PR's comments, reviews and checks were read from GitHub at 19:34Z that day, and #2651's again at 20:34Z, with nothing new but #2717's cross-reference."
+},
+{
+"id": "fa7556cb-df49-4776-89b8-122bac70647c",
+"t": "The follow-up, #2717: what it does, its tests and their results, and its timings are from its description and from the notes of the run that built it, at ea23dd4930."
+},
+{
+"id": "597a18da-c8d6-4fb8-bc9e-20ba3821abcf",
+"t": "Its new test files were read; its code was not read for this report, and its tests were not run again here."
+},
+{
+"id": "70263adb-aca2-4115-9540-190ae036a866",
+"t": "Finished on 2026-10-21 at 14:41 MDT, once the follow-up #2717 was open."
+},
+{
+"id": "22ef018a-e91c-4e98-814e-c80c1f6553f4",
+"t": "Later changes come as dated updates."
+},
+{
+"id": "49ca9a78-f849-453d-bbbc-32ae35256f38",
+"t": "A fact-check re-derived each line number at the commit its link names; dev had moved since some notes were written."
+},
+{
+"id": "7c92ec75-3ca1-4730-9f93-944f515e1428",
+"t": "The figures were rendered to images with ffmpeg's SVG reader, in the light and dark colours, and looked at; the page was not opened in a browser."
+},
+{
+"id": "552a272b-5b89-47cc-9d73-682f43970ca2",
+"t": "Not confirmed: the editor's context inside a function-valued module and the tuple-literal case were traced in the code, not run."
+},
+{
+"id": "7f6ed634-10e9-4bc8-a1e4-4aab67ec5ec0",
+"t": "The six programs in the runs are confirmed by running them at dev 962a7cb009 and at 29c08fd8fa, the bare-value program's stuck 5 .x among them (also in Matthew's comment on #2651)."
+},
+{
+"id": "18b273a7-803e-4717-b050-064e47e2d629",
+"t": "The analysis counts were counted from the code, not measured."
+},
+{
+"id": "0cb0b909-ea6a-47fa-929c-e647a7481d0a",
+"t": "The timings quoted are #2651's own and #2609's finding 7 (two runs each), and #2717's: the command-line tool's times on nested chains, two runs per depth, and its tests' own time bounds, timed with Sys.time at its head and in throwaway builds; this report timed nothing."
+},
+{
+"id": "c1fa2679-1535-4cc4-a73e-7e9e4f71ace7",
+"t": "The two corners ^report(21) found, the extra-member module and the self-naming definition, were confirmed there by running the command-line tool at e3013b0360 and at dev's 34f9605ddf."
+},
+{
+"id": "e1fe7d51-7e07-42b0-9995-2e03e256ea6e",
+"t": "Credit:#2651 and #2603 are Matthew Hammer's, made with Claude."
+},
+{
+"id": "f4bfa0d3-c6dc-44e3-a290-b01751b5c321",
+"t": "Dev's module system and the module keyword are Andrew Blinn's; Modules II is Alexander Bandukwala's; the statics without a separate elaborator, Mode or Self is Matt Keenan's; DefStatics is Andrew Blinn's, in #2469."
+},
+{
+"id": "aa71c324-e1a9-4d26-ba9c-51f4ebabc9dd",
+"t": "The page was first made by 024/drivers/gen024.py (figures in figs.py, questions in questions.py); since then it has been edited directly as the review went on, so rerunning the generator would undo those edits."
+},
+{
+"id": "54cc9df3-9b93-4f55-9579-e6673128858b",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "b6f28465-6d6e-474d-8839-4286a8fd565f",
+"t": "The same, with any raw files that survive, is in this report's data/ folder, next to the page: meta.json, questions.json, tables.json and research-notes.json."
+},
+{
+"id": "2e9a6399-cf19-45c5-8d08-01d3ba8620d3",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "6d36239b-02e1-4f1c-a97a-32ac7d23ae30",
+"t": "In the same line of work (the editor’s speed, and the PRs for it), after this report: ^report(26), ^report(31), ^report(35), ^report(36) and ^report(38)."
+},
+{
+"id": "fc8418a8-5c1a-4e16-8aa0-3515a871ce98",
+"t": "The costs this line measured were not cut one at a time in the end: Hazel was compiled instead. hazel-jit ran livelits’ views and then whole slides (^report(45), ^report(50), ^report(52)), gave the interpreter’s answers (^report(54)), and is now hazelgrove/hazel#2859 for dev (^report(65)), on top of #2873, Hazel’s arrays, cells and actions (^report(74)), with #2857, the npm package, on top of it."
+},
+{
+"id": "d849eaaf-d1bd-434d-b673-2b6df5ffcb8f",
+"t": "Where the work goes on: whole programs moved into Hazel and compiled, Gnome world first (^report(75) to ^report(78))."
+},
+{
+"id": "65d8a4e9-11a1-4881-8fca-66e8ea72b249",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

@@ -1,0 +1,3030 @@
+[
+{
+"id": "7e69338e-b9ba-496c-ba8b-2bfdcdfce85f",
+"t": "On 2026-11-23 Matthew asked for one PR that tracks everything the hazeljs npm package depends on: Hazel’s editor in the package, working offline, with fonts and icons whose licenses allow it, and hazel-jit, “so that hazel code can be parsed and jitted from the npm package API as well”."
+},
+{
+"id": "1bec58b7-7760-4502-9aee-ea5dee6f8e36",
+"t": "That PR is hazelgrove/hazel#2857, and hazeljs 0.0.11 is built from it."
+},
+{
+"id": "86d9b1ac-43c7-45bb-9b54-8d78391839af",
+"t": "This report is for Matthew and Cyrus, to see the design space before it goes to dev: what the package is, the PRs it comes from, how its branch differs from dev, how fast each way of running a program is on every game in hazeljs-examples, and the decisions to make next."
+},
+{
+"id": "49b0214c-41f3-4dfd-b954-c160ed5f6cfe",
+"t": "What the package is: three ways for a page to run Hazel code, and Hazel’s own editor, offline."
+},
+{
+"id": "35268682-6849-49c8-8ee1-160e54acd58f",
+"t": "The PRs: one PR holds it all; the parts it came from are still open."
+},
+{
+"id": "c7a8c448-3058-4bbe-9cb8-a3f324eedc1b",
+"t": "How the branch differs from dev: 8,577 lines added, nearly all in new files, and the move to Jane Street Core."
+},
+{
+"id": "9f70ffeb-b58e-4837-ba94-103b4bb7f095",
+"t": "Every game, four ways: the 17 games’ 45 operations, interpreted, through the jit, compiled ahead of time, and in plain JavaScript."
+},
+{
+"id": "f1441151-43b9-467b-80a4-f39434b404bd",
+"t": "Where the jit’s time goes: before the converters, on most calls, converting the values in and out cost more than the compiled code itself."
+},
+{
+"id": "690dac41-99f2-44d6-939a-75232dde0b1a",
+"t": "The converters, a day later: the jit 9.0× as fast, and about even with code compiled ahead of time."
+},
+{
+"id": "4bcd8160-dc43-461e-9e63-281bc215f73e",
+"t": "A game’s own run of states: played as a page plays them, the jit takes 0.91× the time of code compiled ahead of time, and 0.76× with its memos kept as links on the objects; with nothing remembered, 2.2× its own."
+},
+{
+"id": "cbc1cc7a-e1b3-43cc-9a14-e1cd7603f5a4",
+"t": "Building the rules: the jit builds faster than the interpreter; ahead of time, nothing is built in the page."
+},
+{
+"id": "faab56b6-be3e-4c3a-8969-ac543f861882",
+"t": "Against plain JavaScript: what hazel-jit’s code still costs over a hand-written game."
+},
+{
+"id": "e573ac6c-f1b4-4444-865f-a75c5a853caf",
+"t": "What to decide before dev: ten questions, each with its options."
+},
+{
+"id": "73d205ca-6006-4356-be37-ed3ebbaa0c17",
+"t": "What next for speed, and how this was put together."
+},
+{
+"id": "0b31c122-db93-45c8-9f67-024266937a21",
+"t": "hazeljs 0.0.11 gives a page three ways to run a Hazel program, and Hazel’s own editor."
+},
+{
+"id": "df31d4a9-f603-489d-980a-0fe9299e7c58",
+"t": "The first two come in one file, hazel-lib.js (2.9 MB, Hazel compiled to JavaScript by js_of_ocaml): Hazel.run and runProgram interpret a program; Hazel.jit and jitProgram compile it to JavaScript with hazel-jit in the page and run that."
+},
+{
+"id": "ec0681e6-0523-4f43-9522-4d90429f6fea",
+"t": "The third needs no Hazel in the page at all: Hazel.compileProgram gives the JavaScript and its runtime once, ahead of time, to keep in a file, which is how every game in hazeljs-examples ships."
+},
+{
+"id": "a3a40c8a-7524-4c51-a263-54e1c116f115",
+"t": "The editor is Hazel’s web app, built from the same commit, framed by the package’s hazel-listings.js; its fonts and icons are in the package with their licenses, so it loads nothing from another host."
+},
+{
+"id": "4c68145f-cb38-49c5-9685-73ffab081f48",
+"t": "How a page uses hazeljs 0.0.11."
+},
+{
+"id": "96c2f9db-dee7-4ae7-b8a8-c5722a9d5996",
+"t": "The values a page passes and gets back have the same shapes in the first two ways: a constructor as {tag, value}, a list as an array, a labeled tuple as an object, a function as a JavaScript function."
+},
+{
+"id": "b48ad90e-e125-45e4-9469-8ce6ee748072",
+"t": "Code compiled ahead of time has hazel-jit’s own shapes inside, and each game converts them with a few lines written by hand."
+},
+{
+"id": "2a71439e-cb82-4106-b637-4e9cca74eee8",
+"t": "0.0.11 is pushed on hazelgrove/hazeljs’s editor-in-package branch and is not on npm."
+},
+{
+"id": "4aa970ba-864b-4bc1-975f-e993de1063e7",
+"t": "Its hazel-lib.js is byte for byte the file Hazel’s own deploy of the same commit serves, and the package’s Verify workflow rebuilds it on GitHub and checks that."
+},
+{
+"id": "e17a23aa-fa6f-40ea-a0ca-e77530356f58",
+"t": "Its install checks run on Node 18, 20 and 22, in TypeScript, and in a headless Firefox."
+},
+{
+"id": "2f26dc37-e83b-4721-b2f3-ed2b1d4f61b6",
+"t": "One PR, #2857, holds everything the package is built from; the PRs its parts came from are still open, and none is merged.#2857 merges the library and embed line (#2711, #2719, #2814, stacked on each other), the font (#2837) and the icons (#2842), adds hazel-jit’s compiler, and merges dev."
+},
+{
+"id": "4433ca28-595f-4a57-aac5-38d4abe8f4ce",
+"t": "The package’s package.json records the commit, the branch and the PR it was built from."
+},
+{
+"id": "c3807589-abe5-4367-a517-defed3001b43",
+"t": "PR"
+},
+{
+"id": "b701b8d1-1afe-4f1d-84f6-975027326769",
+"t": "branch"
+},
+{
+"id": "3ecc0aae-9e6c-4464-8abf-5d0d28e4cbfe",
+"t": "state"
+},
+{
+"id": "a79618e4-a916-4e66-8d3d-11dd68003d02",
+"t": "lines"
+},
+{
+"id": "36d18268-2d51-4d5c-9ce0-288e9f7c395c",
+"t": "what it gives the package"
+},
+{
+"id": "99f87b16-fccd-4161-8f85-fb4ccaba0e12",
+"t": "#2857"
+},
+{
+"id": "bd4e83b5-18bc-4eb5-b06c-bb30991597fb",
+"t": "hazeljs into dev"
+},
+{
+"id": "946ac43a-2ff7-48c4-ad23-e99b1830c4b9",
+"t": "draft"
+},
+{
+"id": "0a1e4213-38eb-44b1-a8dd-de0fd194d430",
+"t": "+8,577 / −59"
+},
+{
+"id": "de1fb8ba-5e54-465d-acec-d5d532ebb9c7",
+"t": "The one PR: everything below that the package uses, merged with dev and ported to Jane Street Core, plus hazel-jit's compiler and the code font's license."
+},
+{
+"id": "c05b1cc8-f74a-44a5-a305-e7a371dfede9",
+"t": "#2711"
+},
+{
+"id": "09f880da-2d00-4775-b0a4-635ea2653856",
+"t": "js-library into dev"
+},
+{
+"id": "11d3a770-5c38-475f-b7d8-de9248a158d0",
+"t": "draft"
+},
+{
+"id": "fadbb874-8900-4205-93ed-2e4fa226c5c7",
+"t": "+510 / −3"
+},
+{
+"id": "617a288a-9aec-476a-b6ae-6c768739a109",
+"t": "The library, first version: Hazel.analyze and Hazel.run from any page."
+},
+{
+"id": "4b21bf64-28ab-41b6-8e20-8a0c6a48fa9f",
+"t": "#2719"
+},
+{
+"id": "20d40c8a-2136-46d9-a6fa-1d9688d20671",
+"t": "js-library-embed into js-library"
+},
+{
+"id": "999399dd-2e62-4a71-af55-9016ee947b06",
+"t": "draft"
+},
+{
+"id": "743710f7-3288-4fca-8826-125c85d366dc",
+"t": "+4,168 / −109"
+},
+{
+"id": "ef6dbcdd-63a7-4d19-a1d2-434404f9b6de",
+"t": "Programs of named modules (analyzeProgram, runProgram), and Hazel in another page's frame."
+},
+{
+"id": "d9d5453d-93ea-47d1-b748-905abf04561f",
+"t": "#2814"
+},
+{
+"id": "19a7a273-2640-462c-bf7b-447cdf2c099c",
+"t": "embed-editable into js-library-embed"
+},
+{
+"id": "761d3d20-c056-4757-82cf-2f0c10decc03",
+"t": "draft"
+},
+{
+"id": "34e1def0-1f31-46f9-ad3e-cbedda824d08",
+"t": "+948 / −72"
+},
+{
+"id": "7068302d-f053-4684-a9b1-87c64e9e3f93",
+"t": "Embed mode: editable cells, one module at a time, go to definition across cells."
+},
+{
+"id": "65e5de71-fdf4-4b16-a37f-3efa2d48589d",
+"t": "#2837"
+},
+{
+"id": "0e92ab12-be06-4e0d-a292-d66f9ba24427",
+"t": "ui-font-installed into dev"
+},
+{
+"id": "ffe9b5f0-49b2-4833-9cc1-529671764acf",
+"t": "open"
+},
+{
+"id": "8782e7f4-a115-430e-bb18-04448a491185",
+"t": "+110 / −5"
+},
+{
+"id": "c7881c49-17de-4039-8362-7e1165d46260",
+"t": "IBM Plex Sans as the interface font, in place of a Helvetica Neue that Hazel had no license to ship."
+},
+{
+"id": "11b50987-8552-4dac-8312-cb6e8c01996b",
+"t": "#2842"
+},
+{
+"id": "fc0d8520-084b-4b86-aff2-0f6f9123d540",
+"t": "ui-icons-shipped into dev"
+},
+{
+"id": "02bdbaf5-368f-4d21-8595-ecb3e7928823",
+"t": "open"
+},
+{
+"id": "d68c451c-ae5f-4c3a-8b4a-84c0b9195dcc",
+"t": "+222 / −6"
+},
+{
+"id": "89844233-b1ae-455a-a9b4-38cff56a6c16",
+"t": "Material Icons shipped with Hazel, so nothing loads from Google."
+},
+{
+"id": "a9f6e291-9b43-42b6-b1d5-011169954a26",
+"t": "#2817"
+},
+{
+"id": "fe7a4c2a-8a93-4568-acbc-62e56fe09e8a",
+"t": "trial/694-view-jit into integration/livelits-modular-editors"
+},
+{
+"id": "f46c5f11-1eb3-4933-b2a6-81f81e45aa10",
+"t": "draft"
+},
+{
+"id": "907cf02a-f90e-4475-ad67-ac8d5f0725ec",
+"t": "+15,915 / −1,174"
+},
+{
+"id": "c835d94b-ca98-4ac5-b462-93f91e96d5ca",
+"t": "hazel-jit on the livelits line: livelit views compiled. #2857's compiler is this one's, from trial/794-games-aot, with the livelit-only forms taken out."
+},
+{
+"id": "2b5a885e-22f1-4249-9d55-5320d1302a87",
+"t": "#2828"
+},
+{
+"id": "1bccc14e-b90c-4687-883f-214ea925dab1",
+"t": "fix/758-sint-32-bits into dev"
+},
+{
+"id": "417f742e-c95a-48a2-82db-d83aff1c77ab",
+"t": "draft"
+},
+{
+"id": "daede697-6944-45a6-9c51-9aa22a6fe2fd",
+"t": "+233 / −76"
+},
+{
+"id": "6426e6d8-1afb-4142-9c94-2ab4dfe890d7",
+"t": "SInt with 64 bits everywhere, overflow an error."
+},
+{
+"id": "bec35ff7-a9bc-45bf-a6d6-2cfdabafe15f",
+"t": "Not in #2857 yet."
+},
+{
+"id": "6a4e6485-cc5c-4fe2-8848-6bba14f0ecee",
+"t": "Two more are named in what follows: hazelgrove/hazel#2832, the interpreter’s answer that grows to gigabytes when a program’s answer is a function reaching several modules (why the astrology chart below is interpreted as a whole program each time), and hazelgrove/hazeljs#2, the issue that put the editor in the package (0.0.9)."
+},
+{
+"id": "a09a330d-8700-42da-866b-8ac994cac2f8",
+"t": "The branch is 50 commits ahead of dev and 0 behind."
+},
+{
+"id": "aa57bb85-56d0-4d57-b825-04568b519058",
+"t": "It changes 41 files, adding 8,577 lines and removing 59: almost all of it new files, and 2,276 lines of it tests."
+},
+{
+"id": "519d8624-09dc-4009-be65-71aa35b54ea0",
+"t": "Only 179 added lines touch what dev’s own code does; the rest is new modules and files that dev does not have."
+},
+{
+"id": "1c7044cd-d001-4659-9b1b-cbd48161260f",
+"t": "Lines the hazeljs branch (98c482395d) adds over dev (21da4ae66b), by part."
+},
+{
+"id": "8a10b1ed-3c08-4bb6-83cb-d49ae22d7a90",
+"t": "The fonts are binary files and are not counted in lines: two Helvetica Neue files removed (258 kB), two IBM Plex Sans files and Material Icons added (170 kB)."
+},
+{
+"id": "349530fe-f3a1-49f7-8c6b-01ff78aa35ea",
+"t": "part"
+},
+{
+"id": "d13459bf-782a-4202-8c61-51d3e6718473",
+"t": "files"
+},
+{
+"id": "99b69f80-b3b8-43e0-b79c-b5849f4fbb32",
+"t": "lines added"
+},
+{
+"id": "0fa8a776-46ba-4aa9-a4f4-87164e44a843",
+"t": "lines removed"
+},
+{
+"id": "c394164f-73f2-47a0-a69c-4647bfd82554",
+"t": "hazel-jit"
+},
+{
+"id": "563ea383-5e98-406a-9b43-0b9d7fb7fdd0",
+"t": "2"
+},
+{
+"id": "b0e3d996-8349-49c1-978e-d219fbba6b1b",
+"t": "2,215"
+},
+{
+"id": "185dde96-d060-40b7-ad83-ba46d62a7093",
+"t": "0"
+},
+{
+"id": "d2e5c380-7446-413c-853e-9486961bb321",
+"t": "the library"
+},
+{
+"id": "ec220e8d-889e-4ee8-b895-69b8c09d3f69",
+"t": "5"
+},
+{
+"id": "6f3b8558-750b-469b-ab71-c130c557023b",
+"t": "1,088"
+},
+{
+"id": "739c1885-0c6d-451f-baf4-3540a7369e00",
+"t": "1"
+},
+{
+"id": "c196425d-2c85-4d3e-8f6a-97c0766145fa",
+"t": "programs of modules"
+},
+{
+"id": "a6d37ac6-f45f-4265-a18b-49fb38dec4ba",
+"t": "1"
+},
+{
+"id": "ece8de8e-111d-4c50-8d10-903c45565596",
+"t": "683"
+},
+{
+"id": "e64245c0-d686-4676-a2f6-585321539a09",
+"t": "0"
+},
+{
+"id": "bdad21f5-8787-4b52-8c55-82f68ee57497",
+"t": "embed mode"
+},
+{
+"id": "2f757789-61a9-4ce5-adc5-1e33d8bcfccd",
+"t": "11"
+},
+{
+"id": "eacc7829-2804-4366-b1c6-08e151e528c8",
+"t": "1,702"
+},
+{
+"id": "a20be49e-1141-4556-a4b4-9ae47f59f353",
+"t": "5"
+},
+{
+"id": "d9f29364-0b33-43f6-8539-c91396c5bd05",
+"t": "fonts, icons, licenses"
+},
+{
+"id": "f2a8a443-403d-4a81-b518-3c7a575cfc62",
+"t": "12"
+},
+{
+"id": "ab47a960-fac0-4af7-a4a7-11361fc67bd7",
+"t": "434"
+},
+{
+"id": "6015a25c-5824-42e2-9a6e-501674932920",
+"t": "11"
+},
+{
+"id": "a8cd7e78-9889-45b8-a4ca-8599844d569d",
+"t": "changes to dev’s own code"
+},
+{
+"id": "a43dd2f9-4a4f-4e37-8fa2-766f9ddf5b63",
+"t": "4"
+},
+{
+"id": "d1817b3d-d429-4993-9ee0-cee51588baa7",
+"t": "179"
+},
+{
+"id": "1ed913c7-2ed5-463e-83fb-4d595f676cf8",
+"t": "32"
+},
+{
+"id": "19750739-df9a-45ed-90c5-bf1669704854",
+"t": "tests"
+},
+{
+"id": "8b5a18a3-6b7e-4fc5-927f-2bb3154bf41e",
+"t": "6"
+},
+{
+"id": "8e7e7d21-a184-445c-ac28-3435c1cc6df5",
+"t": "2,276"
+},
+{
+"id": "ea6bd7f7-3ba1-4dda-bad7-e180ee9bbc04",
+"t": "10"
+},
+{
+"id": "4a7e2999-0d42-4948-852f-caa6e78ab34c",
+"t": "all"
+},
+{
+"id": "483ec09f-7844-40c2-97a1-7f1680aaf06e",
+"t": "41"
+},
+{
+"id": "b757c3e4-e782-4418-ad67-2af2e8b622f9",
+"t": "8,577"
+},
+{
+"id": "d3bddac5-0462-4f21-8bc2-ae7e9f10217b",
+"t": "59"
+},
+{
+"id": "1bfe4439-0e8c-4a47-80c6-29af31882d29",
+"t": "What changes for dev’s own app."
+},
+{
+"id": "ac35a8ab-2a1e-479e-829b-268b031384e2",
+"t": "The interface font is IBM Plex Sans instead of Helvetica Neue, on every page."
+},
+{
+"id": "0cf4e462-c30a-461f-bf65-8869ca2cc406",
+"t": "The icons load from Hazel’s own files instead of from Google."
+},
+{
+"id": "dfe633dd-7fdd-411a-86d2-1b8eb29e85c5",
+"t": "Hazel’s list of error messages can also give each with the id of the term it is on (the library’s errors per module use it)."
+},
+{
+"id": "d8d6468a-f87b-4b19-aa0b-19a6930964e0",
+"t": "An editor rooted at a module reads its text as a module body, and the fast parser retries a module body whose last member is still being written."
+},
+{
+"id": "bcabda02-f63e-4a82-a2bf-db081431a7a2",
+"t": "In the interpreter, a labeled tuple whose fields arrive in another order than its type’s is put in its type’s order before it runs; only a value made in JavaScript ever arrives that way."
+},
+{
+"id": "735b0f34-b893-48a2-9594-27016868435b",
+"t": "Embed mode (the frame, editable cells, go to definition across cells) is reached through #embed and changes nothing in the normal app."
+},
+{
+"id": "dfd429d5-5d61-4f24-82e0-cc432912bf9b",
+"t": "Jane Street Core.dev moved to Core in hazelgrove/hazel#2470 through #2477, and -open Core applies to a whole library at once, so the branch’s own files were ported in the same merge."
+},
+{
+"id": "d716401f-a555-4b98-b837-6220ad4d9bc8",
+"t": "One difference no type error showed: Core’s List.init calls its function from the last index down, where OCaml’s own went up from 0."
+},
+{
+"id": "84ed10c2-8d06-43ae-b5cb-e6facf1604d6",
+"t": "The jit finds a compiled tuple’s labels by the value at each index, using each label up as it goes, so in reverse it swapped fields that JavaScript’s == takes as equal: (b = false, a = 0, c = 5) came back as {a: false, b: 0, c: 5}."
+},
+{
+"id": "904e03a9-8f3f-4869-a42f-2aa732a04ad4",
+"t": "Comparing Gnome dig’s compiled run with its interpreted run in Node found it; 98c482395d fixes it, with a test."
+},
+{
+"id": "4b4ae27c-1881-48c4-bcf8-e7ce604bddc9",
+"t": "The parts’ own PRs (#2711, #2719, #2814) are still written for OCaml’s standard library."
+},
+{
+"id": "9f6a7b80-380d-4931-b29c-068a9fd33725",
+"t": "Through the package’s jit, the 17 games run 317× as fast as through its interpreter (the geometric mean over 45 operations), from 4.2× to 4,955×."
+},
+{
+"id": "f731d4e9-1610-4dcd-b93d-83b8ab0a7e47",
+"t": "Compiled ahead of time, the same code runs 2,392× as fast as the interpreter."
+},
+{
+"id": "e32d250f-425e-4576-9ead-7b6babde6d94",
+"t": "The spread is the point."
+},
+{
+"id": "6cb62c2c-e777-4f7c-a523-9b84ae9eab2b",
+"t": "On the 11 operations that are mostly the program’s own work, a robot choosing or Hazel searching for a move, the jit is 1,063× to 4,955× as fast as the interpreter and within 1.7× of code compiled ahead of time."
+},
+{
+"id": "4a1426c3-c818-4a7b-8b36-86415a1a6050",
+"t": "On the other 34, where the call itself is short, it is 4.2× to 1,563× as fast as the interpreter."
+},
+{
+"id": "01324ed1-33d9-406c-bbca-c5d6672dcfa2",
+"t": "All four ways gave the same answer on every operation."
+},
+{
+"id": "9b3b5837-d68b-4838-a952-9245881ee0a7",
+"t": "(These are build 2’s jit numbers; the jit with direct converters, build 5, is in the converters, a day later.)"
+},
+{
+"id": "2f369808-87ad-444c-9e46-3a6df882f15c",
+"t": "Builds 1 to 4 (not a build of the app: Node 22 on GitHub’s runners, one runner per game)."
+},
+{
+"id": "74237b94-95f9-4806-b418-88045bfab22c",
+"t": "Each time is one call, after the rules were built: building, compiling and loading are not in it (they are here)."
+},
+{
+"id": "15f3d428-5f7b-4a8d-aa4d-3b4c97fe3d59",
+"t": "Each operation of the 17 games, timed four ways: the package’s interpreter (grey), the package’s jit (orange), the package’s compiler ahead of time (blue), and plain JavaScript (green, 5 games)."
+},
+{
+"id": "1d25a6a5-844f-4756-bff0-e59f9fce6ace",
+"t": "A log scale: each step is a hundred times the one before."
+},
+{
+"id": "f5189a73-c5e0-43f3-b9e5-6fe86528289a",
+"t": "Hover a mark for its time."
+},
+{
+"id": "465fcbd8-db20-43dc-81de-1005b13639ee",
+"t": "The jit and ahead of time run the same compiled code; the gap between them is how the values get in and out of it, not compiling, and not the code."
+},
+{
+"id": "675c3af1-7f36-4f1a-9a1f-079be1b55c5d",
+"t": "Both come from one compiler: Hazel.jitProgram and Hazel.compileProgram run the same analysis and the same compile_elab on a program, and produce the same JavaScript."
+},
+{
+"id": "1f3c0751-a903-4e60-b1b4-536e58340e29",
+"t": "The jit makes it as the page loads (117 ms to 3.7 s for these games) and the ahead-of-time file was made before, so neither way’s compiling is in a call’s time."
+},
+{
+"id": "47ad54b6-54df-48e4-b552-bf0ccd9801f8",
+"t": "What a call does:"
+},
+{
+"id": "7aaae158-773b-4673-948b-b0dc74203742",
+"t": "Ahead of time (blue): the game’s own converters, written by hand for its types, turn the page’s values straight into the compiled code’s shapes; the compiled code runs; its answer is turned straight back into the page’s values."
+},
+{
+"id": "5e278aa0-2e2c-46f6-928f-2db15f11b9dc",
+"t": "Through the jit (orange), in build 2: each argument is first made into Hazel’s own value, the interpreter’s representation of a term (OCaml data, built by the function’s declared type), and then from that into the compiled code’s shape; the same compiled code runs; its answer is made into a Hazel value, and from that into the page’s."
+},
+{
+"id": "eb119585-06ae-43aa-b9a2-f439b43a5172",
+"t": "Every value crosses twice each way, through a representation made for the interpreter, and a call also has a fallback to the interpreter if the compiled code throws."
+},
+{
+"id": "1718ae56-8675-4304-921e-e92dd1a0fef6",
+"t": "So where a call works long on a small value (a robot choosing, Hazel searching for a move), the conversions are a small part of it and the two ways come within 1.7× of each other; where a call is short and its value large (an expert Minesweeper board of 480 cells, for one opened cell), the conversions are most of the jit’s time."
+},
+{
+"id": "467bf854-8d48-4c8b-9459-b12d9443b4f7",
+"t": "Where the jit’s time goes splits each operation that way, and the converters, a day later times the jit with the conversion made direct (build 5)."
+},
+{
+"id": "369a169f-aad9-4577-84e1-953f6769cac9",
+"t": "For one game, Gnome dig: a step of the game takes 97 ms interpreted, 0.36 ms through the jit and 43 µs ahead of time; the robot choosing its move takes 3.8 s, 1.0 ms and 0.88 ms."
+},
+{
+"id": "fb7d6234-39a9-471c-ad23-4e1c1a9fd528",
+"t": "At 60 frames a second a frame has 16.7 ms, so interpreted, one step is six frames and the robot’s choice almost four seconds; through the jit, both fit in a frame many times over."
+},
+{
+"id": "d9d35714-70a4-4e4f-990b-41d099b1aab9",
+"t": "operation"
+},
+{
+"id": "196f8337-9b19-4741-b764-e536ccc9d83e",
+"t": "interpreted"
+},
+{
+"id": "0624be5f-8aae-44ce-8a11-1f905204eed7",
+"t": "jit"
+},
+{
+"id": "8de4a862-4071-4040-8e96-5fbc29cb2b33",
+"t": "ahead of time"
+},
+{
+"id": "4715fc0d-be3f-4429-a395-20694215e9d8",
+"t": "plain JS"
+},
+{
+"id": "1c5f7d94-7468-4a7b-a5c9-349fdf1ddf63",
+"t": "jit over interpreted"
+},
+{
+"id": "0657f74e-5788-45b9-b2ff-6b6c59eb8cff",
+"t": "ahead of time over jit"
+},
+{
+"id": "30e216f5-f266-4e2a-a05f-ef722e92356d",
+"t": "Oracles"
+},
+{
+"id": "7e051322-e0c7-4951-a6d3-076cedcdb0f0",
+"t": "I Ching: a cast by coins"
+},
+{
+"id": "0ab77344-2484-4b3e-8d18-99589ac57359",
+"t": "0.78 ms"
+},
+{
+"id": "2e6f8a0c-3b20-44ea-8a29-6b5849c2191f",
+"t": "4.1 µs"
+},
+{
+"id": "d84fd112-52b4-4f9b-8ab1-4133672a5d97",
+"t": "78 ns"
+},
+{
+"id": "bd2d599e-160e-4cc3-be12-d760dfdc891b",
+"t": "189×"
+},
+{
+"id": "eb9793b4-c218-47b3-9fa2-ed04a34b950e",
+"t": "53×"
+},
+{
+"id": "d497bad8-fd0e-4d3e-8fea-909ef291bd6f",
+"t": "I Ching: a cast by yarrow"
+},
+{
+"id": "7a6e265f-2a3a-4f8a-adca-847c7ea0aab8",
+"t": "1.2 ms"
+},
+{
+"id": "54299f1e-76aa-4b6c-91a2-6b7aa93a0033",
+"t": "5.8 µs"
+},
+{
+"id": "cfaf6563-0361-4cfa-bffb-9bd759987d1c",
+"t": "337 ns"
+},
+{
+"id": "63f9e17d-3824-415c-a1ef-3a6c9984c71a",
+"t": "212×"
+},
+{
+"id": "dbaab341-4ae6-4e33-85ea-b7c7bc2025b1",
+"t": "17×"
+},
+{
+"id": "0a8b1dd1-a961-4d57-8456-be263c4d16cb",
+"t": "I Ching: a reading"
+},
+{
+"id": "8ea14042-9a7a-409c-bdea-1257fc18144c",
+"t": "11 ms"
+},
+{
+"id": "67298463-63b9-4a68-bc29-a1e5966319e3",
+"t": "14 µs"
+},
+{
+"id": "5eefc3e5-63af-4ef2-94e8-a816118fded2",
+"t": "2.2 µs"
+},
+{
+"id": "8b346a30-bb67-4350-86f2-1b33c2507de5",
+"t": "773×"
+},
+{
+"id": "ec893547-def6-41a1-9de6-0a500df14eb3",
+"t": "6.6×"
+},
+{
+"id": "3868fbda-607e-4f3f-91c6-142c1a42afa1",
+"t": "Tarot: a deal, One"
+},
+{
+"id": "51652b6c-376e-4318-9c70-a9e64cec14d1",
+"t": "2.5 ms"
+},
+{
+"id": "8d020a25-14fb-4986-ba04-42dc70012550",
+"t": "10 µs"
+},
+{
+"id": "83adca1b-5c8e-4ca1-b6fc-03ea2197a237",
+"t": "290 ns"
+},
+{
+"id": "6e89f6ed-1e41-4a99-b0a3-c486f5124725",
+"t": "237×"
+},
+{
+"id": "8d4340cd-e6af-43a6-9d3e-3a521bd06e08",
+"t": "36×"
+},
+{
+"id": "55ec1923-a58b-4ee6-8236-63cbd39ad58b",
+"t": "Tarot: a deal, CelticCross"
+},
+{
+"id": "85ac62b7-062a-428c-88a1-1a1075f265a3",
+"t": "30 ms"
+},
+{
+"id": "2a853dde-b373-4a2b-aa61-a7af2f27ae16",
+"t": "56 µs"
+},
+{
+"id": "ec73cbc5-7b2c-4f03-a5a6-0e6220252293",
+"t": "6.2 µs"
+},
+{
+"id": "fc868ffb-e7ba-40d2-9b3f-7f87f5359ede",
+"t": "533×"
+},
+{
+"id": "649b5c72-0854-41b8-9321-0fc0334ca00a",
+"t": "9.0×"
+},
+{
+"id": "cbd920bd-0bb3-44c5-8ba5-c2c8b7aa3dd4",
+"t": "Tarot: a deal, YearAhead"
+},
+{
+"id": "0f906f21-a2c7-410a-85ca-bb56b0ced305",
+"t": "46 ms"
+},
+{
+"id": "9464ff8c-9944-4289-9350-688e8c75a9bf",
+"t": "80 µs"
+},
+{
+"id": "6ec45932-7eb3-43d4-ad82-c068d5bc543b",
+"t": "10 µs"
+},
+{
+"id": "e8597af1-f410-4929-a6fb-34558ee563b1",
+"t": "584×"
+},
+{
+"id": "6fcf3321-964d-4075-a749-13a3c10a4f62",
+"t": "7.8×"
+},
+{
+"id": "27f383b5-5ae6-4849-82f4-4874eca94481",
+"t": "Astrology: a chart (interpreted: the whole program built each time)"
+},
+{
+"id": "b103dbf4-60f3-48b7-ba02-974d1ef29846",
+"t": "990 ms"
+},
+{
+"id": "4891ddf6-ad75-4d48-bb25-06b239680ca0",
+"t": "0.97 ms"
+},
+{
+"id": "56faed10-173d-48bc-9296-b44e99ae5d14",
+"t": "0.18 ms"
+},
+{
+"id": "678ee0da-8000-4995-8f9d-778e0fa14225",
+"t": "1,022×"
+},
+{
+"id": "b855ca7d-49a5-4be6-bde6-e01fff51bf3e",
+"t": "5.5×"
+},
+{
+"id": "6a869db1-69ed-4ea6-9ac2-f466513c9172",
+"t": "Board and card games, each with a plain JavaScript version"
+},
+{
+"id": "2a6e2944-d4be-471f-b99d-a14131339032",
+"t": "Checkers: the moves"
+},
+{
+"id": "e53233c1-a625-4b72-9213-af1b1a455a94",
+"t": "20 ms"
+},
+{
+"id": "1ebace98-14e2-417f-96e3-2eda1ae84e4d",
+"t": "15 µs"
+},
+{
+"id": "95fc6955-6e56-460f-a981-707005da5b57",
+"t": "6.3 µs"
+},
+{
+"id": "c1f29200-f6f2-4273-99f2-f4fdc10cceb2",
+"t": "336 ns"
+},
+{
+"id": "35daa196-ccb3-4008-bfc1-8105841511e3",
+"t": "1,323×"
+},
+{
+"id": "10f3fa17-cf3d-4962-8b3f-00a0e59e0d30",
+"t": "2.3×"
+},
+{
+"id": "8005fcfa-6a25-48b6-b4d3-958a4252dacb",
+"t": "Checkers: Hazel's move, looking 1 ahead"
+},
+{
+"id": "f9b21558-db98-416c-8080-a53b253bfae9",
+"t": "34 ms"
+},
+{
+"id": "0a4e2568-8699-4fc2-91c0-cf9dad07b484",
+"t": "27 µs"
+},
+{
+"id": "f5c84330-3e8b-43e0-bcb6-29f0e62fa24c",
+"t": "13 µs"
+},
+{
+"id": "af7f8492-40d8-49bf-91b2-fdef48e7334e",
+"t": "528 ns"
+},
+{
+"id": "c87fb736-5495-4b6f-ba7b-49365298aaa6",
+"t": "1,230×"
+},
+{
+"id": "1ad6f69b-9afa-49e5-ab8d-e0d6f8ff1a36",
+"t": "2.1×"
+},
+{
+"id": "e6a9b2a7-ac23-4263-aae5-c473d01d3af9",
+"t": "Checkers: Hazel's move, looking 2 ahead"
+},
+{
+"id": "b103f262-3542-412b-ad33-e3477d62efe1",
+"t": "55 ms"
+},
+{
+"id": "d150e8dc-f235-4ec9-a6d6-5f28ac0e1e2a",
+"t": "31 µs"
+},
+{
+"id": "0545d9e8-2d9d-44c4-8661-7d6d081a9885",
+"t": "23 µs"
+},
+{
+"id": "77195607-77be-44c5-b980-c7c978237c6c",
+"t": "1.4 µs"
+},
+{
+"id": "2c490719-5a84-4f8d-bc9f-3895fb90a970",
+"t": "1,761×"
+},
+{
+"id": "4220cd6f-b092-4c4a-a478-cc75f1653151",
+"t": "1.3×"
+},
+{
+"id": "79544732-c17c-4f88-b70b-40935ed5a816",
+"t": "Checkers: Hazel's move, looking 3 ahead"
+},
+{
+"id": "103d3de1-9bcd-4a20-b75d-7ca46dd5fc91",
+"t": "149 ms"
+},
+{
+"id": "f5fe9f4e-2189-49a8-9f59-3b6652d5f65d",
+"t": "74 µs"
+},
+{
+"id": "e7191701-aacd-497f-919b-d5bdf739c78e",
+"t": "65 µs"
+},
+{
+"id": "9f835d75-ded8-406a-9b5c-20ab0f62ff8c",
+"t": "3.5 µs"
+},
+{
+"id": "5f1378f0-b205-4d0f-9594-f45a1be223ee",
+"t": "2,002×"
+},
+{
+"id": "4afd87b7-fe25-4e2b-80cd-9c6343f8c94b",
+"t": "1.1×"
+},
+{
+"id": "7cf434d4-226b-4038-a924-e383928f42a1",
+"t": "Checkers: Hazel's move, looking 4 ahead"
+},
+{
+"id": "aa31bad5-64b7-4aaa-a416-4f48750a68ea",
+"t": "375 ms"
+},
+{
+"id": "2c382812-7ddf-4469-83f9-ba0f07614846",
+"t": "0.18 ms"
+},
+{
+"id": "5070fac5-f463-440c-9de5-f35bf7e29285",
+"t": "0.17 ms"
+},
+{
+"id": "e0afd227-fa7f-4e7c-a86b-f7cdd19e3171",
+"t": "12 µs"
+},
+{
+"id": "7b50187f-6d60-46ab-aa80-6e5386ea975a",
+"t": "2,080×"
+},
+{
+"id": "5a96cc2f-e7d3-4aa6-87b7-8e90eaa636fd",
+"t": "1.0×"
+},
+{
+"id": "3727b8c5-5b94-4900-9910-23c01b6acf45",
+"t": "Go: a move played"
+},
+{
+"id": "15b45774-a30d-4c2e-9879-ed7bf9451eae",
+"t": "14 ms"
+},
+{
+"id": "ec7b268e-cd8b-48cb-837b-b4a00b67619e",
+"t": "83 µs"
+},
+{
+"id": "becc7772-71e4-46ce-bd93-b1a01453f3aa",
+"t": "4.6 µs"
+},
+{
+"id": "2e66e374-4674-4977-94f7-8b340cb07342",
+"t": "1.7 µs"
+},
+{
+"id": "978f12ae-2ca2-4b19-8462-2d88f16f8b3b",
+"t": "165×"
+},
+{
+"id": "df167104-b894-4758-858a-b9095d356f72",
+"t": "18×"
+},
+{
+"id": "020bafb1-131b-4e00-9627-d8674faeb2d9",
+"t": "Go: Hazel's choice of move"
+},
+{
+"id": "30243065-4ac4-45c4-aa81-af47e54d1ddb",
+"t": "446 ms"
+},
+{
+"id": "6495ea01-b66f-41c3-8c14-268aeac2c787",
+"t": "0.17 ms"
+},
+{
+"id": "8c4667ad-955f-4d44-8fed-8a09a501aad6",
+"t": "0.12 ms"
+},
+{
+"id": "2d3f2491-511c-41f0-8d8c-25157e5c8382",
+"t": "8.5 µs"
+},
+{
+"id": "b2a158ff-8c57-45f4-8327-429873d350cd",
+"t": "2,560×"
+},
+{
+"id": "6ed96b0d-96f7-48eb-b93a-94d8da9437a7",
+"t": "1.5×"
+},
+{
+"id": "73bc4d33-dbd0-4460-9522-155af7658608",
+"t": "Go: the score"
+},
+{
+"id": "3294def4-ac95-4bf6-8c9b-6fcfd817b2ee",
+"t": "700 ms"
+},
+{
+"id": "d0cb5634-041b-4557-8628-d5179c2503f7",
+"t": "0.20 ms"
+},
+{
+"id": "7182e971-bf25-4f58-961c-651ee2a41098",
+"t": "0.17 ms"
+},
+{
+"id": "3018963f-24c5-4921-a700-780525d2ce12",
+"t": "7.3 µs"
+},
+{
+"id": "056eec15-8f89-4894-b021-ea68a71408d4",
+"t": "3,430×"
+},
+{
+"id": "ea3c88ab-0777-4810-af51-3fce00b7b8ca",
+"t": "1.2×"
+},
+{
+"id": "ec61219b-9e0a-445f-8596-0a875bcfd210",
+"t": "Minesweeper: 9 by 9: the mines laid"
+},
+{
+"id": "6d7ee599-c630-4b1b-a7c9-f3b4fedcdd44",
+"t": "81 ms"
+},
+{
+"id": "527cd1ed-6dcf-48ca-82bf-52b450cf8370",
+"t": "0.42 ms"
+},
+{
+"id": "52dbf274-41ce-45c3-855b-6ab7fcfbc4bc",
+"t": "34 µs"
+},
+{
+"id": "6cb4a4e7-061f-47ea-8542-6f31c8838811",
+"t": "3.6 µs"
+},
+{
+"id": "31b9c61b-0324-47dd-a0a9-e292cbdff0e0",
+"t": "190×"
+},
+{
+"id": "9324af1a-220d-46c4-a1b4-6f0ff7c649eb",
+"t": "12×"
+},
+{
+"id": "90896b2f-738a-4fee-a18e-634a56b8cb8c",
+"t": "Minesweeper: 9 by 9: a cell opened"
+},
+{
+"id": "90e1cd50-5b16-4c5f-8829-adccc5d54ac5",
+"t": "10 ms"
+},
+{
+"id": "c12d7f81-c078-48ec-a080-97dbee2cdebe",
+"t": "0.60 ms"
+},
+{
+"id": "d90bdad9-c531-4ab0-b988-84f1df129edf",
+"t": "12 µs"
+},
+{
+"id": "285565ab-6864-4dc3-a50e-2a44c100e87e",
+"t": "474 ns"
+},
+{
+"id": "ff5a4859-d504-4b81-a484-0cc22a5fd057",
+"t": "17×"
+},
+{
+"id": "82ddafdd-d9da-4b4f-bb8b-3ac76a9d1253",
+"t": "50×"
+},
+{
+"id": "f84b9a52-3d93-420a-9962-d8508b8e830f",
+"t": "Minesweeper: 9 by 9: the hint (a sure move)"
+},
+{
+"id": "757f5b37-1224-4f79-a85e-9fb5c8406ed9",
+"t": "134 ms"
+},
+{
+"id": "1a6114a3-93ed-41e5-9a4b-ce87e131a6d1",
+"t": "0.35 ms"
+},
+{
+"id": "4d8d1eb9-9c4f-4f2f-b4de-a64c23a670d4",
+"t": "43 µs"
+},
+{
+"id": "36ba6f78-7159-463f-b403-a3bccb4e57a0",
+"t": "3.4 µs"
+},
+{
+"id": "70fdd210-97d5-40d1-be97-ec972a94ae26",
+"t": "386×"
+},
+{
+"id": "76a950fd-714a-4062-b6a4-4444491b6766",
+"t": "8.1×"
+},
+{
+"id": "2ac92eb3-9ee5-4f8b-bbee-341e51e5a0a3",
+"t": "Minesweeper: 16 by 30: the mines laid"
+},
+{
+"id": "68d915a4-514e-4df8-9702-1afe51fe4266",
+"t": "442 ms"
+},
+{
+"id": "4e71bc4e-e98c-4392-b5de-39453edb2a75",
+"t": "3.7 ms"
+},
+{
+"id": "63cdd71a-91fb-4a66-a050-3570a466ab23",
+"t": "0.20 ms"
+},
+{
+"id": "3bb7636b-eb23-4f11-ac5b-635e91cdcc05",
+"t": "23 µs"
+},
+{
+"id": "aa7abcaa-00b6-4408-a9c5-6746b9c1db09",
+"t": "119×"
+},
+{
+"id": "d2f046cc-7f3a-46b2-a045-9d9ac3448935",
+"t": "19×"
+},
+{
+"id": "d932218c-b05f-480e-9021-841babf07b46",
+"t": "Minesweeper: 16 by 30: a cell opened"
+},
+{
+"id": "2059c8be-93a3-4438-b46c-4a52c5522880",
+"t": "32 ms"
+},
+{
+"id": "d3124262-de4c-4622-8e56-a5c387461c0d",
+"t": "7.5 ms"
+},
+{
+"id": "14754761-9ec9-4548-9568-3086fda44ecd",
+"t": "50 µs"
+},
+{
+"id": "427464bb-e1ac-4d30-a206-6a63a4658446",
+"t": "531 ns"
+},
+{
+"id": "e43a5ff2-7282-4552-a6dc-f2af9681ad1c",
+"t": "4.2×"
+},
+{
+"id": "3e2306b0-606d-4ca9-ab4a-3a555744e29a",
+"t": "150×"
+},
+{
+"id": "5a84fef3-7fd5-43ef-a2a8-a3379d488d0c",
+"t": "Minesweeper: 16 by 30: the hint (a sure move)"
+},
+{
+"id": "77f94a62-1e87-4640-91e1-f9a19ffc6e31",
+"t": "576 ms"
+},
+{
+"id": "b3de7c5c-0852-47e6-b27a-90226e82a7d8",
+"t": "2.0 ms"
+},
+{
+"id": "32be8b17-a5e4-473b-a460-55387c26c0fb",
+"t": "0.22 ms"
+},
+{
+"id": "8cf66634-7cb4-493f-b1b3-d05d8325f486",
+"t": "6.6 µs"
+},
+{
+"id": "8b96f0b8-4c4e-4029-8bbf-71b2cea7f95a",
+"t": "288×"
+},
+{
+"id": "4896d093-b733-4826-a0fb-68ef3514a1b2",
+"t": "9.0×"
+},
+{
+"id": "b26a0a2a-6119-41b5-8dd0-0568a81270e5",
+"t": "Mahjong: a hand dealt"
+},
+{
+"id": "d41d8173-c685-4528-adde-80b2704f0c75",
+"t": "108 ms"
+},
+{
+"id": "040cf442-fecd-4caa-9e4a-775bfc22ef30",
+"t": "0.10 ms"
+},
+{
+"id": "f3b5d96a-09ce-4533-a12b-257c36c04882",
+"t": "40 µs"
+},
+{
+"id": "ad08e1be-ffa5-4e49-a9ed-23a9d5561271",
+"t": "17 µs"
+},
+{
+"id": "aeb8078c-f28a-473e-880f-a230aa2b0cab",
+"t": "1,056×"
+},
+{
+"id": "1cf09db5-c598-4f48-a578-8fdf5f1fd4de",
+"t": "2.5×"
+},
+{
+"id": "4451fce3-6c57-4484-8f93-8cb016cc4ec5",
+"t": "Mahjong: a step"
+},
+{
+"id": "b492610a-50c1-4cce-a659-b24c57fa33f8",
+"t": "1.8 ms"
+},
+{
+"id": "70566a8b-5fee-4edb-a0f2-eff3d7fc94e7",
+"t": "75 µs"
+},
+{
+"id": "ea0520ed-f3f7-496f-a388-d44cf9497610",
+"t": "2.2 µs"
+},
+{
+"id": "d5cf2bfb-bcb9-46d9-832b-f5f136dba681",
+"t": "8 ns"
+},
+{
+"id": "5330b0f9-b76e-4b89-8d08-0e648dbf1b13",
+"t": "24×"
+},
+{
+"id": "0300c746-8c2a-40d9-9c96-60476675581f",
+"t": "34×"
+},
+{
+"id": "96614c98-b8b8-4dfa-b62f-4bc5665a23e3",
+"t": "Mahjong: your options"
+},
+{
+"id": "89ee74f7-f601-4dda-90b3-5b2d06e9ca95",
+"t": "18 ms"
+},
+{
+"id": "c785181e-0ee4-4fe6-b6c9-6ec86afa641e",
+"t": "34 µs"
+},
+{
+"id": "1af6e00e-2b82-4b9a-950f-6ebecca33bec",
+"t": "5.6 µs"
+},
+{
+"id": "fe4c3c93-2cde-4ed2-be2c-22462f41823c",
+"t": "1.3 µs"
+},
+{
+"id": "a57d5b27-737b-4ef4-b683-65abacc5de26",
+"t": "534×"
+},
+{
+"id": "12668811-b8e7-400e-a708-ba32998cb3e1",
+"t": "6.1×"
+},
+{
+"id": "f314006d-dc80-457f-9da5-3662094786f7",
+"t": "Solitaire: a deal"
+},
+{
+"id": "b0ff9271-6b67-4221-9569-74f5708ce9fa",
+"t": "41 ms"
+},
+{
+"id": "aec54b18-32c3-499d-b6bf-5149302d6807",
+"t": "0.12 ms"
+},
+{
+"id": "27c23599-179a-46b8-b19c-d2680da61554",
+"t": "9.9 µs"
+},
+{
+"id": "b5db57d6-627b-460b-8269-432c11c829cf",
+"t": "1.8 µs"
+},
+{
+"id": "d816fc1e-a28e-41a7-af34-30df26ef70a5",
+"t": "348×"
+},
+{
+"id": "c8331f12-10ba-496a-94c6-4ae0249aeff1",
+"t": "12×"
+},
+{
+"id": "635abf6d-da62-447d-bb61-618087acb44f",
+"t": "Solitaire: every legal move"
+},
+{
+"id": "4f886777-9641-4c7e-ad35-a82d6f1270a5",
+"t": "44 ms"
+},
+{
+"id": "0ece47f6-f95e-4446-8c77-0c2f366125c9",
+"t": "100 µs"
+},
+{
+"id": "34fdfa1c-4477-4492-b0ff-0db5751cb6fb",
+"t": "6.4 µs"
+},
+{
+"id": "27e1f81d-b4ef-4067-9a0f-e9531ecc6fdb",
+"t": "332 ns"
+},
+{
+"id": "b5a6f4e9-b7e5-4a8e-a25f-383e687b218e",
+"t": "438×"
+},
+{
+"id": "f9fe7035-5dbc-44b9-93c1-701d1d18a737",
+"t": "16×"
+},
+{
+"id": "f8fbf55f-c2f1-478e-a629-5344d93423b0",
+"t": "Solitaire: a move made"
+},
+{
+"id": "32e8ac0e-48b7-4cc3-b381-2e924a896a15",
+"t": "1.7 ms"
+},
+{
+"id": "05a73b1b-1fcb-4a91-ad37-e8d77f17e6c0",
+"t": "0.16 ms"
+},
+{
+"id": "644f46e2-6b44-4ac6-a2ca-29b5ff98f72a",
+"t": "3.0 µs"
+},
+{
+"id": "07f808f0-c53a-4bc9-9ce9-1e33cc126944",
+"t": "92 ns"
+},
+{
+"id": "7bb88c9f-9f5a-4fb2-91d8-09614a8ac073",
+"t": "10×"
+},
+{
+"id": "e37e8996-f9fe-44b6-9aff-bb333c744147",
+"t": "53×"
+},
+{
+"id": "b80e6ba4-90ee-4d87-87b4-27f24de4a45e",
+"t": "A puzzle"
+},
+{
+"id": "44f1d0af-eb1e-4500-bf8e-d88257b93ec2",
+"t": "Mahjong solitaire: a deal"
+},
+{
+"id": "4160e3f5-f217-49a6-bd45-c8df006d5940",
+"t": "16.2 s"
+},
+{
+"id": "493cff77-c5cb-4a5d-b075-c4d4544a5169",
+"t": "15 ms"
+},
+{
+"id": "30228338-41b1-4958-8eaa-d5a4450c7b98",
+"t": "12 ms"
+},
+{
+"id": "11fea5fc-147f-4364-b835-f7f92e848ca5",
+"t": "1,063×"
+},
+{
+"id": "4ffd964b-9e65-4c45-a414-446db62c9b96",
+"t": "1.2×"
+},
+{
+"id": "ae46f164-a000-4fab-a0e5-148ce8668327",
+"t": "Mahjong solitaire: Hazel's choice of pair"
+},
+{
+"id": "1fc16985-9651-49e8-8f94-7c988a89f548",
+"t": "16 ms"
+},
+{
+"id": "d3c5528b-f6f0-45b0-806b-49db94d59f9b",
+"t": "3.5 ms"
+},
+{
+"id": "d400e356-f9f9-4270-b882-86d53220713e",
+"t": "1.4 µs"
+},
+{
+"id": "398bc233-d49b-43a3-823b-fd102104747a",
+"t": "4.7×"
+},
+{
+"id": "ad39f056-3f86-4eae-a6ca-3ee7be712dfe",
+"t": "2,462×"
+},
+{
+"id": "73a89854-0f26-46a2-9e52-17e896901b76",
+"t": "Arcade games, a step at a time"
+},
+{
+"id": "94825a27-5a97-4f56-81c7-f4a3a29cc3f6",
+"t": "Pinball: a step"
+},
+{
+"id": "20d00b0d-6af6-4e00-b364-12e1e182a1a3",
+"t": "86 ms"
+},
+{
+"id": "1d6d8e8a-cfb7-45d4-b528-fd30f2238070",
+"t": "59 µs"
+},
+{
+"id": "01cd42b5-ed3f-4065-8ca8-81a34550986c",
+"t": "35 µs"
+},
+{
+"id": "e90e323f-aeff-404f-abbb-924e34800bb0",
+"t": "1,467×"
+},
+{
+"id": "16940f4b-995d-486d-9cf6-aa19d3117284",
+"t": "1.7×"
+},
+{
+"id": "9c009b9f-7cd2-4098-90c9-95022f620c90",
+"t": "Pinball: a board"
+},
+{
+"id": "127cef18-ce96-4e63-a8db-683b83ebba3a",
+"t": "20 ms"
+},
+{
+"id": "9e7ef628-efda-4919-b653-325610de5121",
+"t": "0.31 ms"
+},
+{
+"id": "f51e2295-0117-4772-a5f9-9ffe27c5a036",
+"t": "35 µs"
+},
+{
+"id": "cc0c1ae9-80f8-40d4-bfb3-7290558de503",
+"t": "63×"
+},
+{
+"id": "655ab9e5-bac4-41d9-b5b6-13065cb2b8d0",
+"t": "8.9×"
+},
+{
+"id": "7c5ca2a3-7933-48f3-a2d7-44639cfde4a4",
+"t": "Downhill: a step"
+},
+{
+"id": "6977e715-6830-490b-ad82-d86e92ad2761",
+"t": "2.9 ms"
+},
+{
+"id": "75c796d6-21e3-4997-b6ae-a7a2b0d4466e",
+"t": "38 µs"
+},
+{
+"id": "e6377f01-e946-47f3-9735-a2e5b896a5ce",
+"t": "4.9 µs"
+},
+{
+"id": "c240b48f-ac34-495b-80ea-5f831a4a28c6",
+"t": "75×"
+},
+{
+"id": "0ead79fd-c1e5-41a3-9a53-ff4a07ad76d2",
+"t": "7.8×"
+},
+{
+"id": "fa7f6434-d09c-47aa-a856-b97a63191df5",
+"t": "Downhill: the robot's choice"
+},
+{
+"id": "60234e23-1f00-491b-bcf1-e7b846a93b7d",
+"t": "3.8 ms"
+},
+{
+"id": "67fa916d-26fa-49d4-b7f3-14dc3fb8b766",
+"t": "11 µs"
+},
+{
+"id": "b6d5172b-1cb0-4b2b-b10d-ee9576f5da40",
+"t": "1.9 µs"
+},
+{
+"id": "b80fc9eb-a6a8-478b-a186-fe5cf629c13e",
+"t": "344×"
+},
+{
+"id": "dfbe6782-5018-4667-a634-4aa7f3be1f44",
+"t": "5.9×"
+},
+{
+"id": "90d41fbf-5f97-4881-8768-85a2139193c1",
+"t": "Bricks: a step"
+},
+{
+"id": "d944111e-b937-46f2-8df3-780bc4ce517c",
+"t": "1.9 ms"
+},
+{
+"id": "a9ee7194-28f4-4bb0-be85-a1b456bd168a",
+"t": "55 µs"
+},
+{
+"id": "e022a75b-0430-4400-834f-8861fde77698",
+"t": "2.9 µs"
+},
+{
+"id": "a5d5d7fc-f350-4359-a693-4a76eb082f07",
+"t": "35×"
+},
+{
+"id": "e21e0b01-bef1-4952-ba8a-58584da015ae",
+"t": "19×"
+},
+{
+"id": "4c39db05-7c7c-416f-83d2-29e54700a361",
+"t": "Bricks: the robot's choice"
+},
+{
+"id": "63df0699-74d9-47bc-940c-00613375744d",
+"t": "0.47 ms"
+},
+{
+"id": "bd69c8a5-73c6-4375-a4ea-fe7d71c5ac88",
+"t": "17 µs"
+},
+{
+"id": "634c1019-45dd-495a-b963-87120485922d",
+"t": "648 ns"
+},
+{
+"id": "2b6aab91-0a70-4c26-8c24-dcca2a615dcd",
+"t": "28×"
+},
+{
+"id": "ae482570-f5b3-4bb8-a597-a32faed116ab",
+"t": "26×"
+},
+{
+"id": "7d90818f-bb72-4a2f-b60a-09375c839930",
+"t": "Snake: a step"
+},
+{
+"id": "246b38c1-064e-4c1d-a86e-c9070ae7522b",
+"t": "6.1 ms"
+},
+{
+"id": "1282621e-a00e-46c5-a5a6-ff03aebe481b",
+"t": "62 µs"
+},
+{
+"id": "ef014a96-e169-483d-9eef-65754942ca72",
+"t": "3.8 µs"
+},
+{
+"id": "292fbdd8-84df-4887-aaf7-2c40425f2140",
+"t": "100×"
+},
+{
+"id": "c570f72e-a2fb-40c3-ac0c-520ed7aef28c",
+"t": "16×"
+},
+{
+"id": "00a9c750-302d-4217-bb3d-1fb934066693",
+"t": "Snake: the robot's choice (42 long)"
+},
+{
+"id": "e2fcb82b-8674-45af-9805-13e9ffded689",
+"t": "677 ms"
+},
+{
+"id": "2b34630e-daf4-4087-b1c5-3999e34b45eb",
+"t": "0.14 ms"
+},
+{
+"id": "8ee7d572-cfbe-4825-88bd-2a99c81cdd06",
+"t": "0.16 ms"
+},
+{
+"id": "ff8f9e94-f2e0-472d-8148-54b660328c44",
+"t": "4,955×"
+},
+{
+"id": "86dfeab7-fea1-4595-8123-70261468c7b5",
+"t": "0.9×"
+},
+{
+"id": "e5ae4706-7a13-408d-89b2-addf0a766c63",
+"t": "Light trails: a step"
+},
+{
+"id": "078391a6-416c-4023-bb36-b9656a285031",
+"t": "17 ms"
+},
+{
+"id": "31e135b9-dcd5-495c-82c5-ca58a7a846f4",
+"t": "63 µs"
+},
+{
+"id": "fd8c4f97-b6af-4143-b697-842ad6fa21d8",
+"t": "6.5 µs"
+},
+{
+"id": "27e13d10-2f89-4385-906f-bebb17688564",
+"t": "264×"
+},
+{
+"id": "fc9ca348-cd90-43d3-a64b-0a8f7e3aaaf9",
+"t": "9.7×"
+},
+{
+"id": "d2124821-caee-41a0-8bd3-5db358045027",
+"t": "Light trails: the robot's choice, looking 150"
+},
+{
+"id": "471c88eb-7543-4c5b-ac19-2501408a2c17",
+"t": "4.1 s"
+},
+{
+"id": "c24d5562-4eda-4cb7-8f7d-6038741a75dd",
+"t": "1.0 ms"
+},
+{
+"id": "871575cb-815c-4b4c-9276-3da88ad15dee",
+"t": "1.0 ms"
+},
+{
+"id": "08ab8b58-09df-4695-854a-6e83e0d0c4c5",
+"t": "3,941×"
+},
+{
+"id": "6eb3efdc-831d-48a0-a70c-1d84900d45ac",
+"t": "1.0×"
+},
+{
+"id": "154457eb-e594-4fae-a2ee-b794cf268805",
+"t": "Star wave: a step"
+},
+{
+"id": "eb04cd59-3716-472b-936b-656f24636220",
+"t": "27 ms"
+},
+{
+"id": "7d23811a-488d-4601-8eb0-2217a6784a9f",
+"t": "81 µs"
+},
+{
+"id": "9697d4db-f2ea-4b12-a19d-10f805d26962",
+"t": "14 µs"
+},
+{
+"id": "4d8f61c4-9a86-4abb-bb8c-b8435f475e60",
+"t": "331×"
+},
+{
+"id": "52cc893f-b2f6-4953-a0fb-49434ab7a7cf",
+"t": "5.6×"
+},
+{
+"id": "9814c0f8-8c8a-4648-b8b8-04e2ac7521c0",
+"t": "Star wave: the robot's choice"
+},
+{
+"id": "2e646e00-4cb0-4792-870f-a98977dd29d4",
+"t": "68 ms"
+},
+{
+"id": "5c3178d5-3955-4998-928f-82ea2249ceb1",
+"t": "37 µs"
+},
+{
+"id": "3201f7ea-8d60-4150-be7f-f19a76519b0c",
+"t": "21 µs"
+},
+{
+"id": "45183852-6a0c-4d2c-b148-fc74e0e65720",
+"t": "1,838×"
+},
+{
+"id": "2a34b4aa-fcb3-4c0d-bd81-a7cbac2dd27f",
+"t": "1.7×"
+},
+{
+"id": "69d9e779-adca-4772-8e34-7eda8d613413",
+"t": "Butterfly garden: a step"
+},
+{
+"id": "241a5d22-386e-4c07-bb67-df330dcb7129",
+"t": "9.2 ms"
+},
+{
+"id": "7dacb721-5f3a-432c-8a61-8655b962069b",
+"t": "0.23 ms"
+},
+{
+"id": "825fd0e2-1cad-41c2-a92e-5e1ac6f57063",
+"t": "27 µs"
+},
+{
+"id": "e70dded7-884f-417d-a351-1765e0c787d4",
+"t": "40×"
+},
+{
+"id": "b7343f04-b50c-47ae-965f-c81debc266c9",
+"t": "8.4×"
+},
+{
+"id": "f5754d8d-0d28-4b3a-95df-fad673a65a59",
+"t": "Butterfly garden: the robot's choice"
+},
+{
+"id": "edc98c64-a74f-4039-b552-a1e41ab831ae",
+"t": "224 ms"
+},
+{
+"id": "0f43c6ce-3da2-4082-9069-c8f9d7aa711a",
+"t": "0.14 ms"
+},
+{
+"id": "d21bebe7-8383-46a3-adfd-738d30de7a37",
+"t": "69 µs"
+},
+{
+"id": "b9937c70-0975-4448-bcb9-8834d301e75b",
+"t": "1,563×"
+},
+{
+"id": "75b0ca58-e90d-425a-87c0-6e32ff8d02fa",
+"t": "2.1×"
+},
+{
+"id": "2d025012-ba30-4c42-a5f5-a4ad8c784874",
+"t": "Gnome dig: a step"
+},
+{
+"id": "b699ad35-0be7-4cb2-a1c7-bd2ccd2e4880",
+"t": "97 ms"
+},
+{
+"id": "feee0761-acea-431c-a1e5-1dd101b81499",
+"t": "0.36 ms"
+},
+{
+"id": "890c8aa7-947a-4362-be92-3b4143202bf2",
+"t": "43 µs"
+},
+{
+"id": "f71a7e9e-ccb5-421d-bf75-d015fdfce771",
+"t": "267×"
+},
+{
+"id": "644814ea-842d-41cb-823a-6d84a0c77266",
+"t": "8.3×"
+},
+{
+"id": "f52d5c36-8d12-48b2-ba8c-114e0849488b",
+"t": "Gnome dig: the robot's choice"
+},
+{
+"id": "a4dc8d17-3a14-4cee-aeaf-4625b64ecc55",
+"t": "3.8 s"
+},
+{
+"id": "ee77f456-c09d-4616-a14b-4920bb0322d5",
+"t": "1.0 ms"
+},
+{
+"id": "4c8d4834-47c4-4acf-9fec-2f80331cd7a2",
+"t": "0.88 ms"
+},
+{
+"id": "b46ed823-0d8d-4e97-a461-9e1ef6c7313b",
+"t": "3,742×"
+},
+{
+"id": "e5e168c7-90ed-4e1d-b8c0-c574f47ccc13",
+"t": "1.2×"
+},
+{
+"id": "cb35ef55-ab88-47c2-afea-716e3c5e6cf1",
+"t": "With build 2 (before the converters: with them, this crossing all but went), on 34 of the 45 operations, more of the jit’s time went to converting the values in and out than to the compiled code itself."
+},
+{
+"id": "5e3d1ffb-ae66-4961-b1ff-091beaaad18b",
+"t": "The largest: Minesweeper, 16 by 30: a cell opened, 7.5 ms through the jit against 50 µs ahead of time."
+},
+{
+"id": "f8508518-95e3-40d2-a95e-590c03743c3f",
+"t": "A call through the jit converts its arguments from the page’s JavaScript values into Hazel’s own values, using the function’s declared types, then from those into hazel-jit’s shapes; calls the compiled function; and converts its answer back the same two steps."
+},
+{
+"id": "18ed861f-ab53-451d-b6b3-9de62bed5c36",
+"t": "A game’s whole state crosses on every call, both ways."
+},
+{
+"id": "6c597a3f-33b6-4323-a885-abe19e544707",
+"t": "Code compiled ahead of time does the same work with converters written by hand for the game’s values, straight from one shape to the other, so it pays for the crossing too, but far less."
+},
+{
+"id": "32967515-dc03-45ad-af38-482adf3f67ed",
+"t": "Builds 2 and 3 (not a build of the app)."
+},
+{
+"id": "6dc22a60-0c4c-477a-8a1b-fc56b2bb8ddf",
+"t": "Each operation’s time through the jit, split into the compiled code’s own work (its time ahead of time, blue) and the rest, the crossing (orange), sorted by the crossing’s share."
+},
+{
+"id": "de677d48-7380-427b-acef-33563681198d",
+"t": "Where the jit came out a little faster than ahead of time (the robots’ searches, within the clock’s noise), the bar is all blue."
+},
+{
+"id": "48606332-c082-486e-a3bd-ce5a16668cab",
+"t": "Expert Minesweeper shows the extremes."
+},
+{
+"id": "7992aa3f-9cdc-4259-a5e7-f679409d80e2",
+"t": "Opening one cell of a 16 by 30 board takes 32 ms interpreted, 7.5 ms through the jit, 50 µs ahead of time and 531 ns in plain JavaScript: the call does almost nothing, and the board of 480 cells crosses twice."
+},
+{
+"id": "914d91f2-bed2-449b-b030-2be46ea75530",
+"t": "A search, on the other hand, works for milliseconds on a state that crosses once: there the jit and code compiled ahead of time are the same speed."
+},
+{
+"id": "f9000b3b-66c6-4639-8779-a82c0b8b8e6d",
+"t": "With #2857’s converters by declared type (build 5), the 45 operations ran 9.0× as fast through the jit as with build 2 (the geometric mean), and the jit came out about even with code compiled ahead of time: 0.8× its time, against 7.5× the day before."
+},
+{
+"id": "3603a234-440b-4c08-b5f6-f94d6c1775f4",
+"t": "On 35 of the 45 operations the jit is now within half again of the ahead-of-time code, or faster."
+},
+{
+"id": "7554130b-300a-475c-bab4-e046cc1f8231",
+"t": "Part of that is the driver’s: see the first caution below, before reading these as a game’s speed."
+},
+{
+"id": "80c05ab5-66b0-41ca-bae4-609ed9ec6d51",
+"t": "Build 5 is build 2’s package with one file changed: its hazel-lib.js, taken from #2857 at a97b6f7465, whose jit writes a page’s values straight into compiled code’s shapes and back by each function’s declared type, with no Hazel values in between, and remembers each value it has converted."
+},
+{
+"id": "fc5fa7ad-d3b4-45a1-93c4-2ad5ffd7545f",
+"t": "Every answer was the same."
+},
+{
+"id": "34c2ee23-b48d-4666-9fa8-47e37ae47e81",
+"t": "Builds 2 and 5, each against build 3 (not a build of the app: Node 22 on GitHub’s runners, one runner per game; runs 45247119864 and 45424324608)."
+},
+{
+"id": "5147f31d-681f-4eef-9474-98f3e27c4b7b",
+"t": "Each operation’s time through the jit as a multiple of its time ahead of time, on a log scale: orange the day before, green with the converters; left of the dark line, the jit was the faster."
+},
+{
+"id": "4fe6308b-c58c-4854-877b-10695f1c050c",
+"t": "Beside each, its jit time before and after."
+},
+{
+"id": "36e24515-fc20-466c-b535-a345aa8bccec",
+"t": "The same values every call: this flatters the jit."
+},
+{
+"id": "8a07e050-7b19-4336-b57a-610b9690ae36",
+"t": "The driver times each operation on the same position again and again, and the converters remember what they converted, so an unchanged value crosses for nothing the second time, while the ahead-of-time files’ own converters still convert it every call."
+},
+{
+"id": "35a7efad-63d1-4e47-8dbf-8f111ff2153e",
+"t": "Pinball’s board went from 0.31 ms to 44 ns, and an expert Minesweeper cell now takes 2.7 µs through the jit against 50 µs ahead of time."
+},
+{
+"id": "7b8549ce-a993-4024-a779-d0cec8e30403",
+"t": "In a game, each step’s new state crosses again, all but the parts that did not change, which are the same objects as before; how much of the 9.0× survives that is measured in a game’s own run of states, next."
+},
+{
+"id": "0d84c889-859a-4f6c-bf96-0a8762d2a8e7",
+"t": "The runners differ from day to day."
+},
+{
+"id": "1f21f238-b580-4fe5-8e19-b232e7b852ff",
+"t": "The interpreter and the ahead-of-time code were the same in both runs, yet came out at 1.17× and 1.12× of the day before’s times (geometric means), one operation from 0.66× to 1.83×."
+},
+{
+"id": "1d755c3f-8941-49e7-ba29-0663e52c8e14",
+"t": "So read an operation’s change against its game’s own ahead-of-time time, as the figure does, not across the two days."
+},
+{
+"id": "27411240-c704-4619-8ca6-a82131cd7c06",
+"t": "Building took longer for some games: Mahjong 1.1 s → 1.9 s, Solitaire 367 ms → 572 ms, Bricks 230 ms → 356 ms."
+},
+{
+"id": "67485e70-6265-47eb-8b5f-033b7a5f97ad",
+"t": "The converters need each function’s types from the statics; whether that or the runner is the cost needs both builds timed on one machine."
+},
+{
+"id": "80ff071a-a6d8-4893-bf52-b7f915623e63",
+"t": "This was the first step of What next; the second follows."
+},
+{
+"id": "20718cdf-7cb7-42ad-92cb-f460803a92a4",
+"t": "Played the way a page plays them, each call given the state the last call answered, the jit took 0.91× the time of code compiled ahead of time (the geometric mean over 14 games), and every answer was the same."
+},
+{
+"id": "4bc3b1bf-e632-4550-b7fd-c2fd55bb5d9f",
+"t": "Given a fresh copy of every state, so that the converters remember nothing, the jit took 2.2× its own time."
+},
+{
+"id": "2838406c-1713-4118-9095-eeca06f6b83d",
+"t": "The operations above are timed on one position again and again, which flatters the jit’s memory."
+},
+{
+"id": "ba7b2f50-005b-4dcf-8207-64f6470c3729",
+"t": "Here each game plays one run instead: up to 600 frames of an arcade game, or a whole game, hand or deal of a board or card game, 4,601 steps in all."
+},
+{
+"id": "629f9528-c6be-4e84-b253-2cf697b77847",
+"t": "Each run is recorded once by the compiled rules (the robot’s choices with a press of chance now and then, or random legal moves), then replayed by every way from the same start with the same inputs."
+},
+{
+"id": "598cc28f-8dfe-44ca-ae04-37c94fde76b8",
+"t": "A page gives back what the jit answered, so each state is the jit’s own: what did not change is the very object converted before, and only the new parts convert."
+},
+{
+"id": "8173aa32-5148-4eae-9bf3-2cf8313291ca",
+"t": "Build 5, with builds 1, 3 and 4 (not a build of the app: Node 22 on GitHub’s runners, one runner per game; run 45452623490)."
+},
+{
+"id": "baa4c11d-f206-4b9d-9ff8-6f39b7b1a714",
+"t": "Each game’s run, the time a call each way: the run’s calls timed and summed, over the number of calls, on a log scale."
+},
+{
+"id": "a684b572-bd59-48e7-b38c-2a2562dbb3a2",
+"t": "The ring is build 5 again, given a fresh copy of every argument (copied off the clock), so its converters find nothing they have seen."
+},
+{
+"id": "ecb11d4a-0436-441e-9d6e-6f3d570ca105",
+"t": "Against code compiled ahead of time."
+},
+{
+"id": "0b2f1a1e-0845-4819-a1c2-9ba4c7e8887f",
+"t": "The jit did best against it in Butterfly garden 0.29×, Minesweeper 0.44×, Bricks 0.64×, and worst in Mahjong solitaire 1.53×, Light trails 1.42×, Solitaire 1.39× (its time over the ahead-of-time code’s)."
+},
+{
+"id": "21b935da-b40f-433d-8e4e-70e6ad1be2bf",
+"t": "Even with fresh copies, remembering nothing, the jit was as fast as the ahead-of-time code or faster in Checkers, Downhill, Bricks, Light trails, Butterfly garden: there its converters, generated from the declared types, already match the hand-written ones."
+},
+{
+"id": "087d9787-0569-4879-a38c-4f2ab06f2774",
+"t": "Elsewhere its memory is what keeps it even."
+},
+{
+"id": "9197e91a-59a7-40ca-8aff-386e7d421e1d",
+"t": "Where it was slower, its memory cost more than it saved: see build 6, below."
+},
+{
+"id": "72461d8c-2457-4ea5-a2d5-73afc77ce072",
+"t": "Light trails’ run is short (below)."
+},
+{
+"id": "efdc9d44-4b4b-46e6-8ce8-5c401d14b344",
+"t": "Builds 5 and 6, each against build 3 on the same runner (not a build of the app: Node 22 on GitHub’s runners; runs 45452623490 and 45459402709)."
+},
+{
+"id": "d7387f0c-f54e-4e37-a0ed-7aed8176bbd9",
+"t": "Each game’s run: the jit’s time a call over the ahead-of-time code’s, on a log scale; left of the dark line the jit was the faster."
+},
+{
+"id": "524a61b3-5792-4aa7-80b3-6b30ebcb84ca",
+"t": "Remembering nothing."
+},
+{
+"id": "af6e88ea-b97e-4e37-9cdd-66dd873b08a8",
+"t": "With every argument a fresh copy, the jit took 2.2× its own time (the geometric mean), and 2.0× the ahead-of-time code’s; most where the state is large and the call light: Minesweeper 16×, Solitaire 13×, Mahjong solitaire 8×, Mahjong 4×."
+},
+{
+"id": "09553e7c-8096-4ca1-a632-3139d0a741c0",
+"t": "An expert Minesweeper tap took 19 µs through the jit, 0.31 ms with fresh copies, and 44 µs ahead of time."
+},
+{
+"id": "797e3a77-b392-41d8-8149-f41a61e2f569",
+"t": "A page that builds its state anew for each call, rather than giving back what Hazel answered, pays that."
+},
+{
+"id": "df7ee62a-41c5-43e0-bd55-aefb2761b381",
+"t": "The memos as links (build 6)."
+},
+{
+"id": "2e23881b-5706-4d7f-9929-7d53449a8e73",
+"t": "A profile of Mahjong solitaire’s run through the jit put a third of its time in the garbage collector and a quarter in the memos’ WeakMaps, their lookups and inserts: remembering cost more than converting."
+},
+{
+"id": "054151ce-a533-4df1-9b7c-9e5d5792693b",
+"t": "Build 6 keeps each memo as a link on the objects themselves: a hidden property on a page’s object, not enumerable, so {...answer} does not copy it into a copy the page then changes (a plain one did, and the copy crossed as the answer it was made from); a WeakMap entry for a frozen object; a plain property on a compiled value, which no page sees."
+},
+{
+"id": "6e42dfd0-f189-4039-a069-8ce8da84128a",
+"t": "Played again on GitHub, the jit took 0.76× the ahead-of-time code’s time over the 14 games, against 0.91× with build 5: Mahjong solitaire 1.53× → 0.85×, Solitaire 1.39× → 0.66×, Gnome dig 1.31× → 0.83×."
+},
+{
+"id": "17c77ed9-f2a2-466d-9a67-43427f71f89f",
+"t": "Every answer was the same."
+},
+{
+"id": "c1b106f7-f5b5-4727-b5e6-8204b147d0a6",
+"t": "The ratios are within each run: the runners differed between the two runs, and the same ahead-of-time code took 0.76× to 2.24× its earlier time, game by game."
+},
+{
+"id": "2d7ccedf-d287-4041-b924-90b47f874bb9",
+"t": "Within that spread, Light trails 1.42× → 1.78×, Checkers 0.97× → 1.20× came out worse."
+},
+{
+"id": "dc14bc00-38ed-4f9e-bb7b-eda5c588c278",
+"t": "Interpreted, and plain JavaScript."
+},
+{
+"id": "1aa5a8e0-2880-4699-9609-b7e2fe364e1d",
+"t": "The interpreter took 1,729× the jit’s time a call."
+},
+{
+"id": "819ae9f1-c858-4c9d-9443-6cc8a04600c6",
+"t": "Plain JavaScript, in the five games that have it, ran 8.7× as fast as the jit."
+},
+{
+"id": "57f11ca5-4339-481c-bb35-0f1e0ba8857d",
+"t": "Short runs: some games ended within 120 steps: Light trails, 22 frames; Checkers, 46 moves; Mahjong solitaire, 72 pairs taken; Go, 89 turns; Snake, 116 frames."
+},
+{
+"id": "79c3992f-36a0-4538-b2e7-a093bece7e9d",
+"t": "Their times rest on fewer calls."
+},
+{
+"id": "72d25e85-9849-4bd8-a26a-e13a80e9f7cb",
+"t": "The clock: each call is timed on its own and the times summed, so the clock adds about 71 ns to a call, small against the microseconds here."
+},
+{
+"id": "ab8938f2-8b5c-4187-b148-343a9a89d0ef",
+"t": "Every way but the interpreter plays its run once to warm up, then again until at least five runs and 0.3 s, and the median run is taken; the interpreter plays it once."
+},
+{
+"id": "96c2ccfd-9b44-4dd2-908d-d63e3ccd825b",
+"t": "Building a game’s rules with the jit took less time than with the interpreter on every game: 117 ms to 3.7 s, against 511 ms to 6.1 s (23% to 65% of the interpreter’s time)."
+},
+{
+"id": "9f463f1f-f61c-4735-9fae-39416f25d1a6",
+"t": "Compiled ahead of time, nothing is built in the page."
+},
+{
+"id": "5741384b-4f4f-48e5-8a70-9cbc0e54c280",
+"t": "Both builds read and check the program first; then the interpreter evaluates every module’s definitions, while the jit compiles them and runs the compiled code."
+},
+{
+"id": "9dd740b4-33bd-4435-b73f-7e4d6601d7fe",
+"t": "For Gnome dig that is 5.6 s interpreted and 3.7 s through the jit, each time a page loads it."
+},
+{
+"id": "e059281d-6d9b-4163-b459-008c2bc97dd4",
+"t": "An ahead-of-time file is 32 kB to 124 kB (the compiled program, 18 kB of runtime and the converters), against 2.9 MB of hazel-lib.js, and it starts at once."
+},
+{
+"id": "4f49ce15-6162-45a3-8046-a888f7b79396",
+"t": "Builds 1 and 2 (not a build of the app)."
+},
+{
+"id": "a0fd688b-da39-40f9-88b1-c06bf45abf24",
+"t": "Milliseconds to build each game’s rules once, interpreted (runProgram, grey) and with the jit (jitProgram: reading, checking, compiling and running the compiled modules, orange); on the right, the size of its ahead-of-time file (build 3)."
+},
+{
+"id": "de08696a-01a3-4797-a1f9-0da974076772",
+"t": "One run each, each game on its own runner."
+},
+{
+"id": "cf240177-feca-4878-9129-e46626d0e44a",
+"t": "game"
+},
+{
+"id": "7ac7d630-8e28-4e9d-bc04-7b73ee6085dc",
+"t": "interpreted: build"
+},
+{
+"id": "bd7148e5-6a90-4771-817c-4b259b0e3db3",
+"t": "jit: build and compile"
+},
+{
+"id": "1a95eefe-7181-4a0d-a94d-e90810a69cf9",
+"t": "compileProgram"
+},
+{
+"id": "1fe00102-7bcf-42d8-92e6-fbffc2e4135f",
+"t": "compiled program"
+},
+{
+"id": "39736090-e541-4848-b2a3-042a2045f971",
+"t": "ahead-of-time file"
+},
+{
+"id": "8cbef95c-dd1c-4bd5-b97c-820e24b58da6",
+"t": "the runner’s processor"
+},
+{
+"id": "bdf054f5-6798-478a-8c8a-c627090c462e",
+"t": "I Ching"
+},
+{
+"id": "73382236-d18e-4f37-92c1-0e937acc364c",
+"t": "511 ms"
+},
+{
+"id": "66aa7778-4f40-4c55-bcb7-893ef256ad52",
+"t": "117 ms"
+},
+{
+"id": "701d2610-9d66-41da-9682-12cf0e4bd4bb",
+"t": "111 ms"
+},
+{
+"id": "5b472a0c-5762-47dc-b941-4dcf732920c0",
+"t": "15 kB"
+},
+{
+"id": "08038022-fb6d-4cac-baa3-7d9e46f3f9da",
+"t": "35 kB"
+},
+{
+"id": "f5c34cfc-4334-4deb-9fe9-0a6efa6a4b10",
+"t": "AMD EPYC 9V45 96-Core Processor"
+},
+{
+"id": "8247d179-f068-45a2-b2b1-c8da8e9a48f8",
+"t": "Tarot"
+},
+{
+"id": "422e7b27-6976-4b30-8ffb-d0af8c9748e8",
+"t": "512 ms"
+},
+{
+"id": "c43afcc1-3ceb-4628-94f7-2a1ec72d40f5",
+"t": "119 ms"
+},
+{
+"id": "ef18f660-9bb3-4b0c-b107-e1aad66792b6",
+"t": "105 ms"
+},
+{
+"id": "3529d93c-6c92-46f9-be7c-d18a672f337e",
+"t": "14 kB"
+},
+{
+"id": "83ef140a-dac8-4c21-a382-7de2540d918a",
+"t": "34 kB"
+},
+{
+"id": "5f8fb946-00f3-493f-a8a9-595dfd8f4b02",
+"t": "Intel(R) Xeon(R) 6975P-C"
+},
+{
+"id": "c0ed7c69-41b7-42fa-953a-effa6ba398ce",
+"t": "Astrology"
+},
+{
+"id": "b63a3025-19d5-4904-8721-0c14960ecc73",
+"t": "1.7 s"
+},
+{
+"id": "4d268e3e-636c-469a-905a-1a44947aedd6",
+"t": "722 ms"
+},
+{
+"id": "c2db794f-b26e-4271-8309-adc4519faf62",
+"t": "663 ms"
+},
+{
+"id": "5a9de4cb-169f-4116-b9cf-9a27ff3b2dc5",
+"t": "80 kB"
+},
+{
+"id": "ac6913d4-0789-4927-a90d-4179c4fd2866",
+"t": "101 kB"
+},
+{
+"id": "8f264e22-3480-4211-aab3-b77564d1a60d",
+"t": "Intel(R) Xeon(R) 6975P-C"
+},
+{
+"id": "9ff45e68-a6d6-4def-9af8-47b8f2a3ea24",
+"t": "Checkers"
+},
+{
+"id": "8194981d-d902-4e50-af15-5b54b3faaaf6",
+"t": "1.2 s"
+},
+{
+"id": "ba324bbc-eb38-4fca-80ca-01f08b7f254c",
+"t": "338 ms"
+},
+{
+"id": "bdc92e53-2237-48a3-bfea-8d79a36c163a",
+"t": "370 ms"
+},
+{
+"id": "2af1aad2-00c3-4ca6-b39a-0976d414d267",
+"t": "22 kB"
+},
+{
+"id": "0eb9656f-3110-4b6d-8c85-1ea90a8f7055",
+"t": "43 kB"
+},
+{
+"id": "6dd0fb9c-5c09-4537-b247-eb38ef8b7b4b",
+"t": "AMD EPYC 9V45 96-Core Processor"
+},
+{
+"id": "6ebd2d92-aeb5-4039-b1af-1ee6db238b3d",
+"t": "Go"
+},
+{
+"id": "df7fbc22-1ee5-4c66-82a3-81de2bd06944",
+"t": "2.1 s"
+},
+{
+"id": "97aa4369-9aaf-4fbd-a805-325b1dabf5ec",
+"t": "492 ms"
+},
+{
+"id": "9e9fc9b3-0bfb-4957-a273-654274fab647",
+"t": "419 ms"
+},
+{
+"id": "59b7dac7-681c-46d2-8d7a-7621a02253ca",
+"t": "32 kB"
+},
+{
+"id": "70fe73d6-584d-4f32-bec7-8538e182b0ae",
+"t": "53 kB"
+},
+{
+"id": "d3c93b5f-3fc1-4946-8898-672fd6b025d5",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "2ade4ea3-445c-446c-947f-cf2243573a31",
+"t": "Minesweeper"
+},
+{
+"id": "c893beec-a3ef-4893-9380-64d25fabcb99",
+"t": "6.1 s"
+},
+{
+"id": "c3f5fe86-7494-4628-874f-31e35817b408",
+"t": "2.1 s"
+},
+{
+"id": "407cd68c-76f5-4855-8c83-fef3bb5912a4",
+"t": "1.7 s"
+},
+{
+"id": "c4be6ac0-638e-4432-8dd6-4a5308d2b843",
+"t": "77 kB"
+},
+{
+"id": "2dae8c3b-1bda-43bb-9466-7b0e07869061",
+"t": "98 kB"
+},
+{
+"id": "3d07de65-05aa-4ec2-a694-bbc5603f3269",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "a80cee4a-4755-4f78-9816-58ac16e7d6d4",
+"t": "Mahjong"
+},
+{
+"id": "35864f9e-2952-458e-817d-4b530d6ce71f",
+"t": "2.0 s"
+},
+{
+"id": "b478f13b-8094-4865-9056-889675624664",
+"t": "1.1 s"
+},
+{
+"id": "001bcfb8-1ec6-4873-aab9-4fc72247ef16",
+"t": "1.1 s"
+},
+{
+"id": "4378294b-cbb3-4557-92ac-f3193c6523e3",
+"t": "60 kB"
+},
+{
+"id": "276dea5d-554f-4ab2-85b4-9819a3ff05bb",
+"t": "82 kB"
+},
+{
+"id": "cd3bc5fb-2ece-4142-bbfe-89f1d91176cd",
+"t": "Intel(R) Xeon(R) 6975P-C"
+},
+{
+"id": "9864bf9a-62cd-4224-9d35-25aa6b68a3e6",
+"t": "Solitaire"
+},
+{
+"id": "900f4a34-33e8-43f1-96c8-09ebeed93ceb",
+"t": "950 ms"
+},
+{
+"id": "59972d3d-5d6d-45f5-9f79-ffd15fe1b341",
+"t": "367 ms"
+},
+{
+"id": "6a098a76-1bea-4c31-bc78-dc0da15fce72",
+"t": "267 ms"
+},
+{
+"id": "87bb42e5-8625-45bc-9300-4086a284c15d",
+"t": "32 kB"
+},
+{
+"id": "bab8c984-4445-49d8-8c18-dcf9b4a9629f",
+"t": "54 kB"
+},
+{
+"id": "330988bb-8a9a-40d0-9021-67c34d110323",
+"t": "AMD EPYC 9V45 96-Core Processor"
+},
+{
+"id": "b98aa52a-6582-4cc7-9fe6-c0fd2f9f1903",
+"t": "Mahjong solitaire"
+},
+{
+"id": "e439466e-36d1-4436-8d8b-360da4acf8d9",
+"t": "2.4 s"
+},
+{
+"id": "c19b7995-e48c-473d-9e9b-5b051fcbbf42",
+"t": "1.3 s"
+},
+{
+"id": "abea35d9-8a75-48c6-9a48-93571a53ba36",
+"t": "1.2 s"
+},
+{
+"id": "f466b9e9-2931-41aa-9f41-a57d6f577780",
+"t": "45 kB"
+},
+{
+"id": "6281b6c6-1972-4e78-93ab-11bf15716aea",
+"t": "66 kB"
+},
+{
+"id": "e927cd47-801f-4679-872a-4b61d18e10b7",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "e6b1d79c-17f6-4ee9-acca-71af6370b111",
+"t": "Pinball"
+},
+{
+"id": "914119bf-520a-4e3e-840d-1eef7afdd998",
+"t": "1.7 s"
+},
+{
+"id": "1309213a-7bf6-491a-a21a-224f6d4ed753",
+"t": "730 ms"
+},
+{
+"id": "c444079b-615e-4292-9a90-48252a3c3e59",
+"t": "799 ms"
+},
+{
+"id": "0074deb9-2f20-434f-acf3-961ba2a5898a",
+"t": "55 kB"
+},
+{
+"id": "980ba882-0f76-47c9-8508-30f4928d5349",
+"t": "77 kB"
+},
+{
+"id": "f2d9b7a2-1f74-4931-bceb-a97eaf17dbb5",
+"t": "Intel(R) Xeon(R) 6975P-C"
+},
+{
+"id": "76883b71-e13a-4c4a-8b49-d431fe25d2c7",
+"t": "Downhill"
+},
+{
+"id": "a628f02d-0262-4965-80f7-cd91e51d11b7",
+"t": "907 ms"
+},
+{
+"id": "5d7b2c78-8e6d-49db-a9f3-9bc9af314c75",
+"t": "417 ms"
+},
+{
+"id": "ec58d77a-9b84-4da4-b5b4-a04e3433b7e0",
+"t": "390 ms"
+},
+{
+"id": "d944d197-c3fe-4cf2-ae4d-600afa93ee1a",
+"t": "20 kB"
+},
+{
+"id": "f47e46d0-91e8-4cf8-8eef-3dd27978c5d2",
+"t": "41 kB"
+},
+{
+"id": "12e1b9db-a047-4a4a-a6d2-2e1f49066b2a",
+"t": "AMD EPYC 9V74 80-Core Processor"
+},
+{
+"id": "b6df31b1-c693-469c-b2f3-7b17820a7892",
+"t": "Bricks"
+},
+{
+"id": "5685945e-d5ff-4d66-a74f-40881605aa97",
+"t": "653 ms"
+},
+{
+"id": "8ecc8441-5b99-4f23-b912-6ac0feed6974",
+"t": "230 ms"
+},
+{
+"id": "9b65512f-a309-4bf7-9472-05fbe204f01a",
+"t": "229 ms"
+},
+{
+"id": "0dc95173-1d04-4005-9d41-57b5b8284eb5",
+"t": "18 kB"
+},
+{
+"id": "8bb2a35f-099c-4240-b422-c34542435f17",
+"t": "38 kB"
+},
+{
+"id": "fb245486-000f-49a4-86ad-eba7409386b7",
+"t": "Intel(R) Xeon(R) 6975P-C"
+},
+{
+"id": "95d86293-0dfd-41a3-9e7b-2c3dcbb24e3b",
+"t": "Snake"
+},
+{
+"id": "c6f4a379-34b0-4016-a2d9-6e7e17b27bb1",
+"t": "742 ms"
+},
+{
+"id": "e11a1587-7e93-4fd8-b661-ac1d2e73970d",
+"t": "247 ms"
+},
+{
+"id": "baf81e88-0c37-4fe1-bf4d-06e86938be51",
+"t": "216 ms"
+},
+{
+"id": "997c35ff-8b46-44f4-a26c-8018022c938c",
+"t": "12 kB"
+},
+{
+"id": "840b639d-7db7-4a02-8767-24e845965b86",
+"t": "32 kB"
+},
+{
+"id": "19b587d7-2873-4b9a-a3fb-a19462044928",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "869e5610-a6ef-48a7-aa22-992e92388e22",
+"t": "Light trails"
+},
+{
+"id": "dc405c03-d503-452e-b8d5-d04bbce6b01d",
+"t": "778 ms"
+},
+{
+"id": "73d04da6-13d6-4975-9cd2-5e3206c2132c",
+"t": "250 ms"
+},
+{
+"id": "fcbd8bd8-bb51-45ff-b2e1-95d07a047674",
+"t": "265 ms"
+},
+{
+"id": "f5c4ead5-ff6d-4ecd-8568-1c7d943fb6f4",
+"t": "11 kB"
+},
+{
+"id": "1bef23f3-b596-41eb-b018-5103bafae347",
+"t": "32 kB"
+},
+{
+"id": "290efdad-b45f-438b-a584-e7cc1b941be2",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "6a992dfd-fa5b-4eb5-a7cd-104116e802d9",
+"t": "Star wave"
+},
+{
+"id": "6a99b6a2-00cc-422c-aa84-999deeca9c63",
+"t": "982 ms"
+},
+{
+"id": "1fb530b0-12e8-4111-b7b5-036ed0acb03e",
+"t": "414 ms"
+},
+{
+"id": "9f4422fb-7273-49e5-8da5-f29208cd653f",
+"t": "428 ms"
+},
+{
+"id": "3302a489-0a10-4932-9a2b-052b8e88e158",
+"t": "24 kB"
+},
+{
+"id": "e088daed-c020-43ce-8f88-35f401c72fd3",
+"t": "45 kB"
+},
+{
+"id": "69daf0d5-5a48-44f4-b830-44aab016f644",
+"t": "INTEL(R) XEON(R) PLATINUM 8573C"
+},
+{
+"id": "f9939269-dbc9-4752-b09c-44129440d8e4",
+"t": "Butterfly garden"
+},
+{
+"id": "983eadcc-cbbc-46b3-bbbb-f2286ecbcc92",
+"t": "1.2 s"
+},
+{
+"id": "bf0fdc94-0d38-4379-8a72-4bc0da097a26",
+"t": "589 ms"
+},
+{
+"id": "ef8434d5-1e45-4c77-b579-fb45fc554d1f",
+"t": "510 ms"
+},
+{
+"id": "e3129996-ea38-4549-9c01-90d54f2fc584",
+"t": "28 kB"
+},
+{
+"id": "af1a692d-a3ae-4009-865d-8e2b2d6ed83f",
+"t": "49 kB"
+},
+{
+"id": "8ee15e7b-c87d-4a8d-a7ab-01801c114a03",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "7431116a-eca9-45dd-af01-52ddc42d9568",
+"t": "Gnome dig"
+},
+{
+"id": "85f93384-b361-4c4a-9262-572270edb350",
+"t": "5.6 s"
+},
+{
+"id": "eaf505bd-8fe1-40ec-92f8-12bcabf2196b",
+"t": "3.7 s"
+},
+{
+"id": "141b9caa-8cc2-4adf-98e3-b18a7e39287d",
+"t": "3.4 s"
+},
+{
+"id": "fbfa55f0-51cc-48e0-8dd9-aec313cc3927",
+"t": "102 kB"
+},
+{
+"id": "90fef102-d168-4d5c-8106-d8ad76d620d4",
+"t": "124 kB"
+},
+{
+"id": "2aa7578b-a101-42e2-a91f-0ca66df2203e",
+"t": "AMD EPYC 7763 64-Core Processor"
+},
+{
+"id": "219b86b7-c118-470f-8ee8-ab02ac82441d",
+"t": "Plain JavaScript runs the 5 games that have it about 16× as fast as hazel-jit’s code compiled ahead of time (geometric mean over 20 operations), from 2.3× to 283×; that is 36,200× as fast as the interpreter."
+},
+{
+"id": "d1986d5a-b1e4-43e2-9a40-7a28a357a29a",
+"t": "These are the games of ^report(60), which measured the same gap with an earlier hazel-jit (about 13 times) and listed what hazel-jit’s code pays for, one cost at a time: a step budget checked in every function, exact integers through runtime calls, lists as chains of cells, and tuples as arrays carrying their labels."
+},
+{
+"id": "8e0eb0d3-43ec-4d02-a547-2306583d35bd",
+"t": "This build’s compiler writes code the same way; this report adds no new measurement of those costs."
+},
+{
+"id": "8d9ca1a3-52ca-47a5-b7f4-057fd399ca1c",
+"t": "Ten questions, roughly in the order they block."
+},
+{
+"id": "2ce281d2-d4aa-44be-8c59-d9ffa6075a0c",
+"t": "Each says what is at stake, the options we see, and what the measurements or the code say."
+},
+{
+"id": "7a90ce49-abd6-423c-a1d8-17cc43811379",
+"t": "One PR, or its parts?#2857 is 8,577 lines in one review."
+},
+{
+"id": "f5b399ed-0af5-42a0-85ae-98408636cf4e",
+"t": "Its parts’ own PRs are still written for OCaml’s standard library, so landing them one by one means porting each to Core again; #2857 has the port done."
+},
+{
+"id": "1c4e1fa0-5222-4de1-ab0d-caf7206380bc",
+"t": "Options: review and merge #2857, closing #2711, #2719 and #2814; land #2837 (the font) and #2842 (the icons) first, on their own, since they are small and independent and change what every user sees; or split #2857 by part, from its ported files."
+},
+{
+"id": "2eb87314-b388-4cfb-bb22-97a3c5caa808",
+"t": "Does hazel-jit belong on dev, and where?"
+},
+{
+"id": "8609c4f5-2067-4c4e-a9f1-0e8b20717166",
+"t": "It is 2,215 lines in src/language/dynamics: a second way to evaluate a program, which has to agree with the interpreter."
+},
+{
+"id": "6f36d696-2987-4277-b8d0-1f23fa920c8b",
+"t": "Every new kind of term needs either a rule in the compiler or an explicit refusal (the program then runs interpreted)."
+},
+{
+"id": "b3914d07-1ea5-4fcf-b4e5-6afc183d0d51",
+"t": "The livelits line (#2817) has a larger hazel-jit, with livelit views and the mixed mode of ^report(54)."
+},
+{
+"id": "16a3b593-7913-4db3-a1b7-6f41b202404d",
+"t": "Options: on dev in the language library, with agreement tests in CI; on dev as a library of its own that only the package and the web app link; or on the package’s branch only, until the livelits line settles where hazel-jit lives."
+},
+{
+"id": "576085a4-9bad-4281-8d0a-6bad29bd5b25",
+"t": "How is agreement kept?"
+},
+{
+"id": "cdfc4680-a85a-437a-ba2d-170779396744",
+"t": "The answers agree on every operation measured here, but #2857’s CI checks the jit only through 7 library cases."
+},
+{
+"id": "4f792798-42bb-40d4-8b02-3fc00356f262",
+"t": "The per-game agreement tests (the games’ rules, compiled and interpreted, the same answers) live on trial/794-games-aot."
+},
+{
+"id": "bbf56516-cf5e-43f6-bb68-39f7ed060beb",
+"t": "Options: bring them into #2857 (their programs into test/); or keep agreement as hazeljs-examples’ job, outside Hazel’s CI."
+},
+{
+"id": "8f41ba41-9c30-4472-808e-b4cb18f8a6cd",
+"t": "What is the jit for: finished programs, or the editor too?"
+},
+{
+"id": "2825877f-830d-49bf-8788-7a8d305ed4ec",
+"t": "It compiles a program only when every form in it compiles: a hole, a test, a stepper filter or a livelit makes the whole program run interpreted."
+},
+{
+"id": "e7cd14e5-eba1-4039-baed-2a9539aba93a",
+"t": "That suits the games, which are finished programs; it does not help a program being edited."
+},
+{
+"id": "1cdc0205-b3a1-4d17-9d24-439e7667300f",
+"t": "^report(54)’s mixed mode, the interpreter calling compiled functions, is the path to the editor."
+},
+{
+"id": "a99f0b1a-dc71-4ff1-9f36-39ad5fcd01a4",
+"t": "Options: say the package’s jit is for finished programs, for now; or plan mixed mode into the package."
+},
+{
+"id": "8f3d40c7-9c4d-4449-9d28-0b45fb708166",
+"t": "The values a page sees are an API: which shapes?"
+},
+{
+"id": "2aec0539-1670-4271-90b8-67c4e4e6e2d7",
+"t": "A constructor is {tag, value}, a list an array, a labeled tuple an object, a number read by its declared type, a function a function."
+},
+{
+"id": "ed61fa4a-e9c6-4ec8-a1c0-5c8729eb8b1a",
+"t": "Every call converts whole values (the crossing)."
+},
+{
+"id": "a26d9c05-596b-4d80-a5eb-67a31c5e0408",
+"t": "Options: keep plain values only (simple, and the crossing stays); add handles, values kept in hazel-jit’s own shape between calls that a page reads through accessors; or both, plain by default."
+},
+{
+"id": "933fbaba-8c4d-47cc-99f2-c8cd1b841ae4",
+"t": "Numbers."
+},
+{
+"id": "f78ad179-09e0-41d0-b46e-d00c11a96155",
+"t": "On this branch an SInt is checked at 32 bits; #2828 gives SInt 64 bits everywhere and is on Core like this branch now, and the 64-bit compiled SInt of trial/694-view-jit needs it."
+},
+{
+"id": "0146e5f6-4f76-4725-928b-1f78e36b4d0e",
+"t": "An Int is exact in compiled code (a BigInt past 253), through runtime calls that ^report(60) found among the costs over plain JavaScript."
+},
+{
+"id": "4593274a-3e82-4ce6-8c9a-6cfef44b8190",
+"t": "Options: bring #2828 and the 64-bit compiled SInt into #2857 before merging; or merge first and follow with them."
+},
+{
+"id": "d092e6dd-7053-4a7a-bcb3-1913da4167fd",
+"t": "Either way, the number model is part of the API above."
+},
+{
+"id": "429a3937-98ea-4a00-9d45-7b38abad69c9",
+"t": "What dev’s users would see."
+},
+{
+"id": "cd366d65-7643-403f-aaba-130823095720",
+"t": "The interface font changes on every page, and the icons work offline."
+},
+{
+"id": "8948e684-6064-45a0-bd94-fc8e5b6b2071",
+"t": "The interpreter’s change is small and only reachable from JavaScript (fields put in their type’s order)."
+},
+{
+"id": "2c843b78-95db-41fd-b14f-f344015d31f8",
+"t": "Option: agree to the font as a team, since it is the one visible change."
+},
+{
+"id": "8bd502b9-2489-4acd-9f45-925152068a7e",
+"t": "Licenses."
+},
+{
+"id": "752e3c63-bce4-47f6-8b4f-740ef2c6c047",
+"t": "The Source Code Pro, IBM Plex Sans and Material Icons licenses are now in licenses/ and ship with the editor."
+},
+{
+"id": "469643d1-aa1e-4291-a8f9-7281924508f5",
+"t": "Five icons from The Noun Project, under its “Icon Pro” license, still ship, as Hazel’s web app always has."
+},
+{
+"id": "c9edf743-1eae-4250-ad05-d43734253b15",
+"t": "Options: confirm that license allows an npm package to carry them; replace them; or leave them out of the package’s editor."
+},
+{
+"id": "added509-1667-488d-96ba-8747d6ce260e",
+"t": "Who may embed Hazel?"
+},
+{
+"id": "1f1b3b08-7d96-4f91-93da-52f8ba87a82d",
+"t": "Embed mode takes messages only from matthewhammer.org, localhost and its own origin, a list in the code."
+},
+{
+"id": "0a5839e4-a65a-4b42-84f2-15452e165ebe",
+"t": "On dev every hazel.org build would have it."
+},
+{
+"id": "a469b344-d9fd-4f1e-8f3d-6d94cee37229",
+"t": "Options: a list kept in the code; any page; or a setting at build time."
+},
+{
+"id": "1bc17e72-fe3b-4529-b305-2a377196b2d1",
+"t": "Publishing."
+},
+{
+"id": "7f27e900-d17c-4159-b4d4-91abd85a102f",
+"t": "The package records the Hazel commit, branch and PR it was built from, and Verify checks its hazel-lib.js against that commit."
+},
+{
+"id": "50f809d3-8cb8-4829-9c4f-1dafb1e2518a",
+"t": "0.0.10 and 0.0.11 are not on npm."
+},
+{
+"id": "174d173c-b00b-4a09-9811-466e1d5955e8",
+"t": "Options: who publishes, and from which branch (today hazeljs; after a merge, dev); whether every version must come from a commit on dev."
+},
+{
+"id": "cc3c05b4-7d0c-4fc1-ba9d-78762fc87096",
+"t": "Convert by declared type, in one step.Done on 2026-11-24 (build 5, the converters, a day later): the jit 9.0× as fast, about even with ahead of time."
+},
+{
+"id": "1468cd6c-de7e-4576-9e72-d2708e82ff63",
+"t": "Write the page’s values straight into hazel-jit’s shapes and back, guided by the function’s declared types, as the hand-written converters of the ahead-of-time files do, instead of through Hazel’s own values."
+},
+{
+"id": "a56db2e5-dacf-4c34-8ec7-a5306ffd6342",
+"t": "On the 34 operations where the crossing is most of the jit’s time, this should bring the jit near the ahead-of-time column (7.5 ms to near 50 µs for an expert Minesweeper cell)."
+},
+{
+"id": "1ab90189-3b17-4e66-be3c-d858acbf9b97",
+"t": "The converters could be generated, and the ahead-of-time files could use them too."
+},
+{
+"id": "111490b0-cb99-412a-8469-af27400a8d0a",
+"t": "Time the converters on a game’s own run of states.Done on 2026-11-24 (a game’s own run of states): the jit 0.91× the ahead-of-time code’s time; with nothing remembered, 2.2× its own."
+},
+{
+"id": "161a0282-20b0-4161-849a-01566565f08b",
+"t": "Drive each game a few hundred steps from a seed and time the calls as a page makes them, each step’s state new, so that the converters’ memory helps only where a part of the state did not change; compare the jit with the ahead-of-time files the same way."
+},
+{
+"id": "09637ee1-6785-42e6-ab53-d9ca14f21ce0",
+"t": "Keep values compiled between calls."
+},
+{
+"id": "bf0b3351-efa0-430c-b37f-75d9127cc7a6",
+"t": "With handles (question 5 above), a game’s state stays in hazel-jit’s shape from one call to the next, and only what the page reads crosses."
+},
+{
+"id": "f829b0b0-38d2-4f2a-85b0-8b0f164c05f5",
+"t": "That removes the crossing’s cost for the state entirely, at the price of a second kind of value in the API."
+},
+{
+"id": "26de57da-8f04-418d-a3d2-e174ed2c9897",
+"t": "Load time."
+},
+{
+"id": "7b740ebd-982d-406e-8eb1-78cd4b647bfe",
+"t": "The jit builds a program each time a page loads it, 117 ms to 3.7 s for these games."
+},
+{
+"id": "2c1d7e23-5a5b-4b75-af85-fd2dea10483f",
+"t": "Keep the compiled program in the browser’s storage, keyed by the program’s text, or compile it ahead of time when the program does not change, as the games do now."
+},
+{
+"id": "cff9378c-52ad-41e0-84a3-4adba42c5532",
+"t": "The costs over plain JavaScript."
+},
+{
+"id": "a1adb5b9-4d05-49c7-9a62-d9f3925915c4",
+"t": "About 16× remains between hazel-jit’s code and a hand-written game."
+},
+{
+"id": "3b6315f7-092a-447a-9f88-2876857d5340",
+"t": "^report(60) measured each cost on its own; the next step is to remove the largest where the declared types allow it, for example plain arithmetic where an Int provably stays small."
+},
+{
+"id": "355fb6a7-1d1b-4134-bb76-41fe67249f8b",
+"t": "Agreement in CI."
+},
+{
+"id": "b7e4d14b-9f50-4950-af7f-42bad78f8548",
+"t": "Before any of these, bring the per-game agreement tests into Hazel’s CI (question 3), so a change to the compiler that changes an answer fails there, and not in a game."
+},
+{
+"id": "3b37412b-f656-4c84-b581-8fc51a65e911",
+"t": "build"
+},
+{
+"id": "10c7349a-fe4f-4a7f-bb9a-c83891745886",
+"t": "what"
+},
+{
+"id": "68ac5370-7146-402b-80d6-ecafc12319d2",
+"t": "where"
+},
+{
+"id": "12945fd7-e30d-4b0f-954f-05458f603ac5",
+"t": "Build 1 · the package’s interpreter"
+},
+{
+"id": "2c6e23fa-cb06-4ee7-94eb-11303aade039",
+"t": "Hazel.runProgram on the game’s rules; its value’s functions called"
+},
+{
+"id": "71ca0d44-6fe9-4de0-99d2-cc26d8543b98",
+"t": "hazeljs 0.0.11 (hazelgrove/hazeljs b149ed58f2, editor-in-package), whose hazel-lib.js is hazelgrove/hazel 98c482395d (branch hazeljs, #2857)"
+},
+{
+"id": "b2dbc985-a4cb-4313-a1ea-c7200698db07",
+"t": "Build 2 · the package’s jit"
+},
+{
+"id": "34e37b59-c92e-4971-92c7-d51e18763158",
+"t": "Hazel.jitProgram on the same rules; its value’s functions called"
+},
+{
+"id": "928bbf48-e0a0-45fd-ac0f-aec36dc62769",
+"t": "the same file"
+},
+{
+"id": "6fb0fc0b-f055-4a91-b952-671e8e9f6b4a",
+"t": "Build 3 · ahead of time"
+},
+{
+"id": "e89daf4e-f8c9-4648-be06-e9d1a702ac97",
+"t": "Hazel.compileProgram’s program and runtime, put in place of those in the game’s own compiled.js, so its converters are the page’s"
+},
+{
+"id": "8d3da688-4038-4802-b4ad-6e83755bb5e4",
+"t": "the same file, at the start of each game’s run"
+},
+{
+"id": "e73caf03-3a53-4f0f-9854-44c1ccad3a01",
+"t": "Build 5 · the jit with the converters"
+},
+{
+"id": "50770e37-34f3-4b6b-9914-d47650419797",
+"t": "Hazel.jitProgram on the same rules, with converters by declared type"
+},
+{
+"id": "81a2e816-1cb9-4569-8d9d-42785c77c8cc",
+"t": "build 1’s package with its hazel-lib.js from hazelgrove/hazel a97b6f7465 (branch hazeljs, #2857), as build.hazel.org/hazeljs served it; hazeljs-examples 66cbf53 (branch bench/converters-a97b6f7)"
+},
+{
+"id": "647324ca-26cb-443d-ad50-4b7e8cfe844c",
+"t": "Build 6 · the jit, memos as links"
+},
+{
+"id": "9c4d565a-c581-412e-96b8-3cb6980cd447",
+"t": "Hazel.jitProgram on the same rules, its converters’ memos kept as links on the objects rather than in WeakMaps"
+},
+{
+"id": "179b5ddf-3e80-4975-a335-5e6b80acf65e",
+"t": "build 1’s package with its hazel-lib.js from hazelgrove/hazel ca851b422d (branch hazeljs, #2857), as build.hazel.org/hazeljs served it"
+},
+{
+"id": "41105fe7-2d03-41d5-bf70-92362e7b222f",
+"t": "Build 4 · plain JavaScript"
+},
+{
+"id": "8ffd7017-b6c3-4881-82da-9ada03c8b3e3",
+"t": "the game written by hand, <game>/plain.js: Checkers, Go, Minesweeper, Mahjong and Solitaire"
+},
+{
+"id": "25eaf051-d455-444d-8956-900ae6afdac8",
+"t": "matthewhammer/hazeljs-examples a4a0a88"
+},
+{
+"id": "0b6e02ed-c615-496d-af22-516f454cdec4",
+"t": "The driver: hazeljs-examples’ node/package-bench.mjs, run by its workflow package bench (GitHub Actions run 45247119864, 2026-11-23), one runner per game, Node v22.23.5."
+},
+{
+"id": "83478bea-526f-49e0-b0c4-7f9d066fd09d",
+"t": "For each game it builds the rules all four ways, then times each operation on positions made by the compiled rules from a seeded game: the operations node/compare-compiled.mjs times."
+},
+{
+"id": "a20f4f97-3b2b-4eda-b972-464a06d3bddd",
+"t": "Both files are in 063/drivers/."
+},
+{
+"id": "579de37b-6288-47aa-94f0-8858a7b52eed",
+"t": "Build 5 ran the same driver on 2026-11-24 (GitHub Actions run 45424324608), the four ways again on fresh runners; its results are in 063/data/conv/."
+},
+{
+"id": "ab03dd07-5b1d-4bd6-a643-8d7eaf28b29e",
+"t": "Build 6 is build 5’s package with its hazel-lib.js from #2857 at ca851b422d (the memos as links), played the same runs (hazeljs-examples 5a6fdb7, branch bench/runs-ca851b4; GitHub Actions run 45459402709); its results are in 063/data/runs-links/."
+},
+{
+"id": "253be0ff-9a52-4df4-9004-ec622c10b8b6",
+"t": "The runs (a game’s own run of states) are the same driver with --runs (hazeljs-examples 8866fbc, branch bench/runs-a97b6f7; GitHub Actions run 45452623490, 2026-11-24), build 5’s package, every game but the three oracles, whose calls stand alone; the results are in 063/data/runs/."
+},
+{
+"id": "47693717-8749-4c2a-a3ac-465172fc6491",
+"t": "The clock is ^report(60)’s: a call too fast for the clock is timed in batches (as many calls as take at least a millisecond), and the median of the batches is taken, per call; the interpreter at least 3 times and for at least 1.5 s, the others at least 30 times and for at least 0.3 s."
+},
+{
+"id": "f38a8234-dca8-4366-bad0-98f392e72f30",
+"t": "Each operation was timed in one such run."
+},
+{
+"id": "f6ec8e33-ebe2-414f-8d84-d2b50443fff6",
+"t": "A one-time cost (building, compiling) is one run."
+},
+{
+"id": "190808f6-39fb-4f57-a6b9-d2de5adde939",
+"t": "The same answers: every way’s answer to every operation was compared with the ahead-of-time code’s (numbers to a relative 10−9, everything else exactly), and every one was the same."
+},
+{
+"id": "f6065863-a911-4774-8465-5277c6f36de2",
+"t": "The run fails otherwise."
+},
+{
+"id": "1f813892-0c05-4afd-90f3-90a011426203",
+"t": "The machines differ."
+},
+{
+"id": "03a1c06c-cf36-4cf5-a58c-4465b957357d",
+"t": "Each game ran on its own runner, and GitHub gave them 5 different processors (listed in the one-time costs)."
+},
+{
+"id": "17eecdbf-ad44-434e-bf6e-3ebedd3ac4d4",
+"t": "A game’s four ways shared a machine, so the ratios within a game hold; times across games are not comparable to better than the machines’ difference."
+},
+{
+"id": "84fd0db3-45e5-4683-984a-5e1ceb886835",
+"t": "Astrology is interpreted as its page does it: the whole program built with one reading as its answer, each time, since building it with the reading function as its answer grows past gigabytes (#2832)."
+},
+{
+"id": "d6aeaa4d-2625-47bb-abcb-b62a4896d374",
+"t": "The jit and the ahead-of-time code call the function."
+},
+{
+"id": "c78b4be8-a592-4a2e-b5db-024a7f9d76c3",
+"t": "The diff and the PRs:git diff --numstat of dev (21da4ae66b) against the branch (98c482395d), and the PRs as GitHub had them on 2026-11-23, in 063/data/diff.json and 063/data/prs.json."
+},
+{
+"id": "9744de0b-210e-4f04-ba88-0b7c416746be",
+"t": "The data: each game’s results as 063/data/<game>.json, its printed lines and its machine, in 063/data/."
+},
+{
+"id": "5be35d31-f1e9-43ad-8f8f-4838abe57b04",
+"t": "The numbers, for programs too: every table in this report, and what its numbers measure, is also in this page as JSON, in its <script type=\"application/json\" id=\"report-data\"> element, so a reader or an agent that fetches the page alone has the dataset."
+},
+{
+"id": "dcf0f004-e464-46ef-b3b2-3cd9384b26f8",
+"t": "The same, with any raw files that survive, is in 063/data/."
+},
+{
+"id": "72fdb30c-3ad7-48a4-8fef-7adf9c543472",
+"t": "Closed 2026-12-01."
+},
+{
+"id": "1132f41c-4868-49ec-8dc3-b85af9f420ee",
+"t": "In the same line of work (the games, and how fast Hazel runs them), after this report: ^report(67)."
+},
+{
+"id": "ddc46b0b-cbd2-445f-a352-281826bc6cbe",
+"t": "The games became hazeljs-examples, the jit’s corpus (^report(63), ^report(67), ^report(72)); Gnome world grew among them, and its Hazel is now most of what it draws (^report(75)), on the way to a livelit of the whole game (^report(77))."
+},
+{
+"id": "9411999a-2fcf-47b2-b6a0-76ef147d5a9c",
+"t": "The reports still open, revised as the work goes: ^report(74) (cells and actions in Hazel), ^report(75) (Gnome world’s drawing in Hazel), ^report(76) (a tour of Gnome world’s Hazel), ^report(77) (its structure, and the way to a livelit) and ^report(78) (Hazel’s call)."
+}
+]

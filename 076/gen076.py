@@ -161,7 +161,7 @@ DESC0 = (f"Gnome world’s speed run played beside its own Hazel: as each kind o
 # (2026-12-01) the card's blurb, at most 50 words, from blurbs.json: the page's description too
 import sys; sys.path.insert(0, os.path.join(ROOT, "tools")); import blurbs as BLURBS; DESC = BLURBS.get("076") or DESC0
 body = f'''<body><main>
-<p class="series"><a href="../">Hazel reports</a> · report 076 · Gnome world, a tour · 2026-11-30, revised {updated} MST · after report 075</p>
+<p class="series"><a href="../">Hazel reports</a> · report 076 · Gnome world, a tour · 2026-11-30, revised {updated} MST · <span class="wip">work in progress</span> · after report 075</p>
 <h1>{TITLE}</h1>
 <p class="sub">Matthew, 2026-11-30: “create a ‘tour’ report for Gnome World that’s focused on touring the actual Hazel code, side-by-side with doing an automated run through the world, to show each piece of code as it’s relevant to what’s being shown on screen.” Gnome world 0.0.165 has the tour in the game itself (🧭, over the code); this report is one run of it, recorded.</p>
 <p><b>In short: Gnome world’s rules are {len(SRC)} Hazel modules, {NF(sum(n for _, n in mods))} lines, compiled ahead of time by hazel-jit; the page calls {sum(1 for v in end.values() if v)} of their 41 entry points as the game plays, {NF(tot)} calls in the {NF(R["steps"])} steps of this run, about {tot / R["steps"]:.0f} a step. The tour shows the code behind each kind of thing the first time it happens on the screen: {len(STOPS)} stops, the first at step 4, the last at step {NF(STOPS[-1]["steps"])}.</b> Take it yourself: <a href="https://matthewhammer.org/hazeljs-examples/world/">Gnome world</a>, then ⚙️ → 📜 Code → 🧭 Tour, or 📜 and then 🧭 over the code.</p>
