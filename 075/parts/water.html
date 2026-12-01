@@ -204,5 +204,83 @@
 </ul>
 <p class="note">Build 22: Gnome world 0.0.198 (<code>main</code> 13687e4, measured on <code>trial/908-ports</code> before it went to <code>main</code>), on the default library, Hazel <code>09051be2fa</code>.</p>
 
+<h2 id="caves">29. Part eighteen: the caverns, their bats and fish</h2>
+<p><b>The eighteenth component is the caverns, with the first creatures: stalactites (a drop falling now and then), stalagmites, glowing cave mushrooms, and each cavern’s bats, hanging or flitting, and its blind white fish. Hazel’s <code>world/draw/Caves.hz</code> draws them; every pixel the same, at about 1.5 times the JavaScript’s time (0.38 against 0.26 ms a frame).</b></p>
+<ul>
+<li><b>The page’s <code>drawCaves</code> moved the bats and fish as it drew them</b>, by its own dice. It is split in two: <code>cavesStep</code>, where each bat and fish goes, stays the page’s; the drawing is either way.</li>
+<li><b>The world’s chance that places each cavern’s things is a 32-bit hash</b> (exclusive-or, shifts, a 32-bit multiply). Hazel has no bit operations, so <code>Caves.hz</code> builds them from whole-number sums: an exclusive-or of two bytes looked up in a table of 65,536 that Hazel fills once, four lookups a word; the multiply split so no product passes 2<sup>53</sup> (Figure 30). Every one of 53,802 tiles and numbers is the page’s value. Each costs about 47 times the page’s hash in Node, 0.6 µs; Hazel’s whole part is 0.10 ms a frame.</li>
+<li><b>The first Chrome check found 0.1–0.3% of channel values a level apart</b> in every view, the same at every clock. The caverns’ layer alone, compared by itself, was the same to the pixel; what differed was the lights Hazel tells the dark (the mushrooms’ glow, the fish). Two 32-bit floats carry 3.2 back as 3.1999999999999993, and the dark shades each tile by its distance to the lights. Three floats carry any double exactly; since then none differ. New calls: 45, a fill fading along a line with its stops; 46, a light, as three floats.</li>
+<li><b>Checks</b>: in Node (<code>node/caves-check.mjs</code>), 22 views over made-up caverns with ponds, bats hanging and flying each way, fish: 1,810 calls, the same in all 22, the lights compared exactly; in Chrome (<code>node/caves-frames.mjs</code>), four caverns, three moments each, half of each cavern’s bats set flying: all 12 frames the same in every pixel.</li>
+</ul>
+<figure class="fig"><svg viewBox="0 0 760 300" role="img" aria-label="The cavern hash in Hazel: a 32-bit exclusive-or made of four byte lookups in a table Hazel fills once, and a light's number carried as three 32-bit floats">
+<style>.hb{fill:var(--card,#f6f4ef);stroke:var(--ink,#333);stroke-width:1}.ht{font:13px var(--mono,monospace);fill:var(--ink,#222)}.hs{font:12px sans-serif;fill:var(--ink,#222)}.hh{font:bold 13px sans-serif;fill:var(--ink,#222)}.hl{stroke:var(--ink,#444);stroke-width:1;fill:none}.ha{fill:var(--accent,#c0392b)}</style>
+<text class="hh" x="10" y="20">a ^ b, 32 bits, in whole-number sums</text>
+<text class="ht" x="10" y="48">a = 0x5D 0x2C 0x81 0x0F</text>
+<text class="ht" x="10" y="70">b = 0x00 0x02 0xE9 0x64</text>
+<rect class="hb" x="10" y="86" width="330" height="62" rx="6"/>
+<text class="hs" x="20" y="106">each byte: (a / 256^k) mod 256, likewise b</text>
+<text class="hs" x="20" y="126">looked up: t[a_k * 256 + b_k], one of 65,536</text>
+<text class="hs" x="20" y="142">entries Hazel fills once (xorBits, bit by bit)</text>
+<text class="ht" x="10" y="174">a ^ b = t0 + 256 t1 + 65536 t2 + 16777216 t3</text>
+<text class="ht" x="10" y="196">      = 0x5D 0x2E 0x68 0x6B</text>
+<text class="hs" x="10" y="226">the 32-bit multiply, as Math.imul then &gt;&gt;&gt; 0, split so no</text>
+<text class="hs" x="10" y="242">product passes 2^53: (a / 65536 * b mod 65536) * 65536</text>
+<text class="hs" x="10" y="258">+ (a mod 65536) * b, mod 2^32</text>
+<text class="hs" x="10" y="284">53,802 tiles and numbers: every one the page's caveHash</text>
+<line class="hl" x1="380" y1="10" x2="380" y2="290"/>
+<text class="hh" x="400" y="20">a light's number to the page</text>
+<text class="ht" x="400" y="48">3.2 (a double)</text>
+<text class="hs" x="400" y="76">two 32-bit floats, the nearest and the rest:</text>
+<text class="ht" x="400" y="96">3.2000000477 + (-4.77e-8)</text>
+<text class="ht" x="400" y="116">= 3.1999999999999993</text>
+<text class="hs" x="400" y="136">the rest needs 29 bits, a float holds 24</text>
+<text class="hs" x="400" y="170">three, the nearest, the nearest of the rest,</text>
+<text class="hs" x="400" y="186">and what is left: 72 bits, any double exactly</text>
+<text class="ht" x="400" y="206">= 3.2</text>
+<rect class="hb" x="400" y="222" width="350" height="62" rx="6"/>
+<text class="hs" x="410" y="242">the dark shades each tile by its distance to</text>
+<text class="hs" x="410" y="258">the lights: with a pair, 0.1-0.3% of channel</text>
+<text class="hs" x="410" y="274">values a level apart; with three, none</text>
+</svg>
+<figcaption>Figure 30. An illustration, the bytes made up: how <code>Caves.hz</code> computes the page’s 32-bit cavern hash with no bit operations (left), and why a light crosses to the page as three 32-bit floats (right). Build 23 (Gnome world 0.0.199).</figcaption></figure>
+<p class="note">Build 23: Gnome world 0.0.199 (<code>main</code> 0b701fd), on the default library, Hazel <code>09051be2fa</code>.</p>
+
+<h2 id="wild">30. Part nineteen: the frogs and the bugs</h2>
+<p><b>The nineteenth is the frogs on land (sitting, a croak puffing out the throat, the tongue flicking at a fly, jumping) and the bugs: dragonflies, bumblebees, butterflies of four kinds. Hazel’s <code>world/draw/Wild.hz</code> draws them; every pixel the same.</b></p>
+<ul>
+<li><b>The page draws frogs, then birds, then bugs.</b> With the birds still the page’s, Hazel writes the frogs, says where they end (as the tunnels’ two passes do), then the bugs, and the page draws its birds between.</li>
+<li><b>A jumping frog’s lean is an angle the page works out with <code>Math.atan2</code></b>, which Hazel has not got; the page hands it over with the frog. It is the first part where a drawing’s own sum stays the page’s for want of a builtin.</li>
+<li><b>Checks</b>: in Node, 20 views, 9,070 calls, the same the first time; in Chrome, three views at frogs (one set croaking, one flicking its tongue, one jumping) and three at bugs, three moments each: all 18 frames the same.</li>
+<li><b>Timed over the whole world</b> (6 frogs, 70 bugs, and the 100 birds the page draws between): 3.41 ms a frame all JavaScript, 3.45 with the frogs and bugs in Hazel, 1.01 times; Hazel’s computing 0.20 ms.</li>
+</ul>
+<p class="note">Build 24: Gnome world 0.0.200 (<code>main</code> 11a2079), on the default library.</p>
+
+<h2 id="birds">31. Part twenty: the birds</h2>
+<p><b>The twentieth is the birds: sparrows, robins, jays and hawks, perched, hopping, pecking, flying, soaring; and the ducks and swans on the rivers. Hazel’s <code>world/draw/Birds.hz</code> builds each as the page’s <code>birdBody</code> does (one smooth body, a tail of four feathers fanned, a head, a bill in two halves, wings folded or spread, five primaries fingered at the tip); every pixel the same, but at 1.56 times: the costliest creature so far.</b></p>
+<ul>
+<li><b>Where the cost is</b>: all 100 birds take 2.07 ms all JavaScript and 3.23 in Hazel, of which Hazel’s own computing is 0.73. So most of it is the page replaying the buffer: about 25,000 calls for the 100 birds, each a colour set, a path, a fill, against the page’s own calls made directly. Why the replay of the same calls costs more than making them is not measured yet; the colours (the page sets each fill by a string it keeps, the replay by a number it looks up) are where to look first.</li>
+<li><b>The kinds’ colours are a table in Hazel</b>, and the darker and paler shades the page mixes (<code>mixHex</code>) are mixed in Hazel, each part rounded as the page rounds it. New call: 47, a rectangle added to the path (a duck’s clip to the water).</li>
+<li><b>Checks</b>: in Node, 20 views over every kind and pose, drakes, hens, swans, dabbling or not: 25,335 calls, the same the first time; in Chrome, one view at each kind (a jay, a sparrow, a robin, a hawk, ducks, swans), three moments each: all 18 frames the same.</li>
+</ul>
+<p class="note">Build 25: Gnome world 0.0.201 (<code>main</code> ded8180), on the default library.</p>
+
+<h2 id="critters">32. Part twenty-one: the squirrels and the beavers</h2>
+<p><b>The twenty-first is the squirrels in the trees (red or grey, running with their tails streaming, sitting up with an acorn, scolding) and the beavers (swimming, gnawing, carrying a log). Hazel’s <code>world/draw/Critters.hz</code> draws them; every pixel the same, at 1.81 times, but 0.06 ms more a frame: 0.14 against 0.08 ms for 14 squirrels and 5 beavers.</b></p>
+<ul>
+<li><b>Where each squirrel is, swaying with its tree, and how it is turned on its bough, is the page’s</b> (<code>squirrelPlaces</code>: the turn is <code>Math.atan2</code> again, and the drawing set the squirrel’s facing as it drew; that is now in the place, not the picture). A beaver’s height, easing toward the river or the land, is the page’s too.</li>
+<li><b>A squirrel’s tail is a dashed line under the fur</b>: new call 48, a line’s dashes.</li>
+<li><b>Checks</b>: in Node, 24 views at three tile sizes, 9,073 calls, the same the first time; in Chrome, three views at squirrels (some set scolding, some with acorns) and two at beavers, three moments each: all 15 frames the same.</li>
+</ul>
+<p class="note">Build 26: Gnome world 0.0.202 (<code>main</code> 18a11c8), on the default library.</p>
+
+<h2 id="rabbits">33. Part twenty-two: the rabbits</h2>
+<p><b>The twenty-second is the rabbits: the wild ones sitting, nibbling and hopping (each hind leg pushing off, trailing, swinging forward to land), and Clover waiting in her saddle, blanket and bridle. Hazel’s <code>world/draw/Rabbits.hz</code> draws them; every pixel the same, at 1.33 times (0.81 against 0.61 ms for 30 rabbits).</b></p>
+<ul>
+<li><b>Clover ridden is drawn with the gnome</b>, and stays the page’s with him; so do her label and the line drawing.</li>
+<li><b>Her shadow’s opacity is written as the page writes it, to three decimals</b>; a 32-bit float could round to a different third decimal, so it crosses as a pair: new call 49.</li>
+<li><b>Checks</b>: in Node, 24 views at three tile sizes over every pose, all four furs, high over the ground and on it, Clover’s tack: 10,986 calls, the same the first time; in Chrome, Clover and four views at wild rabbits (some set hopping, some nibbling), three moments each: all 15 frames the same.</li>
+</ul>
+<p class="note">Build 27: Gnome world 0.0.203 (<code>trial/908-ports</code> 795ede4, measured before it went to <code>main</code>), on the default library.</p>
+
 <h2 id="in-game">In the game: the drawing in Hazel, a choice at a time</h2>
-<p><b>Since Gnome world 0.0.180 the sky and the ground drawn by Hazel are choices in ⚙️ Hazel/JS Balance, since 0.0.181 the open water, since 0.0.182 the walls, since 0.0.183 the tunnels, since 0.0.184 the land’s top, since 0.0.185 the rooms, since 0.0.186 the ladders, platforms, hatches and rope bridges, since 0.0.187 the beavers’ lodges and dams, since 0.0.188 the village’s works, since 0.0.189 the rivers’ plants, since 0.0.190 the dark under the ground, since 0.0.191 the weather, since 0.0.192 the lilies over the water, with the plants, since 0.0.193 the boulders, hearts and bits flying, since 0.0.194 the ladders up the great trees, with the fixtures, since 0.0.195 the magic, since 0.0.196 the flowers, and since 0.0.198 the mushrooms and piles of logs.</b> Each is kept on the device, built the first time it is chosen by the library the page already loads (no trial library needed any more: the hazeljs branch’s build, and npm’s 0.0.16, have the arrays, cells and actions), and stays the page’s JavaScript if it does not build. Their checks run on GitHub on every change to the drawing.</p>
+<p><b>Since Gnome world 0.0.180 the sky and the ground drawn by Hazel are choices in ⚙️ Hazel/JS Balance, since 0.0.181 the open water, since 0.0.182 the walls, since 0.0.183 the tunnels, since 0.0.184 the land’s top, since 0.0.185 the rooms, since 0.0.186 the ladders, platforms, hatches and rope bridges, since 0.0.187 the beavers’ lodges and dams, since 0.0.188 the village’s works, since 0.0.189 the rivers’ plants, since 0.0.190 the dark under the ground, since 0.0.191 the weather, since 0.0.192 the lilies over the water, with the plants, since 0.0.193 the boulders, hearts and bits flying, since 0.0.194 the ladders up the great trees, with the fixtures, since 0.0.195 the magic, since 0.0.196 the flowers, since 0.0.198 the mushrooms and piles of logs, since 0.0.199 the caverns with their bats and fish, since 0.0.200 the frogs and bugs, since 0.0.201 the birds, since 0.0.202 the squirrels and beavers, and since 0.0.203 the rabbits.</b> Each is kept on the device, built the first time it is chosen by the library the page already loads (no trial library needed any more: the hazeljs branch’s build, and npm’s 0.0.16, have the arrays, cells and actions), and stays the page’s JavaScript if it does not build. Their checks run on GitHub on every change to the drawing.</p>
