@@ -116,7 +116,7 @@ COMPONENTS = [
   ("frogs, flies, birds, rabbits: their minds", ["rules/Frog.hz", "rules/Fly.hz", "rules/Bird.hz", "rules/Bunny.hz"], r"^(frogJS|flyJS|bunnyJS)$"),
   ("the rules’ types", ["rules/preamble.hz"], None)]),
  ("The update in Hazel (0.0.209 on)", [
-  ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"),
+  ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"), ("the caverns’ bats and fish", ["step/Caves.hz"], r"^cavesStepJS$"),
   ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
  ("The drawing: the land", [
   ("the sky", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
