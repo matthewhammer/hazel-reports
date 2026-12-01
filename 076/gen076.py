@@ -16,9 +16,9 @@ R = json.load(open(os.path.join(HERE, "data", "world-tour.json"), encoding="utf-
 STOPS, OF, SRC = R["stops"], {s["id"]: s for s in R["stopsOf"]}, R["sources"]
 NF = lambda n: f"{n:,}"
 
-def definition(mod, d):
+def definition(mod, d, t=None):
     """the definition as the tour lights it: the comment lines just above its let, then the let to the comments above the next"""
-    t = SRC.get(mod, ""); m = re.search(r"^let " + re.escape(d) + r"\b", t, re.M)
+    t = SRC.get(mod, "") if t is None else t; m = re.search(r"^let " + re.escape(d) + r"\b", t, re.M)
     if not m: return "", ""
     a = m.start()
     while a > 0:
@@ -65,11 +65,81 @@ never = ", ".join(f"<code>{E(k)}</code>" for k, v in sorted(end.items()) if not 
 mods = sorted(((m, t.count("\n") + 1) for m, t in SRC.items()), key=lambda x: -x[1])
 mod_rows = "".join(f'<tr><td class="l"><code>{E(m)}.hz</code></td><td>{n}</td><td>{len(re.findall(r"^let ", SRC[m], re.M))}</td></tr>' for m, n in mods)
 
+
+# ---- (Matthew, 2026-11-30: "please extend [this report] with code for drawing, and each drawn image") the drawing in Hazel: each
+# part ported (^report(75), ^ticket(908)), its code (data/draw/*.hz, as on main at the pictures' run) and two pictures from the
+# draw-parts job (data/draw-parts.json): the whole frame, every ported part in Hazel, and the part alone
+DP = json.load(open(os.path.join(HERE, "data", "draw-parts.json"), encoding="utf-8"))
+DSRC = {f[:-3]: open(os.path.join(HERE, "data", "draw", f), encoding="utf-8").read() for f in os.listdir(os.path.join(HERE, "data", "draw")) if f.endswith(".hz")}
+VIEWS = {p["key"]: p for p in DP["parts"]}
+PARTS = [  # (key, module, entry actions, what it draws, the version it became a choice, report 75's section and its ratio to all JavaScript)
+  ("sky", "Sky", ["paint", "clouds"], "the sky: its gradient, the sun, the clouds at three depths among the far hills", "0.0.180", "sky", "1.06 to 1.09 times the all-JavaScript sky’s time"),
+  ("ground", "Ground", ["paint"], "the ground’s tiles, a square or a slope each, flecked by a hash", "0.0.180", "ground", "1.06 to 1.08 times"),
+  ("wet", "OpenWater", ["paint"], "the water in the open: the rivers, pools and flooded tunnels, a wedge on each slope, waves in the wind", "0.0.181", "water", "0.97 to 1.13 times"),
+  ("walls", "Walls", ["paint"], "the walls: masonry, timber and the rooms’ walls behind open tiles, pictures the page keeps, placed", "0.0.182", "walls", "0.96 to 1.045 times"),
+  ("tunnels", "Tunnels", ["paint"], "the tunnels dug: each dug tile’s back wall, its edges against the ground shaded, its floor lit", "0.0.183", "tunnels", "1.04 to 1.05 times"),
+  ("surface", "Surface", ["paint"], "the land’s top: topsoil, roots out of the slopes, grass bending in the wind, damp ground, gems, stones", "0.0.184", "surface", "1.22 times"),
+  ("rooms", "Rooms", ["paint"], "the rooms: each room’s things (the page’s painter, by number), its hanging lamp, the doorways", "0.0.185", "rooms", "1.07 times"),
+  ("fixtures", "Fixtures", ["paint", "trees"], "ladders, platforms, hatches and rope bridges; and the ladders up the great trees", "0.0.186, 0.0.194", "fixtures", "1.44 times, 0.014 ms a frame more"),
+  ("lodges", "Lodges", ["paint"], "the beavers’ lodges (kept pictures, placed) and dams (logs stacked to the water, stakes)", "0.0.187", "lodges", "1.03 times"),
+  ("works", "Works", ["paint"], "the village’s works: porches over the hatches, chimneys, light shafts and air shafts, pipes, beams, smoke", "0.0.188", "works", "1.05 times"),
+  ("plants", "Plants", ["paint", "over"], "the rivers’ plants under the water, and over it the lilies’ pads and the lotuses", "0.0.189, 0.0.192", "plants", "1.24 times, the lilies with them"),
+  ("dark", "Dark", ["paint"], "the dark under the ground, each tile’s darkness and light, written into the page’s picture in place", "0.0.190", "dark", "1.04 times"),
+  ("weather", "Weather", ["rain", "leaves"], "the weather: the rain’s streaks in a shower, the leaves and petals the wind tears off", "0.0.191", "weather", "1.11 times"),
+  ("bits", "Bits", ["paint", "bits"], "boulders, the hearts in the gnomes’ homes, and the dirt and fire flying", "0.0.193", "bits", "1.74 times, 0.07 ms a frame more"),
+  ("magic", "Magic", ["coins", "rainbows"], "the magic: coins spinning, rainbow clouds, the beams of light when one is taken", "0.0.195", "magic", "1.04 times"),
+  ("flowers", "Flowers", ["paint"], "the flowers: daisies, poppies, bluebells, buttercups, lupines, bending in the wind", "0.0.196", "flowers", "1.18 times"),
+]
+CALLS = [(1, "fill colour", "a packed rgb"), (2, "fill colour and opacity", "r, g, b, opacity in thousandths"), (3, "line colour and opacity", "r, g, b, opacity in thousandths"),
+  (4, "line width", "w"), (5, "fillRect", "x, y, w, h"), (6, "beginPath", ""), (7, "moveTo", "x, y"), (8, "lineTo", "x, y"), (9, "closePath", ""), (10, "fill", ""), (11, "stroke", ""),
+  (12, "a rectangle into one of three kept paths", "which, x, y, w, h"), (13, "fill a kept path", "which"), (14, "save", ""), (15, "clip", ""), (16, "restore", ""),
+  (17, "a wall’s kept picture, placed", "kind, look, x, y"), (18, "a tunnel edge’s kept picture", "top, left or right; x, y"), (19, "quadraticCurveTo", "cx, cy, x, y"), (20, "globalAlpha", "a"),
+  (21, "a stone’s kept picture", "v, x, y"), (22, "fill colour, opacity written to k places", "r, g, b, a, k"), (23, "a gem’s colour", "k"), (24, "line colour", "a packed rgb"),
+  (25, "a room’s thing, the page’s drawThing", "kind, room’s left and top, place, width (whole numbers)"), (26, "a lodge’s kept picture", "its place in the page’s list"), (27, "roundRect", "x, y, w, h, r"),
+  (28, "arc", "x, y, r, from, to"), (29, "ellipse", "x, y, rx, ry, turn, from, to"), (30, "a fill fading down", "top, foot, r, g, b, opacity at each"), (31, "the smoke’s grey at its age", "age"),
+  (32, "lineCap", "0 butt, 1 round"), (33, "bezierCurveTo", "c1x, c1y, c2x, c2y, x, y"), (34, "translate", "x, y"), (35, "rotate", "a"),
+  (36, "tell the page a lotus’s place", "river, plant, x, y, lean (two floats each)"), (37, "tell the page a lily has no lotus", "river, plant"),
+  (38, "translate, to 48 bits", "x, y as two 32-bit floats each"), (39, "rotate, to 48 bits", "a as two 32-bit floats"), (40, "a fill fading along a petal", "len (two floats), stops"),
+  (41, "a fill glowing out from a point", "x, y, reach (two floats each), stops"), (42, "a fill fading along a line", "its ends (two floats each), k/den stops"),
+  (43, "scale, to 48 bits", "sx, sy as two 32-bit floats each"), (44, "a petal may fly off here (the page’s dice)", "kind, x, y (two floats each)")]
+calls_vocab = "".join(f'<tr><td>{n}</td><td class="l">{E(w)}</td><td class="l">{E(a)}</td></tr>' for n, w, a in CALLS)
+
+def head_comment(t):
+    m = re.match(r"\s*#(.*?)#", t, re.S); return re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+
+SHORT = {'sky': 'The sky', 'ground': 'The ground’s tiles', 'wet': 'The open water', 'walls': 'The walls', 'tunnels': 'The tunnels', 'surface': 'The land’s top', 'rooms': 'The rooms', 'fixtures': 'Ladders, platforms and bridges', 'lodges': 'Lodges and dams', 'works': 'The village’s works', 'plants': 'The rivers’ plants and lilies', 'dark': 'The dark', 'weather': 'The weather', 'bits': 'Boulders, hearts and flying bits', 'magic': 'The magic', 'flowers': 'The flowers'}
+draw_secs, draw_outline = [], []
+for i, (key, mod, entries, what, ver, s75, ratio) in enumerate(PARTS):
+    t = DSRC[mod]; v = VIEWS.get(key, {}).get("view", {}); n_lines = t.count("\n") + 1; n_lets = len(re.findall(r"^let ", t, re.M))
+    codes = []
+    for d in entries:
+        words, code = definition(mod, d, t)
+        if code: codes.append((d, words, code))
+    did = f"draw-{key}"; fig = len(STOPS) + 1 + i
+    ents = ", ".join(f"<code>{E(mod)}.{E(d)}</code>" for d, _, _ in codes)
+    body_codes = "".join((f'<p class="note">{E(w)}</p>' if w else "") + code_block(c, 40) for d, w, c in codes)
+    draw_secs.append(f"""<h3 id="{did}">{chr(65 + i)}. {E(SHORT[key])}: <code>{E(mod)}.hz</code></h3>
+<p><b>{E(what[0].upper() + what[1:])}, drawn by {ents}: {n_lines} lines of Hazel, {n_lets} top-level definitions; a choice in ⚙️ Hazel/JS Balance since Gnome world {E(ver)}; every pixel the same as the JavaScript’s, at {E(ratio)} (<a href="../075/#{s75}">^report(75)</a>).</b></p>
+<figure class="fig pair"><div class="two"><img src="img/draw-frame-{key}.webp" alt="The whole frame with every ported part drawn by Hazel, at {E(v.get('why', ''))}" loading="lazy" width="800" height="450"><img src="img/draw-alone-{key}.webp" alt="Only what {E(mod)}.hz draws, on a plain backdrop" loading="lazy" width="800" height="450"></div>
+<figcaption>Figure {fig}. Left, the whole frame, every part ported so far drawn by Hazel; right, the same view with only what <code>{E(mod)}.hz</code> draws, on a checked backdrop (its layer function, in Hazel, into a canvas of its own). The view: {E(v.get('why', ''))}, the camera at tile ({v.get('x', '?')}, {v.get('y', '?')}).</figcaption></figure>
+<p>Its own comment says: <i>{E(head_comment(t))}</i></p>
+{body_codes}
+<details class="more"><summary>the whole module, {n_lines} lines</summary><pre class="code" data-lang="hazel">{E(t.rstrip())}</pre></details>""")
+    draw_outline.append(f'<li><a href="#{did}">{E(SHORT[key])}</a>: <code>{E(mod)}.hz</code>.</li>')
+pre_t = DSRC["preamble"]
+DRAW = f"""<h2 id="drawing">{len(STOPS) + 3}. The drawing in Hazel</h2>
+<p><b>Since this tour was recorded, sixteen parts of the drawing have been ported from the page’s JavaScript to Hazel (<a href="../075/">^report(75)</a>), each a module in <code>world/draw/</code> and each a choice in ⚙️ Hazel/JS Balance; here is each one’s code, and the picture it draws: the whole frame, and that part alone.</b> They all speak one vocabulary: an action writes the canvas’s calls as numbers into the page’s own <code>Float32Array</code>, and the page’s <code>replayCalls</code> plays them, call by call; a few read the world’s own arrays (<code>Bytes</code>, <code>Ints32</code>, <code>Floats32</code>) in place, and one writes a picture’s bytes. The types they share are a preamble, of which the page hands each module only the ones it names.</p>
+<p>The pictures are from the draw-parts job (<code>node/draw-parts.mjs</code>, run {E(DP.get("run", ""))}, Gnome world {E(DP.get("version", ""))}): headless Chrome on a GitHub runner, 800 by 450, the world fresh and 8,000 steps of the speed run into it, the page’s clock held at one moment. What the first level lacks the script placed: a tunnel two rows under the land (the level is mostly not for digging, and the run dug a dozen tiles), a shower and leaves, coins, a rainbow cloud and beams, dirt and fire, a boulder set wobbling.</p>
+<div class="wrap"><table class="nums"><thead><tr><th>call</th><th class="l">what the page does</th><th class="l">its numbers</th></tr></thead><tbody>{calls_vocab}</tbody></table></div>
+<details class="more"><summary>the preamble of types, {pre_t.count(chr(10)) + 1} lines</summary><pre class="code" data-lang="hazel">{E(pre_t.rstrip())}</pre></details>
+{"".join(draw_secs)}"""
+
 TITLE = "Gnome World’s Hazel, a Tour"
 DESC = (f"Gnome world’s speed run played beside its own Hazel: as each kind of thing happens on the screen for the first time, the code "
         f"behind it, lit, with what it does. {len(STOPS)} stops in {NF(R['steps'])} steps, from the world’s plan to a boulder’s fall: the gnome’s step, "
         f"the wind, the birds, the way, a dig, swimming, a thing found, roots, a jump, a villager’s words, a beaver’s tree, a climb, a frog, a gem. "
-        f"Each recorded on a GitHub runner as the tour showed it, the code beside the world, with the definition in full and how often the page called Hazel by then.")
+        f"Each recorded on a GitHub runner as the tour showed it, the code beside the world, with the definition in full and how often the page called Hazel by then. "
+        f"Then the drawing in Hazel: the sixteen parts of the drawing ported from JavaScript, each its code and the picture it draws, alone and in the whole frame.")
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 076 · Gnome world, a tour · 2026-11-30, revised {updated} MST · after report 075</p>
 <h1>{TITLE}</h1>
@@ -81,6 +151,7 @@ body = f'''<body><main>
 <li><a href="#tour">The tour</a>: what it shows, and how it was recorded.</li>
 <li><a href="#program">The program</a>: the modules, and how often the page calls each entry point.</li>
 {"".join(outline)}
+<li><a href="#drawing">The drawing in Hazel</a>: sixteen parts, each its code and the picture it draws, alone and in the frame.<ol class="outline">{"".join(draw_outline)}</ol></li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
 
@@ -96,17 +167,23 @@ body = f'''<body><main>
 
 {"".join(secs)}
 
-<h2 id="method">{len(STOPS) + 3}. How this was made</h2>
+{DRAW}
+
+<h2 id="method">{len(STOPS) + 4}. How this was made</h2>
 <ul>
 <li><b>The game</b>: hazeljs-examples main {R["commit"]}, Gnome world {E(R["page"]["version"])}: the tour in <code>world/app.js</code> (<code>TOUR_STOPS</code>, <code>tourWatch</code>, <code>tourCode</code>), the rules in <code>world/rules/*.hz</code>, compiled ahead of time (<code>rules-aot.json</code>).</li>
 <li><b>The recording</b>: the world-tour job’s run {R["run"]} on a GitHub runner, headless Chrome, a window 1280 by 813; seed {R["page"]["seed"]}; {NF(R["steps"])} steps. Each picture is the page at the stop, after 1.5 s for the code to scroll; the counts are each entry point’s calls since the run began.</li>
 <li><b>The data</b>: <code>data/world-tour.json</code>, the job’s <code>result.json</code>: each stop’s moment and counts, and the rules’ text this report shows.</li>
+<li><b>The drawing</b> (section {len(STOPS) + 3}): <code>data/draw/*.hz</code> and <code>data/draw/replayCalls.js</code>, the modules and the page’s replay as on hazeljs-examples {E(DP.get("commit", ""))}; <code>data/draw-parts.json</code>, the draw-parts job’s <code>result.json</code> (run {E(DP.get("run", ""))}): each part’s view; the pictures from its artifact, as WebP.</li>
 </ul>
 </main></body>'''
 EXTRA = """
   figure.shot img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; display: block; }
   details.more { margin: -6px 0 12px; } details.more summary { cursor: pointer; color: var(--muted); font-size: 0.92em; }
   table.nums td.l, table.nums th.l { text-align: left; }
+  figure.pair .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  figure.pair img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; display: block; }
+  @media (max-width: 640px) { figure.pair .two { grid-template-columns: 1fr; } }
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(DESC)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
@@ -123,5 +200,5 @@ def thumb(mode):
             f'<path d="M222 132 l6 -16 l6 16z" fill="#b91c1c"/></svg>\n')
 for name, mode in [("thumb-light.svg", "light"), ("thumb-dark.svg", "dark"), ("thumb.svg", "light")]: open(os.path.join(HERE, "img", name), "w").write(thumb(mode))
 json.dump({"title": TITLE, "blurb": DESC, "builds": {"game": f"hazeljs-examples main {R['commit']}, Gnome world {R['page']['version']}", "run": f"world-tour.yml run {R['run']}"},
-           "files": ["data/world-tour.json", "gen076.py", "img/stop-*.webp"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+           "files": ["data/world-tour.json", "data/draw-parts.json", "data/draw/*.hz", "gen076.py", "img/stop-*.webp", "img/draw-*.webp"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 076/index.html;", updated, len(STOPS), "stops")
