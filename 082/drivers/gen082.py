@@ -85,7 +85,10 @@ OUT = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=
 {code(SPREAD, "hazel")}
 <h2 id="plan">7. The plan</h2>
 <p><b>Each builtin lands on trial/908-call (BuiltinsAct.re: its type and the interpreter's meaning; HazelJit.re: its jit code), is pushed, built and served at build.hazel.org, and then used by a port in Gnome world held to its JavaScript by a node check, as every port so far.</b> The order: try_act and construct first (the canvas host: drawing to 100%), then defined and obj_with (the update's drivers), then numbers and strings. Tickets 924 to 931 on the dashboard track them.</p>
-<p class="note">WIP: written while the first builtins are built; revised as they land.</p>
+<h2 id="status">8. Status: built and tried</h2>
+<p><b>All nine builtins are on trial/908-call (BuiltinsAct.re and HazelJit.re), built and served at build.hazel.org/trial/908-call/hazel-lib.js, and each answered as designed in a first trial in Node.</b> try_act caught the page's thrown error and answered its fallback (7), and let a good answer through (2); host and construct made a real Map (set and got back 3) and an Array; defined told a field present, missing and null apart (true, false, false); field_or read 4 and the default 9; obj_with made a new object with the fields over the old ones; js_string, js_number and to_fixed gave JavaScript's own "12.5", "40", 31 (from "0x1f") and "3.14".</p>
+<p><b>One thing found in call, not in the new builtins: a host's array handed to call as its one argument is spread as the arguments</b> (call's convention for a tuple), so <code>call(d, "keep", arr)</code> hands keep the array's first item. Passing it inside a record, or a call that takes it as a field, avoids it; a one-value tuple would be the language's fix.</p>
+<p><b>Next:</b> the page loads build.hazel.org/hazeljs (the hazeljs branch, #2857); the builtins reach Gnome world once trial/908-call is merged there. Then the canvas host (newCanvas, purgePictures, lineCtx) moves first, each held to its JavaScript by a node check.</p>
 </main></body></html>"""
 open(os.path.join(ROOT, "082", "index.html"), "w").write(OUT)
 open(os.path.join(ROOT, "082", "img", "thumb.svg"), "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 300">{fig()[fig().index(">") + 1:-6]}</svg>')
