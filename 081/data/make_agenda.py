@@ -7,7 +7,7 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-02 11:00 MST"
+UPDATED = "2026-12-02 10:14 MST"
 AS_OF = "2026-12-02 09:05 MST (git, gh, npm and Gnome world 0.0.312 read then)"
 C = lambda k: f'<a href="#challenges"><b>{k}</b></a>'   # a challenge in the common list
 
