@@ -7,7 +7,7 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-02 09:40 MST"
+UPDATED = "2026-12-02 11:00 MST"
 AS_OF = "2026-12-02 09:05 MST (git, gh, npm and Gnome world 0.0.312 read then)"
 C = lambda k: f'<a href="#challenges"><b>{k}</b></a>'   # a challenge in the common list
 
@@ -58,17 +58,17 @@ npm = {
 
 dev_bugs = {
     "id": "dev-bugs", "title": "Bugs found in dev, and core Hazel's limits for the 100% campaign", "asked": "Matthew (his list: bugs in dev, limits of core Hazel)", "ticket": None,
-    "status": "one filed (#2874), one fixed by PR (#2870), five worth filing",
+    "status": "three filed (#2874, #2929, #2930), one fixed by PR (#2870), two not reproduced in a small form",
     "tone": "warn", "as_of": AS_OF,
     "body": (
         "<p><b>Found in dev's code (statics, interpreter, printer), each met porting the games:</b></p><ul>"
         "<li><b>Stack depth (#2874, filed 12-01):</b> analyzeProgram and jitProgram recurse once per top-level let and once per preamble type; past about 85–100 lets, or about 100 type aliases, a browser's stack overflows.</li>"
         "<li><b>LabeledTuple quadratic</b> (labels built by appending): a build 9% faster when linear; <b>PR #2870 to dev, CI green</b>.</li>"
-        "<li><b>Float literals don't round-trip:</b> the printer writes six significant digits, so <code>3.141592653589793</code> prints back as <code>3.141593</code>; the fast parser rejects the module and the slow parse can fail. Not filed.</li>"
-        "<li><b>The interpreter's float_mod is inexact</b> (<code>fst(modf(m /. n)) *. n</code>: float_mod(7., 3.) = 1.0000000000000004); the jit's is JS's exact <code>%</code>. Not filed.</li>"
-        "<li><b>A parse error can hang a build</b> (a parameter named <code>fix</code>: five minutes, no error), and <b>a case inside an if inside a list of actions</b> compiles for minutes. Not filed.</li>"
+        "<li><b>Float literals don't round-trip:</b> the printer writes six significant digits, so <code>3.141592653589793</code> prints back as <code>3.141593</code>; the fast parser rejects the module and the slow parse can fail. <b>Filed 12-02 as #2929</b> (the cause: <code>Atom.to_literal</code> prints with <code>%f</code>, six decimal places).</li>"
+        "<li><b>The interpreter's float_mod is inexact</b> (<code>fst(modf(m /. n)) *. n</code>: float_mod(7., 3.) = 1.0000000000000004); the jit's is JS's exact <code>%</code>. <b>Filed 12-02 as #2930</b> (<code>Float.rem</code> would match JS).</li>"
+        "<li><b>A parse error can hang a build</b> (a parameter named <code>fix</code>: five minutes, no error), and <b>a case inside an if inside a list of actions</b> compiles for minutes. <b>Not filed:</b> neither reproduced in a small module on 12-02 (a parameter named <code>fix</code> is read as Hazel's <code>fix</code> and the program is refused at once, with its reason; the nested case compiled in 157 ms); both came from big modules, to be cut down on a GitHub runner, not the laptop.</li>"
         "</ul><p>The language's limits for 100% are the challenges still remaining (section 2, the common list).</p>"),
-    "meeting": "Which of the four unfiled ones become issues, and does any go into dev's statics rather than stay a workaround?",
+    "meeting": "Filed on Matthew's word after the meeting: #2929 and #2930. Does either go into dev before the jit lands?",
 }
 
 # ---------------------------------------------------------------- 2. the bars
