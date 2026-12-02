@@ -17,8 +17,8 @@ app = open(os.path.join(REPO, "world/app.js")).read()
 version = json.load(open(os.path.join(REPO, "version.json")))["number"]
 
 # ---- the Hazel files, and world/app.js's size
-code = {"commit": git("rev-parse", "--short=7", "HEAD"), "version": version, "rules": [], "draw": [], "step": [], "page": []}
-for kind in ["rules", "draw", "step", "page"]:   # (0.0.209 on: the update in world/step, the page in world/page)
+code = {"commit": git("rev-parse", "--short=7", "HEAD"), "version": version, "rules": [], "draw": [], "step": [], "page": [], "make": []}
+for kind in ["rules", "draw", "step", "page", "make"]:   # (2026-12-01: world/make, the making)   # (0.0.209 on: the update in world/step, the page in world/page)
     d = os.path.join(REPO, "world", kind)
     for f in sorted(os.listdir(d)):
         if f.endswith(".hz"):
@@ -123,7 +123,11 @@ COMPONENTS = [
   ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"), ("the caverns’ bats and fish", ["step/Caves.hz"], r"^cavesStepJS$"), ("the beavers’ step (in the rules’ program)", ["rules/Beavers.hz"], r"^(beaversStepJS|fellView|treePieces)$"),
   ("the world’s drift: trees growing, smoke, sparks, leaves, the camera (0.0.250 to 0.0.254)", ["step/Drift.hz"], r"^(camStepJS|leavesStepJS)$"),
   ("coins, rainbow clouds, the vortex, hearts taken (0.0.251 to 0.0.255)", ["step/Takes.hz"], r"^(coinsStepJS|rainbowsStepJS|vortexStepJS|heartsBackJS)$"),
+  ("a fallen tree’s limbs and pieces (0.0.276)", ["step/Fall.hz", "step/fall-preamble.hz"], r"^fallenOf$"),
   ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
+ ("Making the world in Hazel (0.0.260 on)", [
+  ("the world as made: land, places under it, rivers, stones, gems, boulders, slopes, caverns, water, villages, the wild, where the trees can be climbed", ["make/Ground.hz", "make/Caverns.hz", "make/Village.hz", "make/Finish.hz", "make/Plants.hz", "make/Wild.hz", "make/Crowns.hz"], r"^(growLimbs|buildTreeMask|treeGraph|makeSquirrels|vortexOf|makeWild|wildPerches|makeVillagers|plantRiver|makeBunnies|superSpotJS|finderJS|dryJS|gemCountJS|villageCarveJS|greatFixJS|handCarveJS|podJS|handCarve|handAcross|landJS|stonesJS|wetJS|underJS|blobJS|riversJS|slopeBanks|riverName|gemsJS|bouldersJS|shapeSurfaceJS|diggable|cavernsJS|pondsJS|caveBusy)$"),
+  ("the making’s types", ["make/preamble.hz"], None)]),
  ("The drawing: the land", [
   ("the sky, its clouds and the lightning’s flash", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList|cloudArt|skyFlashJS|skyFlash)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
   ("the open water", ["draw/OpenWater.hz"], r"^waterLayerJS$"), ("the walls", ["draw/Walls.hz"], r"^wallsLayerJS$"), ("the tunnels", ["draw/Tunnels.hz"], r"^tunnelsLayerJS$"),
