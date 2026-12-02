@@ -124,6 +124,7 @@ COMPONENTS = [
   ("the world’s drift: trees growing, smoke, sparks, leaves, the camera (0.0.250 to 0.0.254)", ["step/Drift.hz"], r"^(camStepJS|leavesStepJS)$"),
   ("coins, rainbow clouds, the vortex, hearts taken (0.0.251 to 0.0.255)", ["step/Takes.hz"], r"^(coinsStepJS|rainbowsStepJS|vortexStepJS|heartsBackJS)$"),
   ("a fallen tree’s limbs and pieces (0.0.276)", ["step/Fall.hz", "step/fall-preamble.hz"], r"^fallenOf$"),
+  ("the frogs’ and wild bunnies’ minds, writing them in place (0.0.278, 0.0.279)", ["step/Frogs.hz", "step/frog-preamble.hz", "step/Bunnies.hz", "step/bunny-preamble.hz"], r"^(frogStep|frogsStep|bunnyStep)$"),
   ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
  ("Making the world in Hazel (0.0.260 on)", [
   ("the world as made: land, places under it, rivers, stones, gems, boulders, slopes, caverns, water, villages, the wild, where the trees can be climbed", ["make/Ground.hz", "make/Caverns.hz", "make/Village.hz", "make/Finish.hz", "make/Plants.hz", "make/Wild.hz", "make/Crowns.hz"], r"^(growLimbs|buildTreeMask|treeGraph|makeSquirrels|vortexOf|makeWild|wildPerches|makeVillagers|plantRiver|makeBunnies|superSpotJS|finderJS|dryJS|gemCountJS|villageCarveJS|greatFixJS|handCarveJS|podJS|handCarve|handAcross|landJS|stonesJS|wetJS|underJS|blobJS|riversJS|slopeBanks|riverName|gemsJS|bouldersJS|shapeSurfaceJS|diggable|cavernsJS|pondsJS|caveBusy)$"),
