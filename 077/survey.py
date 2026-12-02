@@ -39,13 +39,17 @@ rows = []
 for k, (i, n) in enumerate(items):
     j = items[k + 1][0] if k + 1 < len(items) else len(lines)
     rows.append((sum(len(x) + 1 for x in lines[i:j]), n, i + 1))
+# (2026-12-01, at 0.0.255) every name node/hazel-share.mjs gives a Hazel counterpart is ported too (the HUD's components and this
+# survey kept in step): its C table's regular expressions, read from the repository
+_hs = open(os.path.join(REPO, "node/hazel-share.mjs")).read(); _hs = _hs[_hs.index("const C = ["):_hs.index("];", _hs.index("const C = ["))]
+SHARED = "|".join("(?:" + x + ")" for x in re.findall(r", (/\^[^/]*\$/)\]", _hs) for x in [x[1:-1]])
 R=[
  ("page", "the page: HUD, map, menus and the ⚙️ panel, input, the tour, sound, loading", r"(^drawMode$|^touch|^hud|^minimap|map2|[Pp]ad|^typing|^tour|^song|^music|^sound|^status|^drawStatus|^building|^loadLib|^say|^menu|[Dd]ialog|^ride[A-Z]|Pop$|^fit$|^text$|^load$|^frameBody|^drawTalk|^talk|^hush|^speak|^voice|^key|^button|^show|^hide|^banner|^toast|^help|^zine|^volume|^levelOf|^heroPicker|^codeView|^fsAnchor|^buildRulesNow$|^useAotRules$|^restartNow$|^readNote|^loadText|^cellWords|^buildHeads|Note$)"),
  ("twins", "the rules’ JavaScript twins (the ⚡ choice, and the checks that hold them equal)", r"(JS$|Same$|Ref$|^bouldersStep$)"),   # (0.0.210: bouldersStep is now the JavaScript choice beside step/Boulders.hz)
  ("checks", "saving, restoring, bug reports, the test bot and timing", r"(^restore|[Ss]ave|^digest|^timeSpeedRun|^bot|^snapshot|^bugReport|^noteError|^plain$|^shapeOf|^keep|^kept|^resume|^tmark|^pmark|^TP|^perf)"),
  ("glue", "the page’s side of calling Hazel: building each module, calling it, replaying its buffer, choosing the way", r"(Build$|Call$|^replayCalls$|^preambleFor$|^drawPorts|^rgba?Text$|^hzBox$|Layer$)"),
- ("ported", "drawing ported to Hazel: the JavaScript baseline kept as the other choice, and the glue", r"(LayerJS$|^replayCalls$|^preambleFor$|Build$|Call$|Layer$|^drawPorts|^rgba?Text|^drawRiverUnder$|^drawRiverOver$|^lotus$|^drawCoins$|^drawRainbows$|^drawFlowers$|^drawShroom$|^drawPile$|^drawTreeLadders$|^paintHouse$|^paintSmallHouse$|^roofPath$|^houseGeom$|^leafyTree$|^leafyFrame$|^pineTree$|^weepingWillow$|^taper3$|^tallCrown$|^paintTall$|^taper$|^poly$|^plantsRivers$|^darkImg$|^skyPaint|^(drawVillager|drawVillagerProfile|drawBusy|drawRabbit|drawBunnies|drawClover|drawRider|birdBody|drawBird|skyBirds|drawFrog|drawBug|drawWild|squirrelBody|drawSquirrels|drawBeaver|drawBat|drawCaveFish|drawCaves|caveShrooms|stalactite|stalagmite|carpetTop|drawCarpet|drawJelly|gnome|gnomeProfile|gnomeLook|catTail)$)"),
- ("drawing", "drawing still in JavaScript: creatures, kept pictures (trees, houses, sprites), items, the frame", r"(?!.*Step$)(^draw|^paint|Body$|Sprite$|^gnome|Profile$|Tree$|^pineTree|^weepingWillow|^tex$|Art$|^cloud|^carpet|^line|^rootChunk|^dropCanvas|^newCanvas|^stone|^edges|Crown|Box$|^sway|^pick$|^catTail|^catHead|^gemCompass|^skyFlash|^lend|^mixHex|^hexRGB|^groundCol|^backCol|^sprite|^leafy|^roofPath|^stalactite|^stalagmite|^caveShrooms|^purgePictures|^skyBirds|^treeGraph|^shapeSurface|^rootSet)"),
+ ("ported", "drawing ported to Hazel: the JavaScript baseline kept as the other choice, and the glue", r"(" + SHARED + "|^(drawThing|drawRoom|gemCompass|catHeadGem|drawPebbles|skyFlash|hzPaint|treesPaint|housePaint|jitPart|jitRecord|drawLimbs|treeSprite)$|LayerJS$|^replayCalls$|^preambleFor$|Build$|Call$|Layer$|^drawPorts|^rgba?Text|^drawRiverUnder$|^drawRiverOver$|^lotus$|^drawCoins$|^drawRainbows$|^drawFlowers$|^drawShroom$|^drawPile$|^drawTreeLadders$|^paintHouse$|^paintSmallHouse$|^roofPath$|^houseGeom$|^leafyTree$|^leafyFrame$|^pineTree$|^weepingWillow$|^taper3$|^tallCrown$|^paintTall$|^taper$|^poly$|^plantsRivers$|^darkImg$|^skyPaint|^(drawVillager|drawVillagerProfile|drawBusy|drawRabbit|drawBunnies|drawClover|drawRider|birdBody|drawBird|skyBirds|drawFrog|drawBug|drawWild|squirrelBody|drawSquirrels|drawBeaver|drawBat|drawCaveFish|drawCaves|caveShrooms|stalactite|stalagmite|carpetTop|drawCarpet|drawJelly|gnome|gnomeProfile|gnomeLook|catTail)$)"),
+ ("drawing", "drawing still in JavaScript: creatures, kept pictures (trees, houses, sprites), items, the frame", r"(?!.*Step$|greatTree$)(^draw|^paint|Body$|Sprite$|^gnome|Profile$|Tree$|^pineTree|^weepingWillow|^tex$|Art$|^cloud|^carpet|^line|^rootChunk|^dropCanvas|^newCanvas|^stone|^edges|Crown|Box$|^sway|^pick$|^catTail|^catHead|^gemCompass|^skyFlash|^lend|^mixHex|^hexRGB|^groundCol|^backCol|^sprite|^leafy|^roofPath|^stalactite|^stalagmite|^caveShrooms|^purgePictures|^skyBirds|^treeGraph|^shapeSurface|^rootSet)"),
  ("making", "making the world (once a world)", r"(^build$|^handMade|^village|^make|^plan|^plant|^grow|^carve|^place|^byKind|^furnish|^ensureRoots|^setLevel|^riverAt|^natural|^slopeBanks|^buildTreeMask|^dryLand|^lodgeBeavers|^vortexOf)"),
  ("update", "the game’s update each step (the gnome, creatures, water, wind, digging): the JavaScript around the Hazel rules", r"(^tick$|Step$|^hurt|^travel|^dig|^move|^fall|^jump|^climb|^swim|^pickup|^take|^gem|^wind|^water|^wild|^frog|^bird|^bunn|^beaver|^squirrel|^villager|^folk|^boulder|^jelly|^ride$|^land|^camStep|^houseSmoke|^pebbles|^stepFlight|^nextRide|^fallen)"),
 ]
@@ -117,21 +121,24 @@ COMPONENTS = [
   ("the rules’ types", ["rules/preamble.hz"], None)]),
  ("The update in Hazel (0.0.209 on)", [
   ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"), ("the caverns’ bats and fish", ["step/Caves.hz"], r"^cavesStepJS$"), ("the beavers’ step (in the rules’ program)", ["rules/Beavers.hz"], r"^(beaversStepJS|fellView|treePieces)$"),
+  ("the world’s drift: trees growing, smoke, sparks, leaves, the camera (0.0.250 to 0.0.254)", ["step/Drift.hz"], r"^(camStepJS|leavesStepJS)$"),
+  ("coins, rainbow clouds, the vortex, hearts taken (0.0.251 to 0.0.255)", ["step/Takes.hz"], r"^(coinsStepJS|rainbowsStepJS|vortexStepJS|heartsBackJS)$"),
   ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
  ("The drawing: the land", [
-  ("the sky", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
+  ("the sky, its clouds and the lightning’s flash", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList|cloudArt|skyFlashJS|skyFlash)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
   ("the open water", ["draw/OpenWater.hz"], r"^waterLayerJS$"), ("the walls", ["draw/Walls.hz"], r"^wallsLayerJS$"), ("the tunnels", ["draw/Tunnels.hz"], r"^tunnelsLayerJS$"),
   ("the land’s top", ["draw/Surface.hz"], r"^surfaceLayerJS$"), ("the dark", ["draw/Dark.hz"], r"^(darkLayerJS|darkImg)$")]),
  ("The drawing: things in the world", [
   ("the rooms", ["draw/Rooms.hz"], r"^roomsLayerJS$"), ("ladders, platforms, bridges", ["draw/Fixtures.hz"], r"^(fixturesLayerJS|drawTreeLadders)$"),
-  ("lodges and dams", ["draw/Lodges.hz"], r"^lodgesLayerJS$"), ("the village’s works", ["draw/Works.hz"], r"^worksLayerJS$"),
+  ("lodges and dams", ["draw/Lodges.hz"], r"^(lodgesLayerJS|drawLodge)$"), ("the village’s works", ["draw/Works.hz"], r"^worksLayerJS$"),
   ("the rivers’ plants and lilies", ["draw/Plants.hz"], r"^(plantsLayerJS|liliesLayerJS|drawRiverUnder|drawRiverOver|lotus|taper|plantsRivers)$"),
   ("the flowers", ["draw/Flowers.hz"], r"^(flowersLayerJS|drawFlowers)$"), ("mushrooms and piles", ["draw/Props.hz"], r"^(shroomsLayerJS|pilesLayerJS|drawShroom|drawPile)$"),
-  ("the houses’ pictures (0.0.230)", ["draw/Houses.hz"], r"^(paintHouse|paintSmallHouse|roofPath|houseGeom)$"),
-  ("the trees’ and bushes’ pictures (0.0.233 to 0.0.235)", ["draw/Trees.hz", "draw/PinesWillows.hz"], r"^(bushSpriteJS|leafyTree|leafyFrame|pineTree|weepingWillow|taper3|tallCrown|paintTall)$")]),
+  ("the houses’ pictures and fronts (0.0.230, 0.0.244)", ["draw/Houses.hz"], r"^(paintHouse|paintSmallHouse|roofPath|houseGeom|houseFrontJS)$"),
+  ("the trees’ and bushes’ pictures, great and fallen trees, prop roots (0.0.233 to 0.0.242)", ["draw/Trees.hz", "draw/PinesWillows.hz"], r"^(bushSpriteJS|leafyTree|leafyFrame|pineTree|weepingWillow|taper3|tallCrown|paintTall|greatSprite|paintFallen|paintPropRoots|drawLimbs|treeSprite)$"),
+  ("the rooms’ and houses’ things, the rooms (0.0.238, 0.0.243)", ["draw/Things.hz"], r"^(drawThingJS|drawRoomJS|drawThing|drawRoom)$")]),
  ("The drawing: weather and magic", [
-  ("rain and falling leaves", ["draw/Weather.hz"], r"^(rainLayerJS|leavesLayerJS)$"), ("boulders, hearts, bits", ["draw/Bits.hz"], r"^(bouldersLayerJS|bitsLayerJS)$"),
-  ("coins and rainbows", ["draw/Magic.hz"], r"^(drawCoins|drawRainbows)$")]),
+  ("rain and falling leaves", ["draw/Weather.hz"], r"^(rainLayerJS|leavesLayerJS)$"), ("boulders, hearts, bits, confetti, pebbles, stones, edges", ["draw/Bits.hz"], r"^(bouldersLayerJS|bitsLayerJS|confettiJS|drawPebblesJS|drawPebbles|stoneTile|edges)$"),
+  ("coins, rainbows, the compass, the cat head (0.0.246)", ["draw/Magic.hz"], r"^(drawCoins|drawRainbows|gemCompassJS|catHeadGemJS|gemCompass|catHeadGem)$")]),
  ("The drawing: the creatures", [
   ("the caverns, bats, fish", ["draw/Caves.hz"], r"^(cavesLayerJS|drawCaves|drawBat|drawCaveFish|caveShrooms|stalactite|stalagmite)$"),
   ("frogs and bugs", ["draw/Wild.hz"], r"^(wildLayerJS|drawWild|drawFrog|drawBug)$"), ("the birds", ["draw/Birds.hz"], r"^(birdsLayerJS|skyBirdsLayerJS|birdBody|drawBird|skyBirds)$"),
@@ -144,7 +151,7 @@ COMPONENTS = [
  ("The drawing not yet ported", [
   ("the houses around them (placing, the party, lamps)", [], r"^(drawHouse|drawHouseFront|drawParty)$"),
   ("trees, bushes, roots", [], r"(Tree$|Sprite$|sprite$|Crown$|^weepingWillow|^leafy|^sway|^drawSwaying|^drawLimbs|^rootChunk|^drawRootChunks|^rootSet|^paintPropRoots|^drawPropRoots|^treeGraph|^underTree|^paintTall|^tallCrown|^paintFallen|^drawFallen|Box$)"),
-  ("the items", [], r"^(drawThing|gemCompass|catHeadGem|catHeadFound|pick)$"),
+  ("the items", [], r"^(catHeadFound|pick)$"),
   ("the frame’s own code", [], r"^draw$"), ("the rest of the drawing", [], "*drawing")]),
  ("Only JavaScript, around the game", [
   ("the update around the rules", [], "*update"), ("making the world", [], "*making"), ("the page: HUD, menus, input, tour, sound", [], "*page"),
