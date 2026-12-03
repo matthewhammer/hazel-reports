@@ -69,6 +69,20 @@ let w1 : (Floats32, Ints32, Float) -> Act(()) = fun (buf, at, a) -> let n <- at[
 let _ <- each(0, int_of_float(n), fun j -> (let it <- call(its, "at", float_of_int(j)) in ...)) in
 # strings: ++, and JavaScript's String, toFixed and Number
 "🕳️ " ++ js_string(depth) ++ " m down"        to_fixed(fps, 0) ++ " fps"        js_number("0x" ++ string_sub(col, 1, 2))"""
+VALUES = """# data/preamble.hz: a JavaScript value, in Hazel
+type Js = + Str(String) + Num(Float) + Flag(Bool) + Nil + List([Js]) + Rec([(String, Js)]) in
+# data/Tables.hz (written by node/data-tables.mjs): a table as it is in world/app.js
+let tCarpet = Rec([("fast", Num(233.)), ("up", Num(150.))]);
+let tRides = Rec([("clover", List([Str("🐇"), Str("Clover"), Str("◀")])), ("carpet", List([Str("🧞"), Str("the magic carpet"), Str("▶")])), ...]);
+# a value made on the host: a list's elements set by index (a push would spread a list element), an object's fields in order
+let toJs : Js -> Act(Obj(DtOpq)) = fun v ->
+  let pushAll : (Obj(DtOpq), [Js], Float) -> Act(()) = fun (a, xs, i) -> case xs | [] => pure(()) | x :: more =>
+    (let w <- toJs(x) in let r <- host("Reflect") in let _ <- call(r, "set", (a, i, w)) in pushAll(a, more, (use Float in i + 1))) end in
+  case v
+  | Str(s) => (let g <- host("String") in call(g, "call", ((), s)))
+  | List(xs) => (let ac <- host("Array") in let a <- construct(ac, ()) in let _ <- pushAll(a, xs, 0.) in pure(a))
+  ...
+  end"""
 PROG = """// a program: a preamble of types, modules of definitions, and a tail naming what the page gets
 const J = Hazel.jitProgram({ preamble: preambleFor(pre, mod), modules: [{ name: "HudText", text: mod }],
   tail: "(cellWords = HudText.cellWords, hudWords = HudText.hudWords, statusWords = HudText.statusWords)" });
@@ -91,11 +105,11 @@ fresh = $R.fn(() => { /* fuel */ return () => { const ob = $R.run(($R.b["host"])
 TRAPS = [("A field the page has not set reads as true.", "undefined crosses into Hazel as (), a JavaScript [], and Boolean([]) is true; Number(()) is 0, not NaN. Ask defined(o, k) first, read with field_or, and have a table's functions answer null, never undefined. HudPerf.hz's first has() would have opened the 🌰 bubble unasked; its check caught it (0.0.383)."),
          ("A null handed back to the page arrives as [].", "An exported function that answers JSON.parse(\"null\") gives the page an empty list; a null set into a field with Reflect.set stays null. Answer \"none\" through the table's out field (PFT.out, HWO), not a return."),
          ("A method that answers with a big object can make the whole action do nothing.", "Map.set returns the map, TypedArray.fill the array, Set.add the set, Object.assign its target: the answer's crossing failed silently (12-02). Call methods that answer undefined or a plain value; set fields one by one."),
-         ("An array argument to construct is spread.", "construct(host(\"Set\"), a) is new Set(a[0], a[1], …): a set of a string's characters. Pass a tuple, or fill the object after."),
+         ("An array as the one argument of call or construct is spread.", "construct(host(\"Set\"), a) is new Set(a[0], a[1], …), a set of a string's characters; call(t, \"push\", x) with x a list pushes x's elements, so a list of lists comes out flat (data/Tables.hz's first version). Set an element by its index with Reflect, or pass a tuple."),
          ("A capitalized name is a constructor.", "let A <- host(\"Array\") fails with \"Constructor is not defined\"."),
          ("Top-level definitions cannot call each other in a circle.", "A definition sees only those above it. A local `let f : T = fun … -> … f(…) … in` may call itself, and the one around it."),
          ("A float literal past six digits breaks the module.", "Hazel prints 3.141592653589793 back as 3.141593, so the fast parser refuses the module; hand such a constant in from the page, or write an integer literal under use Float."),
-         ("A comment inside a definition breaks parsing; a parse error can hang the build.", "Comments (# … #) go between definitions. A module the fast parser refuses falls to the slow one, which can run for minutes: build with a time limit."),
+         ("A comment inside a definition breaks parsing; a parse error can hang the build, or say nothing useful.", "Comments (# … #) go between definitions. A module the fast parser refuses falls to the slow one, which can run for minutes (build with a time limit) or fail with (Invalid_argument \"List.nth_exn 0 called on list of length 0\"), which meant a missing parenthesis in data/Tables.hz: count them first."),
          ("The browser's stack bounds a program.", "About 984 KB in Chrome. Keep a module under about 45 top-level definitions and a definition under about 15 nested lets; measure with node --stack-size=984 on the page's own program (preambleFor trims its preamble); split into programs (the HUD has five)."),
          ("No regular expressions.", "String work is ++, string_sub, string_length, string_split, js_string, to_fixed; a regex stays a one-line page helper in the table.")]
 CHECKS = [("node/hudtext-check.mjs", "the cell's words, the status line's, the line under the game", "3,000 gnomes; 4,000 states; 3,000 states", "every line the same"),
@@ -117,6 +131,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 <li><a href="#objects">Host objects and calls</a>: <code>Obj</code>, <code>host</code>, <code>call</code>, <code>construct</code>, fields, <code>obj</code>.</li>
 <li><a href="#callbacks">Callbacks, and installing them</a>: a Hazel function the page calls.</li>
 <li><a href="#data">Numbers, strings, loops and arrays</a>: JavaScript's own arithmetic, typed arrays, <code>each</code>.</li>
+<li><a href="#values">Data as Hazel values</a>: the game's constant tables as one part.</li>
 <li><a href="#program">A program and the page</a>: the tail, the holder, the dispatcher, the table and the twin.</li>
 <li><a href="#jit">What hazel-jit makes of it</a>: Hazel beside the JavaScript it compiles to.</li>
 <li><a href="#traps">Traps</a>: ten that have cost a release or a morning.</li>
@@ -148,6 +163,10 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 <p><b>Under <code>use Float in</code>, arithmetic is JavaScript's own: plain operators, integer literals, <code>floor</code>, <code>float_max</code>; typed arrays (<code>Ints32</code>, <code>Floats32</code>, <code>Bytes</code>) are read with <code>t[k]</code> and set with <code>t[k] := v</code>; <code>each(from, to, f)</code> is a for loop.</b> Matthew's rule since 2026-12-01: code meant to JIT to native JavaScript writes <code>Float</code>, not <code>Int</code> (whose checked arithmetic costs). A page's array crosses into a Hazel list with no copy; a list Hazel makes is not a JavaScript array, so when the page needs one, Hazel makes a host array and pushes onto it.</p>
 {code(DATA, "hazel")}
 
+<h2 id="values">Data as Hazel values</h2>
+<p><b>A table the page never changes can be written as a Hazel value and handed to the page as a JavaScript one: Gnome world's 28 constant tables (the items, the birds, the bubble's parts) are one data part, data/Tables.hz (0.0.387).</b> A small sum type says what a JavaScript value is; node/data-tables.mjs writes each table from the page's literal; the part's one function builds each value with host calls and fills the page's table again, field by field, so every reference the page holds stays good. node/data-check.mjs fails when a table in the page changes and Tables.hz has not been written again.</p>
+{code(VALUES, "hazel")}
+
 <h2 id="program">6. A program and the page</h2>
 <p><b>A program is a preamble of types, modules of definitions, and a tail naming what the page gets; the page keeps each part in a holder, calls it through a dispatcher with a table of what it may touch, and keeps the JavaScript as the twin.</b> The answer comes back in a record the page owns (a value handed back is converted, and a null is not kept). Gnome world's HUD is five such programs, split so each builds within a browser's stack.</p>
 {code(PROG, "js")}
@@ -158,7 +177,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 {code(JIT2, "js")}
 
 <h2 id="traps">8. Traps</h2>
-<p><b>Ten traps, each of which has cost a release or a morning; the checks caught the first two before they shipped.</b></p>
+<p><b>Ten traps, each of which has cost a release or a morning; the checks caught the first two, and the spread lists, before they shipped.</b></p>
 <ol>{"".join(f"<li><b>{E(a)}</b> {E(b)}</li>" for a, b in TRAPS)}</ol>
 
 <h2 id="checks">9. The checks</h2>
@@ -179,7 +198,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 </ol>
 
 <h2 id="method">How this was put together</h2>
-<p>Written 2026-12-03 from the ports of that day (Gnome world 0.0.377 to 0.0.386: the HUD's five programs, the menu, the world's chance) and the modules they sit among, in hazeljs-examples. The compiled listing is draw/HudText.hz's from world/parts-aot.json (the parts job's, hazel-jit's build of that day), trimmed. The counts are of the modules' text; the shares are node/hazel-share.mjs's at 0.0.386. Work in progress: corrections welcome.</p>
+<p>Written 2026-12-03 from the ports of that day (Gnome world 0.0.377 to 0.0.387: the HUD's five programs, the menu, the world's chance, the constant tables) and the modules they sit among, in hazeljs-examples. The compiled listing is draw/HudText.hz's from world/parts-aot.json (the parts job's, hazel-jit's build of that day), trimmed. The counts are of the modules' text; the shares are node/hazel-share.mjs's at 0.0.386. Work in progress: corrections welcome.</p>
 <script type="application/json" id="report-data">{json.dumps({"what": "^report(83): porting JavaScript to Hazel for hazel-jit, a developer's guide (WIP)", "uses": [{"extension": a, "count": b} for a, b in USES], "share": SHARE, "checks": [dict(zip(["check", "what", "cases", "result"], r)) for r in CHECKS], "updated": updated}, ensure_ascii=False).replace("</", "<\\/")}</script>
 </main></body></html>
 """
