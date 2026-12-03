@@ -111,6 +111,7 @@ TRAPS = [("A field the page has not set reads as true.", "undefined crosses into
          ("A float literal past six digits breaks the module.", "Hazel prints 3.141592653589793 back as 3.141593, so the fast parser refuses the module; hand such a constant in from the page, or write an integer literal under use Float."),
          ("A comment inside a definition breaks parsing; a parse error can hang the build, or say nothing useful.", "Comments (# … #) go between definitions. A module the fast parser refuses falls to the slow one, which can run for minutes (build with a time limit) or fail with (Invalid_argument \"List.nth_exn 0 called on list of length 0\"), which meant a missing parenthesis in data/Tables.hz: count them first."),
          ("The browser's stack bounds a program.", "About 984 KB in Chrome. Keep a module under about 45 top-level definitions and a definition under about 15 nested lets; measure with node --stack-size=984 on the page's own program (preambleFor trims its preamble); split into programs (the HUD has five)."),
+         ("Strings have no escapes.", "\"a\\\"b\" isn't a valid token: HTML with double-quoted attributes takes its quote from the host, String.fromCharCode(34) (draw/HudAgenda.hz, 0.0.388); a CSS selector can drop its quotes ([data-a=pause])."),
          ("No regular expressions.", "String work is ++, string_sub, string_length, string_split, js_string, to_fixed; a regex stays a one-line page helper in the table.")]
 CHECKS = [("node/hudtext-check.mjs", "the cell's words, the status line's, the line under the game", "3,000 gnomes; 4,000 states; 3,000 states", "every line the same"),
           ("node/hudshare-check.mjs", "the 🌰 bubble", "400 made-up counts", "478,592 canvas calls the same"),
@@ -134,7 +135,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 <li><a href="#values">Data as Hazel values</a>: the game's constant tables as one part.</li>
 <li><a href="#program">A program and the page</a>: the tail, the holder, the dispatcher, the table and the twin.</li>
 <li><a href="#jit">What hazel-jit makes of it</a>: Hazel beside the JavaScript it compiles to.</li>
-<li><a href="#traps">Traps</a>: ten that have cost a release or a morning.</li>
+<li><a href="#traps">Traps</a>: eleven that have cost a release or a morning.</li>
 <li><a href="#checks">The checks</a>: the twin run beside the Hazel on made-up states.</li>
 <li><a href="#next">What next</a>, and <a href="#method">how this was put together</a>.</li>
 </ol></nav>
@@ -177,7 +178,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 {code(JIT2, "js")}
 
 <h2 id="traps">8. Traps</h2>
-<p><b>Ten traps, each of which has cost a release or a morning; the checks caught the first two, and the spread lists, before they shipped.</b></p>
+<p><b>Eleven traps, each of which has cost a release or a morning; the checks caught the first two, and the spread lists, before they shipped.</b></p>
 <ol>{"".join(f"<li><b>{E(a)}</b> {E(b)}</li>" for a, b in TRAPS)}</ol>
 
 <h2 id="checks">9. The checks</h2>
