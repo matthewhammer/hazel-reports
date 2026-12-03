@@ -119,57 +119,140 @@ CHECKS = [("node/hudtext-check.mjs", "the cell's words, the status line's, the l
           ("node/hudmain-check.mjs", "the HUD each frame and its small pieces", "3,000 frames", "47,392 calls and changes the same"),
           ("node/menus-check.mjs", "the ⚙️ menu", "3,000 steps, with a menu and without", "every change the same"),
           ("node/misc-check.mjs", "the world's chance, in Floats", "50,000 tiles and numbers", "every answer the same to the bit")]
+
+import re
+EXD = json.load(open(os.path.join(ROOT, "083", "data", "examples.json")))
+EXS = {e["form"]: e for e in EXD["examples"]}
+def tidy(js):
+    js = re.sub(r'if \(--\$R\.fuel < 0 \|\| \(\(\$R\.fuel & 16383\) === 0 && performance\.now\(\) > \$R\.deadline\)\) \$R\.out\(\);', "/* fuel */", js)
+    js = re.sub(r'\(Array\.isArray\((a\$\d+)\) \? .*?\$R\.nomatch\("fun"\); ', "/* the shape of the tuple, checked */ ", js)
+    out, stack, q, i, ind = [], [], None, 0, lambda: "  " * sum(1 for b in stack if b == "{")
+    while i < len(js):
+        c = js[i]
+        if not q and js.startswith("/*", i):
+            e = js.index("*/", i) + 2; out.append(js[i:e]); i = e; continue
+        if q:
+            out.append(c)
+            if c == "\\": out.append(js[i + 1]); i += 1
+            elif c == q: q = None
+        elif c in "\"'`": q = c; out.append(c)
+        elif c in "([":
+            stack.append(c); out.append(c)
+        elif c == "{":
+            nxt = js[i + 1:].lstrip()[:1]
+            if nxt == '"' or nxt == "}": stack.append("o"); out.append(c)
+            else:
+                stack.append("{"); out.append("{"); out.append("\n" + ind())
+                while i + 1 < len(js) and js[i + 1] == " ": i += 1
+        elif c in ")]":
+            if stack: stack.pop()
+            out.append(c)
+        elif c == "}":
+            b = stack.pop() if stack else "o"
+            if b == "{":
+                while out and out[-1].strip() == "": out.pop()
+                out.append("\n" + ind() + "}")
+                if stack and stack[-1] == "{" and js[i + 1:i + 2] == " " and js[i + 2:i + 3] not in ",;)":
+                    out.append("\n" + ind())
+                    while i + 1 < len(js) and js[i + 1] == " ": i += 1
+            else: out.append(c)
+        elif c == ";" and stack and stack[-1] == "{":
+            out.append(";\n" + ind())
+            while i + 1 < len(js) and js[i + 1] == " ": i += 1
+        else: out.append(c)
+        i += 1
+    return re.sub(r"\n\s*\n", "\n", "".join(out))
+F = [  # (section id, title, the form's example, its builtins, what it is)
+ ("act", "Actions: <code>Act(T)</code>, <code>let x &lt;- a in b</code>, <code>pure(v)</code>", "act", [],
+  "<b>Anything that touches the host (reads a field, calls a method, sets a slot) is an action of type <code>Act(T)</code>; <code>let x &lt;- a in b</code> runs <code>a</code>, names its answer <code>x</code> and goes on with <code>b</code>, and <code>pure(v)</code> answers <code>v</code> and does nothing else.</b> The bind is sugar, read by the library's fast parser; Gnome world's modules use it 11,250 times. hazel-jit writes an action as a JavaScript function of nothing (a thunk), and a run of binds as a run of assignments inside one: <code>$R.run</code> calls an action in place. Pure Hazel (arithmetic, strings, lists, cases) stays outside <code>Act</code> and is called plainly."),
+ ("float", "<code>use Float in e</code>: JavaScript's own arithmetic", "float", ["float_max", "float_min"],
+  "<b>Inside <code>use Float in</code>, <code>+ - * /</code> and the comparisons are Float's and an integer literal is a Float, and hazel-jit writes them as JavaScript's own operators, with no checks: <code>w / 900</code>.</b> Matthew's rule since 2026-12-01: code meant to JIT to native JavaScript writes <code>Float</code>, not <code>Int</code>, whose arithmetic is checked (see <a href=\"#arrays\">the typed arrays</a>). A literal is written with 17 digits (2.2 as 2.2000000000000002), which reads back as the same number."),
+ ("math", "<code>floor</code>, <code>float_max</code>, <code>sqrt</code>, …: JavaScript's Math", "math", ["floor"],
+  "<b>The math builtins are JavaScript's <code>Math</code>, called through the runtime's table of builtins (<code>$R.b</code>), not written inline.</b> <code>floor</code> is <code>Math.floor</code> itself; <code>float_max</code> is <code>Math.max</code> of a pair. A call through the table costs a little more than an operator, so the hottest loops write <code>if a &lt; b then a else b</code>."),
+ ("obj", "<code>Obj(T)</code>: a host object", None, [],
+  "<b><code>Obj(T)</code> is an object of the host's; <code>T</code> is a record of the fields Hazel may read and set by name, or an opaque marker when Hazel only hands the object back, calls it, or reads it with <code>field_or</code> and <code>Reflect</code>.</b> Types leave no code: hazel-jit erases them, so the JavaScript for a function over <code>Ctx</code> is the JavaScript for one over any object (the sections below show it). The opaque marker is any record no host object is read through: Gnome world's modules write <code>type FmOpq = (opq = Bool) in</code>."),
+ ("host", "<code>host(name)</code>: a global", "host", ["host"],
+  "<b><code>host(\"Math\")</code> is the action answering the host's global of that name: <code>globalThis[name]</code>.</b> Gnome world reaches <code>Math</code>, <code>Reflect</code>, <code>Object</code>, <code>Array</code>, <code>JSON</code>, <code>String</code>, <code>Number</code>, <code>performance</code> and <code>document</code> this way, 432 times."),
+ ("call", "<code>call(o, m, args)</code>: a method call", "call", [],
+  "<b><code>call(o, \"m\", args)</code> is the action calling <code>o</code>'s method <code>m</code>: hazel-jit writes <code>o[\"m\"](…)</code> itself.</b> The arguments are <code>()</code> for none, a tuple for several (each a JavaScript argument), or one value, which goes through <code>$R.args</code>: a JavaScript array there is the argument list, so <code>call(t, \"push\", xs)</code> pushes <code>xs</code>'s elements (<a href=\"#traps\">a trap</a>). The answer comes back through <code>$R.unit</code>, which makes <code>undefined</code> Hazel's <code>()</code>."),
+ ("construct", "<code>construct(c, args)</code>: <code>new</code>", "construct", ["construct"],
+  "<b><code>construct(c, args)</code> is JavaScript's <code>new c(…)</code>, by <code>Reflect.construct</code>, its arguments as <code>call</code>'s.</b> A new <code>Array</code>, <code>Map</code> or plain <code>Object</code> to fill comes this way: <code>construct(host(\"Array\"), ())</code>."),
+ ("field", "<code>field(o, k)</code>, <code>get(…)</code>, <code>:=</code>: a typed field", "field", [],
+  "<b>For an <code>Obj</code> whose record names the field, <code>get(field(o, \"k\"))</code> reads it and <code>field(o, \"k\") := v</code> sets it, written as <code>o[\"k\"]</code>; both check the field is there (<code>\"k\" in o</code>) and fail with IndexOutOfBounds if it is not.</b> So a typed field must already be on the object; a new one is set through <code>Reflect</code>, and one that may be missing is read with <code>field_or</code>."),
+ ("field_or", "<code>field_or(o, k, d)</code>: a field, or a default", "field_or", ["field_or"],
+  "<b><code>field_or(o, \"k\", d)</code> answers the field, or <code>d</code> when it is missing or null (or <code>o</code> is).</b> It is how Gnome world reads the page's records, 177 times: the default also gives the field its type."),
+ ("defined", "<code>defined(o, k)</code>: is a field there", "defined", ["defined"],
+  "<b><code>defined(o, \"k\")</code> answers whether the field is there and not null.</b> Ask it before reading a field that may be missing as a host object: read plainly, <code>undefined</code> would come back as <code>()</code>, which <code>Boolean</code> calls true (<a href=\"#traps\">a trap</a>)."),
+ ("objnew", "<code>obj((…))</code>: a new plain object", "obj", ["obj"],
+  "<b><code>obj((fire = true, x = x))</code> is a new plain JavaScript object with those fields, written as an object literal.</b> The builtin checks it was given a record and not a list, a cell or a hole."),
+ ("obj_with", "<code>obj_with(o, (…))</code>: a copy with fields changed", "obj_with", ["obj_with"],
+  "<b><code>obj_with(o, (level = to))</code> is <code>{ ...o, level: to }</code>: <code>Object.assign({}, o, r)</code>.</b> The page's own spread, for the steps that copy the gnome or a level with a field or two changed."),
+ ("callback", "<code>callback(f)</code>: a Hazel function the host calls", "callback", ["callback"],
+  "<b><code>callback(f)</code> makes a Hazel function into a JavaScript one the host may call: one argument comes in as itself, several as a tuple; an action <code>f</code> answers is run; an answer of <code>()</code> goes back as <code>undefined</code>.</b> Installing one is a call like any other: page/Input.hz installs the game's keys this way, and draw/Line.hz puts Hazel's methods on an object the page draws with."),
+ ("try_act", "<code>try_act(a, d)</code>: a host's exception caught", "try_act", ["try_act"],
+  "<b><code>try_act(a, d)</code> runs <code>a</code> and answers <code>d</code> if the host throws in it; hazel-jit's own invalid operations (IndexOutOfBounds, an <code>int_of_float</code> of NaN) still go through.</b> The browser refusing a canvas, a <code>getContext</code> that throws: draw/Canvas.hz."),
+ ("try_catch", "<code>try_catch(a, h)</code>: an exception, and its message", "try_catch", ["try_catch"],
+  "<b><code>try_catch(a, fun m -&gt; …)</code> runs <code>a</code> and, if the host throws, runs the handler with the message as a String.</b> step/Travel.hz leaves a level as it was when making the next one throws."),
+ ("try_finally", "<code>try_finally(a, f)</code>: always after", "try_finally", ["try_finally"],
+  "<b><code>try_finally(a, f)</code> runs <code>a</code>, then <code>f</code> whether or not <code>a</code> threw: the canvas's <code>save</code> and <code>restore</code>, a timer stopped.</b>"),
+ ("each", "<code>each(from, to, f)</code>: a loop", "each", ["int_of_float"],
+  "<b><code>each(from, to, fun i -&gt; a)</code> runs the action for each Int from <code>from</code> up to <code>to</code>, and hazel-jit writes it as a <code>for</code> loop with the body inline and a fuel check every 1,024 turns.</b> Where recursion over a long list would take a stack frame a turn (and overflow a browser's), <code>each</code> takes none; <code>float_of_int(i)</code> hands the index to a host."),
+ ("arrays", "<code>Ints32</code>, <code>Floats32</code>, <code>Bytes</code>: typed arrays", "arrays", [],
+  "<b>The host's typed arrays are Hazel arrays: <code>let v &lt;- t[k] in</code> reads a slot and <code>t[k] := v</code> sets it, each written as <code>t[k]</code> with a check it is inside.</b> The page's tile arrays and the drawing's buffers cross with no copy. Int arithmetic is checked to stay a safe integer (<code>$R.iadd</code> past that), which is why code meant to be fast writes Float."),
+ ("strings", "<code>js_string</code>, <code>to_fixed</code>, <code>++</code>: strings as JavaScript writes them", "strings", ["js_string", "to_fixed"],
+  "<b><code>++</code> is JavaScript's <code>+</code> on strings, <code>js_string(x)</code> is <code>String(x)</code> and <code>to_fixed(x, n)</code> is <code>x.toFixed(n)</code>: a number reads as the page writes it.</b> Hazel's strings have no escapes: a double quote is the host's, <code>String.fromCharCode(34)</code>."),
+ ("js_number", "<code>js_number</code>, <code>string_sub</code>: numbers from strings", "js_number", ["js_number", "string_sub"],
+  "<b><code>js_number(s)</code> is <code>Number(s)</code>, hex with <code>0x</code> included; <code>string_sub(s, i, n)</code> counts graphemes, so an emoji is one.</b>"),
+]
+def form_html(n, f):
+    sid, title, ex, bs, text = f
+    h = f'<h2 id="{sid}">{n}. {title}</h2>\n<p>{text}</p>\n'
+    if ex:
+        e = EXS[ex]; h += f'<p class="small">Hazel:</p>{code(e["hazel"], "hazel")}\n<p class="small">hazel-jit\'s JavaScript ({E(e["name"])}, as written, the fuel check and the check of the tuple\'s shape shortened to comments):</p>{code(tidy(e["js"]), "js")}\n'
+    else:
+        h += f'<p class="small">Hazel:</p>{code(OBJTYPES, "hazel")}\n<p class="small">hazel-jit\'s JavaScript: none (types are erased).</p>\n'
+    if bs:
+        h += f'<p class="small">The runtime\'s builtin{"s" if len(bs) > 1 else ""}:</p>{code(chr(10).join(b + ": " + (EXD["builtins"].get(b) or "?") for b in bs), "js")}\n'
+    return h
+OBJTYPES = """type Opq = (opq = Bool) in                                   # opaque: handed back, called, read by field_or
+type Ctx = Obj((fillStyle = String, globalAlpha = Float)) in # a canvas, its two fields Hazel reads and sets by name"""
+READ = """// a function: $R.fn(f, k, e, d), its direct form d taking the tuple's parts as JavaScript arguments
+""" + "\n".join(f"{k}: " + (EXD["helpers"].get(k) or "?") for k in ["fn", "c2", "run", "unit", "args", "oob"])
 uses_svg, rig_svg = uses(), rig()
+
+HEAD_HTML = f"""<h1>Porting JavaScript to Hazel for hazel-jit: a developer's manual</h1>
+<p class="lede"><b>Gnome world began Hazel-first: its rules (planning the world, stepping the gnome) and the types of its state were written in Hazel from its first version, 0.0.76 on 2026-11-23, and their JavaScript twin, world/plain.js, came two days later as the baseline.</b> The rest of the page (its drawing, its updates, its HUD, its input, its menus) began as JavaScript, much of it from Gnome dig and Dress Up, and came to Hazel by a trick: write the Hazel that hazel-jit compiles back into nearly that JavaScript (its pre-image), keep the JavaScript as the twin, and check the two give the same answers on thousands of made-up states. This manual is the trick's vocabulary, one form to a section: what each means, an example in Hazel, the JavaScript hazel-jit writes for it, and the runtime's own definition where it is a builtin. Asked for by Alexander Bandukwala (Slack, 2026-12-03); ^ticket(948). It builds on ^report(82), which designed five of these builtins.</p>
+<nav class="outline"><h2 id="outline">Outline</h2><ol>
+<li><a href="#trick">The trick</a>: what was Hazel first, what was ported, and what it has done to Gnome world.</li>
+<li><a href="#read">How to read hazel-jit's JavaScript</a>: a function's frame, the fuel, and the runtime's helpers.</li>
+{"".join(f'<li><a href="#{f[0]}">{f[1]}</a></li>' for f in F)}
+<li><a href="#values">Data as Hazel values</a>: the game's constant tables as one part.</li>
+<li><a href="#program">A program and the page</a>: the tail, the holder, the dispatcher, the table and the twin.</li>
+<li><a href="#traps">Traps</a>: eleven that have cost a release or a morning.</li>
+<li><a href="#checks">The checks</a>: the twin run beside the Hazel on made-up states.</li>
+<li><a href="#uses">How often each is used</a>, <a href="#next">what next</a>, and <a href="#method">how this was put together</a>.</li>
+</ol></nav>
+
+<h2 id="trick">1. The trick</h2>
+<p><b>Gnome world's rules were Hazel first; the rest of the page was ported by writing, for each piece of JavaScript, the Hazel that hazel-jit compiles back into that JavaScript's pattern, run in its place by a switch and checked against it.</b> The rules (rules/World.hz and its neighbours: the world's planning, the gnome's step, the rides, the rivers, the creatures' minds) say the game in Hazel's own types, and their JavaScript twin was written after them, so the all-JavaScript game has a baseline. For the page, the JIT is part of the rig: it is what lets the Hazel run at the JavaScript's speed. The checks prove the two behave the same; they do not prove the code has the same shape. Figure 1 is one port of today's, the status line under the game.</p>
+<figure>{rig_svg}<figcaption>Figure 1. The rig, for one function (Gnome world 0.0.381): the page's statusWordsJS, ported by hand to HudText.hz's statusWords, compiled by hazel-jit; the page's drawStatus calls the Hazel when the HUD's part is on and the twin when it is off; node/hudtext-check.mjs runs both on 3,000 made-up states.</figcaption></figure>
+<p><b>What it has done: about 80% of the code Gnome world runs with every Hazel part on is Hazel</b> (0.0.389: 1.31M characters of Hazel; 320k of JavaScript, 163k of it the glue that calls Hazel). Counted by characters this flatters Hazel, whose ports run about 2.4 times the length of the JavaScript they replace. A count that does not depend on Hazel's length: <b>about three quarters of the page's own JavaScript (the glue left out) now has a running Hazel twin checked equal to it.</b> The JavaScript twins are still shipped, for the checks and as the fallback. Much of the ported Hazel is the JavaScript transliterated into actions over opaque host objects, so it says no more than the JavaScript did; the rules, the input's sum type and the drawing's records say more.</p>
+
+<h2 id="read">2. How to read hazel-jit's JavaScript</h2>
+<p><b>Each Hazel function becomes a <code>$R.fn</code>: a JavaScript function with, when it takes a tuple, a direct form taking the tuple's parts as plain arguments; its body starts with a fuel check and then is close to the JavaScript it came from.</b> The fuel check lets a long run stop instead of hanging the page (^ticket(911)); a call between compiled functions goes to the direct form (<code>$R.c2</code>, <code>$R.c3</code>), so the tuple is never built. An action is a function of nothing that <code>$R.run</code> calls; a host's answer comes back through <code>$R.unit</code>; a builtin is called from the runtime's table, <code>$R.b</code>; an index out of range is <code>$R.oob()</code>. The listings below are hazel-jit's own output for each example (library build {E(EXD["build"][:10])}), each compiled alone, with the fuel check and the tuple's shape check shortened to comments and the lines broken; the runtime's helpers, as it defines them:</p>
+{code(READ, "js")}
+{"".join(form_html(i + 3, f) for i, f in enumerate(F))}"""
 OUT = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Porting JavaScript to Hazel for hazel-jit</title><style>{CSS}
 table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space: nowrap; }}</style></head><body><main>
 <p class="kicker">^report(83) · WIP · updated {updated}</p>
-<h1>Porting JavaScript to Hazel for hazel-jit: a developer's guide</h1>
-<p class="lede"><b>Gnome world's Hazel was written by a trick: start from JavaScript that works, write the Hazel that hazel-jit compiles back into nearly that JavaScript (its pre-image), keep the JavaScript as the twin, and check the two give the same answers on thousands of made-up states.</b> This guide is the trick's vocabulary: the few extensions to Hazel's surface language it uses (host objects and calls, actions, callbacks, numbers and loops as JavaScript's own), how each is written, what hazel-jit makes of it, and where it bites. Asked for by Alexander Bandukwala (Slack, 2026-12-03); ^ticket(948). It builds on ^report(82), which designed five of these builtins.</p>
-<nav class="outline"><h2 id="outline">Outline</h2><ol>
-<li><a href="#trick">The trick</a>: a pre-image of the JavaScript, a twin and a check, and what it has done to Gnome world.</li>
-<li><a href="#act">Actions</a>: everything that touches the page is an action, written with <code>let x &lt;- … in</code>.</li>
-<li><a href="#objects">Host objects and calls</a>: <code>Obj</code>, <code>host</code>, <code>call</code>, <code>construct</code>, fields, <code>obj</code>.</li>
-<li><a href="#callbacks">Callbacks, and installing them</a>: a Hazel function the page calls.</li>
-<li><a href="#data">Numbers, strings, loops and arrays</a>: JavaScript's own arithmetic, typed arrays, <code>each</code>.</li>
-<li><a href="#values">Data as Hazel values</a>: the game's constant tables as one part.</li>
-<li><a href="#program">A program and the page</a>: the tail, the holder, the dispatcher, the table and the twin.</li>
-<li><a href="#jit">What hazel-jit makes of it</a>: Hazel beside the JavaScript it compiles to.</li>
-<li><a href="#traps">Traps</a>: eleven that have cost a release or a morning.</li>
-<li><a href="#checks">The checks</a>: the twin run beside the Hazel on made-up states.</li>
-<li><a href="#next">What next</a>, and <a href="#method">how this was put together</a>.</li>
-</ol></nav>
-
-<h2 id="trick">1. The trick</h2>
-<p><b>A port is a pre-image: Hazel written so that hazel-jit compiles it back into the JavaScript pattern it came from, run in the JavaScript's place by a switch, and checked against it.</b> The JIT is part of the rig: it is what makes the Hazel run at the JavaScript's speed. The checks prove the two behave the same; they do not prove the code has the same shape. Figure 1 is one port of today's, the status line under the game.</p>
-<figure>{rig_svg}<figcaption>Figure 1. The rig, for one function (Gnome world 0.0.381): the page's statusWordsJS, ported by hand to HudText.hz's statusWords, compiled by hazel-jit; the page's drawStatus calls the Hazel when the HUD's part is on and the twin when it is off; node/hudtext-check.mjs runs both on 3,000 made-up states.</figcaption></figure>
-<p><b>What it has done: 79.3% of the code Gnome world runs with every Hazel part on is Hazel</b> (0.0.386: 1.277M characters of Hazel; 334k of JavaScript, 160k of it the glue that calls Hazel). Counted by characters this flatters Hazel, whose ports run about 2.4 times the length of the JavaScript they replace (1.277M for 534k). A count that does not depend on Hazel's length: <b>about 75% of the original JavaScript (534k of some 708k, the glue left out) now has a running Hazel twin checked equal to it.</b> The JavaScript twins are still shipped, for the checks and as the fallback. Much of the Hazel is the JavaScript transliterated into actions over opaque host objects, so it says no more than the JavaScript did; some parts are Hazel-typed through and through (the rules, the input's sum type, the drawing's records).</p>
-
-<h2 id="act">2. Actions</h2>
-<p><b>Anything that touches the host (reads a field, calls a method, sets a slot) is an action, of type <code>Act(T)</code>; <code>let x &lt;- a in b</code> runs <code>a</code> and goes on with its answer, and <code>pure(v)</code> answers <code>v</code> without doing anything.</b> Gnome world's modules use the bind 11,250 times. Pure Hazel (arithmetic, strings, lists, cases) stays outside <code>Act</code> and is just called. hazel-jit compiles an action to a JavaScript thunk the runtime runs (<a href="#jit">section 7</a>); a sequence of binds becomes a sequence of statements.</p>
-{code(ACT, "hazel")}
-<p>The bind is read by the library's fast parser; a module only the slow parser reads cannot use it (<a href="#traps">traps</a>).</p>
-
-<h2 id="objects">3. Host objects and calls</h2>
-<p><b>A host object is <code>Obj(T)</code>, where <code>T</code> is a record of the fields Hazel reads by name, or an opaque marker when Hazel only calls it and hands it back; <code>host("Math")</code> is a global, <code>call(o, "m", args)</code> a method call and <code>construct(c, args)</code> JavaScript's <code>new</code>.</b> A call's arguments are one value, a tuple for several, or <code>()</code> for none. Fields: <code>get(field(o, "k"))</code> and <code>field(o, "k") := v</code> for a typed field; <code>field_or(o, "k", d)</code> for one that may be missing or null; <code>defined(o, "k")</code> to ask; a key known only at run time through <code>host("Reflect")</code>'s get and set.</p>
-{code(OBJ, "hazel")}
-<p><b>New objects:</b> <code>obj((…))</code> makes a plain object from a record, <code>obj_with(o, (…))</code> a copy with fields changed, <code>construct</code> any of the host's kinds; <code>try_act(a, d)</code> answers <code>d</code> if a host call in <code>a</code> throws (^report(82) designed these).</p>
-{code(NEW, "hazel")}
-
-<h2 id="callbacks">4. Callbacks, and installing them</h2>
-<p><b><code>callback(f)</code> hands a Hazel function to the host, which calls it with its own arguments; installing one is a call like any other: <code>addEventListener</code> with a callback.</b> The game's keys are routed this way (page/Input.hz: a Hazel sum type of inputs, installed on the window and the on-screen pad), and line art wraps a canvas's methods with Hazel's (draw/Line.hz). When the part is off, the page installs its own JavaScript listeners instead.</p>
-{code(CB, "hazel")}
-
-<h2 id="data">5. Numbers, strings, loops and arrays</h2>
-<p><b>Under <code>use Float in</code>, arithmetic is JavaScript's own: plain operators, integer literals, <code>floor</code>, <code>float_max</code>; typed arrays (<code>Ints32</code>, <code>Floats32</code>, <code>Bytes</code>) are read with <code>t[k]</code> and set with <code>t[k] := v</code>; <code>each(from, to, f)</code> is a for loop.</b> Matthew's rule since 2026-12-01: code meant to JIT to native JavaScript writes <code>Float</code>, not <code>Int</code> (whose checked arithmetic costs). A page's array crosses into a Hazel list with no copy; a list Hazel makes is not a JavaScript array, so when the page needs one, Hazel makes a host array and pushes onto it.</p>
-{code(DATA, "hazel")}
-
-<h2 id="values">Data as Hazel values</h2>
+{HEAD_HTML}
+<h2 id="values">{len(F) + 3}. Data as Hazel values</h2>
 <p><b>A table the page never changes can be written as a Hazel value and handed to the page as a JavaScript one: Gnome world's 28 constant tables (the items, the birds, the bubble's parts) are one data part, data/Tables.hz (0.0.387).</b> A small sum type says what a JavaScript value is; node/data-tables.mjs writes each table from the page's literal; the part's one function builds each value with host calls and fills the page's table again, field by field, so every reference the page holds stays good. node/data-check.mjs fails when a table in the page changes and Tables.hz has not been written again.</p>
 {code(VALUES, "hazel")}
 
-<h2 id="program">6. A program and the page</h2>
-<p><b>A program is a preamble of types, modules of definitions, and a tail naming what the page gets; the page keeps each part in a holder, calls it through a dispatcher with a table of what it may touch, and keeps the JavaScript as the twin.</b> The answer comes back in a record the page owns (a value handed back is converted, and a null is not kept). Gnome world's HUD is five such programs, split so each builds within a browser's stack.</p>
+<h2 id="program">{len(F) + 4}. A program and the page</h2>
+<p><b>A program is a preamble of types, modules of definitions, and a tail naming what the page gets; the page keeps each part in a holder, calls it through a dispatcher with a table of what it may touch, and keeps the JavaScript as the twin.</b> The answer comes back in a record the page owns (a value handed back is converted, and a null is not kept). Gnome world's HUD is seven such programs, split so each builds within a browser's stack.</p>
 {code(PROG, "js")}
 
 <h2 id="jit">7. What hazel-jit makes of it</h2>
@@ -177,11 +260,11 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 {code(JIT1, "hazel")}
 {code(JIT2, "js")}
 
-<h2 id="traps">8. Traps</h2>
+<h2 id="traps">{len(F) + 5}. Traps</h2>
 <p><b>Eleven traps, each of which has cost a release or a morning; the checks caught the first two, and the spread lists, before they shipped.</b></p>
 <ol>{"".join(f"<li><b>{E(a)}</b> {E(b)}</li>" for a, b in TRAPS)}</ol>
 
-<h2 id="checks">9. The checks</h2>
+<h2 id="checks">{len(F) + 6}. The checks</h2>
 <p><b>Each port has a check: a node script that runs the page's own JavaScript, sliced from world/app.js, beside the Hazel, built as the page builds it, on made-up states, and compares every answer and every call on the page.</b> They run on every push (GitHub Actions); a local run is pinned and niced on this laptop. Today's:</p>
 <table class="cheat"><tr><th>check</th><th>what</th><th>cases</th><th>result</th></tr>{"".join(f"<tr><td>{E(a)}</td><td>{E(b)}</td><td>{E(c)}</td><td>{E(d)}</td></tr>" for a, b, c, d in CHECKS)}</table>
 
@@ -191,7 +274,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 
 <h2 id="next">What next</h2>
 <ol>
-<li>A reference table of every extension: its type, its exact meaning, and the JavaScript hazel-jit writes for it, from hazel-jit's source rather than from use.</li>
+<li>Each form's type as Hazel declares it (its builtin's signature), beside the examples here, and the forms not yet used in Gnome world.</li>
 <li>Mixed mode: a Hazel part called from interpreted Hazel, and the casts hazel-jit inserts (^report(54)).</li>
 <li>The glue: 160k of JavaScript that only calls Hazel, to compress and redesign once the campaign reaches its fixed point (^ticket(946)), the way to 90%.</li>
 <li>A worked example from start to finish: a page function, its port, its dispatcher, its check.</li>
@@ -199,7 +282,7 @@ table.cheat td:first-child {{ font-family: ui-monospace, monospace; white-space:
 </ol>
 
 <h2 id="method">How this was put together</h2>
-<p>Written 2026-12-03 from the ports of that day (Gnome world 0.0.377 to 0.0.387: the HUD's five programs, the menu, the world's chance, the constant tables) and the modules they sit among, in hazeljs-examples. The compiled listing is draw/HudText.hz's from world/parts-aot.json (the parts job's, hazel-jit's build of that day), trimmed. The counts are of the modules' text; the shares are node/hazel-share.mjs's at 0.0.386. Work in progress: corrections welcome.</p>
+<p>Written 2026-12-03 from the ports of that day (Gnome world 0.0.377 to 0.0.389: the HUD's seven programs, the menu, the world's chance, the constant tables, the tour's eye). Each form's example was compiled alone by Hazel.jitProgramSaved (083/drivers/examples.mjs, into 083/data/examples.json, with each builtin's definition from the runtime it hands back) and the modules they sit among, in hazeljs-examples. The compiled listing is draw/HudText.hz's from world/parts-aot.json (the parts job's, hazel-jit's build of that day), trimmed. The counts are of the modules' text; the shares are node/hazel-share.mjs's at 0.0.386. Work in progress: corrections welcome.</p>
 <script type="application/json" id="report-data">{json.dumps({"what": "^report(83): porting JavaScript to Hazel for hazel-jit, a developer's guide (WIP)", "uses": [{"extension": a, "count": b} for a, b in USES], "share": SHARE, "checks": [dict(zip(["check", "what", "cases", "result"], r)) for r in CHECKS], "updated": updated}, ensure_ascii=False).replace("</", "<\\/")}</script>
 </main></body></html>
 """
