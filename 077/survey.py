@@ -107,79 +107,25 @@ print(f"{code['commit']} {version}: {len(rows)} functions; " + "; ".join(f"{g['k
 print("needs: " + "; ".join(f"{k} {round(100*c/ut,1)}%" for k, (n, c, l) in need.items()))
 
 # ---- (Matthew, 2026-12-01: "let's illustrate the code we have: Columns for JS and for Hazel, Rows for components, or groups of
-# components (use an outline on the LHS of this list)") each component: its Hazel files and its JavaScript, by name; sizes in
-# characters with comments left out on both sides (the Hazel files' long headers would weigh them down)
-COMPONENTS = [
- ("The rules", [
-  ("the gnome’s step; the world’s plan, villages", ["rules/World.hz", "rules/Ride.hz"], r"^swimJS$"),
-  ("the cat tail", ["rules/Tail.hz"], r"^tailJS$"), ("the jellyfish", ["rules/Jelly.hz"], r"^jellyJS$"),
-  ("boulders", ["rules/Boulder.hz"], r"^boulderJS$"), ("picking things up", ["rules/Pickup.hz"], r"^pickupJS$"), ("the wind", ["rules/Wind.hz"], r"^windJS$"),
-  ("the water", ["rules/Water.hz", "rules/water.hz", "rules/WaterAct.hz"], r"^(waterPassesRef|waterSame)$"), ("the rivers and rain", ["rules/Rivers.hz"], r"^riversSame$"),
-  ("the speed run’s plan and way", ["rules/Plan.hz", "rules/Path.hz"], r"^(planSame|wayJS|waySame)$"),
-  ("villagers, squirrels, insects, hawks", ["rules/Folk.hz"], r"^(folkSame|squirrelsJS|bugsJS|hawkJS)$"),
-  ("frogs, flies, birds, rabbits: their minds", ["rules/Frog.hz", "rules/Fly.hz", "rules/Bird.hz", "rules/Bunny.hz"], r"^(frogJS|flyJS|bunnyJS)$"),
-  ("the rules’ types", ["rules/preamble.hz"], None)]),
- ("The update in Hazel (0.0.209 on)", [
-  ("the pebbles", ["step/Pebbles.hz"], r"^pebblesStepJS$"), ("the boulders’ step", ["step/Boulders.hz"], r"^bouldersStep$"), ("the caverns’ bats and fish", ["step/Caves.hz"], r"^cavesStepJS$"), ("the beavers’ step (in the rules’ program)", ["rules/Beavers.hz"], r"^(beaversStepJS|fellView|treePieces)$"),
-  ("the world’s drift: trees growing, smoke, sparks, leaves, the camera (0.0.250 to 0.0.254)", ["step/Drift.hz"], r"^(camStepJS|leavesStepJS)$"),
-  ("coins, rainbow clouds, the vortex, hearts taken (0.0.251 to 0.0.255)", ["step/Takes.hz"], r"^(coinsStepJS|rainbowsStepJS|vortexStepJS|heartsBackJS)$"),
-  ("a fallen tree’s limbs and pieces (0.0.276)", ["step/Fall.hz", "step/fall-preamble.hz"], r"^fallenOf$"),
-  ("the frogs’, wild bunnies’ and villagers’ minds, writing them in place (0.0.278 to 0.0.284)", ["step/Frogs.hz", "step/frog-preamble.hz", "step/Bunnies.hz", "step/bunny-preamble.hz", "step/Villagers.hz", "step/villager-preamble.hz"], r"^(frogStep|frogsStep|bunnyStep|villagerMoveHazel)$"),
-  ("the keyboard (trial, by callback)", ["page/Keys.hz", "page/preamble.hz"], r"^(keyDownJS|keyUpJS)$"), ("the update’s types", ["step/preamble.hz"], None)]),
- ("Making the world in Hazel (0.0.260 on)", [
-  ("the world as made: land, places under it, rivers, stones, gems, boulders, slopes, caverns, water, villages, the wild, where the trees can be climbed", ["make/Ground.hz", "make/Caverns.hz", "make/Village.hz", "make/Finish.hz", "make/Plants.hz", "make/Wild.hz", "make/Crowns.hz"], r"^(growLimbs|buildTreeMask|treeGraph|makeSquirrels|vortexOf|makeWild|wildPerches|makeVillagers|plantRiver|makeBunnies|superSpotJS|finderJS|dryJS|gemCountJS|villageCarveJS|greatFixJS|handCarveJS|podJS|handCarve|handAcross|landJS|stonesJS|wetJS|underJS|blobJS|riversJS|slopeBanks|riverName|gemsJS|bouldersJS|shapeSurfaceJS|diggable|cavernsJS|pondsJS|caveBusy)$"),
-  ("the making’s types", ["make/preamble.hz"], None)]),
- ("The drawing: the land", [
-  ("the sky, its clouds and the lightning’s flash", ["draw/Sky.hz"], r"^(skyLayerJS|skyPaintBuf|skyPaintList|cloudArt|skyFlashJS|skyFlash)$"), ("the ground", ["draw/Ground.hz"], r"^groundLayerJS$"),
-  ("the open water", ["draw/OpenWater.hz"], r"^waterLayerJS$"), ("the walls", ["draw/Walls.hz"], r"^wallsLayerJS$"), ("the tunnels", ["draw/Tunnels.hz"], r"^tunnelsLayerJS$"),
-  ("the land’s top", ["draw/Surface.hz"], r"^surfaceLayerJS$"), ("the dark", ["draw/Dark.hz"], r"^(darkLayerJS|darkImg)$")]),
- ("The drawing: things in the world", [
-  ("the rooms", ["draw/Rooms.hz"], r"^roomsLayerJS$"), ("ladders, platforms, bridges", ["draw/Fixtures.hz"], r"^(fixturesLayerJS|drawTreeLadders)$"),
-  ("lodges and dams", ["draw/Lodges.hz"], r"^(lodgesLayerJS|drawLodge)$"), ("the village’s works", ["draw/Works.hz"], r"^worksLayerJS$"),
-  ("the rivers’ plants and lilies", ["draw/Plants.hz"], r"^(plantsLayerJS|liliesLayerJS|drawRiverUnder|drawRiverOver|lotus|taper|plantsRivers)$"),
-  ("the flowers", ["draw/Flowers.hz"], r"^(flowersLayerJS|drawFlowers)$"), ("mushrooms and piles", ["draw/Props.hz"], r"^(shroomsLayerJS|pilesLayerJS|drawShroom|drawPile)$"),
-  ("the houses’ pictures and fronts (0.0.230, 0.0.244)", ["draw/Houses.hz"], r"^(paintHouse|paintSmallHouse|roofPath|houseGeom|houseFrontJS)$"),
-  ("the trees’ and bushes’ pictures, great and fallen trees, prop roots (0.0.233 to 0.0.242)", ["draw/Trees.hz", "draw/PinesWillows.hz"], r"^(bushSpriteJS|leafyTree|leafyFrame|pineTree|weepingWillow|taper3|tallCrown|paintTall|greatSprite|paintFallen|paintPropRoots|drawLimbs|treeSprite)$"),
-  ("the rooms’ and houses’ things, the rooms (0.0.238, 0.0.243)", ["draw/Things.hz"], r"^(drawThingJS|drawRoomJS|drawThing|drawRoom)$")]),
- ("The drawing: weather and magic", [
-  ("rain and falling leaves", ["draw/Weather.hz"], r"^(rainLayerJS|leavesLayerJS)$"), ("boulders, hearts, bits, confetti, pebbles, stones, edges", ["draw/Bits.hz"], r"^(bouldersLayerJS|bitsLayerJS|confettiJS|drawPebblesJS|drawPebbles|stoneTile|edges)$"),
-  ("coins, rainbows, the compass, the cat head (0.0.246)", ["draw/Magic.hz"], r"^(drawCoins|drawRainbows|gemCompassJS|catHeadGemJS|gemCompass|catHeadGem)$")]),
- ("The drawing: the creatures", [
-  ("the caverns, bats, fish", ["draw/Caves.hz"], r"^(cavesLayerJS|drawCaves|drawBat|drawCaveFish|caveShrooms|stalactite|stalagmite)$"),
-  ("frogs and bugs", ["draw/Wild.hz"], r"^(wildLayerJS|drawWild|drawFrog|drawBug)$"), ("the birds", ["draw/Birds.hz"], r"^(birdsLayerJS|skyBirdsLayerJS|birdBody|drawBird|skyBirds)$"),
-  ("squirrels and beavers", ["draw/Critters.hz"], r"^(squirrelsLayerJS|beaversLayerJS|squirrelBody|drawBeaver|drawSquirrels)$"),
-  ("the rabbits, Clover", ["draw/Rabbits.hz"], r"^(rabbitsLayerJS|riderLayerJS|drawRabbit|drawBunnies|drawClover|drawRider)$"),
-  ("the villagers", ["draw/Villagers.hz"], r"^(villagersLayerJS|drawVillager|drawVillagerProfile|drawBusy)$"),
-  ("the carpet and the jellyfish", ["draw/Rides.hz"], r"^(carpetLayerJS|jellyLayerJS|carpetTop|drawCarpet|drawJelly)$"),
-  ("the gnome", ["draw/Gnome.hz", "draw/GnomeSide.hz"], r"^(gnomeJS|gnomeProfileJS|gnome|gnomeProfile|gnomeLook|catTail)$"),
-  ("the drawing’s types", ["draw/preamble.hz"], None)]),
- ("The drawing not yet ported", [
-  ("the houses around them (placing, the party, lamps)", [], r"^(drawHouse|drawHouseFront|drawParty)$"),
-  ("trees, bushes, roots", [], r"(Tree$|Sprite$|sprite$|Crown$|^weepingWillow|^leafy|^sway|^drawSwaying|^drawLimbs|^rootChunk|^drawRootChunks|^rootSet|^paintPropRoots|^drawPropRoots|^treeGraph|^underTree|^paintTall|^tallCrown|^paintFallen|^drawFallen|Box$)"),
-  ("the items", [], r"^(catHeadFound|pick)$"),
-  ("the frame’s own code", [], r"^draw$"), ("the rest of the drawing", [], "*drawing")]),
- ("Only JavaScript, around the game", [
-  ("the update around the rules", [], "*update"), ("making the world", [], "*making"), ("the page: HUD, menus, input, tour, sound", [], "*page"),
-  ("saving, checks, the test bot", [], "*checks"), ("calling Hazel: build, call, replay", [], "*glue"), ("small helpers", [], "*other"), ("the rest of the ported drawing’s JavaScript", [], "*ported"), ("the rest of the twins", [], "*twins")]),
-]
-def js_code(t): return len(re.sub(r"(^|[ \t])//[^\n]*", r"\1", t).replace("\n\n", "\n"))
-def hz_code(t): return len(re.sub(r"#[^#]*#", "", t))
-fn = [(n, js_code("\n".join(lines[i:(items[k + 1][0] if k + 1 < len(items) else len(lines))]))) for k, (i, n) in enumerate(items)]
-taken = set(); comps = []
-for gname, rowsg in COMPONENTS:
-    rs = []
-    for label, files, pat in rowsg:
-        hz = sum(hz_code(open(os.path.join(REPO, "world", f)).read()) for f in files)
-        if pat is None: js, names = 0, []
-        elif pat.startswith("*"):
-            names = [(n, c) for n, c in fn if n not in taken and grp(n) == pat[1:]]
-            js = sum(c for _, c in names)
-        else:
-            names = [(n, c) for n, c in fn if n not in taken and re.search(pat, n)]
-            js = sum(c for _, c in names)
-        taken.update(n for n, _ in names)
-        if not files and js < 500: continue   # (a leftover row with next to nothing in it)
-        rs.append({"label": label, "js": js, "hazel": hz, "files": files, "js_top": [n for n, c in sorted(names, key=lambda x: -x[1])[:4]]})
-    comps.append({"group": gname, "rows": rs})
-json.dump({"units": "characters, comments left out", "commit": code["commit"], "version": version, "groups": comps}, open(os.path.join(DATA, "components.json"), "w"), indent=1, ensure_ascii=False)
+# components (use an outline on the LHS of this list)") each component: its Hazel and the JavaScript it replaces, in characters with
+# comments left out. (2026-12-05, at 0.0.457) taken from world/hazel-share.json, the accounting the HUD's 🌰 bar and the dashboard
+# use (node/hazel-share.mjs: 82 components by category, and the base, the JavaScript with no Hazel counterpart, by what it is), in
+# place of this script's own list by name, which had drifted from the files
+SH = json.load(open(os.path.join(REPO, "world", "hazel-share.json")))
+CATS = [("rules", "The rules"), ("update", "The update around the rules"), ("making", "Making the world"), ("drawing", "The drawing"),
+        ("hud", "The HUD"), ("bot", "The speed runs"), ("rides", "The rides"), ("input", "The input"), ("menus", "The menus"),
+        ("sound", "Sound and music"), ("tour", "The tour"), ("data", "The constant tables"), ("helpers", "Small helpers")]
+BASE = {"glue": "calling Hazel: building parts, calls, replay, the dispatchers", "switches": "the ⚙️ switches: each part Hazel or JavaScript",
+        "checks": "checks, the test hooks", "machinery": "the parts' machinery: loading, compiling, the ahead-of-time parts",
+        "files": "saves and files", "state": "the page's own state", "menus:browser": "the menus' browser half: the DOM, layout",
+        "input:browser": "the input's browser half: the pad, touches, timers", "tour:browser": "the tour's browser half",
+        "sound:browser": "the sound's browser half: voices, audio", "update:browser": "the update's browser half", "page": "the page's version"}
+comps = []
+for cat, gname in CATS:
+    rs = [{"label": v["label"], "js": v["js"], "hazel": v["hazel"], "files": [], "js_top": [k]} for k, v in SH["parts"].items() if v["cat"] == cat]
+    if rs: comps.append({"group": gname, "rows": sorted(rs, key=lambda r: -(r["js"] + r["hazel"]))})
+left = [c for c, _ in CATS]; assert all(v["cat"] in left for v in SH["parts"].values()), "a category not in CATS"
+comps.append({"group": "Only JavaScript: the base", "rows": [{"key": k, "label": BASE.get(k, k), "js": n, "hazel": 0, "files": [], "js_top": []} for k, n in sorted(SH["baseBy"].items(), key=lambda x: -x[1])]})
+json.dump({"units": "characters, comments left out", "commit": code["commit"], "version": version, "from": "world/hazel-share.json (" + SH.get("version", "") + ")", "base": SH["base"], "groups": comps},
+          open(os.path.join(DATA, "components.json"), "w"), indent=1, ensure_ascii=False)
 print("components:", "; ".join(f"{g['group']}: JS {sum(r['js'] for r in g['rows']) // 1000}k, Hazel {sum(r['hazel'] for r in g['rows']) // 1000}k" for g in comps))
