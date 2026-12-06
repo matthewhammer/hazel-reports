@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calling Hazel: the Glue, and How Much of It Could Go</title>
+<meta name="description" content="Gnome world&#x27;s glue, the 208k characters of JavaScript that call Hazel, measured: six patterns, four of them the same few lines once per part. About a quarter could be written by tables, the part builders most; the rest is the price of calling part by part and keeping JavaScript twins.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  table.nums td.l, table.nums th.l { text-align: left; }
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>84<b>)</b></code> · the glue · 2026-12-05, revised 2026-12-05 18:45 MST (at Gnome world 0.0.457) · <span class="wip">work in progress</span> · after <a href="../083/"><code class="ref"><b>^report(</b>83<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Calling Hazel: the Glue, and How Much of It Could Go</h1>
+<p class="sub">Matthew, 2026-12-05: “🔌 calling Hazel: the glue --- let’s look for ways to compress this, or decide it’s not very worthwhile.” He asked for its notable patterns, ways to re-encode them with less code, and the challenges and limitations that would prevent compression (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-988"><code class="ref"><b>^ticket(</b>988<b>)</b></code></a>). The glue is the 🌰 share’s largest base category: the JavaScript of Gnome world that exists because the page calls Hazel.</p>
+<p><b>In short: about a quarter of the glue could go, and it is worth doing for the part builders, not for the share.</b> Of the glue’s 208.3k characters (comments left out; 58% of the base, about a tenth of all the code), about 40.3k is boilerplate a table or a generator could write with no change at run time, the builders 22.1k of it, and about 8.7k is argument preparation that could move into the Hazel parts. That lifts the share from 80.3% to about 82.7%. The rest is the price of two choices, calling Hazel part by part from a page and keeping each part’s JavaScript twin as a second way; going further means changing one of those (dropping the twins from the page: about 85.6%), which is a decision, not a re-encoding.</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#what">What the glue is</a>: the life of a call to a Hazel part, and the glue’s patterns, measured.</li>
+<li><a href="#patterns">Notable patterns</a>: holders, builders, handle tables, dispatchers, hand-overs, the replay, each with the page’s own code.</li>
+<li><a href="#reencode">Re-encoding them with less code</a>: six changes, what each saves, and the assumptions behind the estimates.</li>
+<li><a href="#limits">Challenges and limitations</a>: the checks that read the page’s text, the share’s accounting, the two ways, the hot paths, the boundary.</li>
+<li><a href="#verdict">Worth it?</a>: the builders yes; the rest only with the app.</li>
+<li><a href="#method">How this was made</a>.</li>
+</ol>
+
+<h2 id="what">1. What the glue is<a class="anchor" href="#what" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="what" title="copy this section's address">copy link</button></h2>
+<p><b>The glue is what a JavaScript page needs to call Hazel part by part: at load, a holder, a builder and a handle table for each part; at each step or frame, a dispatcher that chooses Hazel or JavaScript, the hand-over that prepares the arguments, and the replay of the part’s buffer onto the canvas.</b> Gnome world has 74 builders and 134 choices between Hazel and JavaScript, so the same few shapes are written dozens of times; Figure 1 follows one call, and the table counts each shape.</p>
+<figure class="fig"><svg class="fig" viewBox="0 0 900 470" role="img" aria-label="The life of a call to a Hazel part: at load, a holder, a builder and a handle table; at each frame, a dispatcher, the hand-over's preparation, the compiled part, and the replay onto the canvas">
+<defs><marker id="ah84" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"/></marker></defs>
+<text x="8" y="20" font-weight="700">At load: a part made ready</text>
+<rect x="8" y="32" width="260" height="92" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="16" y="50" font-weight="700">a holder (SKYH, BDH, …)</text><text class="small" x="260" y="50" text-anchor="end" font-weight="700">67 · 8.9k</text><text class="small" x="16" y="66">its way: Hazel or JavaScript, from</text><text class="small" x="16" y="80">?all=, the ⚙️ menu or a save; its</text><text class="small" x="16" y="94">fn, buffer, timings and errors</text>
+<rect x="320" y="32" width="270" height="92" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="328" y="50" font-weight="700">a builder (skyBuild, …)</text><text class="small" x="582" y="50" text-anchor="end" font-weight="700">74 · 39.7k</text><text class="small" x="328" y="66">fetch the .hz files; jitPart: the</text><text class="small" x="328" y="80">ahead-of-time text, else compile;</text><text class="small" x="328" y="94">check its functions; say what failed</text>
+<rect x="642" y="32" width="250" height="92" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="650" y="50" font-weight="700">a handle table (ridesOf, …)</text><text class="small" x="884" y="50" text-anchor="end" font-weight="700">30 · 19.0k</text><text class="small" x="650" y="66">the page’s functions and arrays a</text><text class="small" x="650" y="80">part calls back: world, mat, ww,</text><text class="small" x="650" y="94">carpetHits… ({O[&#x27;entries&#x27;]} entries)</text>
+<line x1="268" y1="78" x2="320" y2="78" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/><text class="small" x="294.0" y="72.0" text-anchor="middle">build</text>
+<line x1="590" y1="78" x2="642" y2="78" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/><text class="small" x="616.0" y="72.0" text-anchor="middle">hand</text>
+<text x="8" y="160" font-weight="700">At each step or frame: a call</text>
+<rect x="8" y="172" width="200" height="108" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="16" y="190" font-weight="700">a dispatcher</text><text class="small" x="200" y="190" text-anchor="end" font-weight="700">134 sites · 23.2k</text><text class="small" x="16" y="206">rideWanted, skyLayer…:</text><text class="small" x="16" y="220">Hazel’s, if built and</text><text class="small" x="16" y="234">chosen, else the …JS</text><text class="small" x="16" y="248">twin</text>
+<rect x="240" y="172" width="200" height="108" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="248" y="190" font-weight="700">the hand-over</text><text class="small" x="432" y="190" text-anchor="end" font-weight="700">17.4k</text><text class="small" x="248" y="206">views and records built,</text><text class="small" x="248" y="220">seeded arrays made,</text><text class="small" x="248" y="234">columns gathered: the</text><text class="small" x="248" y="248">arguments</text>
+<rect x="472" y="172" width="180" height="108" rx="8" fill="color-mix(in srgb, var(--good) 16%, var(--paper))" stroke="var(--good)"/><text x="480" y="190" font-weight="700">the compiled part</text><text class="small" x="644" y="190" text-anchor="end" font-weight="700">Hazel</text><text class="small" x="480" y="206">a Hazel module,</text><text class="small" x="480" y="220">compiled by hazel-jit,</text><text class="small" x="480" y="234">writing calls into</text><text class="small" x="480" y="248">a Float32Array</text>
+<rect x="684" y="172" width="208" height="108" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="692" y="190" font-weight="700">the replay</text><text class="small" x="884" y="190" text-anchor="end" font-weight="700">10.1k</text><text class="small" x="692" y="206">replayCalls: a switch</text><text class="small" x="692" y="220">of 73 canvas calls by</text><text class="small" x="692" y="234">number; hzPaint grows</text><text class="small" x="692" y="248">the buffer and retries</text>
+<line x1="208" y1="226" x2="240" y2="226" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/>
+<line x1="440" y1="226" x2="472" y2="226" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/>
+<line x1="652" y1="226" x2="684" y2="226" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/><text class="small" x="668.0" y="218.0" text-anchor="middle">buffer</text>
+<line x1="108" y1="280" x2="108" y2="318" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/>
+<text class="small" x="116" y="306">else</text>
+<rect x="8" y="318" width="200" height="54" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="16" y="336" font-weight="700">the …JS twin</text><text class="small" x="16" y="352">264 calls to twins in the glue</text>
+<rect x="472" y="318" width="420" height="54" rx="8" fill="var(--paper)" stroke="var(--line)"/><text x="480" y="336" font-weight="700">the effects tables (FX, keysInstall)</text><text class="small" x="884" y="336" text-anchor="end" font-weight="700">13.8k</text><text class="small" x="480" y="352">what a part calls on the page: its lists, sounds, pictures</text>
+<line x1="562" y1="318" x2="562" y2="280" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#ah84)"/>
+<text class="small" x="8" y="402">Grey: JavaScript, the glue; green: Hazel. Sizes: characters with comments left out, at Gnome world 0.0.457; “sites” are the dispatchers’ choices,</text>
+<text class="small" x="8" y="418">each a test of whether the part is Hazel’s. An illustration of the mechanism, with the measured sizes of each piece; the arrows are calls.</text>
+<text class="small" x="8" y="446">The glue in all: 208.3k characters, 574 top-level functions and tables; the boxes above are 132.2k of it.</text>
+</svg>
+<figcaption>Figure 1. The life of a call to a Hazel part, with the size of each piece of glue at Gnome world 0.0.457.</figcaption></figure>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">pattern</th><th>how many</th><th>characters</th><th class="l">notes</th></tr></thead><tbody><tr><td class="l">holders: a part’s way, function, buffer, timings</td><td>67</td><td>8.9k</td><td class="l">about 133 characters each, the same fields</td></tr><tr><td class="l">“is it Hazel’s?” predicates</td><td>45</td><td>2.8k</td><td class="l">one line each, the holder’s mode and its functions tested</td></tr><tr><td class="l">builders</td><td>74</td><td>39.7k</td><td class="l">52 one-line calls of partBuild or partsBuild (11.4k); 22 written out (28.3k), 12 calling jitPart themselves</td></tr><tr><td class="l">handle tables</td><td>30</td><td>19.0k</td><td class="l">453 entries; world in 17 tables, ww in 12, wh in 11; 79 only pass their arguments on</td></tr><tr><td class="l">dispatchers</td><td>119</td><td>23.2k</td><td class="l">134 choices; 95 are one line (10.2k)</td></tr><tr><td class="l">hand-overs: layers and drawing by call</td><td>77</td><td>34.1k</td><td class="l">of the 43 that call a part, 17.4k before the call, preparing its arguments</td></tr><tr><td class="l">the replay</td><td>1</td><td>10.1k</td><td class="l">a switch of 73 cases, one per canvas call</td></tr><tr><td class="l">the effects tables, FX and keysInstall</td><td>2</td><td>13.8k</td><td class="l">the page’s lists, sounds and pictures a part calls</td></tr></tbody></table></div>
+<p class="note">By name and by pattern over the 574 top-level functions and tables that node/hazel-share.mjs counts as glue (section 6). A function is counted under one pattern; the rest of the glue (56.7k) is smaller helpers of the same machinery and the dispatchers’ own lines inside larger functions.</p>
+
+<h2 id="patterns">2. Notable patterns<a class="anchor" href="#patterns" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="patterns" title="copy this section's address">copy link</button></h2>
+<p><b>Six shapes make up most of the glue, and four of them are the same few lines written once per part: the holder, the predicate, the builder and the one-line dispatcher.</b> The other two, the hand-over and the replay, are where the real work of crossing is.</p>
+<h3 id="holders">Holders and predicates<a class="anchor" href="#holders" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="holders" title="copy this section's address">copy link</button></h3>
+<p><b>Each part has a holder, a record of its way, its compiled functions, its buffer and its timings, and most have a predicate that says whether the Hazel way is ready.</b> 67 holders of about 133 characters each, and 45 predicates of one line.</p>
+<pre class="code" data-lang="js"><span class="sx sx-kw">const</span> <span class="sx sx-ty">BDH</span> = { mode: [<span class="sx sx-str">"act"</span>, <span class="sx sx-str">"js"</span>, <span class="sx sx-str">"call"</span>, <span class="sx sx-str">"callh"</span>].includes(<span class="sx sx-ty">Q</span>.get(<span class="sx sx-str">"birds"</span>)) ? <span class="sx sx-ty">Q</span>.get(<span class="sx sx-str">"birds"</span>) : kept(<span class="sx sx-str">"birds"</span>, <span class="sx sx-str">"js"</span>) <span class="sx sx-op">===</span> <span class="sx sx-str">"act"</span> ? <span class="sx sx-str">"act"</span> : <span class="sx sx-str">"js"</span>, fn: <span class="sx sx-kw">null</span>, fnCall: <span class="sx sx-kw">null</span>, fnCallH: <span class="sx sx-kw">null</span>, ms: <span class="sx sx-num">0</span>, err: <span class="sx sx-str">""</span>, src: <span class="sx sx-kw">null</span>,
+              buf: <span class="sx sx-kw">new</span> <span class="sx sx-fn">Float32Array</span>(<span class="sx sx-num">1</span> &lt;&lt; <span class="sx sx-num">14</span>), at: <span class="sx sx-kw">new</span> <span class="sx sx-fn">Int32Array</span>(<span class="sx sx-num">1</span>), calls: <span class="sx sx-num">0</span>, building: <span class="sx sx-kw">false</span> };
+<span class="sx sx-kw">function</span> birdsBuild() { <span class="sx sx-kw">return</span> partBuild(<span class="sx sx-ty">BDH</span>, <span class="sx sx-str">"draw/preamble.hz"</span>, <span class="sx sx-str">"draw/Birds.hz"</span>, <span class="sx sx-str">"Birds"</span>, <span class="sx sx-str">"Birds.paint"</span>, <span class="sx sx-kw">true</span>, []); }</pre>
+<pre class="code" data-lang="js"><span class="sx sx-kw">const</span> psHz = () <span class="sx sx-op">=&gt;</span> { <span class="sx sx-kw">try</span> { <span class="sx sx-kw">return</span> <span class="sx sx-ty">KEYH</span>.installed <span class="sx sx-op">&amp;&amp;</span> !!<span class="sx sx-ty">KEYH</span>.fn <span class="sx sx-op">&amp;&amp;</span> !!<span class="sx sx-ty">KEYH</span>.fn.psUse; } <span class="sx sx-kw">catch</span> (e) { <span class="sx sx-kw">return</span> <span class="sx sx-kw">false</span>; } };</pre>
+<h3 id="builders">Builders<a class="anchor" href="#builders" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="builders" title="copy this section's address">copy link</button></h3>
+<p><b>A builder fetches a part’s Hazel files, compiles them (or takes the ahead-of-time text), checks the functions it needs and records what failed.</b> 52 builders are already one line, calling <code>partBuild</code> or <code>partsBuild</code>; 22 are written out, 12 of them calling <code>jitPart</code> themselves, because they were written before the generic ones existed or need one more step (the sky’s clouds made once a seed, the music’s songs). The written-out ones are 28.3k, the largest single pattern.</p>
+<pre class="code" data-lang="js"><span class="sx sx-kw">async</span> <span class="sx sx-kw">function</span> skyBuild() {
+  <span class="sx sx-kw">if</span> (!jitReady()) <span class="sx sx-kw">return</span> { ok: <span class="sx sx-kw">false</span>, err: <span class="sx sx-str">"Hazel is not loaded"</span> };
+  <span class="sx sx-kw">try</span> { <span class="sx sx-kw">if</span> (!<span class="sx sx-ty">SKYH</span>.src) { <span class="sx sx-kw">const</span> [pre, mod] = <span class="sx sx-kw">await</span> <span class="sx sx-ty">Promise</span>.all([text(<span class="sx sx-str">"draw/preamble.hz?v="</span> + <span class="sx sx-ty">Date</span>.now()), text(<span class="sx sx-str">"draw/Sky.hz?v="</span> + <span class="sx sx-ty">Date</span>.now())]); <span class="sx sx-ty">SKYH</span>.src = { pre, mod }; } }
+  <span class="sx sx-kw">catch</span> (e) { <span class="sx sx-ty">SKYH</span>.err = <span class="sx sx-fn">String</span>(e <span class="sx sx-op">&amp;&amp;</span> e.message <span class="sx sx-op">||</span> e); <span class="sx sx-kw">return</span> { ok: <span class="sx sx-kw">false</span>, err: <span class="sx sx-ty">SKYH</span>.err }; }
+  <span class="sx sx-kw">const</span> t0 = <span class="sx sx-ty">TNOW</span>(); <span class="sx sx-kw">let</span> <span class="sx sx-ty">J</span>;
+  <span class="sx sx-kw">try</span> { <span class="sx sx-ty">J</span> = jitPart({ preamble: preambleFor(<span class="sx sx-ty">SKYH</span>.src.pre, <span class="sx sx-ty">SKYH</span>.src.mod), modules: [{ name: <span class="sx sx-str">"Sky"</span>, text: <span class="sx sx-ty">SKYH</span>.src.mod }], tail: <span class="sx sx-str">"(clouds = Sky.clouds, shapes = Sky.shapes, paint = Sky.paint, cloud = Sky.cloud, flash = Sky.flash, tent = Sky.tent, sign = Sky.sign, ring = Sky.ring, ringPop = Sky.ringPop, starLines = Sky.starLines, star = Sky.star, starPop = Sky.starPop, catNight = Sky.catNight, catHill = Sky.catHill, catCloud = Sky.catCloud, catCloudAll = Sky.catCloudAll, dream = Sky.dream, dreamNight = Sky.dreamNight, beds = Sky.beds, mood = Sky.mood, catSkyAll = Sky.catSkyAll)"</span> }); }
+  <span class="sx sx-kw">catch</span> (e) { <span class="sx sx-ty">SKYH</span>.err = <span class="sx sx-fn">String</span>(e <span class="sx sx-op">&amp;&amp;</span> e.message <span class="sx sx-op">||</span> e); <span class="sx sx-kw">return</span> { ok: <span class="sx sx-kw">false</span>, err: <span class="sx sx-ty">SKYH</span>.err }; }
+  <span class="sx sx-ty">SKYH</span>.ms = <span class="sx sx-ty">TNOW</span>() - t0; <span class="sx sx-ty">SKYH</span>.fn = <span class="sx sx-ty">J</span> <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.ok <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.compiled <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.value <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-kw">typeof</span> <span class="sx sx-ty">J</span>.value.paint <span class="sx sx-op">===</span> <span class="sx sx-str">"function"</span> ? <span class="sx sx-ty">J</span>.value : <span class="sx sx-kw">null</span>; <span class="sx sx-ty">SKYH</span>.seed = -<span class="sx sx-num">1</span>;
+  <span class="sx sx-kw">if</span> (!<span class="sx sx-ty">SKYH</span>.fn) <span class="sx sx-ty">SKYH</span>.err = ((<span class="sx sx-ty">J</span> <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.errors) <span class="sx sx-op">||</span> []).map(e <span class="sx sx-op">=&gt;</span> e.message <span class="sx sx-op">||</span> <span class="sx sx-fn">String</span>(e)).slice(<span class="sx sx-num">0</span>, <span class="sx sx-num">3</span>).join(<span class="sx sx-str">"; "</span>) <span class="sx sx-op">||</span> (<span class="sx sx-ty">J</span> <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.reason) <span class="sx sx-op">||</span> <span class="sx sx-str">"not built"</span>;
+  <span class="sx sx-kw">return</span> { ok: !!<span class="sx sx-ty">SKYH</span>.fn, compiled: !!(<span class="sx sx-ty">J</span> <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">J</span>.compiled), ms: <span class="sx sx-fn">Math</span>.round(<span class="sx sx-ty">SKYH</span>.ms), err: <span class="sx sx-ty">SKYH</span>.err };
+}</pre>
+<h3 id="tables">Handle tables<a class="anchor" href="#tables" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="tables" title="copy this section's address">copy link</button></h3>
+<p><b>A handle table is the page as a part sees it: the functions it may call back and the arrays it reads, built once and handed in on each call.</b> 30 tables with 453 entries; the world is in 17 of them, its width in 12 and height in 11, and 79 entries only pass their arguments on (<code>carpetHits: (x, y) =&gt; carpetHits(x, y)</code>).</p>
+<pre class="code" data-lang="js"><span class="sx sx-kw">const</span> ridesOf = () <span class="sx sx-op">=&gt;</span> <span class="sx sx-ty">RIDETBL</span> <span class="sx sx-op">||</span> (<span class="sx sx-ty">RIDETBL</span> = { world: <span class="sx sx-ty">S</span>, bot: <span class="sx sx-ty">BOT</span>, say: text <span class="sx sx-op">=&gt;</span> { <span class="sx sx-ty">S</span>.banner = { text, t: <span class="sx sx-fn">performance</span>.now() }; }, carpetHits: (x, y) <span class="sx sx-op">=&gt;</span> carpetHits(x, y), jellyHits: (x, y) <span class="sx sx-op">=&gt;</span> jellyHits(x, y),
+  jellyPoof: g <span class="sx sx-op">=&gt;</span> jellyPoof(g), rideOn: () <span class="sx sx-op">=&gt;</span> rideOn() <span class="sx sx-op">||</span> <span class="sx sx-str">""</span>, toggle: k <span class="sx sx-op">=&gt;</span> <span class="sx sx-ty">RIDE_TOGGLE</span>[k](), rideHave: k <span class="sx sx-op">=&gt;</span> rideHave(k), nearClover: () <span class="sx sx-op">=&gt;</span> nearClover(), ridesCan: () <span class="sx sx-op">=&gt;</span> ridesCan(),
+  ridePop: b <span class="sx sx-op">=&gt;</span> ridePop(b), nextRide: () <span class="sx sx-op">=&gt;</span> nextRide(), useRide: k <span class="sx sx-op">=&gt;</span> useRide(k),</pre>
+<h3 id="dispatchers">Dispatchers<a class="anchor" href="#dispatchers" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="dispatchers" title="copy this section's address">copy link</button></h3>
+<p><b>A dispatcher calls the part’s Hazel when it is built and chosen, and its JavaScript twin otherwise.</b> 119 functions hold 134 such choices, and 95 of them are one line; the glue calls the twins 264 times in all.</p>
+<pre class="code" data-lang="js"><span class="sx sx-kw">const</span> rideWanted = () <span class="sx sx-op">=&gt;</span> rsHz() ? (<span class="sx sx-ty">KEYH</span>.fn.rsWanted(ridesOf()) <span class="sx sx-op">||</span> <span class="sx sx-kw">null</span>) : rideWantedJS();</pre>
+<h3 id="handover">Hand-overs<a class="anchor" href="#handover" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="handover" title="copy this section's address">copy link</button></h3>
+<p><b>A hand-over turns the page’s state into the part’s arguments, calls it, and replays what it drew; about two thirds of it is the preparation, not the call.</b> Of the 43 layers and drawings by call that call a part, 17.4k comes before the call: views built, seeded arrays made once a seed, the columns in view gathered, pictures fetched. That code is not boilerplate; it is page-side logic that stayed in JavaScript because each part was ported with the arguments the JavaScript already had.</p>
+<h3 id="replay">The replay<a class="anchor" href="#replay" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="replay" title="copy this section's address">copy link</button></h3>
+<p><b>The replay is one switch over 73 canvas calls, run for every call every part writes, tens of thousands a frame; <code>hzPaint</code> wraps it, doubling the buffer when a part runs out of room.</b></p>
+<pre class="code" data-lang="js"><span class="sx sx-kw">function</span> replayCalls(b, n, i0 = <span class="sx sx-num">0</span>) {
+  <span class="sx sx-kw">const</span> <span class="sx sx-ty">P</span> = [<span class="sx sx-kw">new</span> <span class="sx sx-fn">Path2D</span>(), <span class="sx sx-kw">new</span> <span class="sx sx-fn">Path2D</span>(), <span class="sx sx-kw">new</span> <span class="sx sx-fn">Path2D</span>()]; <span class="sx sx-kw">let</span> <span class="sx sx-ty">EG</span> = <span class="sx sx-kw">null</span>;
+  <span class="sx sx-kw">for</span> (<span class="sx sx-kw">let</span> i = i0; i &lt; n;) {
+    <span class="sx sx-kw">switch</span> (b[i]) {
+      <span class="sx sx-kw">case</span> <span class="sx sx-num">1</span>: ctx.fillStyle = rgbText(b[i + <span class="sx sx-num">1</span>]); i += <span class="sx sx-num">2</span>; <span class="sx sx-kw">break</span>;
+      <span class="sx sx-kw">case</span> <span class="sx sx-num">5</span>: ctx.fillRect(b[i + <span class="sx sx-num">1</span>], b[i + <span class="sx sx-num">2</span>], b[i + <span class="sx sx-num">3</span>], b[i + <span class="sx sx-num">4</span>]); i += <span class="sx sx-num">5</span>; <span class="sx sx-kw">break</span>;
+      <span class="sx sx-kw">case</span> <span class="sx sx-num">12</span>: <span class="sx sx-ty">P</span>[b[i + <span class="sx sx-num">1</span>]].rect(b[i + <span class="sx sx-num">2</span>], b[i + <span class="sx sx-num">3</span>], b[i + <span class="sx sx-num">4</span>], b[i + <span class="sx sx-num">5</span>]); i += <span class="sx sx-num">6</span>; <span class="sx sx-kw">break</span>;
+      <span class="sx sx-kw">case</span> <span class="sx sx-num">2</span>: ctx.fillStyle = rgbaText(b[i + <span class="sx sx-num">1</span>], b[i + <span class="sx sx-num">2</span>], b[i + <span class="sx sx-num">3</span>], b[i + <span class="sx sx-num">4</span>]); i += <span class="sx sx-num">5</span>; <span class="sx sx-kw">break</span>;
+      <span class="sx sx-kw">case</span> <span class="sx sx-num">3</span>: ctx.strokeStyle = rgbaText(b[i + <span class="sx sx-num">1</span>], b[i + <span class="sx sx-num">2</span>], b[i + <span class="sx sx-num">3</span>], b[i + <span class="sx sx-num">4</span>]); i += <span class="sx sx-num">5</span>; <span class="sx sx-kw">break</span>;</pre>
+<pre class="code" data-lang="js"><span class="sx sx-kw">function</span> hzPaint(g, <span class="sx sx-ty">P</span>, call) {
+  <span class="sx sx-kw">for</span> (;;) { <span class="sx sx-ty">P</span>.at[<span class="sx sx-num">0</span>] = <span class="sx sx-num">0</span>; <span class="sx sx-kw">try</span> { call(); } <span class="sx sx-kw">catch</span> (e) { <span class="sx sx-kw">if</span> (e <span class="sx sx-op">&amp;&amp;</span> e.$invalid <span class="sx sx-op">===</span> <span class="sx sx-str">"IndexOutOfBounds"</span> <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-ty">P</span>.buf.length &lt; <span class="sx sx-num">1</span> &lt;&lt; <span class="sx sx-num">26</span>) { <span class="sx sx-ty">P</span>.buf = <span class="sx sx-kw">new</span> <span class="sx sx-fn">Float32Array</span>(<span class="sx sx-ty">P</span>.buf.length * <span class="sx sx-num">2</span>); <span class="sx sx-kw">continue</span>; } <span class="sx sx-kw">throw</span> e; } <span class="sx sx-kw">break</span>; }
+  <span class="sx sx-ty">P</span>.calls = (<span class="sx sx-ty">P</span>.calls <span class="sx sx-op">||</span> <span class="sx sx-num">0</span>) + <span class="sx sx-num">1</span>; <span class="sx sx-kw">const</span> k = ctx; ctx = g; <span class="sx sx-kw">try</span> { replayCalls(<span class="sx sx-ty">P</span>.buf, <span class="sx sx-ty">P</span>.at[<span class="sx sx-num">0</span>]); } <span class="sx sx-kw">finally</span> { ctx = k; }
+}</pre>
+
+<h2 id="reencode">3. Re-encoding them with less code<a class="anchor" href="#reencode" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="reencode" title="copy this section's address">copy link</button></h2>
+<p><b>Six changes would take about 40.3k out of the glue and move about 8.7k into Hazel, with no change at run time but the last: the builders’ spec table is most of it.</b></p>
+<figure class="fig"><svg class="fig" viewBox="0 0 900 310" role="img" aria-label="Each pattern of the glue, its size now and after its re-encoding"><text class="small" x="8" y="20">characters with comments left out; “after” is an estimate from the assumptions in section 3</text><text x="8" y="52">one spec table for the 74 builders</text><rect x="420" y="40" width="420.0" height="11" rx="2" fill="var(--muted)"/><text class="small" x="846.0" y="50">39.7k now</text><rect x="420" y="54" width="186.4" height="11" rx="2" fill="var(--accent)"/><text class="small" x="612.4" y="64">17.6k after</text><text x="8" y="92">a holder factory; the predicates made from it</text><rect x="420" y="80" width="123.7" height="11" rx="2" fill="var(--muted)"/><text class="small" x="549.7" y="90">11.7k now</text><rect x="420" y="94" width="74.5" height="11" rx="2" fill="var(--accent)"/><text class="small" x="500.5" y="104">7.0k after</text><text x="8" y="132">shorthand entries; one shared base table</text><rect x="420" y="120" width="201.2" height="11" rx="2" fill="var(--muted)"/><text class="small" x="627.2" y="130">19.0k now</text><rect x="420" y="134" width="175.9" height="11" rx="2" fill="var(--accent)"/><text class="small" x="601.9" y="144">16.6k after</text><text x="8" y="172">a generic twin() for the one-line dispatchers</text><rect x="420" y="160" width="245.6" height="11" rx="2" fill="var(--muted)"/><text class="small" x="671.6" y="170">23.2k now</text><rect x="420" y="174" width="198.4" height="11" rx="2" fill="var(--accent)"/><text class="small" x="624.4" y="184">18.7k after</text><text x="8" y="212">the replay&#x27;s switch generated from a table</text><rect x="420" y="200" width="106.9" height="11" rx="2" fill="var(--muted)"/><text class="small" x="532.9" y="210">10.1k now</text><rect x="420" y="214" width="35.5" height="11" rx="2" fill="var(--accent)"/><text class="small" x="461.5" y="224">3.4k after</text><text x="8" y="252">the hand-overs&#x27; preparation moved into the parts</text><rect x="420" y="240" width="184.4" height="11" rx="2" fill="var(--muted)"/><text class="small" x="610.4" y="250">17.4k now</text><rect x="420" y="254" width="92.2" height="11" rx="2" fill="var(--good)"/><text class="small" x="518.2" y="264">8.7k after (the rest moved into Hazel)</text><text class="small" x="8" y="296">In all, about 40.3k removed and 8.7k moved into Hazel, of the glue’s 208.3k.</text></svg>
+<figcaption>Figure 2. Each pattern’s size now (grey) and after its re-encoding (blue; green where the rest moves into Hazel), estimated as the table below says.</figcaption></figure>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">change</th><th>now</th><th>after</th><th>saved</th><th class="l"></th></tr></thead><tbody><tr><td class="l">one spec table for the 74 builders</td><td>39.7k</td><td>17.6k</td><td>22.1k</td><td class="l">removed</td></tr><tr><td class="l">a holder factory; the predicates made from it</td><td>11.7k</td><td>7.0k</td><td>4.7k</td><td class="l">removed</td></tr><tr><td class="l">shorthand entries; one shared base table</td><td>19.0k</td><td>16.6k</td><td>2.4k</td><td class="l">removed</td></tr><tr><td class="l">a generic twin() for the one-line dispatchers</td><td>23.2k</td><td>18.7k</td><td>4.5k</td><td class="l">removed</td></tr><tr><td class="l">the replay&#x27;s switch generated from a table</td><td>10.1k</td><td>3.4k</td><td>6.8k</td><td class="l">removed</td></tr><tr><td class="l">the hand-overs&#x27; preparation moved into the parts</td><td>17.4k</td><td>8.7k</td><td>8.7k</td><td class="l">moved into Hazel</td></tr></tbody></table></div>
+<ul>
+<li><b>One spec table for the builders.</b> Each part a line: its holder, its preamble and modules, its tail, the functions it must have; one function does what every builder does. Assumed: 160 characters a line, the three largest builders kept as escape hatches at half their size (the drawing’s own, the making’s, the music’s), and 1.5k for the shared function.</li>
+<li><b>A holder factory, and the predicates made from it.</b> A holder from its name and its ways; the predicate from the functions the spec says it must have. Assumed: 70 characters a holder, 30 a predicate, 1k for the factory.</li>
+<li><b>Shorthand entries and one shared base table.</b> An entry that only passes its arguments on becomes the function itself, and the world and its size go in one table every part gets. Small: 1.9k and about 0.5k.</li>
+<li><b>A generic twin for the one-line dispatchers.</b> Assumed: 60 characters each, against 107 now. The larger dispatchers carry their own preparation and stay.</li>
+<li><b>The replay’s switch generated at load from a table.</b> A table of codes, methods and argument counts, made into the same switch by <code>new Function</code>, so it runs as fast as the hand-written one; the cases with colours, paths and pictures need their own rows. Assumed: 35 characters a row and 0.8k for the generator.</li>
+<li><b>The hand-overs’ preparation moved into the parts.</b> The part reads the page’s objects itself (<code>Obj(T)</code>, host calls), as the ports since 0.0.256 do. Assumed: half of it moves, at one and a half times its size in Hazel. This is the only change that runs differently.</li>
+</ul>
+<pre class="code" data-lang="js"><span class="sx sx-com">// one table: each part's holder, files, tail, and the functions it must have</span>
+<span class="sx sx-kw">const</span> <span class="sx sx-ty">PARTS</span> = {
+  sky:   { h: <span class="sx sx-ty">SKYH</span>, pre: <span class="sx sx-str">"draw/preamble.hz"</span>, mods: [<span class="sx sx-str">"draw/Sky.hz"</span>], tail: <span class="sx sx-str">"clouds shapes paint cloud flash tent"</span>, must: <span class="sx sx-str">"paint"</span> },
+  birds: { h: <span class="sx sx-ty">BDH</span>,  pre: <span class="sx sx-str">"draw/preamble.hz"</span>, mods: [<span class="sx sx-str">"draw/Birds.hz"</span>], tail: <span class="sx sx-str">"Birds.paint"</span>, trim: <span class="sx sx-kw">true</span> },
+  <span class="sx sx-com">// ... seventy-two more, one line each</span>
+};
+<span class="sx sx-kw">const</span> build = key <span class="sx sx-op">=&gt;</span> specBuild(<span class="sx sx-ty">PARTS</span>[key]);   <span class="sx sx-com">// fetch, jitPart (or the ahead-of-time text), check, errors: once</span></pre>
+<pre class="code" data-lang="js"><span class="sx sx-com">// a dispatcher is a choice between two functions; written once</span>
+<span class="sx sx-kw">const</span> twin = (isHz, hz, js) <span class="sx sx-op">=&gt;</span> (...a) <span class="sx sx-op">=&gt;</span> isHz() ? hz(...a) : js(...a);
+<span class="sx sx-kw">const</span> rideWanted = twin(rsHz, () <span class="sx sx-op">=&gt;</span> <span class="sx sx-ty">KEYH</span>.fn.rsWanted(ridesOf()) <span class="sx sx-op">||</span> <span class="sx sx-kw">null</span>, rideWantedJS);</pre>
+<pre class="code" data-lang="js"><span class="sx sx-com">// the replay's switch made at load from a table, as fast as the hand-written one</span>
+<span class="sx sx-kw">const</span> <span class="sx sx-ty">OPS</span> = [[<span class="sx sx-num">5</span>, <span class="sx sx-str">"fillRect"</span>, <span class="sx sx-num">4</span>], [<span class="sx sx-num">7</span>, <span class="sx sx-str">"moveTo"</span>, <span class="sx sx-num">2</span>], [<span class="sx sx-num">8</span>, <span class="sx sx-str">"lineTo"</span>, <span class="sx sx-num">2</span>], [<span class="sx sx-num">6</span>, <span class="sx sx-str">"beginPath"</span>, <span class="sx sx-num">0</span>] <span class="sx sx-com">/* ... */</span>];
+<span class="sx sx-kw">const</span> replayCalls = <span class="sx sx-kw">new</span> <span class="sx sx-ty">Function</span>(<span class="sx sx-str">"b"</span>, <span class="sx sx-str">"n"</span>, <span class="sx sx-str">"ctx"</span>, <span class="sx sx-str">"for (let i = 0; i &lt; n;) switch (b[i]) {"</span> +
+  <span class="sx sx-ty">OPS</span>.map(([c, m, k]) <span class="sx sx-op">=&gt;</span> <span class="sx sx-str">`case ${c}: ctx.${m}(${[...Array(k)].map((_, j) =&gt; `</span>b[i + ${j + <span class="sx sx-num">1</span>}]<span class="sx sx-str">`)}); i += ${k + 1}; break;`</span>).join(<span class="sx sx-str">""</span>) + <span class="sx sx-str">"}"</span>);</pre>
+<p class="note">Sketches, not code from the page: what each re-encoding would look like.</p>
+
+<h2 id="limits">4. Challenges and limitations<a class="anchor" href="#limits" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="limits" title="copy this section's address">copy link</button></h2>
+<p><b>Five things limit how far the glue can shrink: the checks read the page’s text, the share counts by names, the two ways are a requirement, the hot paths cannot pay for indirection, and the preparation meets the boundary’s costs.</b></p>
+<ul>
+<li><b>The checks read the page’s text.</b> Most of the hundred-odd checks on GitHub build a stand-in page from slices of <code>world/app.js</code>, found by a function’s name (<code>fn("ringsHere")</code>, <code>grab(/const FX = .../)</code>). A builder or dispatcher turned into a table entry is no longer a function to slice, so each re-encoding moves the checks that lift it with it. The release notes already record checks broken by a smaller change (a getter added to a table, 0.0.385).</li>
+<li><b>The 🌰 share counts by names.</b> node/hazel-share.mjs gives a function to a component by a pattern on its name; a dispatcher’s lines are glue, its twin the component’s. A generic <code>twin()</code> hides which component a call belongs to, the trap <a href="https://matthewhammer.org/hazel/dashboard/#ticket-984"><code class="ref"><b>^ticket(</b>984<b>)</b></code></a> found once (a dispatcher hid the level runs’ 9.1k). Each re-encoding needs the share’s patterns moved too, and checked with <code>SHARE_HIDDEN</code> and <code>SHARE_DISPATCH</code>.</li>
+<li><b>The two ways are a requirement.</b> Every part can be Hazel or JavaScript, chosen in ⚙️ Hazel/JS Balance, and CI plays the game both ways and holds them equal. The dispatchers, the predicates, the holders’ modes, the 264 calls to twins and the 44.2k of switches exist for that. Dropping the twins from the page while keeping them in the checks would take about 65.2k more out of the base, the largest cut there is, and is a decision about what the page is for.</li>
+<li><b>The hot paths cannot pay for indirection.</b> The replay runs for each of tens of thousands of calls a frame, and the dispatchers each step: a table looked up at run time, or a closure in the way, costs there. Generating code at load keeps the speed, at the price of code that is harder to read and to step through.</li>
+<li><b>The preparation meets the boundary.</b> Moving a hand-over’s preparation into Hazel means the part reads the page’s objects: an array handed in is copied, a <code>null</code> for an object sent the call the slow way until the library’s fix (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-932"><code class="ref"><b>^ticket(</b>932<b>)</b></code></a>), each field read goes through <code>Reflect</code>, and a module past about 45 top-level lets overflows the browser’s stack when built. Each move needs a timing as well as a check.</li>
+</ul>
+
+<h2 id="verdict">5. Worth it?<a class="anchor" href="#verdict" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="verdict" title="copy this section's address">copy link</button></h2>
+<p><b>The builders’ spec table, yes; the holders and predicates with it; the rest only as part of the app.</b> Together the first two take about 26.7k out, change nothing at run time, and make the machinery readable in one place, which the livelit PR will need. The share moves by a few points at most (80.3% to about 82.7% with all six), so compressing the glue is not a way to raise it; the share’s base is mostly the two ways and the page’s calling, and the app shape (<a href="../077/"><code class="ref"><b>^report(</b>77<b>)</b></code></a>, section 5) replaces both. Proposed next: the spec table, with the checks that slice builders moved to read it, as a ticket of its own if Matthew wants it.</p>
+
+<h2 id="method">6. How this was made<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<ul>
+<li><b>The glue</b>: <code>SHARE_LIST=glue node node/hazel-share.mjs</code> at hazeljs-examples 1a2d4ca (Gnome world 0.0.457): 574 top-level functions and tables, 194.8k in all, sized in characters with comments left out (<code>data/glue-list.txt</code>); the glue’s 208.3k also counts the dispatchers’ own lines inside larger functions.</li>
+<li><b>The patterns</b>: <code>data/glue_measure.py</code> (<code>data/glue-measure.json</code>): each function’s text from its first line to the next top-level one, comments out; holders by an upper-case name whose value starts with <code>mode:</code>; builders by a name ending in <code>Build</code>, one-line ones calling <code>partBuild</code> or <code>partsBuild</code> in under 600 characters; predicates <code>…Hz</code>; tables <code>…Of</code>; dispatchers by <code>xHz() ?</code> or <code>if (xHz())</code>; hand-overs <code>…Layer</code> and <code>…Call</code>, split at their first call to a part.</li>
+<li><b>The estimates</b>: the assumptions in section 3, each a size per entry; not built and measured. The share after them adds the moved preparation to Hazel at one and a half times its size.</li>
+<li><b>The excerpts</b>: <code>world/app.js</code> at that commit, comments taken out (<code>data/excerpts.json</code>).</li>
+</ul>
+</main><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"oizbnq":["d0f13c4e-7697-41fd-8d94-4ef9406608e7"],"tnd76v":["a5943e19-9778-4bf9-a049-63ff4ab2b2b6"],"1wp0f9j":["09989f87-2526-452d-afdc-f3647fd29019"],"8p38ba":["9a9cf931-9747-4f6a-9261-727d7bea5ab6"],"hd2co4":["5da887b0-e891-4e81-9340-b08a0bd07014"],"x8bmty":["7fc6c59f-bcf9-4a1c-a432-dfe264b46b46"],"1bxidub":["258a6fe1-fc76-4a57-8bf3-8a65d2c3a19e"],"163vrd5":["d47e627f-5026-49dd-8a9d-ce3d5c0613cf"],"1cvdidu":["be1cedf8-8476-46b2-9fba-56e31433671a"],"dr0gx2":["f3103674-48b9-4c59-b2b2-159fb1acd042"],"om0yie":["66ed7701-6b71-4e6c-86b5-f14cab602ac1"],"1xcad2b":["e4643d69-9418-4974-b12e-2d48d4a928bd"],"wxd9lb":["057914c1-65f2-4522-bfb5-cfc6c15d9209"],"dz9cqi":["fe6bbc76-506d-4e1f-808a-a3e70eaae5ca"],"8jqia3":["774270eb-ddb4-431e-baba-e007e202d350"],"1rh2se8":["274de30d-fc39-4d4c-9f19-094f0a132db8"],"55crxc":["8c721fd1-fac6-41fe-9753-a22822e05002"],"11iuvjd":["b80749a9-8103-4f99-ad11-4838190e7d85"],"1j5xru8":["d8c34633-1c34-4ccc-bcfa-965b3b500a3c"],"141pmu1":["002f7571-f9d7-4e75-b41b-81cefe63d8c6"],"10hkj4a":["4c0845b8-6095-4499-86d1-48bfbdaded76"],"1ao833q":["1828fe8b-c446-463c-bac1-df3974e6ff8c"],"7gsly2":["52c7db0e-8457-444f-9dce-1cc4837c7e35"],"18qzanb":["94381b6a-f0d3-4af5-8796-a8ed82173687"],"fsfb5u":["48796db2-06cc-4c6c-b0e2-f8eff6f7b7d1"],"1r8nqso":["a57a0843-d4e4-4781-bc05-5f7f83cc5054"],"133asf6":["3db406c3-fa0a-45d3-9bcf-a8ec7acaa87f"],"1uf8jo0":["de3646d6-67ae-4051-8107-e9970ab93782"],"aixmk9":["49b775ad-1c98-48f3-9bf2-36a4a3d67335"],"vrd4jt":["82fb678c-25ee-4df1-9b80-4ed13aedff11"],"12tec86":["248610ba-faf8-46bd-9484-c7c0184f6ea3"],"krkzlb":["9bc15589-f443-457c-abf0-5b53165ada26","47190d11-1d3e-4591-81bb-fd380fb84ff3"],"pzy64z":["3373144f-f164-4659-aeab-a88ba779db2e"],"vqqok0":["5274ed1e-a766-49a3-b70e-5eec3096adc3"],"11pur1y":["62df3054-e5b9-4366-9dbc-38c38472f3ec"],"2bd1om":["e68a1324-dbeb-4f1d-8db4-ea1eda13b0e9","e6705f8d-79ef-4a9f-ab2e-81fc89624af3"],"xzfv6b":["d0ca3261-13e2-455e-9944-f9efa9500255"],"ij8bnl":["52651f07-0499-48d1-aea5-194eb17f1ccc"],"w8sywa":["50309dc4-844c-46ca-9468-d89427416184"],"1nee5gb":["5ab6badb-a5a8-43ac-9e40-078d0e76ad3a","c2d9414f-f4f1-4367-8588-34d3b2a59552"],"zc6dpv":["6c3ad11d-c7ff-4cf2-8785-8349d5c1c1d4"],"1g4xwzu":["41bfde55-fe7b-4ab0-94fd-62f8bd4cac35"],"12jeqj7":["b67d077a-6fad-4036-b405-fa4205bb7e66"],"3zrjrg":["5ebeb160-8537-48d7-adf7-3ec2b52ba79c"],"1jxgsy6":["e1fb3a1b-83ec-4aca-8e36-0da1103ca7e5"],"v6dvf7":["306180f3-3ef0-48bb-a3eb-25f9933fdfd7"],"efwnq4":["ec5d9f84-9e79-47d7-9fbe-9b098b0cc76f"],"thoiq":["e0291974-5d5f-4655-9947-ca22168e69cf","513c8973-ed0e-4882-9129-1685007e4bef"],"ris9wb":["40ba5e74-4a7f-4d15-93bd-ed762cffaeed"],"5c5a97":["d2f89998-a919-4a90-a5cd-70785f0269f1"],"f9vgt1":["7630117a-609e-4685-9581-270d44c98fe9"],"9s0vs":["4d486718-0133-47c2-859c-e79862856164"],"1jed8mv":["2cf316a6-e7e5-45d0-8d29-0e01debd29a7"],"ne2y3k":["edae0fcf-3be4-4774-9bf5-4a895e270ac4"],"1kcy3qy":["094d9a9b-eac0-421a-a3f0-7a49e7cbc068"],"1bzkv69":["30903b2a-22ad-445c-9900-3adb99e7590b"],"x19ja4":["093d6601-f8a4-4d2b-a8dc-78a9473ffc3a"],"8kaqfj":["7eb04069-8ba4-443e-b6cb-eadf9093636a"],"1p2dzk":["58c816fb-7f02-4ca3-b860-b7591a95f29d"],"1dtw3g0":["276d8136-d23c-4ab3-b38c-3955279d471f"],"1gljbb3":["6fee37f1-a760-4468-883e-842c0ad7915e"],"13vnph2":["52d41df3-5df2-4acb-9360-bebcaebbe2df"],"bj3mml":["eeec7783-2279-461d-bbcd-78924c642bfb"],"1e3jwl9":["ea6e7fa7-51fe-43ad-b825-e72797550993"],"ps96ey":["9c0320f7-aa91-4083-ab1c-697de2c811c5"],"rak9z3":["9611d34d-0d84-486e-adcb-d48a8efbbfc1"],"a0tjzl":["a383de27-251c-4b7b-8e28-e46008155bfa"],"ga7w6":["cfb5ade4-dd6b-4c8c-aa02-983e8a9e17d5"],"3dudlq":["fc67d500-1347-41f4-b6b5-1005361431ae"],"18yo307":["ef166660-7662-4fbc-99eb-97857cc33758"],"1eangud":["a812d7b3-c38e-489b-a549-2495b2c515db"],"1vi2i7":["8b882def-09fd-48e1-a25a-edd063c0f4d8"],"wu3btc":["050de45e-8a19-447f-9260-cb433d8b7246"],"vsu94t":["a12dee0e-d32b-4d3c-97f0-6fc59ea2fd57"],"bah8fr":["40145839-02f1-4534-a707-67c976f802fc"],"7m08nd":["ca06ad95-93bb-4bbb-a890-9090ac5d6c2e"],"1qrgqx0":["25aa0fd8-179b-43f6-8017-52992ed7c0f5"],"164kdmr":["ec3db6b8-09db-432e-9a1f-8256cb383699"],"lt2ake":["96e69cf7-7000-4726-a513-119b87c1a3d7"],"10i5rpt":["56670e83-45dd-4dd7-8bdf-d1fc01f68a01"],"hqyrx7":["83b91ee3-d386-4384-8e98-2dec7d919805","de3ed7f6-f468-4084-89bf-34e919bb6a16","2edba165-0acf-4a01-9140-74cc290190f2","174d7d7c-1588-4612-8e74-060a36751b57","d530e70c-ab8f-47a2-be42-6c9c4ea4c81f"],"d68ngo":["2b989557-a6fa-444e-93cc-52adfdbf9358"],"1smdysd":["35e45132-5fa3-4a9d-b76d-b1e2b9a012ff"],"hp7rzt":["cc2b0cc1-4c25-46f4-99ef-63c48656cb31"],"1tfotpt":["792d1e1b-2129-4895-8cb6-a43ac3ba2d29"],"3evl83":["dfc9f50d-14d7-405c-8d00-8e5ec50a82aa"],"1a93nf":["b5861082-a246-4b06-8267-f4e82a966f06"],"1nr5h0s":["55391d01-347a-4ddb-96fe-ad52e7891d66"],"53ocbl":["22ea1396-2c72-4feb-ba7f-2809302de768"],"b1zp4":["0ca90918-65eb-42de-ac63-82d5f60cb43f"],"1vnry9j":["7dd27d8a-e81c-43c4-8cd4-8d4893417e54"],"1qhtagh":["09ca7c21-d1d2-4ae5-b3cc-e9279ddb292e"],"1sqozkx":["c1c3839a-dc8c-4253-b4e0-4c3cf7ba0026"],"11le1yc":["d4cfb129-185a-4f49-abb4-96605da61bc5"],"27tq4t":["0ed07db8-dd9c-46a3-bb0a-f3134245bfcf"],"uoh25s":["6dd0c043-0caf-45ac-a6d5-cd910be692eb"],"18rz8ul":["1a3335b1-7c46-4147-9e69-5037bb467945","95ae3f27-9b38-4c0f-8834-b0743bc0dc25"],"lbpnfs":["520ad028-4cdb-4d57-a2cd-c5563abf76be"],"17nb0jw":["1c39017d-eb19-4813-8a53-c215a0ecf8c0"],"13mpvd1":["cb510cde-5fa9-493b-86c7-c19efba081c1"],"gk15wv":["c98a8d22-20bf-4fa9-870f-de681a9bd217"],"13fvnmu":["8c8931e6-4d73-45ca-ad01-a6cb65e071ce"],"1kmsniv":["4c131068-e54b-4d77-a634-843c0a9b28d0"],"raxl2m":["13d66c31-49be-4107-aba8-36a5672c13d0"],"1q9h1cv":["95952b91-6a16-47da-accb-989c3afd7ecc"],"1hzkz1b":["e892eb3e-a7fb-4dba-8b78-02ddfca6b874"],"1qd68wl":["bd108ccf-ab25-492d-a93e-a6ccf841bf50"],"1bgb76q":["0c96eb8a-a6aa-4af0-bae9-d8564c2bc7a5"],"qy2tp5":["e7f3e465-2793-4749-8f28-d7012e54134f"],"fmvo9f":["d0822897-8954-4304-90c1-d0b9f7c6f733"],"1yprsa4":["0e2c5e90-75de-42b4-96f5-09497a87c80d"],"1cli71g":["8a852c6d-5aab-4e5b-baf1-d72540a69687"],"1gfq69b":["c80d0066-f990-476d-957d-7216ec65a95e"],"wxpb8f":["b8e3928a-6ddf-47ba-bd4c-5b0da3590f04"],"v8bquo":["30e1b819-f04e-4e70-91f7-9f613b838859"],"1i1q792":["9c152cf8-3c75-41eb-8db8-9c6a8fff298f"],"1swxju5":["2339c5f8-f05a-4fec-97a6-e7969819c307"],"s6dcm6":["ea143526-cd94-4c42-88a2-71c54e976ae5"],"8bfthg":["baa7d402-acc9-4227-b57a-0809f78f4483"],"1r579rs":["2c7a5ed8-676a-44e8-be75-989b2359861c"],"7rnztr":["6f56a01a-4c91-47b7-95f6-79020e15ac60"],"1p5u8my":["98ccc13a-2542-4fd5-8bb0-e0b7d0854c67"],"1gvq0z6":["85637d03-d1dc-4ac1-b5ad-fc398c673ed0"],"1279iie":["f211a4cf-bbe4-45b0-85c4-213a16b283d6"],"19m6yxr":["4a78568f-e3f2-48f2-a602-0fd8b40888be"],"lw3psr":["6e674434-d907-4e88-b32f-fe3d46e31106"],"ozny3e":["fb2c44c7-33b9-4de4-a81d-d08464100055"],"hdtffc":["c7245428-7f59-4035-9b71-2c6a2b146153"],"1ltwezz":["ae543e41-9866-4599-a3b0-ff0fbf7552ad"],"uw1gpp":["bdaf834d-bc58-453c-b760-ac08bc9a1f60"],"1d3mrb":["54fefe75-8e5f-4b77-b4a3-b439da138e28"],"13dw8em":["9f6b264d-5eee-4561-a5f6-8a202b8ddd90"],"wgqjqz":["16cc0f16-fc44-415a-b000-76ddace9f4ca"],"1qh3b4y":["d31a5a27-3401-4958-b0f7-5c3b9fd7c8ce"],"khu9yc":["9002fd59-2886-4a7f-8fd7-5508792b3218"],"z8x8dw":["911dbece-547c-4dd8-a592-efe929f2a1cf"],"i3nx04":["dcb7ddc2-6975-409d-ad39-63bb2e196202"],"1bsqqd9":["03f2a195-1106-4b51-bfbd-111461470cc9"],"1tu2k9j":["ce70923e-a500-4a5e-a91c-5d8b6b9a914c"],"1w5tz61":["4f6528df-5286-4515-a187-829e71de177b"],"1i2jkcr":["e1b17ad0-c9f3-49d4-adae-e5f87c2d64a2"],"14dupq0":["4dacec14-6a51-4812-918e-7ff5a3818987"],"1qael46":["d25e81ac-bf01-4154-aacf-815b12172f58"],"1jej18g":["8a116447-0eb5-4bc0-8246-d913dc6a7c60"],"1vylusv":["a9b58f3e-deac-4690-b259-1f1374d4c6fe"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
