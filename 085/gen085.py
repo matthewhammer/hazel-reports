@@ -96,6 +96,7 @@ body = f'''<body><main>
 <li><a href="#ops">Random access, split and concat in sublinear time</a>.</li>
 <li><a href="#transfer">What else transfers to Hazel and hazel-jit</a>.</li>
 <li><a href="#mergesort">mergeSort with a balanced split</a>: Matthew’s new idea, its naming and its stability.</li>
+<li><a href="#run">Experiment 1, run</a>: the split’s stability, measured.</li>
 <li><a href="#digging">More digging</a>: the experiments, in order.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
@@ -159,10 +160,19 @@ body = f'''<body><main>
 </ul>
 {pre(SPLIT)}
 
+<h2 id="run">6½. Experiment 1, run: the split’s stability</h2>
+<p><b>Cut by the highest gap in the middle third, one insertion changes about 10 to 14 of mergeSort’s subproblems at 1,000 to 10,000 elements, and the merging to redo stays at about twice the input; cut by the middle index, it changes about 2,000 at 10,000 elements, growing with n; today’s level-tree recursion changes few subproblems, but they are deep and uneven, so its redone merging grows with n (2.9 to 4.0 times the input).</b></p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">rule</th><th>depth, 1,000</th><th>changed, 1,000</th><th>work, 1,000</th><th>depth, 10,000</th><th>changed, 10,000</th><th>work, 10,000</th></tr></thead><tbody><tr><td class="l">tree (the highest gap)</td><td>20</td><td>12.1</td><td>2.9</td><td>33</td><td>17.9</td><td>4.0</td></tr><tr><td class="l">median (the middle index)</td><td>7</td><td>122</td><td>4.9</td><td>11</td><td>2041</td><td>7.1</td></tr><tr><td class="l">third (the highest gap in the middle third)</td><td>11</td><td>9.9</td><td>2.1</td><td>15</td><td>13.6</td><td>2.0</td></tr></tbody></table></div>
+<p class="note">One random insertion, 200 of them, mean; “changed” is the subproblems after the edit that were not there before (a run of elements, known by its first and last element and its length), “work” the sum of their lengths over n, the merging redone if every unchanged subproblem’s result is reused. Leaves of 8 or fewer. Removals at random gave the same picture; at the root’s gap, the middle third changed 17 to 41 subproblems at 10,000 (work 1.95 to 2.09), the tree 4 to 13 (1.03 to 2.36), the middle index 132 to 3,841. With levels from two elements around each gap, the same at 1,000. A model of the rules in JavaScript (085/drivers/split-stability.mjs), levels hashed as Fumola’s are distributed, ties to the rightmost gap as levelTree.fumola breaks them; not yet Fumola itself.</p>
+<ul>
+<li><b>What it settles.</b> The balanced split must be cut by the contents: by position it is the least stable of the three. Cut by the highest gap in the middle third, it is the most stable and the shallowest, and its redone merging is the geometric sum of one path, about 2n, whatever n is.</li>
+<li><b>What it leaves.</b> About 2n of merging per edit is still linear: each changed subproblem re-merges its two sorted halves in full. Getting below it means reusing the unchanged parts of a merge’s output stream, which is what Fumola’s namings (<code>#cartesian</code> above all) were for; that is experiment 2, now on a balanced network.</li>
+</ul>
+
 <h2 id="digging">7. More digging</h2>
 <p><b>Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel.</b></p>
 <ol>
-<li><b>The split’s stability.</b> In levelTree.fumola, a <code>splitBalanced</code> by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000. Expected: O(log n) for the gap’s choice, O(n) for the index.</li>
+<li><b>The split’s stability</b> (run in a JavaScript model, section 6½; next in Fumola itself). In levelTree.fumola, a <code>splitBalanced</code> by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000. Expected: O(log n) for the gap’s choice, O(n) for the index.</li>
 <li><b>mergeSort with it.</b> The three namings plus the split’s, with the two-run node diff of fumola#92: unmatched nodes for root-adjacent edits, against the 1,741 (inductive) and 831 (cartesian) at n = 1,000.</li>
 <li><b>Levels from windows.</b> In Fumola without symbols: levels hashed from windows of w = 1, 2, 4 elements, on random data, sorted data and runs of repeats; root splits, depth, and how many levels an edit changes.</li>
 <li><b>The threshold tree.</b> Extend ^ticket(846)’s JavaScript Seq with content-defined leaves (threshold k from 3 to 7): node count, leaf-length tail, insert, split, concat and walk times from a thousand to a million, against the prototype’s fit-in-32 leaves and against Immutable.js and @funkia/list (installed in November, not yet timed).</li>
@@ -192,5 +202,5 @@ thumb = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="
          f'<text class="t" x="16" y="28">Sequences for Hazel</text><text class="m" x="16" y="44">level trees with arrays at the leaves</text>{bars}'
          f'<path class="ar" d="M16 160 v6 h300 v-6" stroke-width="2"/></svg>\n')
 open(os.path.join(HERE, "img", "thumb.svg"), "w").write(thumb)
-json.dump({"title": TITLE, "blurb": DESC, "files": ["gen085.py"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+json.dump({"title": TITLE, "blurb": DESC, "files": ["gen085.py", "drivers/split-stability.mjs"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 085/index.html;", updated)
