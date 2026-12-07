@@ -555,6 +555,28 @@ def parse_chunks():
             "emean": sum(es) / len(es), "emax": max(es), "n": len(ws), "wrong": line.count("WRONG")}
     return out
 CHUNKS = parse_chunks()
+# the second half: chunk streams (stream-inductive, stream-cartesian), whose tuples add chunks sorted and elements merged
+STREAM_FILE = os.path.join(HERE, "data", "stream-996.txt")
+def parse_streams():
+    out = {}
+    if not os.path.exists(STREAM_FILE): return out
+    for line in open(STREAM_FILE):
+        m = re.match(r'(stream-\w+) K=(\d+) "nodes (\d+) cells (\d+) root (\d+):\(([^)]*)\)(.*)"', line.strip())
+        if not m: continue
+        st, k, nodes, cells, rootAt, root, rest = m.groups()
+        tup = lambda t: [int(x) for x in t.split(",")]
+        r = tup(root)
+        others = [tup(t) for _, t in re.findall(r' (\d+):\(([^)]*)\)', rest)]
+        ws = [v[0] + v[1] for v in others]; es = [v[5] + v[7] for v in others]
+        out[(st.replace("stream-", ""), int(k))] = {
+            "nodes": int(nodes), "rootWork": r[0] + r[1], "rootElems": r[5] + r[7],
+            "mean": sum(ws) / len(ws), "max": max(ws), "min": min(ws), "median": sorted(ws)[len(ws) // 2],
+            "emean": sum(es) / len(es), "emax": max(es), "n": len(ws), "wrong": line.count("WRONG")}
+    return out
+STREAMS = parse_streams()
+STREAM_KS = sorted({k for (_, k) in STREAMS})
+def strv(st, k, key, f="{:,.0f}"):
+    x = STREAMS.get((st, k)); return f.format(x[key]) if x else "…"
 CHUNK_KS = sorted({k for (_, k) in CHUNKS})
 def chv(st, k, key, f="{:,.0f}"):
     x = CHUNKS.get((st, k)); return f.format(x[key]) if x else "…"
@@ -570,6 +592,31 @@ def fig9():
     return ('<svg class="fig viz" viewBox="0 0 900 350" role="img" aria-label="Two charts, one per sort: as the chunk level K grows, the graph a run from scratch builds per element, and the work and the elements re-sorted that one removal costs to repair, worst and mean, at 1,000 elements">'
             + "".join(parts) + "</svg>"), True
 FIG9, HAVE9 = fig9()
+def fig10():
+    if len(STREAM_KS) < 2: return "", False
+    parts = []
+    for i, st in enumerate(("inductive", "cartesian")):
+        ox = 70 + i * 440
+        sr = [{"name": "nodes per element", "color": "var(--s1)", "pts": [(k, STREAMS[(st, k)]["nodes"] / 1000 if (st, k) in STREAMS else None) for k in STREAM_KS], "label": "nodes / element"}]
+        for key, col, lab in (("max", "var(--s2)", "work, worst"), ("mean", "var(--s3)", "work, mean"), ("emean", "var(--s4)", "elements re-sorted or re-merged, mean")):
+            sr.append({"name": lab, "color": col, "dash": key == "emean", "pts": [(k, STREAMS[(st, k)][key] if (st, k) in STREAMS else None) for k in STREAM_KS], "label": lab})
+        parts.append(panel(ox, 40, 300, 240, f"{st}: chunk streams, level K", sr, STREAM_KS, fnum, ylog=True, ymin=0.1, ylab="count", xlog=False, xlab="chunk level K (chunks of about 2^K elements)"))
+    return ('<svg class="fig viz" viewBox="0 0 900 350" role="img" aria-label="Two charts, one per naming: with chunk streams, as the chunk level K grows, the graph a run from scratch builds per element, and the work and the elements re-sorted or re-merged that one removal costs to repair, worst and mean, at 1,000 elements">'
+            + "".join(parts) + "</svg>"), True
+FIG10, HAVE10 = fig10()
+def tab_streams():
+    if not STREAMS: return ""
+    body = []
+    for st in ("inductive", "cartesian"):
+        for k in STREAM_KS:
+            x = STREAMS.get((st, k))
+            if not x: continue
+            body.append(f'<tr><td class="l"><code>{st}</code></td><td>{k}</td><td>{k + 3}</td><td>{x["nodes"]:,}</td><td>{x["nodes"] / 1000:.1f}</td>'
+                        f'<td>{x["rootWork"]:,}</td><td>{x["mean"]:,.0f}</td><td>{x["median"]:,}</td><td>{x["max"]:,}</td><td>{x["min"]:,}</td><td>{x["emean"]:,.0f}</td><td>{x["emax"]:,}</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">naming</th><th>chunk level K</th><th>sticky level</th><th>nodes, from scratch</th><th>per element</th>'
+            '<th>work, root</th><th>work, mean</th><th>median</th><th>worst</th><th>best</th><th>elements re-sorted or re-merged, mean</th><th>most</th></tr></thead><tbody>' + "".join(body) + '</tbody></table></div>')
+STREAM_WRONG = sum(x["wrong"] for x in STREAMS.values())
+STREAM_COUNT = sum(x["n"] + 1 for x in STREAMS.values())
 def tab_chunks():
     if not CHUNKS: return ""
     body = []
@@ -601,10 +648,15 @@ def ins_rng(n):
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 085 · sequences · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after report 084</p>
 <h1>{TITLE}</h1>
-<p class="sub">Matthew, 2026-12-07: “I’m thinking about a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time. I’m also wondering where we got stuck in Fumola, and what those limitations (or temp challenges) mean for using level trees for Hazel.” His questions, first answers, and the digging that would settle each (^ticket(990)). Earlier work this builds on: Fumola’s <code>collections/levelTree.fumola</code> and its mergeSort naming study (fumola#92), and the Seq prototype of ^report(54) (^ticket(846)).</p>
-<p><b>In short, on sorting (sections 0, 6¾ to 8): re-sorting through the DCG and maintaining a sorted structure are different problems. Every re-sort we have, lazy or eager, balanced or not, however named, changes a fraction of n nodes when the edit moves the top of its division, because its trace does; a treap maintained by insert and delete, its nodes named by their elements, deletes any element, the root included, with about {tbv("element", 1000, "del_w", "{:.1f}")} node writes at 1,000. A deterministic O(log n) worst case needs a shape that depends on history, which only a maintained structure may have. Matthew’s sticky ancestors put a little history into the input itself, high gaps that stay when their element goes, and with them the root’s removal falls to {stv(stk_root(1000, "inductive"))} to {stv(stk_root(1000, "balanced-treap"))} changed nodes at 1,000 across the seven sorts, inside the DCG (section 9). For livelits, which own their edits, ^report(86) takes up the other route: indexes beside the AST.</b></p>
-<p><b>In short, on sequences: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index.</b> Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there. The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse.</p>
-
+<p class="sub">Matthew, 2026-12-07: “a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time”, and where Fumola got stuck (^ticket(990)). Then sorting under edits (^ticket(992), ^ticket(996)).</p>
+<p class="main-idea"><b>The main idea.</b> A user’s sort in Hazel, run again after a live edit, is a different problem from maintaining a sorted structure. <b>A re-sort pays for its trace changing; sticky ancestors keep that change small.</b></p>
+<ul class="findings">
+<li><b>Re-sorts.</b> Every one we tried changes a fraction of n nodes when an edit moves the top of its division (sections 6¾, 8).</li>
+<li><b>Sticky ancestors</b>, high gaps that stay when their element goes, cut the root’s removal to {stv(stk_root(1000, "inductive"))} changed nodes at 1,000, and the worst repair stops growing with n (sections 9, 10).</li>
+<li><b>Maintained structures</b> pay only for their update, a treap about {tbv("element", 1000, "del_w", "{:.1f}")} writes a delete, but need the edit itself: a livelit can, a user’s sort cannot (section 8, ^report(86)).</li>
+<li><b>Chunks</b> cut by the elements’ symbols make the graph coarse without making it unstable: {chv("inductive", 0, "nodes")} nodes become {chv("inductive", 4, "nodes")} at K = 4, a removal re-sorting {chv("inductive", 4, "emean", "{:,.0f}")} elements (section 10½; chunked inputs and streams next).</li>
+<li><b>For Hazel’s sequences:</b> level trees, with arrays at the leaves, levels hashed from the elements, and mergeSort split at the highest gap in the middle third (sections 1 to 7).</li>
+</ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#answers">Three questions, answered</a>: two problems; why a re-sort’s root is linear; how treaps and other trees get around the lower bounds.</li>
@@ -858,6 +910,8 @@ EXTRA = """
   .viz text.lbl { fill: var(--ink); }
   .viz { cursor: crosshair; }
   .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
   .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
             border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
   .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
