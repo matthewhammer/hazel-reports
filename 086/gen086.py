@@ -75,6 +75,18 @@ def fig2():
             + "".join(o) + "</svg>")
 FIG2 = fig2()
 
+
+# ---- section 9, pinball (^ticket(994), PR #3010)
+PIN_RUNS = [  # compiled ms per run, four runs each of `cli jit --views` (CLI, Node, two cores), with its interpreter ratio, 2026-12-07, commit 1845c81fcd
+    ("Pinball (state in the AST)", [(3.40, 59), (3.12, 59), (3.18, 65), (3.24, 60)]),
+    ("Pinball, State Aside", [(3.89, 47), (2.97, 64), (3.06, 61), (3.48, 53)])]
+def _rng(xs): return f"{min(xs):.1f}–{max(xs):.1f}" if max(xs) - min(xs) >= 0.05 else f"{xs[0]:.1f}"
+PIN_TABLE = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">slide</th><th>compiled run, ms</th><th>interpreted run, ms</th><th>ratio</th></tr></thead><tbody>'
+    + "".join(f'<tr><td class="l">{n}</td><td>{_rng([c for c, _ in rs])}</td><td>{min(c * r for c, r in rs):.0f}–{max(c * r for c, r in rs):.0f}</td><td>{min(r for _, r in rs)}–{max(r for _, r in rs)}×</td></tr>' for n, rs in PIN_RUNS) + '</tbody></table></div>')
+PIN_IMG = '<img src="img/pinball-aside.png" alt="The pinball slide: the table, hold buttons, and the history table with four zone buttons" style="max-width: 100%">' if os.path.exists(os.path.join(HERE, "img", "pinball-aside.png")) else '<p><i>(screenshot to come)</i></p>'
+PIN_BROWSER = '<li><b>In the browser</b>, the matrix of JIT on and off for view and update, against state in the AST and aside, is next: frames per second from the page’s meter, ^ticket(994).</li>'
+TABLE_LABELS = ["Pinball’s two slides, the whole run with both livelits’ views, compiled by hazel-jit and interpreted: the range over four runs each (CLI)."]
+
 SKETCH = """// a table livelit, its index beside its model (a sketch, in hazel-jit's runtime, JavaScript)
 const table = {
   model: rows,                                    // in the AST: the livelit's model, the source of truth
@@ -113,6 +125,7 @@ body = f'''<body><main>
 <li><a href="#queries">How a program reaches the index</a>: a Seq whose queries the index answers.</li>
 <li><a href="#history">History is allowed here</a>: an index may depend on its history, as a re-sort’s state may not.</li>
 <li><a href="#routes">Two routes, with ^report(85)</a>: sticky ancestors inside the DCG, indexes outside evaluation.</li>
+<li><a href="#pinball">Pinball, built</a>: a livelit whose state lives aside, its dataset, and a table that queries it.</li>
 <li><a href="#next">What next</a>: the experiments, in order.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
@@ -185,7 +198,23 @@ body = f'''<body><main>
 <li><b>Measured</b> on the Fumola side in ^report(85): the re-sorts in sections <a href="{R85}#fumola">6¾</a> and <a href="{R85}#repair">10</a>, the maintained treap in <a href="{R85}#two">section 8</a>.</li>
 </ul>
 
-<h2 id="next">9. What next</h2>
+<h2 id="pinball">9. Pinball, built</h2>
+<p><b>The first livelit built on these lines is a game: pinball, from hazeljs-examples, as a user-defined livelit on PR #3010 (^ticket(994)). Its state can live in the program text or aside, in a store beside the AST keyed by a name in the text; aside, a tick no longer writes the text, and the text keeps a checkpoint only as often as a query asks. Its expansion is a query, the current game and every finished game, and a second livelit, a table with a time-zone switch, reads that dataset.</b></p>
+<figure>{PIN_IMG}
+<figcaption>Figure 3. The slide <i>Livelits / Pinball, State Aside</i> on this branch’s build: the table, its hold buttons, and below it the <code>^history</code> table of finished games with its zone switch.</figcaption></figure>
+<ul>
+<li><b>Two places for the state.</b> In the AST, each of the 60 ticks a second commits the new model to the use’s text, as any livelit action does. Aside, the use’s text holds <code>aside(key, snapshot)</code>: the store keeps the live model under the key, a tick updates only the store and redraws the one use, and the text is untouched.</li>
+<li><b>A query sets how often the text is written.</b> The expansion is <code>Float -> (current = …, history = …)</code>, and its argument is the asker’s granularity in seconds: <code>let q = score(2.)</code> asks for a state no more than 2 seconds old. The editor finds the shortest period any use of the score asks for, and writes the snapshot into the text at that period, so the program’s run sees the game as of the last checkpoint, and an evaluation runs every 2 seconds, not every frame.</li>
+<li><b>The dataset.</b> The model keeps a log: each finished game’s start (wall-clock milliseconds, UTC), board, seconds played and score. <code>q.history</code> is that log, a plain list the rest of the program may sort or filter.</li>
+<li><b>A table that queries it.</b> <code>^history</code> takes the rows as a splice, <code>(q.history)</code>, client code it reads with <code>eval_splice</code>: a use’s model is otherwise closed. Its own model is a zone, chosen by four buttons, one pressed at a time: Cambridge UK (Cyrus), Ann Arbor (the lab), Boulder (Matthew), California (Andrew). The zone is view-level state: it changes how dates are printed, never the data, which stays UTC. Summer time is computed from the calendar in Hazel (UK: the last Sundays of March and October at 01:00 UTC; US: the second Sunday of March to the first of November at 2:00 local).</li>
+</ul>
+{PIN_TABLE}
+<ul>
+<li><b>The two slides cost the same here.</b> Compiled, a whole run takes 3.0 to 3.9 ms either way, and which slide is faster changes from run to run, so the difference is noise. Nor could it be otherwise: this run is the slide’s program once, with each game’s first state, and the two slides differ only in a dozen lines and where the editor will keep the state later. Where the state lives matters in the browser, at 60 ticks a second, and only there: a tick in the AST rewrites and rechecks the text, a tick aside does not.</li>
+{PIN_BROWSER}
+</ul>
+
+<h2 id="next">10. What next</h2>
 <ol>
 <li><b>A table livelit with an index, in JavaScript first.</b> In hazeljs-examples, a table of 1,000 to 100,000 rows sorted by a column, with a treap index updated per action, against sorting again after each action: time per action and per redraw.</li>
 <li><b>The hash check.</b> Edit the model as text and by undo; measure how often the models’ diff is small enough to replay, and what a rebuild costs.</li>
@@ -194,7 +223,7 @@ body = f'''<body><main>
 <li><b>In Hazel’s livelits.</b> On the livelits branches (#2597, #2635), where a livelit’s model, actions and expansion already are: which of them can carry an index, and where the runtime would keep it.</li>
 </ol>
 
-<h2 id="method">10. How this was made</h2>
+<h2 id="method">11. How this was made</h2>
 <ul>
 <li><b>A design, not a measurement.</b> Nothing here is built yet; the numbers are ^report(85)’s, measured in Fumola: the re-sorts’ changed nodes (085/data/sweep-990.txt) and the maintained treap’s reads and writes (085/data/treap-990.txt).</li>
 <li><b>The figures</b> are diagrams drawn by <code>086/gen086.py</code>; the code listing is a sketch of an API, not code that runs.</li>
@@ -203,9 +232,15 @@ body = f'''<body><main>
 
 EXTRA = """
   pre.code { overflow-x: auto; font-size: 0.82em; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
+_tn = [0]
+def _caption(m):
+    i = _tn[0]; _tn[0] += 1
+    return f'<p class="tcap" id="table-{i + 1}"><b>Table {i + 1}.</b> {TABLE_LABELS[i] if i < len(TABLE_LABELS) else ""}</p>\n' + m.group(0)
+body = re.sub(r'<div class="wrap"><table', _caption, body)
 NUMS = dict(re.findall(r'<h2 id="(\w+)">([0-9]+)\.', body))
 o0 = body.index('<ol class="outline">'); o1 = body.index('</ol>', o0)
 outl = body[o0:o1].replace('<ol class="outline">', '<ol class="outline" style="list-style: none; padding-left: 0">')
