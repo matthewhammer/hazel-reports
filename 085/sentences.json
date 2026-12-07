@@ -1,0 +1,470 @@
+[
+{
+"id": "55f50ef6-2566-423a-ba2a-0ffc078016fe",
+"t": "Matthew, 2026-12-07: “I’m thinking about a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time."
+},
+{
+"id": "70c24d78-3333-4816-a0fd-0f204a8acbed",
+"t": "I’m also wondering where we got stuck in Fumola, and what those limitations (or temp challenges) mean for using level trees for Hazel.”"
+},
+{
+"id": "27be0918-46a6-46c1-8a3e-91824a9157b6",
+"t": "His questions, first answers, and the digging that would settle each (^ticket(990))."
+},
+{
+"id": "f938fdf9-9431-4547-8ec7-5d4773b5d347",
+"t": "Earlier work this builds on: Fumola’s collections/levelTree.fumola and its mergeSort naming study (fumola#92), and the Seq prototype of ^report(54) (^ticket(846))."
+},
+{
+"id": "47d94053-32c6-4cf4-9fd7-591cf982b830",
+"t": "In short: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index."
+},
+{
+"id": "6157f70a-5fc8-476b-935f-54628e6e63d6",
+"t": "Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there."
+},
+{
+"id": "d574999c-e100-4542-90e1-021446db3db6",
+"t": "The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse."
+},
+{
+"id": "b9364aae-60a2-477c-8d71-f090010af249",
+"t": "Where Fumola got stuck: uneven root splits, and a merge network that follows them."
+},
+{
+"id": "b80b13ae-5222-4987-86d6-2afa95d74fd9",
+"t": "Arrays at the leaves: a threshold on the levels; content-defined chunks."
+},
+{
+"id": "f4428da7-e7d7-4386-91b9-1309893e0f45",
+"t": "Levels without symbols: from the elements, with a little context; duplicates; or from a generator."
+},
+{
+"id": "d4d990a3-4bb9-4749-97b4-7fa7ac582190",
+"t": "Random access, split and concat in sublinear time."
+},
+{
+"id": "5bacee25-4ccd-47a0-b905-07387d5ec8cd",
+"t": "What else transfers to Hazel and hazel-jit."
+},
+{
+"id": "958045bf-3c3a-42d5-980a-ddc8809cb628",
+"t": "mergeSort with a balanced split: Matthew’s new idea, its naming and its stability."
+},
+{
+"id": "48270831-ab11-4953-9e51-f9e13963f557",
+"t": "More digging: the experiments, in order."
+},
+{
+"id": "3544a37e-1ab1-4aa6-ab4e-a5212b08b64e",
+"t": "How this was made."
+},
+{
+"id": "041b02d2-de16-4a4a-9a1d-078ff01c7b0c",
+"t": "Two limits, one cause: the tree’s shape is a single draw, so its root split can be very uneven, and the lazy mergeSort’s merge network is that tree, so an edit near the root disturbs the largest merges."
+},
+{
+"id": "cc41fc50-ad6e-474d-9477-5e70ec33d4f1",
+"t": "Uneven splits."
+},
+{
+"id": "f384b036-c6ca-42e0-8c60-a453d0f96a33",
+"t": "A level tree is a treap over the gaps between elements: the gap with the highest level is the root, and so on down."
+},
+{
+"id": "0911c8f9-b4d0-4b8d-9996-23c4310670e7",
+"t": "Its depth is logarithmic in expectation, but its root split is uniform: one side may hold 2 elements and the other 126."
+},
+{
+"id": "729167f7-7d24-4c45-bb2b-c99493743f31",
+"t": "Measured at seed 10 (2026-09-09): with positional symbols the root split was 2:62, 2:126 and 2:254 for 64, 128 and 256 elements; with symbols carrying entropy, the root sat at position 84 for every size from 128 up, so the split grew more lopsided as the sequence grew."
+},
+{
+"id": "5b9c79bf-de7f-4619-a409-949f27e9e213",
+"t": "In Fumola the levels come from the symbols (Prim.symbolLevel), deterministically, so a bad draw is permanent: there is no averaging over draws, only one."
+},
+{
+"id": "c890e9d3-7670-482c-bfb9-610dce0dba34",
+"t": "An unstable top."
+},
+{
+"id": "bd04366f-da7f-4e97-9912-fea3d1e9a93e",
+"t": "The lazy mergeSort sorts each subtree and merges the two, so its merge network is the level tree."
+},
+{
+"id": "5b287620-e352-4917-8445-b6021032d432",
+"t": "The top merge does work in proportion to its smaller side, and an edit that changes the gaps near the root reshapes the top merges, which carry the most elements."
+},
+{
+"id": "b1ffc8a9-bcc5-48f4-b20e-eb0c18d1cf5b",
+"t": "Three namings were tried (fumola#92): #inductive (by the tree node), #pathwise (by its address) and #cartesian (by the pair of cells compared)."
+},
+{
+"id": "87387601-cffe-40b7-9bd3-0b4ec7f5dbc6",
+"t": "For one removal at 1,000 elements, inductive left 1,741 nodes unmatched, cartesian 831, pathwise four to five times inductive at the root; removals at the leaves cost the same under all three."
+},
+{
+"id": "0c5de1f6-d35e-4693-845c-d4b21befbf3b",
+"t": "None reached sublinear change for edits near the root."
+},
+{
+"id": "9205a234-4d60-47d0-bd86-62da991da1c9",
+"t": "As Matthew recalls, eager variants did not remove the instability either."
+},
+{
+"id": "08ff8922-9d05-4799-8a87-7a3078a6a2b3",
+"t": "Where that left it."
+},
+{
+"id": "d3e0d1ee-e91f-47fe-8888-c1d2f39702c4",
+"t": "Matthew’s judgement then (2026-09-09): “we need an alternative to these levelTrees for mergeSort to have a hope”, pointing to rake-and-compress contraction (balanced by construction) and to naming each merge by what it covers rather than where it sits."
+},
+{
+"id": "09cf31ee-3bc0-4938-9928-ddf3df48c0a1",
+"t": "Those numbers were a specification for Fumola’s repair (its issue #22), not measurements of it."
+},
+{
+"id": "cfae199a-c23f-4a61-bc82-9a95c9a6e2bf",
+"t": "Yes: cut the level tree at a threshold k, so that only the gaps of level k or more are nodes, and each run of elements between them is one array."
+},
+{
+"id": "9d1d7929-1830-4f71-8567-5677d3d96637",
+"t": "The cut points are chosen by the contents, as the shape is, so the structure stays a function of the sequence and not of its history: this is content-defined chunking, as rsync and Merkle search trees (Prolly trees, in Noms and Dolt) use it."
+},
+{
+"id": "a4f84e21-e975-44cd-aa00-c81918ec83f1",
+"t": "With levels drawn as Fumola’s are (each level up half as likely), the arrays hold about 2k elements on average and the tree has about n / 2k nodes, so the pointers’ overhead falls by that factor: at k = 5, about 32 elements an array and one node per 32."
+},
+{
+"id": "1561719d-f08a-4f33-901c-d732e61a857e",
+"t": "Figure 1."
+},
+{
+"id": "42f7f31d-9838-4393-b406-58b27eecbd8d",
+"t": "A level tree cut at a threshold, with made-up levels: the gaps at or above it are the tree, each run below it one array."
+},
+{
+"id": "d564c2c5-0fd5-40cd-b4a5-d6edcf577391",
+"t": "An edit inside a run changes that array only, unless the new gap’s level reaches the threshold, which splits the run there."
+},
+{
+"id": "00066d4a-a1e0-4d9c-b2d3-008f691f8d38",
+"t": "An edit stays local."
+},
+{
+"id": "e7b7b2b9-6fcc-46ac-aa36-06b217c78729",
+"t": "Inserting an element copies its array (about 2k elements) and, if the new gap reaches the threshold, splits it in two; removing one may join two arrays."
+},
+{
+"id": "4d706676-b532-4d8e-8e9d-79d54d255af2",
+"t": "Above the arrays the tree changes as a level tree does, along one path."
+},
+{
+"id": "75415be9-bf1d-4576-a863-dbcde8950fe0",
+"t": "The cost to watch: very long runs."
+},
+{
+"id": "4a120eac-90a8-4019-b3d3-0b5b14dc1c42",
+"t": "A run’s length is geometric, so some arrays are several times 2k, rarely much more; a cap that cuts a run at a fixed length would bring history back in (the cut would depend on where the run began)."
+},
+{
+"id": "fd014b74-04ca-4462-a6c5-a61423b2f3d5",
+"t": "Better to let the levels decide and measure the tail."
+},
+{
+"id": "9338c755-b241-457f-85c8-594e085bb273",
+"t": "How our Seq prototype differs.^ticket(846)’s Seq has array views at its leaves but chooses where one leaf ends by what fits (“a small leaf goes into the edge leaf when both fit in 32”), which depends on the edits’ order: fast, but not reusable across rebuilds."
+},
+{
+"id": "9f99c5fd-45b8-4785-8a81-69c05ef1ddaa",
+"t": "The threshold makes its leaves content-defined."
+},
+{
+"id": "5dc023ee-bbd5-4440-a0e0-a9cd5d7b152f",
+"t": "Hazel has no symbols, but it has hashes of values: a gap’s level can be the hash of the elements on either side of it, a few of them, which keeps the shape a function of the contents and an edit’s effect local."
+},
+{
+"id": "9818bc11-00e3-4aff-acf7-7476b9b525d0",
+"t": "From the elements."
+},
+{
+"id": "8855c343-a4e3-4700-a8ae-2676598e9ad5",
+"t": "Hazel’s values have structural hashes already (the Merkle hashes of #2673 and #2661)."
+},
+{
+"id": "e1806d88-576f-4ed8-9bf5-0936438e923e",
+"t": "A gap’s level from a hash of the element after it alone fails on repeats: a run of equal elements gets equal levels, and equal levels make a spine, the same pathology as Fumola’s positional symbols."
+},
+{
+"id": "18bbe689-9544-4691-a204-2068041e2895",
+"t": "A hash of a small window (say the w elements ending at the gap) fixes ordinary repeats, and an edit then changes the levels of the next w gaps only."
+},
+{
+"id": "8efaf8fe-c939-419d-9eb3-2bb828c5f0a4",
+"t": "Runs of identical windows."
+},
+{
+"id": "9b1ccfa2-8869-40e7-987e-d1b3b563990e",
+"t": "A sequence of a thousand zeros still gives identical windows."
+},
+{
+"id": "af11cb14-4e7e-45c9-903e-c4320af613d3",
+"t": "One remedy: within a run of identical windows, mix in the position counted from the run’s start, which is also content-determined (it changes only when the run changes)."
+},
+{
+"id": "cdca3439-db62-4881-ac1d-b45adb8d3af4",
+"t": "Another: accept a spine there, but keep runs in arrays (section 2), where a spine costs nothing because there are no nodes."
+},
+{
+"id": "df23e8ab-360a-4fd0-b232-1a29cf262fdc",
+"t": "From a generator."
+},
+{
+"id": "7871643e-79b1-4bf0-87d4-d1ec48a78311",
+"t": "Levels from a counter’s hash or a random draw, as ^ticket(846)’s prototype does, are balanced in expectation and cheap, but two equal sequences built differently get different shapes, so a cached result for one is no use for the other."
+},
+{
+"id": "21590f91-0e9c-4408-a14d-e9321972bb84",
+"t": "Matthew’s wish, a generator determined by the elements, is the windowed hash above: it is a generator seeded by the content."
+},
+{
+"id": "87a8b049-f462-42bb-b558-cf83421e9ea1",
+"t": "With each node caching the size beneath it, finding the i-th element is a walk down one path, and split and concat each touch one path; with arrays at the leaves, each also copies at most the array where it cuts."
+},
+{
+"id": "1f3c32ca-c407-4576-acfe-f23f0ee0235e",
+"t": "at(i): down by the sizes, O(depth) nodes, then an index into an array."
+},
+{
+"id": "05c652cc-0baa-4776-948f-d284e8fea074",
+"t": "Depth is logarithmic in expectation, and section 6’s balanced choice would make it logarithmic always."
+},
+{
+"id": "9fb79bf6-ec59-4ece-9020-c1ad686135bd",
+"t": "split(i): a treap’s split, along the path to i, rebuilding that path’s nodes; the levels fix the result’s shape, so no rotation is needed."
+},
+{
+"id": "f90c3fc9-08c3-41ab-b324-f767710b3acd",
+"t": "The array at i is cut in two (copied, or shared as two views of one array, as the prototype does)."
+},
+{
+"id": "bd42ad34-92cc-411f-bfee-a6b34c65da96",
+"t": "concat(a, b): Pugh and Teitelbaum’s append (already written in levelTree.fumola, Figure 5.3 of their paper), which walks the right spine of a and the left spine of b, comparing levels; the new gap’s level is that of the windows across the join."
+},
+{
+"id": "36671707-66e8-4567-9ecd-3bf5eec720f0",
+"t": "Measured so far (^ticket(846), JavaScript, laptop): insert anywhere 0.7 to 1.7 µs from a thousand to a million elements (a copied array, 13 ms at a million), append 0.3 µs, get 0.5 µs (an array, 40 ns), a full walk at a million 3.3 ms (an array, 0.64)."
+},
+{
+"id": "c3cf3784-4173-47ec-8b47-b0306521c6fa",
+"t": "Most of Fumola’s level-tree work transfers as it is: the content-determined shape, the append and merge algorithms, demand-driven subtrees, the namings as reuse experiments, and the tools that measure what an edit changes."
+},
+{
+"id": "e0d012b1-7ae3-4dc2-9934-0ff6f9bbb108",
+"t": "Names become hashes."
+},
+{
+"id": "d42211c9-6b20-4c1d-b47f-2a8889cf3f99",
+"t": "Fumola names a thunk by a symbol; Hazel’s incremental evaluator recognizes an unchanged expression by its hash (#2673)."
+},
+{
+"id": "cd08abc9-71bd-4314-b32f-605da865e68c",
+"t": "A subtree’s hash, made from its children’s, is its name: equal subsequences share one."
+},
+{
+"id": "94793b1e-4ce1-47a3-be06-1b870c12674e",
+"t": "The algorithms. append, merge (the union of two treaps in the order their levels ask), fromList, the metrics (depth, root split) and the scene drawings, all in levelTree.fumola."
+},
+{
+"id": "7ea4f4d4-bcfa-4667-9d37-63237774a8a0",
+"t": "Demand."
+},
+{
+"id": "1e4455c2-07fb-4b9c-b81b-2cec2e34ebf3",
+"t": "Fumola’s lazy subtrees (a thunk per subtree, forced as needed) map to Hazel’s lazy forms where it has them, and in hazel-jit to a leaf array made when first read."
+},
+{
+"id": "fe072afd-e962-44f9-a3ce-4a05fb066588",
+"t": "The experiments."
+},
+{
+"id": "4f39eff0-ca9c-45e7-b4a8-b0996adf0772",
+"t": "The three namings and the two-run node diff (one edit, count what is unmatched) are a ready instrument for any new structure: run them on the threshold tree and on section 6’s split."
+},
+{
+"id": "f9fa337e-f24c-4bf6-b8c6-c6164212c304",
+"t": "In hazel-jit."
+},
+{
+"id": "5a4412b6-bbce-4468-89e8-f12f0a44943e",
+"t": "Lists are already cells ending in array segments, so a page’s array crosses with no copy (^report(54))."
+},
+{
+"id": "487022e6-1462-4369-aceb-92ddc91a93da",
+"t": "A Seq would generalize the segment into a tree of segments: a page’s array is a Seq of one leaf, still with no copy."
+},
+{
+"id": "64641827-ea54-492d-8688-00f9ed4bee79",
+"t": "Matthew’s idea, split the level tree into two halves of about equal size before recurring, does give a balanced merge network; whether it is stable depends entirely on where the cut is chosen."
+},
+{
+"id": "17373633-e716-4770-81b1-223af4cfeb57",
+"t": "Cut at the middle index and one insertion moves every cut to its right, so nearly every subproblem changes; cut at the highest-level gap in the middle third and the cuts are the contents’ choice, so an edit moves only the cuts near it."
+},
+{
+"id": "bee0677a-db3f-4b09-a91f-dbf7c513d35a",
+"t": "Figure 2."
+},
+{
+"id": "0f0dc2ff-72cc-47e3-8195-e7518360472a",
+"t": "Three rounds of cuts before and after one insertion at position 5."
+},
+{
+"id": "e9c084af-0c77-46f5-b6fd-2c18827fef8f",
+"t": "By the middle index (top two rows), every cut to the right of the insertion moves by one, so every subproblem there gains one element and loses another."
+},
+{
+"id": "d9442ccb-96f4-411c-8cb7-fe64738cca04",
+"t": "By the highest gap in the middle third of each subproblem (bottom two rows), the cuts stay on the same gaps unless the insertion lands near one."
+},
+{
+"id": "4893680c-3790-4a0d-abc4-439f1c7974f5",
+"t": "Made-up levels, those of Figure 1."
+},
+{
+"id": "d3901f1a-eb73-4496-9f7c-16a34dd6eae1",
+"t": "Balanced, by construction."
+},
+{
+"id": "e8389551-0d3e-4ae2-b206-505c41d24586",
+"t": "A cut in the middle third leaves each side with a third or more, so the depth is at most log3/2 n, about 1.7 log2 n, always, not in expectation; and the merges at each depth are of similar sizes."
+},
+{
+"id": "d9c56e88-aaaa-4c51-afbf-d48151d1171a",
+"t": "This is the balance Fumola lacked, without rake-and-compress."
+},
+{
+"id": "aef76557-3314-4e47-a7ee-37aed707165f",
+"t": "Stable, if the cut is a gap’s own choice."
+},
+{
+"id": "c775f9b5-8e46-46fb-80e5-8465ab37f9c3",
+"t": "An insertion changes its own subproblem at each depth (one per level of recursion, O(log n) in all) and moves a cut only if it lands in that subproblem’s middle third and outranks its highest gap, or if the third’s ends, which move with the size, pass over the highest gap."
+},
+{
+"id": "c51cf41f-5527-471f-a452-ce428d3c641a",
+"t": "The second is rare when levels are spread; measuring how rare is the first experiment."
+},
+{
+"id": "bd7d5d6f-23e4-4628-bb20-1fa9933d8299",
+"t": "Naming the split path."
+},
+{
+"id": "9527d452-bc7f-458a-b69e-be207cf0215c",
+"t": "Name each split by its cut gap’s own name (in Fumola its symbol; in Hazel the hash of the window at it), and each sort and merge by the split it belongs to and its side."
+},
+{
+"id": "bab68ca8-7ab0-442c-b5c8-faddb3bb0581",
+"t": "That is content-based, like #cartesian, and unlike #pathwise it survives shape changes elsewhere."
+},
+{
+"id": "6f9c6956-be3e-4380-9faf-e6b2cb913f0a",
+"t": "The calling context (which strategy, which round) can be added as a tag, but should not be the name’s only part."
+},
+{
+"id": "209989cc-c7ab-473c-a8d8-373a26192947",
+"t": "The root, then."
+},
+{
+"id": "dbc982bb-b2e7-4816-b3bd-de14a4f54649",
+"t": "With these cuts the top merge is not special: an edit near the old tree’s root changes one subproblem per depth like any other edit."
+},
+{
+"id": "a84c44d2-9a44-458a-aac0-3eb684363428",
+"t": "The merges along that path still produce new streams after the edit’s position (merge is a stream, and its suffix changes), so the cost of one edit is the sum, over its O(log n) subproblems, of what each merge must redo past the change; with lazy merges forced only as far as demanded, that may be sublinear, and with full demand it is O(n) in the worst case, as any sorted output is."
+},
+{
+"id": "dddaf6b2-1c83-47ad-b523-ebce978e4241",
+"t": "Measuring it is the second experiment."
+},
+{
+"id": "79704f4b-268a-43ff-a715-904a542d3e16",
+"t": "Arrays at the bottom."
+},
+{
+"id": "9cbe5d72-a95f-4b1a-843d-3db9d1d46292",
+"t": "Below the leaf size, sort the array in place (a Fumola builtin, as Matthew suggests, or JavaScript’s own sort in hazel-jit), and name the sorted array by the leaf’s hash."
+},
+{
+"id": "e12742ca-1fe1-4183-b882-65807b6f4bea",
+"t": "Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel."
+},
+{
+"id": "244d2e66-1abf-49d4-8a5e-83cdc2d936df",
+"t": "The split’s stability."
+},
+{
+"id": "88b6576c-d9bd-48e3-9a1f-5fe1f91166ca",
+"t": "In levelTree.fumola, a splitBalanced by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000."
+},
+{
+"id": "c6aefdb3-d463-4eaa-911b-886e17ea966f",
+"t": "Expected: O(log n) for the gap’s choice, O(n) for the index."
+},
+{
+"id": "45d8c3b7-e093-45aa-af9b-32643845a90a",
+"t": "mergeSort with it."
+},
+{
+"id": "1dcd5fb1-ff47-4deb-a5af-be5b3917452b",
+"t": "The three namings plus the split’s, with the two-run node diff of fumola#92: unmatched nodes for root-adjacent edits, against the 1,741 (inductive) and 831 (cartesian) at n = 1,000."
+},
+{
+"id": "d673f79a-47c7-4cce-b852-7f8f30ad8d05",
+"t": "Levels from windows."
+},
+{
+"id": "20b894a1-cde9-4a88-aa89-2e997fcf7f81",
+"t": "In Fumola without symbols: levels hashed from windows of w = 1, 2, 4 elements, on random data, sorted data and runs of repeats; root splits, depth, and how many levels an edit changes."
+},
+{
+"id": "b887f736-da79-47bf-8cba-2e2e544c54ef",
+"t": "The threshold tree."
+},
+{
+"id": "c64c70b3-3f35-4707-a1e0-f267c3a962bd",
+"t": "Extend ^ticket(846)’s JavaScript Seq with content-defined leaves (threshold k from 3 to 7): node count, leaf-length tail, insert, split, concat and walk times from a thousand to a million, against the prototype’s fit-in-32 leaves and against Immutable.js and @funkia/list (installed in November, not yet timed)."
+},
+{
+"id": "963c8079-d0ac-4feb-9e10-872602e16708",
+"t": "Seq in Hazel."
+},
+{
+"id": "e4564402-1163-4f35-93a7-b46f93fd2c00",
+"t": "A builtin type Seq(T) and its operations (at, split, concat, fromList, toList, sort), the interpreter’s value, and hazel-jit’s runtime; the page boundary as segments have it."
+},
+{
+"id": "b633bf9d-9523-41e6-b06c-11743c5b75d7",
+"t": "Seq under Hazel’s incremental evaluator."
+},
+{
+"id": "cb478d07-4430-4e8d-bbd8-9b5e34f97990",
+"t": "Whether equal subtrees are recognized by their hashes across edits, and how much of a sort is reused."
+},
+{
+"id": "0d9659b3-307d-4f98-98b9-c24563b30cb3",
+"t": "Fumola’s state: fumola/collections/levelTree.fumola at Fumola’s main (cb2bcf5), its header and lazyMergeSort’s three namings; the measurements of 2026-09-08 and 2026-09-09 (seed 10, one removal, two-run node diff; root splits by size), kept in this work’s notes."
+},
+{
+"id": "084457f6-e63a-4eb7-bf4e-19a8e8a9b963",
+"t": "The Seq prototype: ^report(54) #seq and ^ticket(846) (2026-11-24, JavaScript, laptop)."
+},
+{
+"id": "e61f31ac-3de3-4e12-9fb9-23457a096089",
+"t": "The figures are illustrations with made-up levels, drawn by 085/gen085.py; Figure 2’s cuts are computed from those levels by the two rules the text describes."
+},
+{
+"id": "173d4abb-bc92-4038-8dad-ccadfdfb1848",
+"t": "Not yet run: every claim in sections 2, 3 and 6 about stability and cost is an expectation from the structure, to be checked by section 7’s experiments."
+}
+]

@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequences for Hazel, after Fumola’s Level Trees</title>
+<meta name="description" content="Sequences that scale in Hazel and hazel-jit, after Fumola&#x27;s level trees: where Fumola got stuck, arrays at the leaves below a level threshold, levels hashed from the elements, and a balanced split for mergeSort whose cuts the contents choose, so an edit moves only the cuts near it. With experiments.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>85<b>)</b></code> · sequences · 2026-12-07, revised 2026-12-07 06:08 MST · <span class="wip">work in progress</span> · after <a href="../084/"><code class="ref"><b>^report(</b>84<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Sequences for Hazel, after Fumola’s Level Trees</h1>
+<p class="sub">Matthew, 2026-12-07: “I’m thinking about a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time. I’m also wondering where we got stuck in Fumola, and what those limitations (or temp challenges) mean for using level trees for Hazel.” His questions, first answers, and the digging that would settle each (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-990"><code class="ref"><b>^ticket(</b>990<b>)</b></code></a>). Earlier work this builds on: Fumola’s <code>collections/levelTree.fumola</code> and its mergeSort naming study (fumola#92), and the Seq prototype of <a href="../054/"><code class="ref"><b>^report(</b>54<b>)</b></code></a> (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a>).</p>
+<p><b>In short: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index.</b> Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there. The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse.</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#stuck">Where Fumola got stuck</a>: uneven root splits, and a merge network that follows them.</li>
+<li><a href="#arrays">Arrays at the leaves</a>: a threshold on the levels; content-defined chunks.</li>
+<li><a href="#levels">Levels without symbols</a>: from the elements, with a little context; duplicates; or from a generator.</li>
+<li><a href="#ops">Random access, split and concat in sublinear time</a>.</li>
+<li><a href="#transfer">What else transfers to Hazel and hazel-jit</a>.</li>
+<li><a href="#mergesort">mergeSort with a balanced split</a>: Matthew’s new idea, its naming and its stability.</li>
+<li><a href="#digging">More digging</a>: the experiments, in order.</li>
+<li><a href="#method">How this was made</a>.</li>
+</ol>
+
+<h2 id="stuck">1. Where Fumola got stuck<a class="anchor" href="#stuck" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="stuck" title="copy this section's address">copy link</button></h2>
+<p><b>Two limits, one cause: the tree’s shape is a single draw, so its root split can be very uneven, and the lazy mergeSort’s merge network is that tree, so an edit near the root disturbs the largest merges.</b></p>
+<ul>
+<li><b>Uneven splits.</b> A level tree is a treap over the gaps between elements: the gap with the highest level is the root, and so on down. Its depth is logarithmic in expectation, but its root split is uniform: one side may hold 2 elements and the other 126. Measured at seed 10 (2026-09-09): with positional symbols the root split was 2:62, 2:126 and 2:254 for 64, 128 and 256 elements; with symbols carrying entropy, the root sat at position 84 for every size from 128 up, so the split grew more lopsided as the sequence grew. In Fumola the levels come from the symbols (<code>Prim.symbolLevel</code>), deterministically, so a bad draw is permanent: there is no averaging over draws, only one.</li>
+<li><b>An unstable top.</b> The lazy mergeSort sorts each subtree and merges the two, so its merge network is the level tree. The top merge does work in proportion to its smaller side, and an edit that changes the gaps near the root reshapes the top merges, which carry the most elements. Three namings were tried (fumola#92): <code>#inductive</code> (by the tree node), <code>#pathwise</code> (by its address) and <code>#cartesian</code> (by the pair of cells compared). For one removal at 1,000 elements, inductive left 1,741 nodes unmatched, cartesian 831, pathwise four to five times inductive at the root; removals at the leaves cost the same under all three. None reached sublinear change for edits near the root. As Matthew recalls, eager variants did not remove the instability either.</li>
+<li><b>Where that left it.</b> Matthew’s judgement then (2026-09-09): “we need an alternative to these levelTrees for mergeSort to have a hope”, pointing to rake-and-compress contraction (balanced by construction) and to naming each merge by what it covers rather than where it sits. Those numbers were a specification for Fumola’s repair (its issue #22), not measurements of it.</li>
+</ul>
+
+<h2 id="arrays">2. Arrays at the leaves<a class="anchor" href="#arrays" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="arrays" title="copy this section's address">copy link</button></h2>
+<p><b>Yes: cut the level tree at a threshold k, so that only the gaps of level k or more are nodes, and each run of elements between them is one array.</b> The cut points are chosen by the contents, as the shape is, so the structure stays a function of the sequence and not of its history: this is content-defined chunking, as rsync and Merkle search trees (Prolly trees, in Noms and Dolt) use it. With levels drawn as Fumola’s are (each level up half as likely), the arrays hold about 2<sup>k</sup> elements on average and the tree has about n / 2<sup>k</sup> nodes, so the pointers’ overhead falls by that factor: at k = 5, about 32 elements an array and one node per 32.</p>
+<figure class="fig"><svg class="fig" viewBox="0 0 976 320" role="img" aria-label="A level tree cut at a threshold: gaps at or above it are the tree, runs below it are arrays"><text class="small" x="8" y="16">24 elements; each gap between two carries a level (made up here); the gaps at level 2 or more (blue) are the tree’s nodes, each run between them one array (green)</text><rect x="40" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="54.0" y="265" text-anchor="middle">0</text><rect x="74" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="88.0" y="265" text-anchor="middle">1</text><rect x="108" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="122.0" y="265" text-anchor="middle">2</text><rect x="142" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="156.0" y="265" text-anchor="middle">3</text><rect x="176" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="190.0" y="265" text-anchor="middle">4</text><rect x="210" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="224.0" y="265" text-anchor="middle">5</text><rect x="244" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="258.0" y="265" text-anchor="middle">6</text><rect x="278" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="292.0" y="265" text-anchor="middle">7</text><rect x="312" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="326.0" y="265" text-anchor="middle">8</text><rect x="346" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="360.0" y="265" text-anchor="middle">9</text><rect x="380" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="394.0" y="265" text-anchor="middle">10</text><rect x="414" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="428.0" y="265" text-anchor="middle">11</text><rect x="448" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="462.0" y="265" text-anchor="middle">12</text><rect x="482" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="496.0" y="265" text-anchor="middle">13</text><rect x="516" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="530.0" y="265" text-anchor="middle">14</text><rect x="550" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="564.0" y="265" text-anchor="middle">15</text><rect x="584" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="598.0" y="265" text-anchor="middle">16</text><rect x="618" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="632.0" y="265" text-anchor="middle">17</text><rect x="652" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="666.0" y="265" text-anchor="middle">18</text><rect x="686" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="700.0" y="265" text-anchor="middle">19</text><rect x="720" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="734.0" y="265" text-anchor="middle">20</text><rect x="754" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="768.0" y="265" text-anchor="middle">21</text><rect x="788" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="802.0" y="265" text-anchor="middle">22</text><rect x="822" y="250" width="28" height="22" rx="3" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="836.0" y="265" text-anchor="middle">23</text><line x1="71" y1="246" x2="71" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="71" y="222" text-anchor="middle">0</text><line x1="105" y1="246" x2="105" y2="194" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="105" y="188" text-anchor="middle">1</text><line x1="139" y1="246" x2="139" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="139" y="222" text-anchor="middle">0</text><line x1="173" y1="246" x2="173" y2="126" stroke="var(--accent)" stroke-width="3"/><text class="small" x="173" y="120" text-anchor="middle">3</text><line x1="207" y1="246" x2="207" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="207" y="222" text-anchor="middle">0</text><line x1="241" y1="246" x2="241" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="241" y="222" text-anchor="middle">0</text><line x1="275" y1="246" x2="275" y2="160" stroke="var(--accent)" stroke-width="3"/><text class="small" x="275" y="154" text-anchor="middle">2</text><line x1="309" y1="246" x2="309" y2="194" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="309" y="188" text-anchor="middle">1</text><line x1="343" y1="246" x2="343" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="343" y="222" text-anchor="middle">0</text><line x1="377" y1="246" x2="377" y2="92" stroke="var(--accent)" stroke-width="3"/><text class="small" x="377" y="86" text-anchor="middle">4</text><line x1="411" y1="246" x2="411" y2="194" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="411" y="188" text-anchor="middle">1</text><line x1="445" y1="246" x2="445" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="445" y="222" text-anchor="middle">0</text><line x1="479" y1="246" x2="479" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="479" y="222" text-anchor="middle">0</text><line x1="513" y1="246" x2="513" y2="160" stroke="var(--accent)" stroke-width="3"/><text class="small" x="513" y="154" text-anchor="middle">2</text><line x1="547" y1="246" x2="547" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="547" y="222" text-anchor="middle">0</text><line x1="581" y1="246" x2="581" y2="194" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="581" y="188" text-anchor="middle">1</text><line x1="615" y1="246" x2="615" y2="126" stroke="var(--accent)" stroke-width="3"/><text class="small" x="615" y="120" text-anchor="middle">3</text><line x1="649" y1="246" x2="649" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="649" y="222" text-anchor="middle">0</text><line x1="683" y1="246" x2="683" y2="194" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="683" y="188" text-anchor="middle">1</text><line x1="717" y1="246" x2="717" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="717" y="222" text-anchor="middle">0</text><line x1="751" y1="246" x2="751" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="751" y="222" text-anchor="middle">0</text><line x1="785" y1="246" x2="785" y2="160" stroke="var(--accent)" stroke-width="3"/><text class="small" x="785" y="154" text-anchor="middle">2</text><line x1="819" y1="246" x2="819" y2="228" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="819" y="222" text-anchor="middle">0</text><line x1="30" y1="177" x2="856" y2="177" stroke="var(--warn)" stroke-dasharray="5 4"/><text class="small" x="860" y="181">threshold k = 2</text><path d="M40 280 v8 h130 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="105.0" y="304" text-anchor="middle">array of 4</text><path d="M176 280 v8 h96 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="224.0" y="304" text-anchor="middle">array of 3</text><path d="M278 280 v8 h96 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="326.0" y="304" text-anchor="middle">array of 3</text><path d="M380 280 v8 h130 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="445.0" y="304" text-anchor="middle">array of 4</text><path d="M516 280 v8 h96 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="564.0" y="304" text-anchor="middle">array of 3</text><path d="M618 280 v8 h164 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="700.0" y="304" text-anchor="middle">array of 5</text><path d="M788 280 v8 h62 v-8" fill="none" stroke="var(--good)" stroke-width="2"/><text class="small" x="819.0" y="304" text-anchor="middle">array of 2</text></svg>
+<figcaption>Figure 1. A level tree cut at a threshold, with made-up levels: the gaps at or above it are the tree, each run below it one array. An edit inside a run changes that array only, unless the new gap’s level reaches the threshold, which splits the run there.</figcaption></figure>
+<ul>
+<li><b>An edit stays local.</b> Inserting an element copies its array (about 2<sup>k</sup> elements) and, if the new gap reaches the threshold, splits it in two; removing one may join two arrays. Above the arrays the tree changes as a level tree does, along one path.</li>
+<li><b>The cost to watch: very long runs.</b> A run’s length is geometric, so some arrays are several times 2<sup>k</sup>, rarely much more; a cap that cuts a run at a fixed length would bring history back in (the cut would depend on where the run began). Better to let the levels decide and measure the tail.</li>
+<li><b>How our Seq prototype differs.</b> <a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a>’s Seq has array views at its leaves but chooses where one leaf ends by what fits (“a small leaf goes into the edge leaf when both fit in 32”), which depends on the edits’ order: fast, but not reusable across rebuilds. The threshold makes its leaves content-defined.</li>
+</ul>
+<pre class="code" data-lang="js"><span class="sx sx-com">// a sequence, as a tree whose leaves are arrays (hazel-jit's runtime; in Hazel, a builtin type Seq(T))</span>
+type <span class="sx sx-ty">Seq</span>&lt;<span class="sx sx-ty">T</span>&gt; =
+  | { leaf: <span class="sx sx-ty">T</span>[] }                                   <span class="sx sx-com">// a run of elements whose gaps are all below the threshold</span>
+  | { gap: number, level: number, size: number,     <span class="sx sx-com">// a gap at or above it: its level, and the size beneath</span>
+      left: <span class="sx sx-ty">Seq</span>&lt;<span class="sx sx-ty">T</span>&gt;, right: <span class="sx sx-ty">Seq</span>&lt;<span class="sx sx-ty">T</span>&gt; }
+<span class="sx sx-com">// at(i): down by the sizes, then an index into a leaf: O(log n) nodes, then O(1)</span>
+<span class="sx sx-com">// split(i), concat(a, b): along one path each, the levels fixing the shape: O(log n) nodes, and a leaf copied at the cut</span></pre>
+
+<h2 id="levels">3. Levels without symbols<a class="anchor" href="#levels" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="levels" title="copy this section's address">copy link</button></h2>
+<p><b>Hazel has no symbols, but it has hashes of values: a gap’s level can be the hash of the elements on either side of it, a few of them, which keeps the shape a function of the contents and an edit’s effect local.</b></p>
+<ul>
+<li><b>From the elements.</b> Hazel’s values have structural hashes already (the Merkle hashes of <a href="https://github.com/hazelgrove/hazel/pull/2673">#2673</a> and <a href="https://github.com/hazelgrove/hazel/pull/2661">#2661</a>). A gap’s level from a hash of the element after it alone fails on repeats: a run of equal elements gets equal levels, and equal levels make a spine, the same pathology as Fumola’s positional symbols. A hash of a small window (say the w elements ending at the gap) fixes ordinary repeats, and an edit then changes the levels of the next w gaps only.</li>
+<li><b>Runs of identical windows.</b> A sequence of a thousand zeros still gives identical windows. One remedy: within a run of identical windows, mix in the position counted from the run’s start, which is also content-determined (it changes only when the run changes). Another: accept a spine there, but keep runs in arrays (section 2), where a spine costs nothing because there are no nodes.</li>
+<li><b>From a generator.</b> Levels from a counter’s hash or a random draw, as <a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a>’s prototype does, are balanced in expectation and cheap, but two equal sequences built differently get different shapes, so a cached result for one is no use for the other. Matthew’s wish, a generator determined by the elements, is the windowed hash above: it is a generator seeded by the content.</li>
+</ul>
+
+<h2 id="ops">4. Random access, split and concat in sublinear time<a class="anchor" href="#ops" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="ops" title="copy this section's address">copy link</button></h2>
+<p><b>With each node caching the size beneath it, finding the i-th element is a walk down one path, and split and concat each touch one path; with arrays at the leaves, each also copies at most the array where it cuts.</b></p>
+<ul>
+<li><b>at(i):</b> down by the sizes, O(depth) nodes, then an index into an array. Depth is logarithmic in expectation, and section 6’s balanced choice would make it logarithmic always.</li>
+<li><b>split(i):</b> a treap’s split, along the path to i, rebuilding that path’s nodes; the levels fix the result’s shape, so no rotation is needed. The array at i is cut in two (copied, or shared as two views of one array, as the prototype does).</li>
+<li><b>concat(a, b):</b> Pugh and Teitelbaum’s append (already written in levelTree.fumola, Figure 5.3 of their paper), which walks the right spine of a and the left spine of b, comparing levels; the new gap’s level is that of the windows across the join.</li>
+<li><b>Measured so far</b> (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a>, JavaScript, laptop): insert anywhere 0.7 to 1.7 µs from a thousand to a million elements (a copied array, 13 ms at a million), append 0.3 µs, get 0.5 µs (an array, 40 ns), a full walk at a million 3.3 ms (an array, 0.64).</li>
+</ul>
+
+<h2 id="transfer">5. What else transfers to Hazel and hazel-jit<a class="anchor" href="#transfer" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="transfer" title="copy this section's address">copy link</button></h2>
+<p><b>Most of Fumola’s level-tree work transfers as it is: the content-determined shape, the append and merge algorithms, demand-driven subtrees, the namings as reuse experiments, and the tools that measure what an edit changes.</b></p>
+<ul>
+<li><b>Names become hashes.</b> Fumola names a thunk by a symbol; Hazel’s incremental evaluator recognizes an unchanged expression by its hash (<a href="https://github.com/hazelgrove/hazel/pull/2673">#2673</a>). A subtree’s hash, made from its children’s, is its name: equal subsequences share one.</li>
+<li><b>The algorithms.</b> append, merge (the union of two treaps in the order their levels ask), fromList, the metrics (depth, root split) and the scene drawings, all in levelTree.fumola.</li>
+<li><b>Demand.</b> Fumola’s lazy subtrees (a thunk per subtree, forced as needed) map to Hazel’s lazy forms where it has them, and in hazel-jit to a leaf array made when first read.</li>
+<li><b>The experiments.</b> The three namings and the two-run node diff (one edit, count what is unmatched) are a ready instrument for any new structure: run them on the threshold tree and on section 6’s split.</li>
+<li><b>In hazel-jit.</b> Lists are already cells ending in array segments, so a page’s array crosses with no copy (<a href="../054/"><code class="ref"><b>^report(</b>54<b>)</b></code></a>). A Seq would generalize the segment into a tree of segments: a page’s array is a Seq of one leaf, still with no copy.</li>
+</ul>
+
+<h2 id="mergesort">6. mergeSort with a balanced split<a class="anchor" href="#mergesort" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="mergesort" title="copy this section's address">copy link</button></h2>
+<p><b>Matthew’s idea, split the level tree into two halves of about equal size before recurring, does give a balanced merge network; whether it is stable depends entirely on where the cut is chosen. Cut at the middle index and one insertion moves every cut to its right, so nearly every subproblem changes; cut at the highest-level gap in the middle third and the cuts are the contents’ choice, so an edit moves only the cuts near it.</b></p>
+<figure class="fig"><svg class="fig" viewBox="0 0 720 230" role="img" aria-label="Splitting for mergeSort: by the middle index, an insertion moves every cut to its right; by the highest gap in the middle third, the cuts stay"><text class="small" x="8" y="18">mergeSort’s cuts, three rounds deep (blue), before and after one insertion (orange, +); each box numbered as before the insertion</text><text class="small" x="8" y="54">by the middle index</text><rect x="150" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="159.5" y="54" text-anchor="middle" font-size="9">0</text><rect x="172" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="181.5" y="54" text-anchor="middle" font-size="9">1</text><rect x="194" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="203.5" y="54" text-anchor="middle" font-size="9">2</text><rect x="216" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="225.5" y="54" text-anchor="middle" font-size="9">3</text><rect x="238" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="247.5" y="54" text-anchor="middle" font-size="9">4</text><rect x="260" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="269.5" y="54" text-anchor="middle" font-size="9">5</text><rect x="282" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="291.5" y="54" text-anchor="middle" font-size="9">6</text><rect x="304" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="313.5" y="54" text-anchor="middle" font-size="9">7</text><rect x="326" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="335.5" y="54" text-anchor="middle" font-size="9">8</text><rect x="348" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="357.5" y="54" text-anchor="middle" font-size="9">9</text><rect x="370" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="379.5" y="54" text-anchor="middle" font-size="9">10</text><rect x="392" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="401.5" y="54" text-anchor="middle" font-size="9">11</text><rect x="414" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="423.5" y="54" text-anchor="middle" font-size="9">12</text><rect x="436" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="445.5" y="54" text-anchor="middle" font-size="9">13</text><rect x="458" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="467.5" y="54" text-anchor="middle" font-size="9">14</text><rect x="480" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="489.5" y="54" text-anchor="middle" font-size="9">15</text><rect x="502" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="511.5" y="54" text-anchor="middle" font-size="9">16</text><rect x="524" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="533.5" y="54" text-anchor="middle" font-size="9">17</text><rect x="546" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="555.5" y="54" text-anchor="middle" font-size="9">18</text><rect x="568" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="577.5" y="54" text-anchor="middle" font-size="9">19</text><rect x="590" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="599.5" y="54" text-anchor="middle" font-size="9">20</text><rect x="612" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="621.5" y="54" text-anchor="middle" font-size="9">21</text><rect x="634" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="643.5" y="54" text-anchor="middle" font-size="9">22</text><rect x="656" y="40" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="665.5" y="54" text-anchor="middle" font-size="9">23</text><line x1="412" y1="34" x2="412" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="280" y1="34" x2="280" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="214" y1="34" x2="214" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="346" y1="34" x2="346" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="544" y1="34" x2="544" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="478" y1="34" x2="478" y2="66" stroke="var(--accent)" stroke-width="3"/><line x1="610" y1="34" x2="610" y2="66" stroke="var(--accent)" stroke-width="3"/><text class="small" x="8" y="92">… one inserted at 5</text><rect x="150" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="159.5" y="92" text-anchor="middle" font-size="9">0</text><rect x="172" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="181.5" y="92" text-anchor="middle" font-size="9">1</text><rect x="194" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="203.5" y="92" text-anchor="middle" font-size="9">2</text><rect x="216" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="225.5" y="92" text-anchor="middle" font-size="9">3</text><rect x="238" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="247.5" y="92" text-anchor="middle" font-size="9">4</text><rect x="260" y="78" width="19" height="20" rx="2" fill="color-mix(in srgb, var(--warn) 40%, var(--paper))" stroke="var(--line)"/><text class="small" x="269.5" y="92" text-anchor="middle" font-size="9">+</text><rect x="282" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="291.5" y="92" text-anchor="middle" font-size="9">5</text><rect x="304" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="313.5" y="92" text-anchor="middle" font-size="9">6</text><rect x="326" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="335.5" y="92" text-anchor="middle" font-size="9">7</text><rect x="348" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="357.5" y="92" text-anchor="middle" font-size="9">8</text><rect x="370" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="379.5" y="92" text-anchor="middle" font-size="9">9</text><rect x="392" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="401.5" y="92" text-anchor="middle" font-size="9">10</text><rect x="414" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="423.5" y="92" text-anchor="middle" font-size="9">11</text><rect x="436" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="445.5" y="92" text-anchor="middle" font-size="9">12</text><rect x="458" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="467.5" y="92" text-anchor="middle" font-size="9">13</text><rect x="480" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="489.5" y="92" text-anchor="middle" font-size="9">14</text><rect x="502" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="511.5" y="92" text-anchor="middle" font-size="9">15</text><rect x="524" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="533.5" y="92" text-anchor="middle" font-size="9">16</text><rect x="546" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="555.5" y="92" text-anchor="middle" font-size="9">17</text><rect x="568" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="577.5" y="92" text-anchor="middle" font-size="9">18</text><rect x="590" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="599.5" y="92" text-anchor="middle" font-size="9">19</text><rect x="612" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="621.5" y="92" text-anchor="middle" font-size="9">20</text><rect x="634" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="643.5" y="92" text-anchor="middle" font-size="9">21</text><rect x="656" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="665.5" y="92" text-anchor="middle" font-size="9">22</text><rect x="678" y="78" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="687.5" y="92" text-anchor="middle" font-size="9">23</text><line x1="412" y1="72" x2="412" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="280" y1="72" x2="280" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="214" y1="72" x2="214" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="346" y1="72" x2="346" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="544" y1="72" x2="544" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="478" y1="72" x2="478" y2="104" stroke="var(--accent)" stroke-width="3"/><line x1="610" y1="72" x2="610" y2="104" stroke="var(--accent)" stroke-width="3"/><text class="small" x="8" y="154">by the highest gap</text><rect x="150" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="159.5" y="154" text-anchor="middle" font-size="9">0</text><rect x="172" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="181.5" y="154" text-anchor="middle" font-size="9">1</text><rect x="194" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="203.5" y="154" text-anchor="middle" font-size="9">2</text><rect x="216" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="225.5" y="154" text-anchor="middle" font-size="9">3</text><rect x="238" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="247.5" y="154" text-anchor="middle" font-size="9">4</text><rect x="260" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="269.5" y="154" text-anchor="middle" font-size="9">5</text><rect x="282" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="291.5" y="154" text-anchor="middle" font-size="9">6</text><rect x="304" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="313.5" y="154" text-anchor="middle" font-size="9">7</text><rect x="326" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="335.5" y="154" text-anchor="middle" font-size="9">8</text><rect x="348" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="357.5" y="154" text-anchor="middle" font-size="9">9</text><rect x="370" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="379.5" y="154" text-anchor="middle" font-size="9">10</text><rect x="392" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="401.5" y="154" text-anchor="middle" font-size="9">11</text><rect x="414" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="423.5" y="154" text-anchor="middle" font-size="9">12</text><rect x="436" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="445.5" y="154" text-anchor="middle" font-size="9">13</text><rect x="458" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="467.5" y="154" text-anchor="middle" font-size="9">14</text><rect x="480" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="489.5" y="154" text-anchor="middle" font-size="9">15</text><rect x="502" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="511.5" y="154" text-anchor="middle" font-size="9">16</text><rect x="524" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="533.5" y="154" text-anchor="middle" font-size="9">17</text><rect x="546" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="555.5" y="154" text-anchor="middle" font-size="9">18</text><rect x="568" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="577.5" y="154" text-anchor="middle" font-size="9">19</text><rect x="590" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="599.5" y="154" text-anchor="middle" font-size="9">20</text><rect x="612" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="621.5" y="154" text-anchor="middle" font-size="9">21</text><rect x="634" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="643.5" y="154" text-anchor="middle" font-size="9">22</text><rect x="656" y="140" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="665.5" y="154" text-anchor="middle" font-size="9">23</text><line x1="368" y1="134" x2="368" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="236" y1="134" x2="236" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="192" y1="134" x2="192" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="302" y1="134" x2="302" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="522" y1="134" x2="522" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="456" y1="134" x2="456" y2="166" stroke="var(--accent)" stroke-width="3"/><line x1="566" y1="134" x2="566" y2="166" stroke="var(--accent)" stroke-width="3"/><text class="small" x="8" y="192">… one inserted at 5</text><rect x="150" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="159.5" y="192" text-anchor="middle" font-size="9">0</text><rect x="172" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="181.5" y="192" text-anchor="middle" font-size="9">1</text><rect x="194" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="203.5" y="192" text-anchor="middle" font-size="9">2</text><rect x="216" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="225.5" y="192" text-anchor="middle" font-size="9">3</text><rect x="238" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="247.5" y="192" text-anchor="middle" font-size="9">4</text><rect x="260" y="178" width="19" height="20" rx="2" fill="color-mix(in srgb, var(--warn) 40%, var(--paper))" stroke="var(--line)"/><text class="small" x="269.5" y="192" text-anchor="middle" font-size="9">+</text><rect x="282" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="291.5" y="192" text-anchor="middle" font-size="9">5</text><rect x="304" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="313.5" y="192" text-anchor="middle" font-size="9">6</text><rect x="326" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="335.5" y="192" text-anchor="middle" font-size="9">7</text><rect x="348" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="357.5" y="192" text-anchor="middle" font-size="9">8</text><rect x="370" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="379.5" y="192" text-anchor="middle" font-size="9">9</text><rect x="392" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="401.5" y="192" text-anchor="middle" font-size="9">10</text><rect x="414" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="423.5" y="192" text-anchor="middle" font-size="9">11</text><rect x="436" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="445.5" y="192" text-anchor="middle" font-size="9">12</text><rect x="458" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="467.5" y="192" text-anchor="middle" font-size="9">13</text><rect x="480" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="489.5" y="192" text-anchor="middle" font-size="9">14</text><rect x="502" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="511.5" y="192" text-anchor="middle" font-size="9">15</text><rect x="524" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="533.5" y="192" text-anchor="middle" font-size="9">16</text><rect x="546" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="555.5" y="192" text-anchor="middle" font-size="9">17</text><rect x="568" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="577.5" y="192" text-anchor="middle" font-size="9">18</text><rect x="590" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="599.5" y="192" text-anchor="middle" font-size="9">19</text><rect x="612" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="621.5" y="192" text-anchor="middle" font-size="9">20</text><rect x="634" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="643.5" y="192" text-anchor="middle" font-size="9">21</text><rect x="656" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="665.5" y="192" text-anchor="middle" font-size="9">22</text><rect x="678" y="178" width="19" height="20" rx="2" fill="var(--paper)" stroke="var(--line)"/><text class="small" x="687.5" y="192" text-anchor="middle" font-size="9">23</text><line x1="390" y1="172" x2="390" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="236" y1="172" x2="236" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="192" y1="172" x2="192" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="324" y1="172" x2="324" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="544" y1="172" x2="544" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="478" y1="172" x2="478" y2="204" stroke="var(--accent)" stroke-width="3"/><line x1="588" y1="172" x2="588" y2="204" stroke="var(--accent)" stroke-width="3"/></svg>
+<figcaption>Figure 2. Three rounds of cuts before and after one insertion at position 5. By the middle index (top two rows), every cut to the right of the insertion moves by one, so every subproblem there gains one element and loses another. By the highest gap in the middle third of each subproblem (bottom two rows), the cuts stay on the same gaps unless the insertion lands near one. Made-up levels, those of Figure 1.</figcaption></figure>
+<ul>
+<li><b>Balanced, by construction.</b> A cut in the middle third leaves each side with a third or more, so the depth is at most log<sub>3/2</sub> n, about 1.7 log<sub>2</sub> n, always, not in expectation; and the merges at each depth are of similar sizes. This is the balance Fumola lacked, without rake-and-compress.</li>
+<li><b>Stable, if the cut is a gap’s own choice.</b> An insertion changes its own subproblem at each depth (one per level of recursion, O(log n) in all) and moves a cut only if it lands in that subproblem’s middle third and outranks its highest gap, or if the third’s ends, which move with the size, pass over the highest gap. The second is rare when levels are spread; measuring how rare is the first experiment.</li>
+<li><b>Naming the split path.</b> Name each split by its cut gap’s own name (in Fumola its symbol; in Hazel the hash of the window at it), and each sort and merge by the split it belongs to and its side. That is content-based, like <code>#cartesian</code>, and unlike <code>#pathwise</code> it survives shape changes elsewhere. The calling context (which strategy, which round) can be added as a tag, but should not be the name’s only part.</li>
+<li><b>The root, then.</b> With these cuts the top merge is not special: an edit near the old tree’s root changes one subproblem per depth like any other edit. The merges along that path still produce new streams after the edit’s position (merge is a stream, and its suffix changes), so the cost of one edit is the sum, over its O(log n) subproblems, of what each merge must redo past the change; with lazy merges forced only as far as demanded, that may be sublinear, and with full demand it is O(n) in the worst case, as any sorted output is. Measuring it is the second experiment.</li>
+<li><b>Arrays at the bottom.</b> Below the leaf size, sort the array in place (a Fumola builtin, as Matthew suggests, or JavaScript’s own sort in hazel-jit), and name the sorted array by the leaf’s hash.</li>
+</ul>
+<pre class="code" data-lang="js"><span class="sx sx-com">// mergeSort with the balanced split: a cut at the highest gap in the middle third, so each side holds a third at least</span>
+sort(t) = <span class="sx sx-kw">if</span> size(t) <span class="sx sx-op">&lt;=</span> <span class="sx sx-ty">LEAF</span> then sortArray(leaf(t))
+          <span class="sx sx-kw">else</span> <span class="sx sx-kw">let</span> g = highestGap(t, size(t) / <span class="sx sx-num">3</span>, <span class="sx sx-num">2</span> * size(t) / <span class="sx sx-num">3</span>)   <span class="sx sx-com">// content's choice: the same gap after an edit elsewhere</span>
+               <span class="sx sx-kw">let</span> (l, r) = splitAt(t, g)                              <span class="sx sx-com">// named by g's own name, not by a position</span>
+               merge(sort(l), sort(r))</pre>
+
+<h2 id="digging">7. More digging<a class="anchor" href="#digging" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="digging" title="copy this section's address">copy link</button></h2>
+<p><b>Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel.</b></p>
+<ol>
+<li><b>The split’s stability.</b> In levelTree.fumola, a <code>splitBalanced</code> by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000. Expected: O(log n) for the gap’s choice, O(n) for the index.</li>
+<li><b>mergeSort with it.</b> The three namings plus the split’s, with the two-run node diff of fumola#92: unmatched nodes for root-adjacent edits, against the 1,741 (inductive) and 831 (cartesian) at n = 1,000.</li>
+<li><b>Levels from windows.</b> In Fumola without symbols: levels hashed from windows of w = 1, 2, 4 elements, on random data, sorted data and runs of repeats; root splits, depth, and how many levels an edit changes.</li>
+<li><b>The threshold tree.</b> Extend <a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a>’s JavaScript Seq with content-defined leaves (threshold k from 3 to 7): node count, leaf-length tail, insert, split, concat and walk times from a thousand to a million, against the prototype’s fit-in-32 leaves and against Immutable.js and @funkia/list (installed in November, not yet timed).</li>
+<li><b>Seq in Hazel.</b> A builtin type <code>Seq(T)</code> and its operations (at, split, concat, fromList, toList, sort), the interpreter’s value, and hazel-jit’s runtime; the page boundary as segments have it.</li>
+<li><b>Seq under Hazel’s incremental evaluator.</b> Whether equal subtrees are recognized by their hashes across edits, and how much of a sort is reused.</li>
+</ol>
+
+<h2 id="method">8. How this was made<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<ul>
+<li><b>Fumola’s state</b>: <code>fumola/collections/levelTree.fumola</code> at Fumola’s main (cb2bcf5), its header and <code>lazyMergeSort</code>’s three namings; the measurements of 2026-09-08 and 2026-09-09 (seed 10, one removal, two-run node diff; root splits by size), kept in this work’s notes.</li>
+<li><b>The Seq prototype</b>: <a href="../054/"><code class="ref"><b>^report(</b>54<b>)</b></code></a> #seq and <a href="https://matthewhammer.org/hazel/dashboard/#ticket-846"><code class="ref"><b>^ticket(</b>846<b>)</b></code></a> (2026-11-24, JavaScript, laptop).</li>
+<li><b>The figures</b> are illustrations with made-up levels, drawn by <code>085/gen085.py</code>; Figure 2’s cuts are computed from those levels by the two rules the text describes.</li>
+<li><b>Not yet run</b>: every claim in sections 2, 3 and 6 about stability and cost is an expectation from the structure, to be checked by section 7’s experiments.</li>
+</ul>
+</main><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2661": {"author": "matthewhammer", "comments": 5, "created": "2026-10-10T01:18:55Z", "kind": "pull", "state": "open", "title": "Types get a Merkle hash; the evaluator asks is_consistent once per pair", "updated": "2026-12-07T02:11:33Z", "base": "dev"}, "hazelgrove/hazel#2673": {"author": "matthewhammer", "comments": 4, "created": "2026-10-10T17:19:02Z", "kind": "pull", "state": "open", "title": "Incremental evaluation recognizes an unchanged expression by its Merkle hash", "updated": "2026-12-07T02:24:39Z", "base": "dev"}}, BUILT = "2026-12-07";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1pxw1v1":["55f50ef6-2566-423a-ba2a-0ffc078016fe"],"1l10lkg":["70c24d78-3333-4816-a0fd-0f204a8acbed"],"1cpiz0":["27be0918-46a6-46c1-8a3e-91824a9157b6"],"1sumz9x":["f938fdf9-9431-4547-8ec7-5d4773b5d347"],"178410b":["47d94053-32c6-4cf4-9fd7-591cf982b830"],"1l6r7bt":["6157f70a-5fc8-476b-935f-54628e6e63d6"],"g2aqli":["d574999c-e100-4542-90e1-021446db3db6"],"xc7hir":["b9364aae-60a2-477c-8d71-f090010af249"],"xap5t4":["b80b13ae-5222-4987-86d6-2afa95d74fd9"],"1jknlc4":["f4428da7-e7d7-4386-91b9-1309893e0f45"],"h8pk7w":["d4d990a3-4bb9-4749-97b4-7fa7ac582190"],"xnm268":["5bacee25-4ccd-47a0-b905-07387d5ec8cd"],"1voy5bx":["958045bf-3c3a-42d5-980a-ddc8809cb628"],"uqgfpz":["48270831-ab11-4953-9e51-f9e13963f557"],"wxd9lb":["3544a37e-1ab1-4aa6-ab4e-a5212b08b64e"],"1x9bxeg":["041b02d2-de16-4a4a-9a1d-078ff01c7b0c"],"g0ojmv":["cc41fc50-ad6e-474d-9477-5e70ec33d4f1"],"1n3rr1":["f384b036-c6ca-42e0-8c60-a453d0f96a33"],"17ccx9c":["0911c8f9-b4d0-4b8d-9996-23c4310670e7"],"ss25do":["729167f7-7d24-4c45-bb2b-c99493743f31"],"y6q4d1":["5b9c79bf-de7f-4619-a409-949f27e9e213"],"1gqtnw5":["c890e9d3-7670-482c-bfb9-610dce0dba34"],"91k9mu":["bd04366f-da7f-4e97-9912-fea3d1e9a93e"],"xy3oam":["5b287620-e352-4917-8445-b6021032d432"],"1napu65":["b1ffc8a9-bcc5-48f4-b20e-eb0c18d1cf5b"],"is2qmu":["87387601-cffe-40b7-9bd3-0b4ec7f5dbc6"],"wkpn8z":["0c5de1f6-d35e-4693-845c-d4b21befbf3b"],"yy8mmh":["9205a234-4d60-47d0-bd86-62da991da1c9"],"65hbtz":["08ff8922-9d05-4799-8a87-7a3078a6a2b3"],"87r7gs":["d3e0d1ee-e91f-47fe-8888-c1d2f39702c4"],"1c58zda":["09cf31ee-3bc0-4938-9928-ddf3df48c0a1"],"124osxl":["cfae199a-c23f-4a61-bc82-9a95c9a6e2bf"],"pljqw1":["9d1d7929-1830-4f71-8567-5677d3d96637"],"147mge":["a4f84e21-e975-44cd-aa00-c81918ec83f1"],"1rh2se8":["1561719d-f08a-4f33-901c-d732e61a857e"],"tjj5l3":["42f7f31d-9838-4393-b406-58b27eecbd8d"],"57blg7":["d564c2c5-0fd5-40cd-b4a5-d6edcf577391"],"1su8rkz":["00066d4a-a1e0-4d9c-b2d3-008f691f8d38"],"o59kmx":["e7b7b2b9-6fcc-46ac-aa36-06b217c78729"],"1xatz15":["4d706676-b532-4d8e-8e9d-79d54d255af2"],"1h3m9jf":["75415be9-bf1d-4576-a863-dbcde8950fe0"],"1haansr":["4a120eac-90a8-4019-b3d3-0b5b14dc1c42"],"x7z6u1":["fd014b74-04ca-4462-a6c5-a61423b2f3d5"],"146bftw":["9338c755-b241-457f-85c8-594e085bb273"],"hz0793":["9f99c5fd-45b8-4785-8a81-69c05ef1ddaa"],"19og1v1":["5dc023ee-bbd5-4440-a0e0-a9cd5d7b152f"],"yq9i0z":["9818bc11-00e3-4aff-acf7-7476b9b525d0"],"8741pb":["8855c343-a4e3-4700-a8ae-2676598e9ad5"],"csg0d6":["e1806d88-576f-4ed8-9bf5-0936438e923e"],"1q1z1ez":["18bbe689-9544-4691-a204-2068041e2895"],"125j6i4":["8efaf8fe-c939-419d-9eb3-2bb828c5f0a4"],"16u35jy":["9b1ccfa2-8869-40e7-987e-d1b3b563990e"],"10flw1":["af11cb14-4e7e-45c9-903e-c4320af613d3"],"ogos8f":["cdca3439-db62-4881-ac1d-b45adb8d3af4"],"1c95xsn":["df23e8ab-360a-4fd0-b232-1a29cf262fdc"],"15qes28":["7871643e-79b1-4bf0-87d4-d1ec48a78311"],"15emt59":["21590f91-0e9c-4408-a14d-e9321972bb84"],"c5uqd6":["87a8b049-f462-42bb-b558-cf83421e9ea1"],"1ejog1u":["1f3c32ca-c407-4576-acfe-f23f0ee0235e"],"qdterd":["05c652cc-0baa-4776-948f-d284e8fea074"],"1oezfsi":["9fb79bf6-ec59-4ece-9020-c1ad686135bd"],"wgrq3b":["f90c3fc9-08c3-41ab-b324-f767710b3acd"],"6gjdhz":["bd42ad34-92cc-411f-bfee-a6b34c65da96"],"19n3k50":["36671707-66e8-4567-9ecd-3bf5eec720f0"],"1cy75oe":["c3cf3784-4173-47ec-8b47-b0306521c6fa"],"1358lam":["e0d012b1-7ae3-4dc2-9934-0ff6f9bbb108"],"zo072s":["d42211c9-6b20-4c1d-b47f-2a8889cf3f99"],"1h6qng":["cd08abc9-71bd-4314-b32f-605da865e68c"],"18popzk":["94793b1e-4ce1-47a3-be06-1b870c12674e"],"8zb1lc":["7ea4f4d4-bcfa-4667-9d37-63237774a8a0"],"1riqixn":["1e4455c2-07fb-4b9c-b81b-2cec2e34ebf3"],"1fzrru6":["fe072afd-e962-44f9-a3ce-4a05fb066588"],"1ndjpq1":["4f39eff0-ca9c-45e7-b4a8-b0996adf0772"],"1y1px4o":["f9fa337e-f24c-4bf6-b8c6-c6164212c304"],"h1b2sa":["5a4412b6-bbce-4468-89e8-f12f0a44943e"],"1uu027w":["487022e6-1462-4369-aceb-92ddc91a93da"],"7hghwm":["64641827-ea54-492d-8688-00f9ed4bee79"],"1ov3occ":["17373633-e716-4770-81b1-223af4cfeb57"],"1vi2i7":["bee0677a-db3f-4b09-a91f-dbf7c513d35a"],"16iuvd6":["0f0dc2ff-72cc-47e3-8195-e7518360472a"],"1usfix0":["e9c084af-0c77-46f5-b6fd-2c18827fef8f"],"14t7lit":["d9442ccb-96f4-411c-8cb7-fe64738cca04"],"1l4nzyk":["4893680c-3790-4a0d-abc4-439f1c7974f5"],"1uo5f81":["d3901f1a-eb73-4496-9f7c-16a34dd6eae1"],"xox3nf":["e8389551-0d3e-4ae2-b206-505c41d24586"],"5y9h8s":["d9c56e88-aaaa-4c51-afbf-d48151d1171a"],"e4bsa2":["aef76557-3314-4e47-a7ee-37aed707165f"],"8qtc7q":["c775f9b5-8e46-46fb-80e5-8465ab37f9c3"],"fa1tni":["c51cf41f-5527-471f-a452-ce428d3c641a"],"11382yx":["bd7d5d6f-23e4-4628-bb20-1fa9933d8299"],"1tr5jjl":["9527d452-bc7f-458a-b69e-be207cf0215c"],"734v92":["bab68ca8-7ab0-442c-b5c8-faddb3bb0581"],"1tjrlga":["6f9c6956-be3e-4380-9faf-e6b2cb913f0a"],"7adakb":["209989cc-c7ab-473c-a8d8-373a26192947"],"8n874v":["dbc982bb-b2e7-4816-b3bd-de14a4f54649"],"1omboi6":["a84c44d2-9a44-458a-aac0-3eb684363428"],"njdnuj":["dddaf6b2-1c83-47ad-b523-ebce978e4241"],"3jowhs":["79704f4b-268a-43ff-a715-904a542d3e16"],"f4uzde":["9cbe5d72-a95f-4b1a-843d-3db9d1d46292"],"1n0ffc2":["e12742ca-1fe1-4183-b882-65807b6f4bea"],"1qx289n":["244d2e66-1abf-49d4-8a5e-83cdc2d936df"],"15evquh":["88b6576c-d9bd-48e3-9a1f-5fe1f91166ca"],"1wad6wq":["c6aefdb3-d463-4eaa-911b-886e17ea966f"],"1sqlpr4":["45d8c3b7-e093-45aa-af9b-32643845a90a"],"1j9o23s":["1dcd5fb1-ff47-4deb-a5af-be5b3917452b"],"8lsfqf":["d673f79a-47c7-4cce-b852-7f8f30ad8d05"],"vpjhem":["20b894a1-cde9-4a88-aa89-2e997fcf7f81"],"oy2e9":["b887f736-da79-47bf-8cba-2e2e544c54ef"],"1lvtag1":["c64c70b3-3f35-4707-a1e0-f267c3a962bd"],"14h7jk1":["963c8079-d0ac-4feb-9e10-872602e16708"],"1wo7umu":["e4564402-1163-4f35-93a7-b46f93fd2c00"],"1aw8qph":["b633bf9d-9523-41e6-b06c-11743c5b75d7"],"1uutovy":["cb478d07-4430-4e8d-bbd8-9b5e34f97990"],"1222kjb":["0d9659b3-307d-4f98-98b9-c24563b30cb3"],"qdb6sd":["084457f6-e63a-4eb7-bf4e-19a8e8a9b963"],"hjseml":["e61f31ac-3de3-4e12-9fb9-23457a096089"],"1or7f0w":["173d4abb-bc92-4038-8dad-ccadfdfb1848"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+</body>
