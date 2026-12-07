@@ -464,9 +464,12 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
         ty = lambda y: oy + h - (math.log10(max(y, lo)) - math.log10(lo)) / (math.log10(hi) - math.log10(lo)) * h
         yt = [10 ** k for k in range(int(round(math.log10(lo))), int(round(math.log10(hi))) + 1)]
     else:
-        lo = 0 if ymin is None else ymin; step = 10 ** math.floor(math.log10(max(hi - lo, 1e-9))); hi = math.ceil(hi / step) * step
+        lo = 0 if ymin is None else ymin
+        mag = 10 ** math.floor(math.log10(max(hi - lo, 1e-9)))
+        step = next(m * mag / 10 for m in (1, 2, 5, 10, 20, 50) if (hi - lo) / (m * mag / 10) <= 6)   # (1, 2 or 5 times a power of ten)
+        hi = math.ceil(hi / step) * step
         ty = lambda y: oy + h - (y - lo) / (hi - lo) * h
-        yt = [lo + i * (hi - lo) / 4 for i in range(5)]
+        yt = [lo + i * step for i in range(int(round((hi - lo) / step)) + 1)]
     x0, x1 = math.log10(xs[0]), math.log10(xs[-1])
     tx = lambda x: ox + (math.log10(x) - x0) / (x1 - x0) * w
     out = [f'<text class="lbl" x="{ox}" y="{oy - 10}" font-weight="600">{E(title)}</text>']
@@ -493,6 +496,7 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
     if note: out.append(f'<text x="{ox}" y="{oy + h + 50}">{E(note)}</text>')
     return "".join(out)
 def fnum(y, full=False):
+    if y == int(y): return f"{int(y):,}"
     return f"{y:,.0f}" if y >= 10 or full else (f"{y:.1f}" if y >= 1 else f"{y:.2f}")
 SIZES = [50, 100, 200, 500, 1000]
 def fig7():
@@ -527,6 +531,20 @@ def fig8():
 FIG7, HAVE7 = fig7()
 FIG8, HAVE8 = fig8()
 
+
+# ---- inserting a sticky element (its placeholder too): sort-diff-sweep with STICKY=4 PLACEHOLDER=gone, data/insert-992.txt
+def inserts():
+    out = {}
+    path = os.path.join(HERE, "data", "insert-992.txt")
+    if not os.path.exists(path): return out
+    for line in open(path):
+        m = re.match(r'L4gone (\d+) (\S+) (\d+)s ".*?root \d+:\d+:\((\d+), (\d+), (\d+), (\d+)\)', line.strip())
+        if m: e, ne, ol, orr = map(int, m.groups()[3:]); out[(int(m.group(1)), m.group(2))] = (ne + orr, e + ne + orr)
+    return out
+INS = inserts()
+def ins_rng(n):
+    v = [INS[(n, st)][0] for st, *_ in SORTS if (n, st) in INS]; return f"{min(v):,} to {max(v):,}" if v else "…"
+
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 085 · sequences · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after report 084</p>
 <h1>{TITLE}</h1>
@@ -560,7 +578,7 @@ body = f'''<body><main>
 <li><b>Why does re-sorting via the DCG cost a fraction of n at the root? Trace instability, not the lower bound.</b> Removing the element at the top of the division moves the cut, a fraction of n elements change subproblem, and every sorted run and merge above them differs from the last run’s; change propagation cannot do better than that difference. The balanced sorts show it at their own top cut, too: at 100 elements, removing it (position 68) changes {CUT68.get("balanced", ("…",))[0]} nodes (balanced), {CUT68.get("balanced-cartesian", ("…",))[0]} (balanced, cartesian) and {CUT68.get("balanced-treap", ("…",))[0]} (balanced treap union). The lower bounds enter more narrowly. Reuse across runs matches a run that started over, so every structure in the trace must be canonical, a function of the input and not of the edits that led to it; and for a deterministic canonical representation of a sorted set, search or update costs Ω(n<sup>1/3</sup>) in the worst case (Andersson and Ottmann), Θ(√n) for a binary search tree (Sundar and Tarjan). So a re-sort whose output is a canonical, searchable, balanced tree cannot promise O(log n) updates in the worst case, however stable its trace. A sorted list escapes the bound by its O(n) search: it changes in O(1) cells a deletion, and the cost is in the merges above it. I first answered this question as if the lower bound were the reason; it is not.</li>
 <li><b>How do treaps and other search trees get around the bound? Treaps through randomness, in expectation; AVL and red-black trees by not being canonical.</b> A treap’s shape is canonical given its hash, and its O(log n) holds in expectation over the hash, for edits chosen without looking at it; with a fixed, public hash, keys whose priorities rise with the key make it a path, Θ(n), worse than √n (section 7). AVL and red-black trees give a deterministic O(log n) worst case because their shape depends on their history, which the bounds allow and a run from scratch cannot match: usable for a structure that is maintained, never for one a re-sort must rebuild the same.</li>
 </ol>
-<p><b>And a fourth result, from the afternoon: the linear case can be removed inside the DCG.</b> Matthew’s sticky ancestors (section 9, ^ticket(992)) keep a high gap’s node when its element is removed, so a removal never moves the top of the division: removing the root’s element at 1,000 elements falls from {ROOT1K} changed nodes to {stv(min(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)} to {stv(max(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)}, while the structure stays a function of its input, now including which high-level elements have come and gone. Inserting such an element still reshapes the top; that is next.</p>
+<p><b>And a fourth result, from the afternoon: the linear case can be removed inside the DCG.</b> Matthew’s sticky ancestors (section 9, ^ticket(992)) keep a high gap’s node when its element is removed, so a removal never moves the top of the division: removing the root’s element at 1,000 elements falls from {ROOT1K} changed nodes to {stv(min(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)} to {stv(max(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)}, while the structure stays a function of its input, now including which high-level elements have come and gone. Measured as the repair’s own work at every position of inputs from 50 to 1,000 (section 10), the worst removal for the inductive sort stops growing with sticky ancestors ({rpv(4, 1000, "inductive", "max")} at 1,000, against {rpv(0, 1000, "inductive", "max")} without). Inserting such an element still reshapes the top (section 9).</p>
 <p class="note">Removals at positions chosen without regard to levels cost the re-sorts {M100} nodes on average at 100 elements and {M1K} at 1,000, {RATIO} as much for ten times the input: logarithmic growth in expectation fits; linear would be about 10×. 30 positions at 100 and 20 at 1,000; the cost is heavy-tailed (an element of level L costs about 2<sup>L</sup>), so these means are rough (section 6¾).</p>
 
 <h2 id="stuck">1. Where Fumola got stuck</h2>
@@ -721,7 +739,7 @@ body = f'''<body><main>
 <li><b>How it is built.</b> Two thresholds on the levels: below the low one, arrays (section 2, not yet built); at or above a much higher one, the sticky level, gaps that stay. An element whose symbol S is sticky enters the input as a placeholder carrying S and itself under the first of S(1), S(2), … whose level is normal (Matthew wrote S-1, S-2; in Fumola <code>-</code> on number symbols is subtraction, so the derivative is an application). The level tree is built from that input as before; a leaf is made in one place, and a placeholder’s leaf is empty. Removing an element removes its own cell. The sticky level is a cell read with <code>peek</code>, absent by default: unset, the benches generate byte-identical programs, and the inductive sort at 100 elements, position 68 removed, still changes exactly the nodes it did.</li>
 <li><b>Why removals get cheap.</b> No removal moves a gap at the sticky level, so the merges above the sticky level keep their subproblems, each losing one element at most, which costs a merge O(1) changed cells with good naming. What a removal can reshape is the normal tree between two sticky gaps, a run of about 2<sup>L</sup> elements at sticky level L. So we expect a removal to cost about 2<sup>L</sup> plus the depth, wherever it is, rather than a fraction of n at the top; the table below tests it at two sizes.</li>
 <li><b>It stays inside the DCG and trace stability.</b> The structure is still a function of its input; the input now includes the placeholders, a record of the sticky elements ever present. A run from scratch over that input builds the same tree, and the two-run diff measures the same thing as before. What leaks in is exactly the history Matthew named: which high-level elements have come and gone.</li>
-<li><b>What it does not fix: insertion at the top.</b> Inserting an element with a sticky symbol adds a sticky gap, and a new high gap reshapes the top as a treap insertion does, so the merges above it get new subproblems: the insertion of a sticky element is now the expensive edit, where the removal was. It happens to about 2<sup>−L</sup> of insertions. Measuring it is next.</li>
+<li><b>What it does not fix: insertion at the top.</b> Inserting an element with a sticky symbol adds a sticky gap, and a new high gap reshapes the top as a treap insertion does, so the merges above it get new subproblems: the insertion of a sticky element is now the expensive edit, where the removal was. It happens to about 2<sup>−L</sup> of insertions. Measured as the removal of the root’s element together with its placeholder (the same two runs, read in reverse), at sticky level 4 it changes {ins_rng(100)} nodes across the seven sorts at 100 elements and {ins_rng(1000)} at 1,000, against {ROOT100} and {ROOT1K} for the root’s removal without sticky ancestors (section 6¾).</li>
 <li><b>The other route, for livelits.</b> Sticky ancestors keep the work inside the DCG, for any code over the sequence. A livelit, which owns its edits, can instead keep an index beside the AST and update it per action: <a href="../086/#routes">^report(86), section 8</a>.</li>
 <li><b>What it costs to keep.</b> Placeholders accumulate as sticky elements come and go: at level 4, the input of 1,000 has {stv(58)} of them, and churn adds more. Removing a placeholder is the old expensive removal, so compaction is a batch operation to schedule, as a log-structured store compacts its tombstones. Section 7’s bounds still hold: the structure escapes them by depending on history, the way an AVL tree does, but keeps a run from scratch able to reproduce it, because the history is in the input.</li>
 </ul>
@@ -731,6 +749,7 @@ body = f'''<body><main>
 <h2 id="repair">10. Repairs, measured: every removal, inside a scratch</h2>
 <p><b>Measured as the repair’s own work, not as the difference between two runs, a removal at the root of 1,000 elements costs the lazy inductive mergeSort {rpv(0, 1000, "inductive", "root")} evaluations without sticky ancestors and {rpv(4, 1000, "inductive", "root")} with them; the worst removal of all 1,000 costs {rpv(0, 1000, "inductive", "max")} and {rpv(4, 1000, "inductive", "max")}.</b> Matthew pointed to the primitive that makes this cheap to measure: “it may help for your experiments to know about the primitive for snapshoting a DCG, doing some work with it, then recovering the snapshot and discarding (in a pure way) the first history and replacing it with something different.” It is <code>A.scratch</code> (Fumola edc7720, <code>prim "adaptonScratch"</code>): it runs a thunk on a branch of the graph, keeps the value it returns, and puts the whole state back.</p>
 <ul>
+<li><b>What it shows.</b> Without sticky ancestors the worst removal is the root’s, and it grows with the input: for the inductive sort {rpv(0, 50, "inductive", "max")} at 50 elements, {rpv(0, 1000, "inductive", "max")} at 1,000, linear. With them at level 4, the inductive and cartesian sorts’ worst removal stops growing: {rpv(4, 200, "inductive", "max")} at 200, {rpv(4, 1000, "inductive", "max")} at 1,000, about what a normal subtree of 2<sup>4</sup> elements and the path above it cost. The treap union’s worst grows slowly ({rpv(4, 1000, "treap", "max")} at 1,000), and the eager union’s still grows ({rpv(4, 1000, "eager", "max")}): an eager union rebuilds tree structure along whole spines, which sticky gaps do not stop. The mean grows gently either way ({rpv(0, 50, "inductive", "mean", "{:,.0f}")} to {rpv(0, 1000, "inductive", "mean", "{:,.0f}")} without, {rpv(4, 50, "inductive", "mean", "{:,.0f}")} to {rpv(4, 1000, "inductive", "mean", "{:,.0f}")} with), and the best stays between 13 and 31.</li>
 <li><b>How the bench uses it.</b> The sort is built once. For each position, inside a scratch: remove the element’s cell from the input, force the output, so that realignment repairs what the removal reached, read the repair’s counters, and check the output against the input’s elements sorted; then the scratch puts the graph back for the next position. So every position is measured, not a sample, and a removal costs its repair, not a rebuild. Work is the repair’s fresh evaluations (thunks new, or put again with a new body) plus its re-evaluations (repairs that could not realign).</li>
 <li><b>Checked.</b> {RP_COUNT:,} repairs, {RP_WRONG if RP_WRONG is not None else "…"} with a wrong output.</li>
 <li><b>Which sorts.</b> The four that follow the level tree’s division. The balanced sorts take the input’s length as an argument fixed when they are built; repairing them needs the length kept from the input, and a length kept that way is a fold a removal re-walks, so they wait for a length the input structure carries.</li>
@@ -794,6 +813,6 @@ json.dump({"title": TITLE, "blurb": json.load(open(os.path.join(ROOT, "blurbs.js
                         "treap reads / writes": "Treap.fumola's own counters: a read is a dereference of a node, a write a put of a named node; per delete or insert of one element",
                         "split-stability changed / work": "subproblems not there before an edit, and the sum of their lengths over n, in the JavaScript model"},
            "runs": "seed 10 input with positional symbols; removal positions by Python's random.Random(7): 30 at 100, 20 at 1,000; each run once (the runs are deterministic: the no-edit control diffs to 0)",
-           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt", "data/sticky-992.txt", "data/repair-992.txt"]},
+           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt", "data/sticky-992.txt", "data/repair-992.txt", "data/insert-992.txt"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 085/index.html;", updated)
