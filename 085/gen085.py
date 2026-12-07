@@ -333,11 +333,205 @@ func remake<X>(p : Pointer<Node<X>>, n : Node<X>, left : Treap<X>, right : Treap
   if (left == n.left and right == n.right) p else make(n.element, n.symbol, n.priority, left, right)
 };"""
 
+
+# ---- ^ticket(992), sticky ancestors: fumola tools/sort-diff-sweep.py with STICKY=L, copied to data/sticky-992.txt
+def sticky():
+    res, cut = {}, {}
+    path = os.path.join(HERE, "data", "sticky-992.txt")
+    if not os.path.exists(path): return res, cut
+    for line in open(path):
+        line = line.strip()
+        m = re.match(r'L3 100 (\S+) cut68 ".* 68:\d+:\((\d+), (\d+), (\d+), (\d+)\)"', line)
+        if m: e, ne, ol, orr = map(int, m.groups()[1:]); cut[m.group(1)] = (ne + orr, e + ne + orr); continue
+        m = re.match(r'L4 (\d+) (\S+) (\d+)s "(.*)"', line)
+        if not m: continue
+        n, st, body = int(m.group(1)), m.group(2), m.group(4)
+        rows = []
+        for who, lvl, e, ne, ol, orr in re.findall(r'(none|root \d+|\d+):(?:(\d+):)?\((\d+), (\d+), (\d+), (\d+)\)', body):
+            e, ne, ol, orr = int(e), int(ne), int(ol), int(orr)
+            rows.append({"who": who, "changed": ne + orr, "total": e + ne + orr})
+        res[(n, st)] = rows
+    return res, cut
+STK, STKCUT = sticky()
+def stk_root(n, st):
+    rr = [x for x in STK.get((n, st), []) if x["who"].startswith("root")]; return rr[0]["changed"] if rr else None
+def stk_mean(n, st):
+    xs = [x for x in STK.get((n, st), []) if x["who"] != "none" and not x["who"].startswith("root")]
+    return sum(x["changed"] for x in xs) / len(xs) if xs else None
+def tab_sticky():
+    body = []
+    c = lambda v: f"<td>{v:,.0f}</td>" if v is not None else "<td>…</td>"
+    for st, *_ in SORTS:
+        body.append(f'<tr><td class="l"><code>{st}</code></td>{c(root_changed(100, st))}{c(stk_root(100, st))}{c(root_changed(1000, st))}{c(stk_root(1000, st))}'
+                    f'{c(mean_changed(100, st))}{c(stk_mean(100, st))}{c(mean_changed(1000, st))}{c(stk_mean(1000, st))}'
+                    f'{c(CUT68.get(st, (None,))[0])}{c(STKCUT.get(st, (None,))[0])}</tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th>root, 100</th><th>sticky</th><th>root, 1,000</th><th>sticky</th>'
+            '<th>random mean, 100</th><th>sticky</th><th>random mean, 1,000</th><th>sticky</th><th>balanced top cut (68), 100</th><th>sticky (level 3)</th></tr></thead><tbody>'
+            + "".join(body) + '</tbody></table></div>')
+def stv(v): return f"{v:,.0f}" if v is not None else "…"
+
+# ---- Figure 6: sticky ancestors: the cut's element removed, its placeholder stays, and so does the cut
+def fig6():
+    n = 24; w = 26; x0 = 150; out = []
+    cutAt = 10                                    # (Figure 3's top cut, before element 10, level 4: the only gap sticky at level 4)
+    def row(y, label, present):
+        r = [f'<text class="small" x="8" y="{y + 14}">{E(label)}</text>']
+        k = 0; xs = x0
+        for i in range(n):
+            if i == cutAt:
+                # the placeholder (empty leaf), then the element under its derived symbol
+                r.append(f'<rect x="{xs}" y="{y}" width="{w - 3}" height="20" rx="2" fill="none" stroke="var(--accent)" stroke-dasharray="3 2"/>'
+                         f'<text class="small" x="{xs + (w - 3) / 2}" y="{y + 14}" text-anchor="middle" font-size="9">∅</text>')
+                cutx = xs; xs += w
+                if present:
+                    r.append(f'<rect x="{xs}" y="{y}" width="{w - 3}" height="20" rx="2" fill="color-mix(in srgb, var(--good) 22%, var(--paper))" stroke="var(--line)"/>'
+                             f'<text class="small" x="{xs + (w - 3) / 2}" y="{y + 14}" text-anchor="middle" font-size="8">10(1)</text>')
+                else:
+                    r.append(f'<rect x="{xs}" y="{y}" width="{w - 3}" height="20" rx="2" fill="none" stroke="var(--warn)" stroke-dasharray="3 2"/>')
+                xs += w; continue
+            side = "var(--accent)" if i < cutAt else "var(--good)"
+            r.append(f'<rect x="{xs}" y="{y}" width="{w - 3}" height="20" rx="2" fill="color-mix(in srgb, {side} 22%, var(--paper))" stroke="var(--line)"/>'
+                     f'<text class="small" x="{xs + (w - 3) / 2}" y="{y + 14}" text-anchor="middle" font-size="9">{i}</text>')
+            xs += w
+        r.append(f'<line x1="{cutx - 2}" y1="{y - 8}" x2="{cutx - 2}" y2="{y + 28}" stroke="var(--ink)" stroke-width="3"/>')
+        return "".join(r)
+    out.append(row(44, "with sticky ancestors", True))
+    out.append(row(96, "… element 10 removed", False))
+    return (f'<svg class="fig" viewBox="0 0 {x0 + (n + 1) * w + 20} 140" role="img" aria-label="Sticky ancestors: element 10, at the top cut, enters as a placeholder and itself; removed, the placeholder and the cut stay, and no element changes side">'
+            f'<text class="small" x="8" y="16">Figure 3’s input, sticky at level 4: element 10’s gap is the top cut (black); its placeholder (∅) keeps the gap, and 10 itself sits under 10(1)</text>'
+            + "".join(out) + "</svg>")
+FIG6 = fig6()
+
+
+# ---- repairs, measured inside A.scratch (fumola tools/repair-sweep.py), copied to data/repair-992.txt
+def repairs():
+    res = {}
+    path = os.path.join(HERE, "data", "repair-992.txt")
+    if not os.path.exists(path): return res
+    for line in open(path):
+        m = re.match(r'S(\d+) (\d+) (\S+) (\d+)s "(.*)"', line.strip())
+        if not m: continue
+        L, n, st, secs, body = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), m.group(5)
+        mm = re.match(r'nodes (\d+) cells (\d+) ', body)
+        nodes, cells = (int(mm.group(1)), int(mm.group(2))) if mm else (None, None)
+        rows = []
+        for who, a, b, c, d, e, bad in re.findall(r'(root \d+|\d+):\((\d+), (\d+), (\d+), (\d+), (\d+)\)(WRONG)?', body):
+            rows.append({"who": who, "work": int(a) + int(b), "misses": int(a), "reevals": int(b), "hits": int(c), "aligned": int(d), "wrong": bool(bad)})
+        res[(L, n, st)] = {"secs": secs, "rows": rows, "nodes": nodes, "cells": cells}
+    return res
+RP = repairs()
+REPAIR_SORTS = ["inductive", "cartesian", "treap", "eager"]
+def rp_stats(L, n, st):
+    d = RP.get((L, n, st))
+    if not d: return None
+    rows = d["rows"]; rest = [r for r in rows if not r["who"].startswith("root")]
+    root = [r for r in rows if r["who"].startswith("root")][0]
+    worst = max(rest, key=lambda r: r["work"])
+    return {"root": root["work"], "mean": sum(r["work"] for r in rest) / len(rest), "median": sorted(r["work"] for r in rest)[len(rest) // 2],
+            "max": worst["work"], "maxAt": worst["who"], "min": min(r["work"] for r in rest), "n": len(rest), "wrong": sum(r["wrong"] for r in rows), "secs": d["secs"],
+            "nodes": d["nodes"], "cells": d["cells"]}
+def tab_repair():
+    body = []
+    c = lambda v, f="{:,.0f}": f"<td>{f.format(v)}</td>" if v is not None else "<td>…</td>"
+    for st in REPAIR_SORTS:
+        for L in (0, 4):
+            cells = []
+            for n in (100, 1000):
+                x = rp_stats(L, n, st)
+                cells += [c(x and x["root"]), c(x and x["mean"], "{:,.1f}"), c(x and x["median"]), (f'<td>{x["max"]:,} (at {x["maxAt"]})</td>' if x else "<td>…</td>")]
+            body.append(f'<tr><td class="l"><code>{st}</code></td><td class="l">{"sticky, level 4" if L else "none"}</td>{"".join(cells)}</tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th class="l">sticky</th>'
+            '<th>root, 100</th><th>mean, 100</th><th>median, 100</th><th>most, 100</th><th>root, 1,000</th><th>mean, 1,000</th><th>median, 1,000</th><th>most, 1,000</th></tr></thead><tbody>'
+            + "".join(body) + '</tbody></table></div>')
+RP_WRONG = sum(rp_stats(L, n, st)["wrong"] for (L, n, st) in RP) if RP else None
+RP_COUNT = sum(rp_stats(L, n, st)["n"] + 1 for (L, n, st) in RP) if RP else 0
+def rpv(L, n, st, k, f="{:,.0f}"):
+    x = rp_stats(L, n, st); return f.format(x[k]) if x else "…"
+
+
+# ---- Figures 7 and 8: line charts, log-scaled, drawn by hand (four series colours, validated: the reference palette's first four,
+# light and dark, against this page's paper; contrast below 3:1 for two in light mode, so every line is labelled at its end and
+# the numbers are in the tables beside them)
+import math
+SER = {"inductive": "var(--s1)", "cartesian": "var(--s2)", "treap": "var(--s3)", "eager": "var(--s4)"}
+def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None, note=None):
+    """series: dicts {name, color, dash, pts: [(x, y)], label (or None)}; xs: the x ticks (log scale)."""
+    allY = [y for sr in series for (_, y) in sr["pts"] if y is not None and y > 0]
+    if not allY: return f'<text class="small" x="{ox}" y="{oy + 20}">{E(title)}: no data yet</text>'
+    lo = ymin if ymin is not None else min(allY); hi = ymax if ymax is not None else max(allY)
+    if ylog:
+        lo = 10 ** math.floor(math.log10(max(lo, 1e-9))); hi = 10 ** math.ceil(math.log10(hi))
+        ty = lambda y: oy + h - (math.log10(max(y, lo)) - math.log10(lo)) / (math.log10(hi) - math.log10(lo)) * h
+        yt = [10 ** k for k in range(int(round(math.log10(lo))), int(round(math.log10(hi))) + 1)]
+    else:
+        lo = 0 if ymin is None else ymin; step = 10 ** math.floor(math.log10(max(hi - lo, 1e-9))); hi = math.ceil(hi / step) * step
+        ty = lambda y: oy + h - (y - lo) / (hi - lo) * h
+        yt = [lo + i * (hi - lo) / 4 for i in range(5)]
+    x0, x1 = math.log10(xs[0]), math.log10(xs[-1])
+    tx = lambda x: ox + (math.log10(x) - x0) / (x1 - x0) * w
+    out = [f'<text class="lbl" x="{ox}" y="{oy - 10}" font-weight="600">{E(title)}</text>']
+    for y in yt:
+        out.append(f'<line class="grid" x1="{ox}" x2="{ox + w}" y1="{ty(y):.1f}" y2="{ty(y):.1f}"/><text x="{ox - 6}" y="{ty(y) + 4:.1f}" text-anchor="end">{yfmt(y)}</text>')
+    for x in xs:
+        out.append(f'<text x="{tx(x):.1f}" y="{oy + h + 16}" text-anchor="middle">{x:,}</text>')
+    out.append(f'<text x="{ox + w / 2}" y="{oy + h + 32}" text-anchor="middle">elements</text>')
+    labels = []
+    for sr in series:
+        pts = [(x, y) for (x, y) in sr["pts"] if y is not None]
+        if not pts: continue
+        d = " ".join(f'{tx(x):.1f},{ty(max(y, lo)):.1f}' for (x, y) in pts)
+        dash = ' stroke-dasharray="6 4"' if sr.get("dash") else ""
+        out.append(f'<polyline points="{d}" fill="none" stroke="{sr["color"]}" stroke-width="2"{dash}/>')
+        for (x, y) in pts:
+            out.append(f'<circle cx="{tx(x):.1f}" cy="{ty(max(y, lo)):.1f}" r="4" fill="{sr["color"]}" stroke="var(--paper)" stroke-width="2"><title>{E(sr["name"])}, {x:,} elements: {yfmt(y, True)}</title></circle>')
+        if sr.get("label"): labels.append([ty(max(pts[-1][1], lo)), sr["label"], tx(pts[-1][0])])
+    labels.sort()
+    for i in range(1, len(labels)):            # (keep end labels 13px apart)
+        if labels[i][0] - labels[i - 1][0] < 13: labels[i][0] = labels[i - 1][0] + 13
+    for (y, t, x) in labels:
+        out.append(f'<text class="lbl" x="{x + 8:.1f}" y="{y + 4:.1f}">{E(t)}</text>')
+    if note: out.append(f'<text x="{ox}" y="{oy + h + 50}">{E(note)}</text>')
+    return "".join(out)
+def fnum(y, full=False):
+    return f"{y:,.0f}" if y >= 10 or full else (f"{y:.1f}" if y >= 1 else f"{y:.2f}")
+SIZES = [50, 100, 200, 500, 1000]
+def fig7():
+    have = [n for n in SIZES if any(rp_stats(0, n, st) for st in REPAIR_SORTS)]
+    if len(have) < 2: return "", False
+    sr = []
+    for st in REPAIR_SORTS:
+        for L in (0, 4):
+            pts = [(n, (rp_stats(L, n, st)["nodes"] / n) if rp_stats(L, n, st) and rp_stats(L, n, st)["nodes"] else None) for n in have]
+            sr.append({"name": f"{st}{', sticky' if L else ''}", "color": SER[st], "dash": bool(L), "pts": pts, "label": st if not L else None})
+    a = panel(70, 40, 300, 220, "DCG nodes per element, a run from scratch", sr, have, fnum, ylog=False, note="dashed: sticky ancestors at level 4")
+    ph = [(n, (rp_stats(4, n, "inductive")["cells"] - n) if rp_stats(4, n, "inductive") and rp_stats(4, n, "inductive")["cells"] else None) for n in have]
+    sr2 = [{"name": "placeholders", "color": "var(--s1)", "pts": ph, "label": "measured"},
+           {"name": "n/16, expected", "color": "var(--muted)", "dash": True, "pts": [(n, n / 16) for n in have], "label": "n/16"}]
+    b = panel(520, 40, 260, 220, "Placeholders in the input, sticky level 4", sr2, have, fnum, ylog=True, ymin=1)
+    return (f'<svg class="fig viz" viewBox="0 0 860 330" role="img" aria-label="Two charts: DCG nodes per element of a run from scratch, by input size, for four sorts with and without sticky ancestors; and the number of placeholders in the input at sticky level 4, by input size">'
+            + a + b + "</svg>"), True
+def fig8():
+    have = [n for n in SIZES if any(rp_stats(0, n, st) for st in REPAIR_SORTS)]
+    if len(have) < 2: return "", False
+    parts = []
+    for i, st in enumerate(REPAIR_SORTS):
+        ox = 70 + (i % 2) * 420; oy = 40 + (i // 2) * 300
+        sr = []
+        for key, col, lab in (("max", "var(--s2)", "worst"), ("mean", "var(--s1)", "mean"), ("min", "var(--s3)", "best")):
+            for L in (0, 4):
+                pts = [(n, rp_stats(L, n, st)[key] if rp_stats(L, n, st) else None) for n in have]
+                sr.append({"name": f"{lab}{', sticky' if L else ''}", "color": col, "dash": bool(L), "pts": pts, "label": (lab if not L else lab + ", sticky")})
+        parts.append(panel(ox, oy, 280, 200, f"{st}: one removal, repaired", sr, have, fnum, ylog=True, ymin=1))
+    return (f'<svg class="fig viz" viewBox="0 0 900 640" role="img" aria-label="Four charts, one per sort: the work a single removal costs to repair, worst, mean and best over every position, by input size, with and without sticky ancestors">'
+            + "".join(parts) + '<text x="70" y="630">work: thunks evaluated afresh plus re-evaluations; every position of each input; solid: no sticky ancestors, dashed: sticky level 4</text></svg>'), True
+FIG7, HAVE7 = fig7()
+FIG8, HAVE8 = fig8()
+
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 085 · sequences · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after report 084</p>
 <h1>{TITLE}</h1>
 <p class="sub">Matthew, 2026-12-07: “I’m thinking about a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time. I’m also wondering where we got stuck in Fumola, and what those limitations (or temp challenges) mean for using level trees for Hazel.” His questions, first answers, and the digging that would settle each (^ticket(990)). Earlier work this builds on: Fumola’s <code>collections/levelTree.fumola</code> and its mergeSort naming study (fumola#92), and the Seq prototype of ^report(54) (^ticket(846)).</p>
-<p><b>In short, on sorting (sections 0, 6¾ to 8): re-sorting through the DCG and maintaining a sorted structure are different problems. Every re-sort we have, lazy or eager, balanced or not, however named, changes a fraction of n nodes when the edit moves the top of its division, because its trace does; a treap maintained by insert and delete, its nodes named by their elements, deletes any element, the root included, with about {tbv("element", 1000, "del_w", "{:.1f}")} node writes at 1,000. A deterministic O(log n) worst case needs a shape that depends on history, which only a maintained structure may have.</b></p>
+<p><b>In short, on sorting (sections 0, 6¾ to 8): re-sorting through the DCG and maintaining a sorted structure are different problems. Every re-sort we have, lazy or eager, balanced or not, however named, changes a fraction of n nodes when the edit moves the top of its division, because its trace does; a treap maintained by insert and delete, its nodes named by their elements, deletes any element, the root included, with about {tbv("element", 1000, "del_w", "{:.1f}")} node writes at 1,000. A deterministic O(log n) worst case needs a shape that depends on history, which only a maintained structure may have. Matthew’s sticky ancestors put a little history into the input itself, high gaps that stay when their element goes, and with them the root’s removal falls to {stv(stk_root(1000, "inductive"))} to {stv(stk_root(1000, "balanced-treap"))} changed nodes at 1,000 across the seven sorts, inside the DCG (section 9). For livelits, which own their edits, ^report(86) takes up the other route: indexes beside the AST.</b></p>
 <p><b>In short, on sequences: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index.</b> Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there. The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse.</p>
 
 <h2 id="outline">Outline</h2>
@@ -353,6 +547,8 @@ body = f'''<body><main>
 <li><a href="#fumola">Experiment 2, in Fumola</a>: division, merge and naming as three axes; the lazy treap union; the root stays linear.</li>
 <li><a href="#balanced">Size-balanced trees, and what a canonical shape costs</a>: which trees balance by size; the lower bounds for deterministic canonical shapes, checked; why hashing escapes them.</li>
 <li><a href="#two">Two problems: maintaining a sorted structure, or sorting again</a>: what an edit must reproduce, a whole trace or a chosen state.</li>
+<li><a href="#sticky">Sticky ancestors: history kept on purpose</a>: high gaps that stay when their element goes; removals get cheap, insertions at the top do not.</li>
+<li><a href="#repair">Repairs, measured: every removal, inside a scratch</a>: the repair’s own work, at every position, with and without sticky ancestors.</li>
 <li><a href="#digging">More digging</a>: the experiments, in order.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
@@ -364,6 +560,7 @@ body = f'''<body><main>
 <li><b>Why does re-sorting via the DCG cost a fraction of n at the root? Trace instability, not the lower bound.</b> Removing the element at the top of the division moves the cut, a fraction of n elements change subproblem, and every sorted run and merge above them differs from the last run’s; change propagation cannot do better than that difference. The balanced sorts show it at their own top cut, too: at 100 elements, removing it (position 68) changes {CUT68.get("balanced", ("…",))[0]} nodes (balanced), {CUT68.get("balanced-cartesian", ("…",))[0]} (balanced, cartesian) and {CUT68.get("balanced-treap", ("…",))[0]} (balanced treap union). The lower bounds enter more narrowly. Reuse across runs matches a run that started over, so every structure in the trace must be canonical, a function of the input and not of the edits that led to it; and for a deterministic canonical representation of a sorted set, search or update costs Ω(n<sup>1/3</sup>) in the worst case (Andersson and Ottmann), Θ(√n) for a binary search tree (Sundar and Tarjan). So a re-sort whose output is a canonical, searchable, balanced tree cannot promise O(log n) updates in the worst case, however stable its trace. A sorted list escapes the bound by its O(n) search: it changes in O(1) cells a deletion, and the cost is in the merges above it. I first answered this question as if the lower bound were the reason; it is not.</li>
 <li><b>How do treaps and other search trees get around the bound? Treaps through randomness, in expectation; AVL and red-black trees by not being canonical.</b> A treap’s shape is canonical given its hash, and its O(log n) holds in expectation over the hash, for edits chosen without looking at it; with a fixed, public hash, keys whose priorities rise with the key make it a path, Θ(n), worse than √n (section 7). AVL and red-black trees give a deterministic O(log n) worst case because their shape depends on their history, which the bounds allow and a run from scratch cannot match: usable for a structure that is maintained, never for one a re-sort must rebuild the same.</li>
 </ol>
+<p><b>And a fourth result, from the afternoon: the linear case can be removed inside the DCG.</b> Matthew’s sticky ancestors (section 9, ^ticket(992)) keep a high gap’s node when its element is removed, so a removal never moves the top of the division: removing the root’s element at 1,000 elements falls from {ROOT1K} changed nodes to {stv(min(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)} to {stv(max(v for v in (stk_root(1000, st) for st, *_ in SORTS) if v is not None) if STK else None)}, while the structure stays a function of its input, now including which high-level elements have come and gone. Inserting such an element still reshapes the top; that is next.</p>
 <p class="note">Removals at positions chosen without regard to levels cost the re-sorts {M100} nodes on average at 100 elements and {M1K} at 1,000, {RATIO} as much for ten times the input: logarithmic growth in expectation fits; linear would be about 10×. 30 positions at 100 and 20 at 1,000; the cost is heavy-tailed (an element of level L costs about 2<sup>L</sup>), so these means are rough (section 6¾).</p>
 
 <h2 id="stuck">1. Where Fumola got stuck</h2>
@@ -502,7 +699,7 @@ body = f'''<body><main>
 <li><b>Why control is the difference.</b> Under change propagation the program’s whole trace is the structure being maintained, and a run from scratch on the new input decides what it must become; the program cannot choose a cheaper restructuring that leaves it different. A maintainer owns its state: it keeps what it needs and no more (the output, not every subproblem’s sorted copy), and it chooses the edit (rejoin two spines, not re-merge). Moving a subtree of any size is one pointer to it, where in a trace it is every result computed over it.</li>
 <li><b>Why a re-sort must be canonical and a maintained one need not be.</b> Reuse across runs matches names and values from a run that started over, so every intermediate structure must come out the same whatever the history: section 7’s bounds then say a deterministic shape costs a power of n, and hashing gets O(log n) only in expectation. A maintained structure is never rebuilt, so its shape may depend on its history: an AVL or red-black tree gives a deterministic O(log n) worst case per edit, which no canonical structure can.</li>
 <li><b>A re-sort can do as well only if its trace is as small.</b> A sort whose trace were just the treap it builds would re-sort as cheaply as a treap is maintained. Building one by insertion keeps every intermediate version in the trace; building one by quicksort keeps every partition. So the sort with the cheap update is the one that stops being a sort run again and becomes the structure edited: Treap.fumola, next.</li>
-<li><b>What it means for Hazel.</b> An incremental evaluator running user code is the re-sorting problem: it reuses the user’s sort, and the sort’s trace is the user’s. A builtin <code>Seq.sort</code> could instead return a maintained sorted structure, as a database keeps an index rather than sorting a table again, and turn each edit of its input into an insert or delete. The two can meet: the evaluator handles user code by change propagation, and the builtin hands it an output that an edit changes in O(log n) places.</li>
+<li><b>What it means for Hazel.</b> An incremental evaluator running user code is the re-sorting problem: it reuses the user’s sort, and the sort’s trace is the user’s. A builtin <code>Seq.sort</code> could instead return a maintained sorted structure, as a database keeps an index rather than sorting a table again, and turn each edit of its input into an insert or delete. The two can meet: the evaluator handles user code by change propagation, and the builtin hands it an output that an edit changes in O(log n) places. <a href="../086/">^report(86)</a> takes this up for livelits: a livelit owns its edits, so it can keep such an index beside the AST and offer it to programs as queries (<a href="../086/#queries">its section 6</a>).</li>
 </ul>
 
 <p><b>Measured: the maintained treap (Fumola, collections/Treap.fumola, new). Built from 1,000 elements, it deletes any one of them with {tbv("element", 1000, "del_r", "{:.1f}")} node reads and {tbv("element", 1000, "del_w", "{:.2f}")} writes on average, at most {tbv("element", 1000, "del_wmax")} writes, and its root with {tbv("element", 1000, "root_dr")} reads and {tbv("element", 1000, "root_dw")} writes, when each element’s node is one cell; named by content, as a Merkle tree, a deletion renames the path above the change, {tbv("content", 1000, "del_w", "{:.2f}")} writes on average.</b> Matthew set the engineering problem: “The challenge here isn’t picking the best naming idea – it’s engineering the code so that we can fairly compare all possible choices, without duplicating any code or imposing some hidden cost to its stability.” So the module is written once, insert, delete, join and the builds, and a node is written in one function, where the naming is chosen:</p>
@@ -516,7 +713,34 @@ body = f'''<body><main>
 <p class="note">Each position of the input (seed 10, positional symbols; for #content at 1,000, 250 positions drawn at random, since every position took longer than the run’s limit) deleted and inserted again, one at a time, on the tree built from all of them; reads and writes are Treap’s own counters (a write is a put of a named node, a read a dereference). Priority is the symbol’s hash, <code>Prim.symbolHash</code>, so ties do not occur in practice; the root is the element of highest priority (a different element from the level tree’s root). Fumola branch <code>exp/990-balanced-split</code>; <code>tools/treap-update-bench.py</code>; release build, one run at a time.</p>
 
 
-<h2 id="digging">9. More digging</h2>
+<h2 id="sticky">9. Sticky ancestors: history kept on purpose</h2>
+<p><b>Matthew’s sticky ancestors keep the top of the level tree when an element is removed, and with them removing the root’s element stops being the expensive edit: at sticky level 4 it changes {stv(stk_root(100, "inductive"))} nodes of the lazy inductive mergeSort at 100 elements, against {stv(root_changed(100, "inductive"))} without, and {stv(stk_root(1000, "inductive"))} at 1,000, against {stv(root_changed(1000, "inductive"))}. The price is history: the top depends on every element ever present above the sticky level, and inserting such an element still reshapes it.</b> Matthew: “how about this idea for our level trees — ‘sticky ancestors’ … When we remove an element from the levelTree, we do not remove the sticky nodes, just the ‘normal’ node and its leaf.” And: “I think it folds in what I’m learning about the need for some ‘history’ to leak into the maintenance structure, but isn’t breaking out of the ‘trace stability’ idea or the DCG idea.” (^ticket(992).)</p>
+<figure>{FIG6}
+<figcaption>Figure 6. Figure 3’s input and its top cut, with sticky ancestors. Element 10’s symbol has a sticky level, so it enters as two cells: a placeholder carrying its symbol, whose gap is the sticky node and whose leaf is empty (∅), and the element itself under the derived symbol 10(1), whose level is normal. Removing element 10 removes its own cell; the placeholder keeps the gap, the cut stays where it was, and no element changes side, where in Figure 3 six did.</figcaption></figure>
+<ul>
+<li><b>How it is built.</b> Two thresholds on the levels: below the low one, arrays (section 2, not yet built); at or above a much higher one, the sticky level, gaps that stay. An element whose symbol S is sticky enters the input as a placeholder carrying S and itself under the first of S(1), S(2), … whose level is normal (Matthew wrote S-1, S-2; in Fumola <code>-</code> on number symbols is subtraction, so the derivative is an application). The level tree is built from that input as before; a leaf is made in one place, and a placeholder’s leaf is empty. Removing an element removes its own cell. The sticky level is a cell read with <code>peek</code>, absent by default: unset, the benches generate byte-identical programs, and the inductive sort at 100 elements, position 68 removed, still changes exactly the nodes it did.</li>
+<li><b>Why removals get cheap.</b> No removal moves a gap at the sticky level, so the merges above the sticky level keep their subproblems, each losing one element at most, which costs a merge O(1) changed cells with good naming. What a removal can reshape is the normal tree between two sticky gaps, a run of about 2<sup>L</sup> elements at sticky level L. So we expect a removal to cost about 2<sup>L</sup> plus the depth, wherever it is, rather than a fraction of n at the top; the table below tests it at two sizes.</li>
+<li><b>It stays inside the DCG and trace stability.</b> The structure is still a function of its input; the input now includes the placeholders, a record of the sticky elements ever present. A run from scratch over that input builds the same tree, and the two-run diff measures the same thing as before. What leaks in is exactly the history Matthew named: which high-level elements have come and gone.</li>
+<li><b>What it does not fix: insertion at the top.</b> Inserting an element with a sticky symbol adds a sticky gap, and a new high gap reshapes the top as a treap insertion does, so the merges above it get new subproblems: the insertion of a sticky element is now the expensive edit, where the removal was. It happens to about 2<sup>−L</sup> of insertions. Measuring it is next.</li>
+<li><b>The other route, for livelits.</b> Sticky ancestors keep the work inside the DCG, for any code over the sequence. A livelit, which owns its edits, can instead keep an index beside the AST and update it per action: <a href="../086/#routes">^report(86), section 8</a>.</li>
+<li><b>What it costs to keep.</b> Placeholders accumulate as sticky elements come and go: at level 4, the input of 1,000 has {stv(58)} of them, and churn adds more. Removing a placeholder is the old expensive removal, so compaction is a batch operation to schedule, as a log-structured store compacts its tombstones. Section 7’s bounds still hold: the structure escapes them by depending on history, the way an AVL tree does, but keeps a run from scratch able to reproduce it, because the history is in the input.</li>
+</ul>
+{tab_sticky()}
+<p class="note">“changed” as in section 6¾ (notEqual plus onlyRight of the two-run diff), seed 10, positional symbols; sticky level 4 (a first level sample of 4 or more: 3 of 100 elements, 58 of 1,000), except the last column, level 3, at which position 68, the balanced division’s top cut at 100, is sticky. Random positions are the same draws as section 6¾’s (30 at 100, 20 at 1,000). Fumola branch <code>exp/990-balanced-split</code> at 69f9ca0, <code>STICKY=L tools/sort-diff-sweep.py</code>; results in <code>085/data/sticky-992.txt</code>.</p>
+
+<h2 id="repair">10. Repairs, measured: every removal, inside a scratch</h2>
+<p><b>Measured as the repair’s own work, not as the difference between two runs, a removal at the root of 1,000 elements costs the lazy inductive mergeSort {rpv(0, 1000, "inductive", "root")} evaluations without sticky ancestors and {rpv(4, 1000, "inductive", "root")} with them; the worst removal of all 1,000 costs {rpv(0, 1000, "inductive", "max")} and {rpv(4, 1000, "inductive", "max")}.</b> Matthew pointed to the primitive that makes this cheap to measure: “it may help for your experiments to know about the primitive for snapshoting a DCG, doing some work with it, then recovering the snapshot and discarding (in a pure way) the first history and replacing it with something different.” It is <code>A.scratch</code> (Fumola edc7720, <code>prim "adaptonScratch"</code>): it runs a thunk on a branch of the graph, keeps the value it returns, and puts the whole state back.</p>
+<ul>
+<li><b>How the bench uses it.</b> The sort is built once. For each position, inside a scratch: remove the element’s cell from the input, force the output, so that realignment repairs what the removal reached, read the repair’s counters, and check the output against the input’s elements sorted; then the scratch puts the graph back for the next position. So every position is measured, not a sample, and a removal costs its repair, not a rebuild. Work is the repair’s fresh evaluations (thunks new, or put again with a new body) plus its re-evaluations (repairs that could not realign).</li>
+<li><b>Checked.</b> {RP_COUNT:,} repairs, {RP_WRONG if RP_WRONG is not None else "…"} with a wrong output.</li>
+<li><b>Which sorts.</b> The four that follow the level tree’s division. The balanced sorts take the input’s length as an argument fixed when they are built; repairing them needs the length kept from the input, and a length kept that way is a fold a removal re-walks, so they wait for a length the input structure carries.</li>
+</ul>
+{('<figure>' + FIG7 + '<figcaption>Figure 7. Runs from scratch. Left: the graph each sort builds, in nodes per element, by input size; flat lines are linear growth. Right: the placeholders sticky ancestors add to the input at level 4, against the n/16 the level’s odds predict.</figcaption></figure>') if HAVE7 else ''}
+{('<figure>' + FIG8 + '<figcaption>Figure 8. One removal, repaired: the work for the worst, the mean and the best position of each input, by input size, one chart per sort, without sticky ancestors (solid) and with them at level 4 (dashed). A line that rises with the input as fast as the input does is linear; a flat one is constant.</figcaption></figure>') if HAVE8 else ''}
+{tab_repair()}
+<p class="note">Fumola branch <code>exp/990-balanced-split</code> at 6694a3f, <code>tools/repair-sweep.py &lt;sort&gt; &lt;size&gt; all</code>, with <code>STICKY=4</code> for the sticky rows; seed 10, positional symbols; “root” is the element whose gap is highest (position 3 at 100, 586 at 1,000), and the other columns cover every other position. Results in <code>085/data/repair-992.txt</code>.</p>
+
+<h2 id="digging">11. More digging</h2>
 <p><b>Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel.</b></p>
 <ol>
 <li><b>The split’s stability</b> (run in a JavaScript model, section 6½; next in Fumola itself). In levelTree.fumola, a <code>splitBalanced</code> by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000. Expected: O(log n) for the gap’s choice, O(n) for the index.</li>
@@ -527,18 +751,24 @@ body = f'''<body><main>
 <li><b>Seq under Hazel’s incremental evaluator.</b> Whether equal subtrees are recognized by their hashes across edits, and how much of a sort is reused.</li>
 </ol>
 
-<h2 id="method">10. How this was made</h2>
+<h2 id="method">12. How this was made</h2>
 <ul>
 <li><b>Fumola’s state</b>: <code>fumola/collections/levelTree.fumola</code> at Fumola’s main (cb2bcf5), its header and <code>lazyMergeSort</code>’s three namings; the measurements of 2026-09-08 and 2026-09-09 (seed 10, one removal, two-run node diff; root splits by size), kept in this work’s notes.</li>
 <li><b>The Seq prototype</b>: ^report(54) #seq and ^ticket(846) (2026-11-24, JavaScript, laptop).</li>
 <li><b>The figures</b> are illustrations with made-up levels, drawn by <code>085/gen085.py</code>; Figure 2’s cuts are computed from those levels by the two rules the text describes.</li>
 <li><b>Experiment 2</b>: Fumola branch <code>exp/990-balanced-split</code> (commits f24674a, 229d622, e49f634), with the array primitives of Adapton/fumola#152 merged in; <code>tools/sort-diff-sweep.py</code> writes each run’s program; <code>target/release/fumola eval</code>, one run at a time, on the laptop; seed 10 input, removal positions drawn by Python’s <code>random.Random(7)</code>. The results files are <code>085/data/sweep-990.txt</code> (the seven sorts), <code>cut-990.txt</code> (the balanced top cut at 100) and <code>treap-990.txt</code> (the maintained treap, <code>tools/treap-update-bench.py</code>), which this page’s tables read; the same numbers are embedded in the page as JSON.</li>
-<li><b>Not yet run</b>: the claims in sections 2, 3 and 6 about arrays, levels and Seq are expectations from the structure, to be checked by section 9’s experiments 3 to 6.</li>
+<li><b>Not yet run</b>: the claims in sections 2, 3 and 6 about arrays, levels and Seq are expectations from the structure, to be checked by section 11’s experiments 3 to 6.</li>
 </ul>
 </main></body>'''
 
 EXTRA = """
   pre.code { overflow-x: auto; font-size: 0.82em; }
+  .viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; } }
+  :root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
+  .viz .grid { stroke: var(--line); stroke-width: 1; }
+  .viz text { fill: var(--muted); font-size: 11px; }
+  .viz text.lbl { fill: var(--ink); }
 """
 
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
@@ -564,6 +794,6 @@ json.dump({"title": TITLE, "blurb": json.load(open(os.path.join(ROOT, "blurbs.js
                         "treap reads / writes": "Treap.fumola's own counters: a read is a dereference of a node, a write a put of a named node; per delete or insert of one element",
                         "split-stability changed / work": "subproblems not there before an edit, and the sum of their lengths over n, in the JavaScript model"},
            "runs": "seed 10 input with positional symbols; removal positions by Python's random.Random(7): 30 at 100, 20 at 1,000; each run once (the runs are deterministic: the no-edit control diffs to 0)",
-           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt"]},
+           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt", "data/sticky-992.txt", "data/repair-992.txt"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 085/index.html;", updated)

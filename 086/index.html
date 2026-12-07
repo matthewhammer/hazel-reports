@@ -1,0 +1,886 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Livelits with Indexes: Database-Style Data beside the AST</title>
+<meta name="description" content="Livelits own their edits, so they can keep database-style indexes beside the AST: sorted views, aggregates and spatial indexes maintained per action in O(log n), checked against the model’s hash, and offered to programs as queries, where a user’s sort rerun after a live edit costs a fraction of n.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>86<b>)</b></code> · livelits · 2026-12-07, revised 2026-12-07 09:22 MST · <span class="wip">work in progress</span> · after <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Livelits with Indexes: Database-Style Data beside the AST</h1>
+<p class="sub">Matthew, 2026-12-07, reading <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a>: “In particular, your observation that re-sorting is what would happen if we run a user-level sort code in Hazel, after doing a live edit to its input … so all of these ideas are relevant, and the limitations of re-sorting via trace-edit vs re-sorting via specialized maintenance structure is relevant. I want to talk about how livelits, for instance, could also take advantage of database-style aux data that isn’t in the AST, or the Hazel’s evaluation, per se.” Then: “Let’s create <code class="ref"><b>^report(</b>86<b>)</b></code> with this livelits focus, and interlink 85 and 86 in the places that make sense” (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-993"><code class="ref"><b>^ticket(</b>993<b>)</b></code></a>).</p>
+<p><b>In short: a livelit can keep what a database keeps beside its tables, indexes and maintained aggregates, because it owns its edits: each action says what changed (“delete row 17”), which is the operation an index wants, where the evaluator sees only that the AST changed and runs the user’s code again. Kept outside the AST and outside evaluation, checked against the model’s hash, and reached by programs as queries, such an index makes a livelit’s sorted view cost O(log n) per action: in Fumola, a maintained treap deletes any one of 1,000 elements with about 13.8 reads and 1.64 writes, where every re-sort we measured changes 2,171 to 4,743 nodes when the edit reaches the top of its division (<a href="../085/#two"><code class="ref"><b>^report(</b>85<b>)</b></code>, section 8</a>).</b> Nothing here is built yet: it is a design, with the experiments that would test it.</p>
+
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#problem">A user’s sort after a live edit</a>: it is the re-sorting problem, and what that costs.</li>
+<li>2. <a href="#own">Livelits own their edits</a>: an action is an operation, so a maintained structure fits.</li>
+<li>3. <a href="#examples">Three livelits and their indexes</a>: a table, a plot, and Gnome world’s map.</li>
+<li>4. <a href="#where">Where the index lives, and keeping it right</a>: beside the model, tagged with its hash.</li>
+<li>5. <a href="#undo">Undo and versions</a>: persistent names make every version an old root.</li>
+<li>6. <a href="#queries">How a program reaches the index</a>: a Seq whose queries the index answers.</li>
+<li>7. <a href="#history">History is allowed here</a>: an index may depend on its history, as a re-sort’s state may not.</li>
+<li>8. <a href="#routes">Two routes, with <code class="ref"><b>^report(</b>85<b>)</b></code></a>: sticky ancestors inside the DCG, indexes outside evaluation.</li>
+<li>9. <a href="#next">What next</a>: the experiments, in order.</li>
+<li>10. <a href="#method">How this was made</a>.</li>
+</ol>
+
+<h2 id="problem">1. A user’s sort after a live edit<a class="anchor" href="#problem" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="problem" title="copy this section's address">copy link</button></h2>
+<p><b>When a program sorts a livelit’s list and the list is edited live, Hazel runs the sort again: today in full, and with a graph of demanded computation, as a repair whose cost is at least the distance between the old run’s trace and the new one’s. <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> measured that distance in Fumola: small for most edits, but 2,171 to 4,743 nodes of about 18,000 to 29,000 when the edit reaches the top of the sort’s division, at 1,000 elements, in every sort tried.</b></p>
+<ul>
+<li><b>Today.</b> Hazel’s evaluator re-evaluates the program after an edit; a sort over the list is run again over every element.</li>
+<li><b>With a DCG.</b> Hazel has none yet; with one, the sort would be repaired, reusing the steps whose inputs did not change. <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> sections <a href="../085/#fumola">6¾</a> and <a href="../085/#two">8</a> say what that buys: removals at positions chosen without regard to the hash cost about as much at 1,000 elements as at 100, but a removal that moves the top of the division changes a fraction of n, because the sort’s trace does.</li>
+<li><b>The alternative.</b> Maintaining a sorted structure instead of sorting again, a different problem, with a cost floor set by the structure rather than by a trace (<a href="../085/#two"><code class="ref"><b>^report(</b>85<b>)</b></code>, section 8</a>). The question for Hazel is who could maintain one. Livelits can.</li>
+</ul>
+
+<h2 id="own">2. Livelits own their edits<a class="anchor" href="#own" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="own" title="copy this section's address">copy link</button></h2>
+<p><b>A livelit’s model changes through its own actions, and an action says what changed: “add a row”, “delete this point”, “drag this bar”. Those are the operations a maintained structure takes (insert, delete), so a livelit can keep one beside its model and update it per action in O(log n), where the evaluator, seeing only that the AST changed, would run the user’s code again.</b></p>
+<figure><svg class="fig" viewBox="0 0 790 240" role="img" aria-label="Two paths from an edit to a sorted view: through the AST and evaluation, which runs the user’s sort again; or through a livelit action, which updates the model and an index beside it, from which the view is a query"><text class="small" x="10" y="22" font-weight="600">A live edit, through the program</text><rect x="10" y="34" width="150" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="85.0" y="53.0" text-anchor="middle" font-weight="600">edit the list</text><text class="small" x="85.0" y="69.0" text-anchor="middle">a text edit, or a livelit action</text><line x1="160" y1="58" x2="199" y2="58" stroke="var(--muted)" stroke-width="1.5"/><path d="M198 54 L205 58 L198 62 z" fill="var(--muted)"/><rect x="205" y="34" width="150" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="280.0" y="53.0" text-anchor="middle" font-weight="600">the AST</text><text class="small" x="280.0" y="69.0" text-anchor="middle">changes</text><line x1="355" y1="58" x2="394" y2="58" stroke="var(--muted)" stroke-width="1.5"/><path d="M393 54 L400 58 L393 62 z" fill="var(--muted)"/><rect x="400" y="34" width="170" height="48" rx="6" fill="color-mix(in srgb, var(--warn) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="485.0" y="53.0" text-anchor="middle" font-weight="600">evaluation</text><text class="small" x="485.0" y="69.0" text-anchor="middle">runs the user’s sort again</text><line x1="570" y1="58" x2="609" y2="58" stroke="var(--muted)" stroke-width="1.5"/><path d="M608 54 L615 58 L608 62 z" fill="var(--muted)"/><rect x="615" y="34" width="160" height="48" rx="6" fill="color-mix(in srgb, var(--warn) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="695.0" y="53.0" text-anchor="middle" font-weight="600">sorted view</text><text class="small" x="695.0" y="69.0" text-anchor="middle">a fraction of n at worst</text><text class="small" x="10" y="128" font-weight="600">A livelit action, through its index</text><rect x="10" y="140" width="150" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="85.0" y="159.0" text-anchor="middle" font-weight="600">action</text><text class="small" x="85.0" y="175.0" text-anchor="middle">delete row 17</text><line x1="160" y1="164" x2="199" y2="150" stroke="var(--muted)" stroke-width="1.5"/><path d="M198 146 L205 150 L198 154 z" fill="var(--muted)"/><line x1="160" y1="164" x2="199" y2="200" stroke="var(--muted)" stroke-width="1.5"/><path d="M198 196 L205 200 L198 204 z" fill="var(--muted)"/><rect x="205" y="126" width="150" height="40" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="280.0" y="141.0" text-anchor="middle" font-weight="600">model, in the AST</text><text class="small" x="280.0" y="157.0" text-anchor="middle">row 17 removed</text><rect x="205" y="182" width="150" height="40" rx="6" fill="color-mix(in srgb, var(--good) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="280.0" y="197.0" text-anchor="middle" font-weight="600">index, beside it</text><text class="small" x="280.0" y="213.0" text-anchor="middle">one delete</text><line x1="355" y1="202" x2="609" y2="202" stroke="var(--muted)" stroke-width="1.5"/><path d="M608 198 L615 202 L608 206 z" fill="var(--muted)"/><text class="small" x="485.0" y="194.0" text-anchor="middle">a query, not a sort</text><rect x="615" y="178" width="160" height="48" rx="6" fill="color-mix(in srgb, var(--good) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="695.0" y="197.0" text-anchor="middle" font-weight="600">sorted view</text><text class="small" x="695.0" y="213.0" text-anchor="middle">O(log n) per action</text></svg>
+<figcaption>Figure 1. Two paths from an edit to a sorted view. Above: through the AST and evaluation, which runs the user’s sort again (or, with a DCG, repairs it at the cost of the trace’s difference). Below: a livelit’s action updates its model, which stays in the AST as the source of truth, and an index beside it; the sorted view is then a query of the index.</figcaption></figure>
+<ul>
+<li><b>An action is an operation.</b> In model–view–update terms, a livelit’s update takes a message and a model to a new model. The message is the edit, named: it is what a database’s insert or delete statement is. The evaluator never sees the message, only its effect on the AST.</li>
+<li><b>Maintenance needs the operation, not the difference.</b> A maintained treap deletes an element along one path and rejoins two spines: in Fumola, at 1,000 elements, about 13.8 node reads and 1.64 writes on average, and 17 and 4 for the root (<a href="../085/#two"><code class="ref"><b>^report(</b>85<b>)</b></code>, section 8</a>). Given only the old and new lists, it would first have to find what changed.</li>
+<li><b>Outside the AST and outside evaluation.</b> The index is derived data: the model can rebuild it, so it need not be saved, and it is no part of the program’s meaning. That is what lets it be a structure the language does not have (a treap, a spatial grid) and an update the language does not run.</li>
+</ul>
+
+<h2 id="examples">3. Three livelits and their indexes<a class="anchor" href="#examples" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="examples" title="copy this section's address">copy link</button></h2>
+<p><b>A table livelit would keep a sorted index per column it is sorted by, sums and counts per group, and a search index; a plot or canvas livelit a spatial index for hit-testing and dragging; Gnome world, as a livelit, its map in content-defined chunks and an index of where things are. In each, an action is one or a few index operations, and a redraw is a query.</b></p>
+<ul>
+<li><b>A table.</b> Deleting a row is a delete in each sorted index and a subtraction in each group’s sums. Sorting by another column builds that column’s index once, O(n log n), and keeps it after. Filtering is a range query: a split of the index, O(log n), then a walk of what it returns.</li>
+<li><b>A plot or canvas.</b> Moving a point is a delete and an insert in a spatial index (a grid, or a treap by one coordinate with ranges by the other); which point the pointer is over is a query, not a scan of every point each frame.</li>
+<li><b>Gnome world’s map.</b> The tiles in chunks whose boundaries the contents choose, the arrays at the leaves of <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> <a href="../085/#arrays">section 2</a>, so an edit to a tile copies one chunk; and an index of what stands where, which the game’s own actions (dig, place, walk) keep, instead of a search each frame. Gnome world’s glue does such bookkeeping in JavaScript today (<a href="../084/"><code class="ref"><b>^report(</b>84<b>)</b></code></a>); as a livelit it would be the livelit’s index.</li>
+</ul>
+
+<h2 id="where">4. Where the index lives, and keeping it right<a class="anchor" href="#where" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="where" title="copy this section's address">copy link</button></h2>
+<p><b>Beside the model, keyed by the livelit’s instance, and tagged with the hash of the model it matches. An action updates both; any other change to the model (a text edit of its expression, undo, a collaborator’s edit, a reload) is caught by the hash, and then replayed as operations when the models’ difference is small, or rebuilt from the model when it is not.</b></p>
+<figure><svg class="fig" viewBox="0 0 730 250" role="img" aria-label="Keeping the index right: an action updates it and tags it with the model’s hash; a change from elsewhere is checked by hash, then replayed as operations if the models’ difference is small, else the index is rebuilt"><rect x="10" y="20" width="170" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="95.0" y="44.0" text-anchor="middle" font-weight="600">the model changes</text><line x1="180" y1="44" x2="244" y2="44" stroke="var(--muted)" stroke-width="1.5"/><path d="M243 40 L250 44 L243 48 z" fill="var(--muted)"/><text class="small" x="215.0" y="38.0" text-anchor="middle">by an action</text><rect x="250" y="20" width="210" height="48" rx="6" fill="color-mix(in srgb, var(--good) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="355.0" y="39.0" text-anchor="middle" font-weight="600">update the index</text><text class="small" x="355.0" y="55.0" text-anchor="middle">then tag it with the new hash</text><line x1="95" y1="68" x2="95" y2="104" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="102" y="92">from elsewhere: a text edit, undo, a collaborator, a reload</text><rect x="10" y="104" width="170" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="95.0" y="123.0" text-anchor="middle" font-weight="600">compare hashes</text><text class="small" x="95.0" y="139.0" text-anchor="middle">the index’s tag, the model’s</text><line x1="180" y1="128" x2="244" y2="128" stroke="var(--muted)" stroke-width="1.5"/><path d="M243 124 L250 128 L243 132 z" fill="var(--muted)"/><text class="small" x="215.0" y="122.0" text-anchor="middle">equal</text><rect x="250" y="104" width="210" height="48" rx="6" fill="color-mix(in srgb, var(--good) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="355.0" y="128.0" text-anchor="middle" font-weight="600">keep the index</text><line x1="95" y1="152" x2="95" y2="188" stroke="var(--muted)" stroke-width="1.5"/><text class="small" x="102" y="176">different</text><rect x="10" y="188" width="170" height="48" rx="6" fill="var(--paper)" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="95.0" y="207.0" text-anchor="middle" font-weight="600">diff the models</text><text class="small" x="95.0" y="223.0" text-anchor="middle">into operations, if it can</text><line x1="180" y1="212" x2="244" y2="212" stroke="var(--muted)" stroke-width="1.5"/><path d="M243 208 L250 212 L243 216 z" fill="var(--muted)"/><text class="small" x="215.0" y="206.0" text-anchor="middle">small diff</text><rect x="250" y="188" width="210" height="48" rx="6" fill="color-mix(in srgb, var(--good) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="355.0" y="207.0" text-anchor="middle" font-weight="600">replay them on the index</text><text class="small" x="355.0" y="223.0" text-anchor="middle">O(k log n) for k operations</text><line x1="460" y1="212" x2="514" y2="212" stroke="var(--muted)" stroke-width="1.5"/><path d="M513 208 L520 212 L513 216 z" fill="var(--muted)"/><text class="small" x="490.0" y="204.0" text-anchor="middle">too large</text><rect x="520" y="188" width="200" height="48" rx="6" fill="color-mix(in srgb, var(--warn) 14%, var(--paper))" stroke="var(--line)" stroke-width="1.5"/><text class="small" x="620.0" y="207.0" text-anchor="middle" font-weight="600">rebuild the index</text><text class="small" x="620.0" y="223.0" text-anchor="middle">O(n log n), as on load</text></svg>
+<figcaption>Figure 2. Keeping the index right. The model stays the source of truth; the index carries the hash of the model it was built for. An action keeps them in step. A change from elsewhere is noticed when the hashes differ, and is replayed as operations if the difference is small (O(k log n) for k operations), else the index is rebuilt (O(n log n), as on load).</figcaption></figure>
+<ul>
+<li><b>Two sources of truth is the danger.</b> The model is the truth and the index is a cache of something computed from it. The hash is what makes the cache safe: Hazel’s values have structural, Merkle-style hashes (<a href="https://github.com/hazelgrove/hazel/pull/2673">#2673</a>, <a href="https://github.com/hazelgrove/hazel/pull/2661">#2661</a>), cheap to bring up to date after an edit, so the check is a comparison, not a recomputation.</li>
+<li><b>Edits that bypass the livelit.</b> The model is an expression in the program, so it can be edited as text, undone, or changed by a collaborator, and none of those go through the livelit’s actions. A diff of the old and new models into operations, which is what the index needs, is cheap when the change is small and local, as most are; a rebuild is the fallback, and costs what loading the program costs.</li>
+<li><b>Not saved.</b> Since the model rebuilds it, the index need not be stored with the program; a cache of it across sessions is an optimization, keyed by the model’s hash.</li>
+</ul>
+
+<h2 id="undo">5. Undo and versions<a class="anchor" href="#undo" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="undo" title="copy this section's address">copy link</button></h2>
+<p><b>Undo is where <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a>’s two namings for the maintained treap matter: named by content, as a Merkle tree, every version of the index survives, so undo returns to an old root at no cost; named by element, one cell each, versions are overwritten, so undo needs the inverse operation. Persistence costs about 11.95 writes per delete at 1,000 elements against 1.64.</b></p>
+<ul>
+<li><b>Persistent, by content.</b> A delete renames the path above the change, so the old root still names the old tree, and the two share every subtree the delete did not touch. Undo, redo and a history slider are then pointers to roots. The same hashes can serve as the model’s and the index’s tags.</li>
+<li><b>Overwritten, by element.</b> Fewer writes, and the structure is a set of cells; undo replays the action’s inverse, which an MVU livelit can derive from the action (an insert undoes a delete), O(log n) again.</li>
+<li><b>Which to choose</b> depends on whether the livelit offers history (a slider over past states, a diff view): then persistence pays for itself.</li>
+</ul>
+
+<h2 id="queries">6. How a program reaches the index<a class="anchor" href="#queries" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="queries" title="copy this section's address">copy link</button></h2>
+<p><b>If a livelit expands to a plain list and the user’s code sorts it, Hazel sorts again after every action, and the index is wasted. If it expands to a Seq whose operations the index answers, then <code>Seq.sort</code>, <code>Seq.range</code> and an aggregate are queries: the program asks, and the store answers from what it maintains, as a database answers a query from an index rather than by scanning the table.</b></p>
+<pre class="code" data-lang="js"><span class="sx sx-com">// a table livelit, its index beside its model (a sketch, in hazel-jit's runtime, JavaScript)</span>
+<span class="sx sx-kw">const</span> table = {
+  model: rows,                                    <span class="sx sx-com">// in the AST: the livelit's model, the source of truth</span>
+  index: {                                        <span class="sx sx-com">// beside it: derived from the model, maintained, never in the AST</span>
+    byPrice: <span class="sx sx-ty">Treap</span>.from(rows, r <span class="sx sx-op">=&gt;</span> r.price),       <span class="sx sx-com">//   a sorted view, as Fumola's Treap.fumola keeps one</span>
+    sums: <span class="sx sx-ty">GroupSums</span>.from(rows, r <span class="sx sx-op">=&gt;</span> r.category),   <span class="sx sx-com">//   a maintained aggregate</span>
+    at: hashOf(rows),                              <span class="sx sx-com">//   the hash of the model this index matches</span>
+  },
+  update(action) {                                <span class="sx sx-com">// an action says what changed: the operations an index wants</span>
+    <span class="sx sx-kw">switch</span> (action.kind) {
+      <span class="sx sx-kw">case</span> <span class="sx sx-str">"delete"</span>: <span class="sx sx-kw">this</span>.index.byPrice.<span class="sx sx-kw">delete</span>(action.row); <span class="sx sx-kw">this</span>.index.sums.sub(action.row); <span class="sx sx-kw">break</span>;
+      <span class="sx sx-kw">case</span> <span class="sx sx-str">"insert"</span>: <span class="sx sx-kw">this</span>.index.byPrice.insert(action.row); <span class="sx sx-kw">this</span>.index.sums.add(action.row); <span class="sx sx-kw">break</span>;
+    }
+    <span class="sx sx-kw">this</span>.model = apply(<span class="sx sx-kw">this</span>.model, action);
+    <span class="sx sx-kw">this</span>.index.at = hashOf(<span class="sx sx-kw">this</span>.model);           <span class="sx sx-com">// a Merkle hash: O(log n) to bring up to date, not a rehash of n</span>
+  },
+};
+<span class="sx sx-com">// what the livelit expands to: a Seq whose queries the index answers</span>
+<span class="sx sx-com">//   Seq.sort(xs)          the index's own order: a walk, no sort run</span>
+<span class="sx sx-com">//   Seq.range(xs, a, b)   a split of the index: O(log n)</span>
+<span class="sx sx-com">//   Seq.sumBy(xs, k)      the maintained sum for k: O(1)</span></pre>
+<ul>
+<li><b>A value that carries its index.</b> The expansion is a Seq value (the builtin sequence type <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> sketches in <a href="../085/#ops">section 4</a>) whose representation includes the index. Its operations are builtins, so they run in the runtime, not as Hazel code over a list.</li>
+<li><b>The meaning stays the program’s.</b> <code>Seq.sort(xs)</code> means what sorting the list means; the index only answers it faster. A Seq built any other way (a literal, a map over another) has no index and is sorted the ordinary way.</li>
+<li><b>The evaluator need not change.</b> This works without a DCG: the expensive part (keeping the order) happens in the livelit’s update, and evaluation calls a builtin that reads it. With a DCG later, the builtin’s result is one value the trace reuses.</li>
+</ul>
+
+<h2 id="history">7. History is allowed here<a class="anchor" href="#history" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="history" title="copy this section's address">copy link</button></h2>
+<p><b>A re-sort must reproduce a run from scratch, so every structure in its trace must be canonical, and <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a>’s <a href="../085/#balanced">section 7</a> shows what that costs: a power of n for a deterministic canonical shape, or O(log n) only in expectation, with a hash. An index is maintained, never rebuilt to match a run from scratch, so it may depend on its history: an AVL or red-black tree gives a deterministic O(log n) worst case per action.</b></p>
+<ul>
+<li><b>Answers, not shapes.</b> What a rebuild must reproduce is the index’s answers (the same order, the same sums), not its shape. So a rebuild after a missed edit can build any balanced tree.</li>
+<li><b>Except when the index is shared.</b> If two clients compare indexes by hash (a collaborator’s, a cache), the shape must be canonical again, and a treap with a hash is the choice, with its bounds in expectation.</li>
+</ul>
+
+<h2 id="routes">8. Two routes, with <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a><a class="anchor" href="#routes" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="routes" title="copy this section's address">copy link</button></h2>
+<p><b><a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> found two ways to keep a sorted view cheap under edits. Inside the graph of demanded computation, sticky ancestors make the input’s structure keep its top when elements are removed, so a re-sort’s trace changes little (<a href="../085/#sticky">section 9</a>). Outside evaluation, a livelit’s index does the maintenance where the edit is known. Hazel can have both: livelits keep their indexes now, and a DCG-based evaluator later reuses traces for the user’s own code.</b></p>
+<ul>
+<li><b>Sticky ancestors</b> keep everything in the DCG and in trace stability, and admit only the history of which high-level elements have come and gone. They help any code over the sequence, not only code a livelit wrote.</li>
+<li><b>Indexes</b> need the edit as an operation, which only the code that made it has: the livelit. They help the views and queries the livelit offers, at a structure’s cost rather than a trace’s.</li>
+<li><b>Measured</b> on the Fumola side in <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a>: the re-sorts in sections <a href="../085/#fumola">6¾</a> and <a href="../085/#repair">10</a>, the maintained treap in <a href="../085/#two">section 8</a>.</li>
+</ul>
+
+<h2 id="next">9. What next<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<ol>
+<li><b>A table livelit with an index, in JavaScript first.</b> In hazeljs-examples, a table of 1,000 to 100,000 rows sorted by a column, with a treap index updated per action, against sorting again after each action: time per action and per redraw.</li>
+<li><b>The hash check.</b> Edit the model as text and by undo; measure how often the models’ diff is small enough to replay, and what a rebuild costs.</li>
+<li><b>A Seq backed by an index, in hazel-jit’s runtime.</b> A builtin Seq whose sort, range and sum read an index when the value has one; a program over a livelit’s rows, timed with and without.</li>
+<li><b>Undo by persistent roots.</b> The content-named treap of <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a> as the index; undo and a history slider as root pointers; the extra writes against the saved replays.</li>
+<li><b>In Hazel’s livelits.</b> On the livelits branches (<a href="https://github.com/hazelgrove/hazel/pull/2597">#2597</a>, <a href="https://github.com/hazelgrove/hazel/pull/2635">#2635</a>), where a livelit’s model, actions and expansion already are: which of them can carry an index, and where the runtime would keep it.</li>
+</ol>
+
+<h2 id="method">10. How this was made<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<ul>
+<li><b>A design, not a measurement.</b> Nothing here is built yet; the numbers are <a href="../085/"><code class="ref"><b>^report(</b>85<b>)</b></code></a>’s, measured in Fumola: the re-sorts’ changed nodes (085/data/sweep-990.txt) and the maintained treap’s reads and writes (085/data/treap-990.txt).</li>
+<li><b>The figures</b> are diagrams drawn by <code>086/gen086.py</code>; the code listing is a sketch of an API, not code that runs.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/086/data"><code>086/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+</main><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2597": {"author": "matthewhammer", "comments": 3, "created": "2026-09-23T15:18:28Z", "kind": "pull", "state": "draft", "title": "User-Defined Livelits, as in PLDI '21, and beyond.", "updated": "2026-11-19T17:19:12Z", "base": "integration/livelits-splicerefs"}, "hazelgrove/hazel#2635": {"author": "matthewhammer", "comments": 4, "created": "2026-10-01T22:50:14Z", "kind": "pull", "state": "draft", "title": "Livelits × modular editors: merge #2469 into the livelits branch", "updated": "2026-11-05T14:58:36Z", "base": "integration/livelits-splicerefs-full"}, "hazelgrove/hazel#2661": {"author": "matthewhammer", "comments": 5, "created": "2026-10-10T01:18:55Z", "kind": "pull", "state": "open", "title": "Types get a Merkle hash; the evaluator asks is_consistent once per pair", "updated": "2026-12-07T02:11:33Z", "base": "dev"}, "hazelgrove/hazel#2673": {"author": "matthewhammer", "comments": 4, "created": "2026-10-10T17:19:02Z", "kind": "pull", "state": "open", "title": "Incremental evaluation recognizes an unchanged expression by its Merkle hash", "updated": "2026-12-07T02:24:39Z", "base": "dev"}}, BUILT = "2026-12-07";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1bvx7sj":["f79a04fe-6ba0-44bd-8069-5c7650013d6e"],"1poh544":["15b92ffc-4ce5-4f63-9085-6463b81fb47e"],"1e43psu":["c934f953-6da9-4d0e-b4df-14a5b46bfa70"],"ul0j1k":["88809382-c729-4952-b2ae-ff3ee4d5c61f"],"166bqis":["b6ffdd5d-b930-4de1-94ed-eb31f7100d6f"],"1c8xxy0":["376ad4a2-b360-42e7-a0a5-2275ba947604"],"9eszau":["9c7a035b-3392-48f2-9c9a-06da0fc89292"],"1x1ad7p":["b999faf4-95c4-4312-8f81-848f2b194099"],"19hmrz5":["b46de544-72e2-4ac7-8125-e4440abcf9dc"],"1ly6q5t":["cd670d87-396f-4922-aedb-dce4ec08bc8c"],"101x4w4":["9493d5c2-da7c-4f0d-8528-9c97f0b5e3ba"],"16nbjxk":["8587d2b6-6331-480b-bf83-b9a0760d0290"],"10led6f":["9804236d-d5c1-4432-84e3-8f2ce343fc1b"],"1p6ktxh":["51887d9e-9c19-4a5a-84a7-0861aa15f087"],"18wzahm":["6474f55d-570e-45a0-acbd-3c4d398cffd2"],"2wd8vz":["92542412-df20-4e6a-a994-9e46130b4291"],"131qzp":["775dd39b-499c-49fd-b0c7-22e5a12c2d60"],"101mhxm":["ce8aa041-cbb3-45a3-92e0-11ccceb9c2e4"],"18x5lhk":["73f912cf-7ff2-4ced-9d76-e1bf8fb34208"],"2lvykg":["ae1d8abe-8bf7-4964-bf53-5a7de82f92b4"],"10mkmdn":["acd0a48b-0e9c-436c-94eb-767fba9f21a9"],"rdd3cg":["e8588fc1-c8a9-4033-b888-e57313bb8069"],"9fkewe":["bbf76a45-a678-4661-8168-8bcefff153df"],"yf6auc":["7b685c3c-409c-4400-8a56-e2e877d7d420"],"puyyfy":["65391f0f-e507-4c8a-ada3-0ee6910accd0"],"wxd9lb":["a2e9f8c1-76db-4334-abfb-da934d37df32"],"1ber7yz":["5531b45e-b838-43df-a787-3b6e937fbadc"],"jl1bg9":["18d3ba51-6d79-49dc-ae1d-c4360d5f923d"],"iv2ssw":["1988305b-7767-4a03-b365-da7e2735b383"],"y3eghz":["3652b048-1743-4734-a76f-fd5bb0be03f5"],"1kkj6su":["f2bd49a3-65e4-4c28-961f-1838aa1720f1"],"zwrn2t":["421a55c6-63f9-4df2-917b-4c67ff70b723"],"1ds5w3k":["5e5ab78d-c047-43fe-a2d7-30819b63c011"],"e2ivbf":["33974e14-0b76-48c7-a7a5-6ca77008c373"],"4knc1m":["f4200a4b-38dd-411a-9ce4-02159c64cef2"],"hkmejz":["bd3a3b79-89ec-4ec5-98e7-0c936260a3af"],"vc3ywv":["dec1025d-dec5-4eb9-bc13-ebbd3cb83282"],"14exm7c":["4199b2d8-e606-4105-b16f-1f66505ac469"],"1l6hyvu":["d38a385f-eb76-48f7-8653-bff5e504a2b2"],"1rh2se8":["76c81afe-2f9a-42f8-b255-d74e6c0f51e1"],"lfbvw4":["e1d568e1-3b72-4aca-933d-2010c1b4cbc3"],"129vuh5":["461f91fd-e322-4261-8e2f-afa719ea875e"],"xe49b3":["23c19d50-d513-478e-a32e-f25001ab9f8d"],"5o3r4":["b66b7098-96e3-4e62-bb6c-0f0639b6c409"],"119t8if":["905a4c5b-1241-4803-b403-058349c18e63"],"15ojjoc":["a6dd4c4d-36d7-4ff9-825e-01cdff591ee6"],"1ut38w2":["9d9ad827-aa3d-404b-bcd0-df3c7bb25039"],"zfrqz4":["6c4e7a95-f2b0-438c-8b9d-7ea287027f84"],"ukso02":["a275bea6-2833-4d08-9006-4136c493ab4f"],"xmmytc":["9ddbbf0c-1448-4ca8-964e-40a5ec071bde"],"1d3q4kd":["05c666e8-a1bf-4eee-abb2-edc1977cfb67"],"29i8l4":["24792a54-6627-4956-b586-c1783a9d0564"],"1n6nw9h":["edc3204b-e81b-49d4-8054-bed6c001fdaf"],"qfimfd":["a0d335d2-d7ab-4348-bf94-be16c8be14f5"],"o2kg5e":["1cf6b2a5-43d5-4432-917c-bba4218f6fe2"],"1v7waiq":["19563c07-5ff3-4793-9ad9-182186a65730"],"90gyvo":["cf84b115-2611-4fbd-a484-496ac8648b59"],"18tjqo":["134bff45-2881-471e-bffb-4202f1c1e7a9"],"c2bfns":["f9bf8a04-b892-4692-a82f-f24e9e111007"],"18se1xq":["af5ebcf4-5da0-42dc-8125-3461db7cf678"],"o0xxb4":["95da9cde-9bcd-4480-968e-545ff3a86d62"],"1tovhyl":["c7841bae-f4a1-4eb7-b75b-e38793016d45"],"1leljxh":["59d7ed03-2dcb-4b50-9930-9af8e544ebb7"],"1lu2k73":["fab430a1-e722-4389-afd8-57141611c5eb"],"e5qweo":["dff86bb9-4922-4b26-9ad1-f502e167e60d"],"7s0kck":["28fcd990-0448-47ca-bc92-7ef55f8e6763"],"1vi2i7":["da03e3b5-b640-4fe8-ba1c-0769b9f1f0d6"],"pwodj5":["6361622a-e999-4ea4-85ca-0bee932aa280"],"1ymcktr":["8b04ec28-1479-4ed6-8775-86f204c39dd3"],"h8u57r":["1272b94a-bec6-4971-904f-f55677110e6a"],"jtm8p9":["2b00972d-b575-40b7-8c96-6d66ab916338"],"1xjanaj":["a97fa053-8cb3-4288-beae-6404696a3e2a"],"1tubsbl":["34a46453-124a-459a-ad77-ffacfc21ac97"],"zn0620":["64dc5a9f-87b6-4cd0-9ee3-ef83ab27049f"],"114ujwl":["7633650c-3910-41ca-8ebe-c8b8260ba698"],"1c3ost5":["d46a235a-ca32-4f27-a589-66623b27f344"],"14bvi6w":["c1c08a67-24df-48e8-856a-10a404fd6111"],"6b712x":["384d7646-1f88-4348-acc0-fea34cf48d56"],"zccoce":["c5d2836f-1456-4d21-86b3-99fd43eb8405"],"tj6o16":["a4a05ef7-e9c7-4d12-ac93-f824282c2cea"],"bcxgja":["0dd75ee7-057e-46f0-bfce-de1d778e1fa7"],"12et59i":["b5b8af80-b9d6-40b6-b9bd-d892603ae0a3"],"1mcismj":["06b7964b-36b7-492d-b08c-2a26c18728d5"],"1pklb81":["1f91af68-e446-4a4c-81b8-8b622d144983"],"y8ahgg":["78568a99-2020-4e5a-8071-5159aacf16ad"],"12tm7pv":["19a80c16-b87d-4e1a-a34a-4b8ec6380ecc"],"15ov0ck":["c8703db9-ade1-4bf7-bb73-b33707c0c485"],"1rhi68z":["04534ac2-b2c4-4190-9c11-d0ca71a2d335"],"9hdiih":["11e15c47-3aff-4452-b52a-bf6d7cc15b10"],"w09gtf":["09f64cc1-a0a7-4bef-8468-8483c1dc1679"],"qguomr":["d5dbd203-bdd2-454b-a48c-f50da8d08df0"],"bhk7p7":["2de78fb3-b812-436e-b667-ef6ada43e3bc"],"lv3hmr":["f613267b-68df-4fed-9085-eac3d19dfcd4"],"15cimvd":["a2709238-ca3a-4f27-b1ad-f8c98578011b"],"8ki4ai":["cc5113f5-fdc6-4a5e-b4d8-79acc980e02e"],"m7bef4":["d5ca501e-fecc-44ba-bcd8-661b60176be1"],"18ymela":["29d8d854-bf62-40b8-add4-bf9cedb59a1c"],"13avd33":["56d11bd0-1081-4307-bd6e-b2cd6cb475f5"],"fif5df":["3c467c9b-1d77-4548-a824-dcc7d1194ed4"],"1hp1ppb":["8dfb623b-277c-471c-b234-14679a70756b"],"11w5z3l":["d7e11e78-fa92-431b-9e0b-a95bf27356ff"],"6js58u":["280f1345-4a92-4c66-a046-bfca8aff6fcc"],"s33oo9":["6da4e66a-ca9f-4f53-85de-bd962416525c"],"1go4kcw":["abf6dd85-c1ba-4cde-b4ab-edd6e746701a"],"12009kc":["5585a656-0d49-41f9-9fe6-b485f0fb5cc5"],"xmwiss":["f013ad89-9fd9-4165-a1f2-4481ef11c6b6"],"8a4bbs":["c88a8eb1-25fe-491b-a49f-f78d9e93ae6d"],"1ufoy8u":["e878a4b5-7f87-4a43-ad97-eea90018ea64"],"qw526n":["a8c47598-7082-4afe-90fd-36afe46d61ed"],"ja4jsl":["20666f50-41db-480a-a9e7-254d9cd59b91"],"8k5uf8":["9b09b20c-28a0-42a7-a015-6765ab05e316"],"1nixyt2":["f5ec4cbb-ee62-487e-8da7-a274a2b7428c"],"1yej79y":["c96e3d00-5d4b-47f4-8391-87a635696b7a"],"1ef26hj":["f3da8d8a-ee6a-4c43-b6d2-544e1eb92bc0"],"79ng12":["85c791ee-02d8-40f5-9c46-699430a30bc5"],"179t0am":["90228513-fe79-405f-abd8-7d8b569513dd"],"70p65q":["c0479788-a8e7-4dc7-b786-128e434e3657"],"yzupoo":["ec7c0707-901e-484a-ac4b-67e8b886b3e0"],"gue8wu":["4e11ef98-3528-48d2-bdcb-842fe0ceb638"],"n3px23":["ded06d27-c149-442e-b5c6-18d8fb9a1c33"],"s450ta":["0c9629c8-382d-465e-8979-a2f335930fe3"],"15q49lw":["8fc21919-f6ef-4ce5-b239-033959187d5b"],"1lenvi2":["0484ec00-e4f2-48a7-98c2-915e81d997b5"],"uej268":["fbbf12e6-fd24-4ea5-a98e-6c5599ee03aa"],"mzsjgm":["d3642419-77aa-4f19-98b2-31f422c3904b"],"f1aytb":["08e4f747-44f4-4b45-99e2-f063dbcdb466"],"1382rul":["dab465b5-de5c-4615-9bf2-0669d5c15049"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 86,
+ "title": "Livelits with Indexes: Database-Style Data beside the AST",
+ "blurb": "Livelits own their edits, so they can keep database-style indexes beside the AST: sorted views, aggregates and spatial indexes maintained per action in O(log n), checked against the model’s hash, and offered to programs as queries, where a user’s sort rerun after a live edit costs a fraction of n.",
+ "builds": {
+  "none": "a design: nothing is built; the numbers quoted are ^report(85)'s, measured in Fumola (Adapton/fumola branch exp/990-balanced-split)"
+ },
+ "measures": {
+  "changed nodes": "^report(85) section 6¾: notEqual + onlyRight of the two-run diff, one removal at the root of 1,000",
+  "treap reads / writes": "^report(85) section 8: Treap.fumola's counters per delete, mean over every position of 1,000"
+ },
+ "runs": "none new",
+ "files": [
+  "data/meta.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/086/data"
+}
+</script>
+<!-- report-data: end -->
+</body>
