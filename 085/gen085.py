@@ -454,7 +454,7 @@ def rpv(L, n, st, k, f="{:,.0f}"):
 # the numbers are in the tables beside them)
 import math
 SER = {"inductive": "var(--s1)", "cartesian": "var(--s2)", "treap": "var(--s3)", "eager": "var(--s4)"}
-def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None, note=None, ylab="value"):
+def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None, note=None, ylab="value", xlog=True, xlab="elements"):
     """series: dicts {name, color, dash, pts: [(x, y)], label (or None)}; xs: the x ticks (log scale)."""
     allY = [y for sr in series for (_, y) in sr["pts"] if y is not None and y > 0]
     if not allY: return f'<text class="small" x="{ox}" y="{oy + 20}">{E(title)}: no data yet</text>'
@@ -470,14 +470,17 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
         hi = math.ceil(hi / step) * step
         ty = lambda y: oy + h - (y - lo) / (hi - lo) * h
         yt = [lo + i * step for i in range(int(round((hi - lo) / step)) + 1)]
-    x0, x1 = math.log10(xs[0]), math.log10(xs[-1])
-    tx = lambda x: ox + (math.log10(x) - x0) / (x1 - x0) * w
+    if xlog:
+        x0, x1 = math.log10(xs[0]), math.log10(xs[-1])
+        tx = lambda x: ox + (math.log10(x) - x0) / (x1 - x0) * w
+    else:
+        tx = lambda x: ox + (x - xs[0]) / (xs[-1] - xs[0]) * w
     out = [f'<text class="lbl" x="{ox}" y="{oy - 10}" font-weight="600">{E(title)}</text>']
     for y in yt:
         out.append(f'<line class="grid" x1="{ox}" x2="{ox + w}" y1="{ty(y):.1f}" y2="{ty(y):.1f}"/><text x="{ox - 6}" y="{ty(y) + 4:.1f}" text-anchor="end">{yfmt(y)}</text>')
     for x in xs:
         out.append(f'<text x="{tx(x):.1f}" y="{oy + h + 16}" text-anchor="middle">{x:,}</text>')
-    out.append(f'<text x="{ox + w / 2}" y="{oy + h + 32}" text-anchor="middle">elements</text>')
+    out.append(f'<text x="{ox + w / 2}" y="{oy + h + 32}" text-anchor="middle">{E(xlab)}</text>')
     labels = []
     for sr in series:
         pts = [(x, y) for (x, y) in sr["pts"] if y is not None]
@@ -487,7 +490,7 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
         out.append(f'<polyline points="{d}" fill="none" stroke="{sr["color"]}" stroke-width="2"{dash}/>')
         for (x, y) in pts:
             out.append(f'<circle cx="{tx(x):.1f}" cy="{ty(max(y, lo)):.1f}" r="4" fill="{sr["color"]}" stroke="var(--paper)" stroke-width="2" '
-                       f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="elements" data-yl="{E(ylab)}" data-c="{sr["color"]}"></circle>')
+                       f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="{E(xlab)}" data-yl="{E(ylab)}" data-c="{sr["color"]}"></circle>')
         if sr.get("label"): labels.append([ty(max(pts[-1][1], lo)), sr["label"], tx(pts[-1][0])])
     labels.sort()
     for i in range(1, len(labels)):            # (keep end labels 16px apart)
@@ -532,6 +535,55 @@ def fig8():
 FIG7, HAVE7 = fig7()
 FIG8, HAVE8 = fig8()
 
+# ---- Section 10½ (^ticket(996)): granularity control, chunks below level K sorted in one step; Figure 9 and its table
+CHUNK_FILE = os.path.join(HERE, "data", "chunk-996.txt")
+def parse_chunks():
+    out = {}
+    if not os.path.exists(CHUNK_FILE): return out
+    for line in open(CHUNK_FILE):
+        m = re.match(r'(chunked-\w+) K=(\d+) "nodes (\d+) cells (\d+) root (\d+):\(([^)]*)\)(.*)"', line.strip())
+        if not m: continue
+        st, k, nodes, cells, rootAt, root, rest = m.groups()
+        tup = lambda t: [int(x) for x in t.split(",")]
+        r = tup(root)
+        others = [(int(p), tup(t)) for p, t in re.findall(r' (\d+):\(([^)]*)\)', rest)]
+        work = lambda v: v[0] + v[1]
+        ws = [work(v) for _, v in others]; es = [v[5] for _, v in others]
+        out[(st.replace("chunked-", ""), int(k))] = {
+            "nodes": int(nodes), "cells": int(cells), "rootWork": work(r), "rootElems": r[5],
+            "mean": sum(ws) / len(ws), "max": max(ws), "min": min(ws), "median": sorted(ws)[len(ws) // 2],
+            "emean": sum(es) / len(es), "emax": max(es), "n": len(ws), "wrong": line.count("WRONG")}
+    return out
+CHUNKS = parse_chunks()
+CHUNK_KS = sorted({k for (_, k) in CHUNKS})
+def chv(st, k, key, f="{:,.0f}"):
+    x = CHUNKS.get((st, k)); return f.format(x[key]) if x else "…"
+def fig9():
+    if len(CHUNK_KS) < 2: return "", False
+    parts = []
+    for i, st in enumerate(("inductive", "cartesian")):
+        ox = 70 + i * 440
+        sr = [{"name": "nodes per element", "color": "var(--s1)", "pts": [(k, CHUNKS[(st, k)]["nodes"] / 1000 if (st, k) in CHUNKS else None) for k in CHUNK_KS], "label": "nodes / element"}]
+        for key, col, lab in (("max", "var(--s2)", "work, worst"), ("mean", "var(--s3)", "work, mean"), ("emean", "var(--s4)", "elements re-sorted, mean")):
+            sr.append({"name": lab, "color": col, "dash": key == "emean", "pts": [(k, CHUNKS[(st, k)][key] if (st, k) in CHUNKS else None) for k in CHUNK_KS], "label": lab})
+        parts.append(panel(ox, 40, 300, 240, f"{st}: chunks below level K", sr, CHUNK_KS, fnum, ylog=True, ymin=1, ylab="count", xlog=False, xlab="chunk level K (chunks of about 2^K elements)"))
+    return ('<svg class="fig viz" viewBox="0 0 900 350" role="img" aria-label="Two charts, one per sort: as the chunk level K grows, the graph a run from scratch builds per element, and the work and the elements re-sorted that one removal costs to repair, worst and mean, at 1,000 elements">'
+            + "".join(parts) + "</svg>"), True
+FIG9, HAVE9 = fig9()
+def tab_chunks():
+    if not CHUNKS: return ""
+    body = []
+    for st in ("inductive", "cartesian"):
+        for k in CHUNK_KS:
+            x = CHUNKS.get((st, k))
+            if not x: continue
+            body.append(f'<tr><td class="l"><code>{st}</code></td><td>{k}</td><td>{k + 3}</td><td>{x["nodes"]:,}</td><td>{x["nodes"] / 1000:.1f}</td>'
+                        f'<td>{x["rootWork"]:,}</td><td>{x["mean"]:,.0f}</td><td>{x["median"]:,}</td><td>{x["max"]:,}</td><td>{x["min"]:,}</td><td>{x["emean"]:,.0f}</td><td>{x["emax"]:,}</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th>chunk level K</th><th>sticky level</th><th>nodes, from scratch</th><th>per element</th>'
+            '<th>work, root</th><th>work, mean</th><th>median</th><th>worst</th><th>best</th><th>elements re-sorted, mean</th><th>most</th></tr></thead><tbody>' + "".join(body) + '</tbody></table></div>')
+CHUNK_WRONG = sum(x["wrong"] for x in CHUNKS.values())
+CHUNK_COUNT = sum(x["n"] + 1 for x in CHUNKS.values())
+
 
 # ---- inserting a sticky element (its placeholder too): sort-diff-sweep with STICKY=4 PLACEHOLDER=gone, data/insert-992.txt
 def inserts():
@@ -568,6 +620,7 @@ body = f'''<body><main>
 <li><a href="#two">Two problems: maintaining a sorted structure, or sorting again</a>: what an edit must reproduce, a whole trace or a chosen state.</li>
 <li><a href="#sticky">Sticky ancestors: history kept on purpose</a>: high gaps that stay when their element goes; removals get cheap, insertions at the top do not.</li>
 <li><a href="#repair">Repairs, measured: every removal, inside a scratch</a>: the repair’s own work, at every position, with and without sticky ancestors.</li>
+<li><a href="#chunks">Granularity control: chunks at the leaves</a>: subtrees below level K sorted in one step, K from 0 to 10, and the two papers this follows.</li>
 <li><a href="#digging">More digging</a>: the experiments, in order.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
@@ -761,6 +814,19 @@ body = f'''<body><main>
 {tab_repair()}
 <p class="note">Fumola branch <code>exp/990-balanced-split</code> at 6694a3f, <code>tools/repair-sweep.py &lt;sort&gt; &lt;size&gt; all</code>, with <code>STICKY=4</code> for the sticky rows; seed 10, positional symbols; “root” is the element whose gap is highest (position 3 at 100, 586 at 1,000), and the other columns cover every other position. Results in <code>085/data/repair-992.txt</code>.</p>
 
+<h2 id="chunks">10½. Granularity control: chunks at the leaves</h2>
+<p><b>Sorting each subtree below level K in one step, as a chunk, cuts the graph a run from scratch builds from {chv("inductive", 0, "nodes")} nodes at 1,000 elements to {chv("inductive", 4, "nodes")} at K = 4 (a chunk of about 16 elements) and {chv("inductive", 10, "nodes")} at K = 10, at the price of re-sorting a removal’s whole chunk: {chv("inductive", 4, "emean", "{:,.0f}")} elements on average at K = 4, {chv("inductive", 8, "emean", "{:,.0f}")} at K = 8. K = 4 is the knee: about a third fewer nodes for {chv("inductive", 4, "mean", "{:,.0f}")} evaluations per removal on average against {chv("inductive", 0, "mean", "{:,.0f}")} with no chunks (inductive), and a worst case ({chv("inductive", 4, "max")}) below K = 2’s and 3’s. Past K = 5 the sticky level, K + 3, is too rare at 1,000 elements to place any placeholder, and removing the root re-sorts every element.</b> Matthew named the problem: “the challenge for this approach is getting coarse grained DCGs to be stable for small changes (let’s call it granularity control …)”, and “the chunks represent decisions about coarse vs fine-grained DCGs”.</p>
+<ul>
+<li><b>What a chunk is.</b> <code>reduceChunked_</code> walks the level tree as <code>reduce_</code> does, but a subtree whose highest gap is below level K (the level’s first geometric sample, as sticky ancestors count it) is not walked: its elements are collected and sorted by <code>arraySort</code>, and become a lazy list. The chunk is named by its highest gap, so removing any other element of it keeps the name. Above level K, the merges are the inductive or cartesian ones of the earlier sections, unchanged (<code>chunkedMergeSort_</code>, Fumola <code>exp/990-balanced-split</code>).</li>
+<li><b>Prior work: blocks chosen by type.</b> Chen, Dunfield and Acar (“Type-Directed Automatic Incrementalization”, PLDI 2012) set the granularity of an incremental program by where a type marks data changeable: a matrix of changeable elements, <code>((int $C) vector) vector</code>, or of changeable rows, <code>((int) vector $C) vector</code>; and a blocked matrix, each m × m block one modifiable. Bigger blocks, less memory, slower updates: for a 1,000 × 1,000 product, a 1,200× speedup over a rerun with 20 × 20 blocks and 280× with 50 × 50, which still took about 300 MB. Their blocks are positional, as a matrix’s edits never shift positions; a sequence’s do.</li>
+<li><b>Prior work: blocks chosen by identity.</b> Chen, Acar and Tangwongsan (“Functional Programming for Dynamic and Large Data with Self-Adjusting Computation”, ICFP 2014) chunk lists by <i>probabilistic chunking</i>: an item ends a block when the hash of its location or identifier is divisible by B, so an insertion changes only its own block (or splits it), and the boundaries depend neither on the values nor on positions. A symbol’s level reaching K is the same rule with B = 2<sup>K</sup>. Their merge sort over blocked lists, at 10<sup>7</sup> elements: 121 GB and 0.96 ms an update with B = 1, 10 GB and 3.0 ms with B = 100, 8 GB and 120 ms with B = 10,000; with fixed-size blocks, merge sort gained nothing noticeable. They do not say how a merge cuts its output into blocks.</li>
+<li><b>Why the graph shrinks only threefold.</b> Above level K every element still passes through a merge cell at each level, and a chunk’s sorted list is still one cell per element (each continuation a thunk); the count also holds the input list and tree, about five nodes an element. So at K = 10, one chunk, the sort is about one node an element. Below that needs the second half of the plan: a stream of chunks, each cons cell holding a sorted array, and merges that take and give a chunk at a time, cutting their output where a symbol’s level reaches K, by the same rule, with each step named by the pair of chunks it compared. That is what PCS leaves open, and the next experiment.</li>
+<li><b>Checked.</b> {CHUNK_COUNT:,} repairs, {CHUNK_WRONG} with a wrong output.</li>
+</ul>
+{('<figure>' + FIG9 + '<figcaption>Figure 9. Chunks at the leaves, 1,000 elements, one chart per sort, by chunk level K: the graph a run from scratch builds per element, and for one removal, repaired, the worst and the mean work, and the mean elements re-sorted (dashed). Sticky ancestors at level K + 3; past K = 5 there are none at this size.</figcaption></figure>') if HAVE9 else ''}
+{tab_chunks()}
+<p class="note">Fumola branch <code>exp/990-balanced-split</code>, <code>CHUNK=K STICKY=K+3 tools/repair-sweep.py chunked-inductive|chunked-cartesian 1000 100</code>: the root and 100 positions drawn at random (a fixed seed), each removal repaired inside <code>A.scratch</code> as in section 10; work is fresh evaluations plus re-evaluations; elements re-sorted is the count of elements chunks sorted during the repair. Results in <code>085/data/chunk-996.txt</code>.</p>
+
 <h2 id="digging">11. More digging</h2>
 <p><b>Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel.</b></p>
 <ol>
@@ -827,6 +893,7 @@ TABLE_LABELS = [   # (Matthew, 2026-12-07: "give this a table number (like we ha
     "The maintained treap: node reads and writes per delete and insert, by naming and input size.",
     "Sticky ancestors against none: changed nodes at the root, at random positions, and at the balanced top cut.",
     "Repairs inside a scratch: work for the root, the mean, the median and the worst of every position.",
+    "Chunks at the leaves, 1,000 elements: the graph from scratch, the work one removal costs, and the elements it re-sorts, by chunk level K (sticky level K + 3).",
 ]
 _tn = [0]
 def _caption(m):
