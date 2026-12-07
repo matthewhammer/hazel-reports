@@ -454,7 +454,7 @@ def rpv(L, n, st, k, f="{:,.0f}"):
 # the numbers are in the tables beside them)
 import math
 SER = {"inductive": "var(--s1)", "cartesian": "var(--s2)", "treap": "var(--s3)", "eager": "var(--s4)"}
-def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None, note=None):
+def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None, note=None, ylab="value"):
     """series: dicts {name, color, dash, pts: [(x, y)], label (or None)}; xs: the x ticks (log scale)."""
     allY = [y for sr in series for (_, y) in sr["pts"] if y is not None and y > 0]
     if not allY: return f'<text class="small" x="{ox}" y="{oy + 20}">{E(title)}: no data yet</text>'
@@ -486,7 +486,8 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
         dash = ' stroke-dasharray="6 4"' if sr.get("dash") else ""
         out.append(f'<polyline points="{d}" fill="none" stroke="{sr["color"]}" stroke-width="2"{dash}/>')
         for (x, y) in pts:
-            out.append(f'<circle cx="{tx(x):.1f}" cy="{ty(max(y, lo)):.1f}" r="4" fill="{sr["color"]}" stroke="var(--paper)" stroke-width="2"><title>{E(sr["name"])}, {x:,} elements: {yfmt(y, True)}</title></circle>')
+            out.append(f'<circle cx="{tx(x):.1f}" cy="{ty(max(y, lo)):.1f}" r="4" fill="{sr["color"]}" stroke="var(--paper)" stroke-width="2" '
+                       f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="elements" data-yl="{E(ylab)}" data-c="{sr["color"]}"></circle>')
         if sr.get("label"): labels.append([ty(max(pts[-1][1], lo)), sr["label"], tx(pts[-1][0])])
     labels.sort()
     for i in range(1, len(labels)):            # (keep end labels 13px apart)
@@ -507,11 +508,11 @@ def fig7():
         for L in (0, 4):
             pts = [(n, (rp_stats(L, n, st)["nodes"] / n) if rp_stats(L, n, st) and rp_stats(L, n, st)["nodes"] else None) for n in have]
             sr.append({"name": f"{st}{', sticky' if L else ''}", "color": SER[st], "dash": bool(L), "pts": pts, "label": st if not L else None})
-    a = panel(70, 40, 300, 220, "DCG nodes per element, a run from scratch", sr, have, fnum, ylog=False, note="dashed: sticky ancestors at level 4")
+    a = panel(70, 40, 300, 220, "DCG nodes per element, a run from scratch", sr, have, fnum, ylog=False, note="dashed: sticky ancestors at level 4", ylab="nodes per element")
     ph = [(n, (rp_stats(4, n, "inductive")["cells"] - n) if rp_stats(4, n, "inductive") and rp_stats(4, n, "inductive")["cells"] else None) for n in have]
     sr2 = [{"name": "placeholders", "color": "var(--s1)", "pts": ph, "label": "measured"},
            {"name": "n/16, expected", "color": "var(--muted)", "dash": True, "pts": [(n, n / 16) for n in have], "label": "n/16"}]
-    b = panel(520, 40, 260, 220, "Placeholders in the input, sticky level 4", sr2, have, fnum, ylog=True, ymin=1)
+    b = panel(520, 40, 260, 220, "Placeholders in the input, sticky level 4", sr2, have, fnum, ylog=True, ymin=1, ylab="placeholders")
     return (f'<svg class="fig viz" viewBox="0 0 860 330" role="img" aria-label="Two charts: DCG nodes per element of a run from scratch, by input size, for four sorts with and without sticky ancestors; and the number of placeholders in the input at sticky level 4, by input size">'
             + a + b + "</svg>"), True
 def fig8():
@@ -525,7 +526,7 @@ def fig8():
             for L in (0, 4):
                 pts = [(n, rp_stats(L, n, st)[key] if rp_stats(L, n, st) else None) for n in have]
                 sr.append({"name": f"{lab}{', sticky' if L else ''}", "color": col, "dash": bool(L), "pts": pts, "label": (lab if not L else lab + ", sticky")})
-        parts.append(panel(ox, oy, 280, 200, f"{st}: one removal, repaired", sr, have, fnum, ylog=True, ymin=1))
+        parts.append(panel(ox, oy, 280, 200, f"{st}: one removal, repaired", sr, have, fnum, ylog=True, ymin=1, ylab="work (evaluations)"))
     return (f'<svg class="fig viz" viewBox="0 0 900 640" role="img" aria-label="Four charts, one per sort: the work a single removal costs to repair, worst, mean and best over every position, by input size, with and without sticky ancestors">'
             + "".join(parts) + '<text x="70" y="630">work: thunks evaluated afresh plus re-evaluations; every position of each input; solid: no sticky ancestors, dashed: sticky level 4</text></svg>'), True
 FIG7, HAVE7 = fig7()
@@ -788,16 +789,56 @@ EXTRA = """
   .viz .grid { stroke: var(--line); stroke-width: 1; }
   .viz text { fill: var(--muted); font-size: 11px; }
   .viz text.lbl { fill: var(--ink); }
+  .viz { cursor: crosshair; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 6px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
 """
+# (Matthew, 2026-12-07: "for figure 8, and all future plots, I want to hover over the line and get the data in a bubble (labeled numbers,
+# with vert and horz labels in the bubble along with the two numbers)"): the nearest point within 40 px of the pointer, in any chart
+BUBBLE = """<script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script>"""
 
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(DESC)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
+TABLE_LABELS = [   # (Matthew, 2026-12-07: "give this a table number (like we have figure numbers), with a label to highlight")
+    "Split stability in the JavaScript model: one random insertion, mean of 200, by cut rule and input size.",
+    "The seven sorts measured in Fumola: each a division, a merge and a naming.",
+    "Removing the root’s symbol: changed nodes and their share of the run, at 100 and 1,000 elements.",
+    "Removals at random positions: mean and median changed nodes, at 100 and 1,000 elements.",
+    "Trees balanced by height and by size: what fixes each one’s shape, and what an update costs.",
+    "Re-sorting incrementally against maintaining a sorted structure, side by side.",
+    "The maintained treap: node reads and writes per delete and insert, by naming and input size.",
+    "Sticky ancestors against none: changed nodes at the root, at random positions, and at the balanced top cut.",
+    "Repairs inside a scratch: work for the root, the mean, the median and the worst of every position.",
+]
+_tn = [0]
+def _caption(m):
+    i = _tn[0]; _tn[0] += 1
+    label = TABLE_LABELS[i] if i < len(TABLE_LABELS) else ""
+    return f'<p class="tcap" id="table-{i + 1}"><b>Table {i + 1}.</b> {label}</p>\n' + m.group(0)
+body = re.sub(r'<div class="wrap"><table', _caption, body)
 NUMS = dict(re.findall(r'<h2 id="(\w+)">([0-9½¾]+)\.', body))
 o0 = body.index('<ol class="outline">'); o1 = body.index('</ol>', o0)
 outl = body[o0:o1].replace('<ol class="outline">', '<ol class="outline" style="list-style: none; padding-left: 0">')
 outl = re.sub(r'<li><a href="#(\w+)">', lambda m: f'<li>{NUMS.get(m.group(1), "")}. <a href="#{m.group(1)}">', outl)
 body = body[:o0] + outl + body[o1:]
-open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body)
+open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.replace("</main></body>", "</main>" + BUBBLE + "</body>"))
 STY = ("<style>.bg { fill: #ffffff; } .t { font: 700 15px system-ui, sans-serif; fill: #1f2328; } .m { font: 9px system-ui, sans-serif; fill: #5b6470; } .hi { stroke: #2563eb; } .lo { stroke: #9aa3ad; } .ar { fill: none; stroke: #16a34a; }"
        " @media (prefers-color-scheme: dark) { .bg { fill: #16181d; } .t { fill: #e8e6e3; } .m { fill: #a2a9b3; } .hi { stroke: #60a5fa; } .lo { stroke: #5b6470; } .ar { stroke: #4ade80; } }</style>")
 bars = "".join(f'<line class="{"hi" if lv >= K else "lo"}" x1="{20 + g * 12}" y1="150" x2="{20 + g * 12}" y2="{150 - 10 - lv * 18}" stroke-width="{3 if lv >= K else 1.5}"/>' for g, lv in enumerate(LV))
