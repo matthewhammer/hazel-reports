@@ -149,9 +149,15 @@ const table = {
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 086 · livelits · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="{R85}">report 085</a></p>
 <h1>{TITLE}</h1>
-<p class="sub">Matthew, 2026-12-07, reading ^report(85): “In particular, your observation that re-sorting is what would happen if we run a user-level sort code in Hazel, after doing a live edit to its input … so all of these ideas are relevant, and the limitations of re-sorting via trace-edit vs re-sorting via specialized maintenance structure is relevant. I want to talk about how livelits, for instance, could also take advantage of database-style aux data that isn’t in the AST, or the Hazel’s evaluation, per se.” Then: “Let’s create report 86 with this livelits focus, and interlink 85 and 86 in the places that make sense” (^ticket(993)).</p>
-<p><b>In short: a livelit can keep what a database keeps beside its tables, indexes and maintained aggregates, because it owns its edits: each action says what changed (“delete row 17”), which is the operation an index wants, where the evaluator sees only that the AST changed and runs the user’s code again. Kept outside the AST and outside evaluation, checked against the model’s hash, and reached by programs as queries, such an index makes a livelit’s sorted view cost O(log n) per action: in Fumola, a maintained treap deletes any one of 1,000 elements with about {TREAP_DEL_1K[0]} reads and {TREAP_DEL_1K[1]} writes, where every re-sort we measured changes {RESORT_ROOT_1K} nodes when the edit reaches the top of its division (<a href="{R85}#two">^report(85), section 8</a>).</b> Sections 1 to 8 are a design, with the experiments that would test it. Section 9 is the first livelit built on its lines, pinball with its state beside the AST: compiled, it plays at 58.9 fps, and the program sees its state by a query, at the granularity the query asks for, through a 2 to 7 ms step of the slide’s compiled run.</p>
-
+<p class="sub">Matthew, 2026-12-07, reading ^report(85): how livelits “could also take advantage of database-style aux data that isn’t in the AST, or the Hazel’s evaluation, per se” (^ticket(993)); then pinball, built that way (^ticket(994)).</p>
+<p class="main-idea"><b>The main idea.</b> A livelit owns its edits, so it can keep its state and its indexes beside the AST and update them per action. <b>The program reaches them by asking: a query, at the granularity it asks for, answered by a step of the compiled run, never by rewriting the text.</b></p>
+<ul class="findings">
+<li><b>Indexes, by design.</b> An action is an operation an index takes: a treap deletes any of 1,000 elements in about {TREAP_DEL_1K[1]} writes, where a re-sort changes {RESORT_ROOT_1K} nodes (sections 1 to 8, ^report(85)).</li>
+<li><b>Pinball, built.</b> State aside and compiled: 58.9 fps, no frame over 21 ms; every tick committed to the text: 42.1 fps (section 9.5).</li>
+<li><b>Queries are cheap.</b> A checkpoint as a compiled step costs 2 to 7 ms; as a text edit it cost 210 to 290 ms (section 9.2).</li>
+<li><b>Compiled, both halves.</b> An interpreted view or update drops the game to 1 to 3 fps (Table 1).</li>
+<li><b>Still open.</b> A zone click recompiles the slide, about 1 s; comments with a quote across a line hang the statics (hazelgrove/hazel#3017) (section 9.4).</li>
+</ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#problem">A user’s sort after a live edit</a>: it is the re-sorting problem, and what that costs.</li>
@@ -164,6 +170,7 @@ body = f'''<body><main>
 <li><a href="#routes">Two routes, with ^report(85)</a>: sticky ancestors inside the DCG, indexes outside evaluation.</li>
 <li><a href="#pinball">Pinball, built</a>: a livelit whose state lives aside, its dataset, a table that queries it, three costs fixed, and the comparison.</li>
 <li><a href="#next">What next</a>: the experiments, in order.</li>
+<li><a href="#conclusion">Conclusion</a>: livelits as the place for state and indexes beside the program.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
 
@@ -301,7 +308,10 @@ body = f'''<body><main>
 <li><b>In Hazel’s livelits.</b> On the livelits branches (#2597, #2635), where a livelit’s model, actions and expansion already are: which of them can carry an index, and where the runtime would keep it.</li>
 </ol>
 
-<h2 id="method">11. How this was made</h2>
+<h2 id="conclusion">11. Conclusion</h2>
+<p><b>Livelits can be where Hazel keeps what a database keeps: state and indexes beside the program, updated per action at compiled speed, and offered to the program as queries whose answers it asks for at a granularity of its choosing.</b> Pinball shows the first half working at the frame rate of the page: its state never round-trips through the text, and the program sees it through a 2 to 7 ms step of the compiled run. What it does not yet show is the second half at scale: an index (a sorted view, an aggregate) maintained per action and reached by a query (sections 4 and 6), and a state large enough that writing it into the text would cost more than pinball’s does. Gnome Dig, next in the same PR (^ticket(998)), has the larger state; a table livelit with a treap index, the experiment of section 10, has the index. ^report(85) supplies the other half for code a livelit does not own: a user’s sort, run again, pays for its trace changing, and sticky ancestors and symbol-cut chunks keep that small.</p>
+
+<h2 id="method">12. How this was made</h2>
 <ul>
 <li><b>Sections 1 to 8: a design, not a measurement.</b> Their numbers are ^report(85)’s, measured in Fumola: the re-sorts’ changed nodes (085/data/sweep-990.txt) and the maintained treap’s reads and writes (085/data/treap-990.txt).</li>
 <li><b>Pinball</b> (section 9): PR #3010’s branch, <code>trial/994-pinball-livelit</code>. Table 1 is from a local build in the laptop’s browser pane, hidden, so frames were driven by a 16 ms timer (<code>?frames=timer</code>, index.html’s <code>hazelFrames</code>): for each configuration, 8 s of loading, a launch held 1.2 s, then 10 s measured; the aside rows on 0d21c1de81, the AST rows on 7a82a97c02 (the shape fix touches only aside uses). Update and view times per tick are the aside store’s counters (<code>hazelLivelitAside</code>); the long frames were traced with the editor’s timeline (<code>hazelBenchMarks</code>). Data: <code>086/data/pinball-matrix.json</code>.</li>
@@ -312,6 +322,8 @@ body = f'''<body><main>
 EXTRA = """
   pre.code { overflow-x: auto; font-size: 0.82em; }
   .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
