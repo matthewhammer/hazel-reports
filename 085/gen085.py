@@ -68,8 +68,8 @@ pre = lambda code, lang="js": f'<pre class="code" data-lang="{lang}">{E(code)}</
 SEQ = '''// a sequence, as a tree whose leaves are arrays (hazel-jit's runtime; in Hazel, a builtin type Seq(T))
 type Seq<T> =
   | { leaf: T[] }                                   // a run of elements whose gaps are all below the threshold
-  | { gap: number, level: number, size: number,     // a gap at or above it: its level, and the size beneath
-      left: Seq<T>, right: Seq<T> }
+  | { hash: number, level: number, size: number,    // a gap at or above it: the hash of the elements around it (its name, as
+      left: Seq<T>, right: Seq<T> }                 //   Fumola's symbol), the level drawn from that hash, the elements beneath
 // at(i): down by the sizes, then an index into a leaf: O(log n) nodes, then O(1)
 // split(i), concat(a, b): along one path each, the levels fixing the shape: O(log n) nodes, and a leaf copied at the cut'''
 SPLIT = '''// mergeSort with the balanced split: a cut at the highest gap in the middle third, so each side holds a third at least
@@ -82,14 +82,267 @@ TITLE = "Sequences for Hazel, after Fumola’s Level Trees"
 DESC = "Sequences for Hazel"
 sys.path.insert(0, os.path.join(ROOT, "tools")); import blurbs as BLURBS; DESC = BLURBS.get("085") or DESC
 
+# ---- Experiment 2 in Fumola (^ticket(990)): the sweep's results (fumola tools/sort-diff-sweep.py), copied to data/sweep-990.txt
+import re
+SORTS = [  # (strategy, division, merge, naming)
+    ("inductive", "the tree’s highest gap", "lazy stream merge", "inductive: the subproblem’s symbol, as a space"),
+    ("cartesian", "the tree’s highest gap", "lazy stream merge", "cartesian: the pair compared"),
+    ("balanced", "balanced: highest gap in the middle third", "lazy stream merge", "inductive: the cut’s symbol, as a space"),
+    ("balanced-cartesian", "balanced", "lazy stream merge", "cartesian"),
+    ("eager", "the tree’s highest gap", "eager treap union (September’s appendSorted)", "inductive: the input node’s symbol"),
+    ("treap", "the tree’s highest gap", "lazy treap union (new)", "cartesian: the pair of roots compared"),
+    ("balanced-treap", "balanced", "lazy treap union (new)", "cartesian"),
+]
+def sweep():
+    res = {}
+    path = os.path.join(HERE, "data", "sweep-990.txt")
+    if not os.path.exists(path): return res
+    for line in open(path):
+        m = re.match(r'(\d+) (\S+) (\d+)s "(.*)"', line.strip())
+        if not m: continue
+        n, st, secs, body = int(m.group(1)), m.group(2), int(m.group(3)), m.group(4)
+        ents = re.findall(r'(none|root \d+|\d+):(?:(\d+):)?\((\d+), (\d+), (\d+), (\d+)\)', body)
+        rows = []
+        for who, lvl, e, ne, ol, orr in ents:
+            e, ne, ol, orr = int(e), int(ne), int(ol), int(orr)
+            rows.append({"who": who, "level": int(lvl) if lvl else None, "equal": e, "notEqual": ne, "onlyLeft": ol, "onlyRight": orr,
+                         "changed": ne + orr, "total": e + ne + orr})
+        res[(n, st)] = {"secs": secs, "rows": rows}
+    return res
+SW = sweep()
+def fmt_n(x): return f"{x:,}"
+def tab_axes():
+    r = "".join(f'<tr><td class="l"><code>{st}</code></td><td class="l">{E(d)}</td><td class="l">{E(m)}</td><td class="l">{E(nm)}</td></tr>' for st, d, m, nm in SORTS)
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th class="l">division</th><th class="l">merge</th><th class="l">naming</th></tr></thead><tbody>'
+            + r + '</tbody></table></div>')
+def tab_root():
+    body = []
+    for st, *_ in SORTS:
+        cells = []
+        for n in (100, 1000):
+            d = SW.get((n, st)); rr = d and [x for x in d["rows"] if x["who"].startswith("root")]
+            cells.append(f'<td>{fmt_n(rr[0]["changed"])}</td><td>{100 * rr[0]["changed"] / rr[0]["total"]:.0f}%</td>' if rr else '<td>…</td><td></td>')
+        body.append(f'<tr><td class="l"><code>{st}</code></td>{"".join(cells)}</tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th>root, 100</th><th>share</th><th>root, 1,000</th><th>share</th></tr></thead><tbody>'
+            + "".join(body) + '</tbody></table></div>')
+def rand_rows(n, st):
+    d = SW.get((n, st)); return [x for x in d["rows"] if x["who"] not in ("none",) and not x["who"].startswith("root")] if d else []
+def tab_random():
+    body = []
+    for st, *_ in SORTS:
+        a, b = rand_rows(100, st), rand_rows(1000, st)
+        ma = sum(x["changed"] for x in a) / len(a) if a else None; mb = sum(x["changed"] for x in b) / len(b) if b else None
+        med = lambda xs: sorted(x["changed"] for x in xs)[len(xs) // 2] if xs else None
+        mx = max(b, key=lambda x: x["changed"]) if b else None
+        cell = lambda v: f'<td>{v:,.0f}</td>' if v is not None else '<td>…</td>'
+        body.append(f'<tr><td class="l"><code>{st}</code></td>{cell(ma)}{cell(med(a))}{cell(mb)}{cell(med(b))}'
+                    f'<td>{(mb / ma):.1f}×</td>' if ma and mb else f'<tr><td class="l"><code>{st}</code></td>{cell(ma)}{cell(med(a))}{cell(mb)}{cell(med(b))}<td>…</td>')
+        body[-1] += (f'<td>{mx["changed"]:,} (position {mx["who"]})</td></tr>' if mx else '<td>…</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sort</th><th>mean, 100</th><th>median, 100</th><th>mean, 1,000</th><th>median, 1,000</th><th>mean 1,000 ÷ 100</th><th>largest, 1,000</th></tr></thead><tbody>'
+            + "".join(body) + '</tbody></table></div>')
+NRAND = {n: len(rand_rows(n, "treap")) for n in (100, 1000)}
+
+# ---- Figure 3: removing the balanced cut's own element moves the cut, and every element between the old and new cut changes side
+def fig3():
+    n = 24; w = 26; x0 = 150; out = []
+    def cut(L, n):
+        lo, hi = n // 3, n - n // 3
+        return max(range(max(1, lo), hi + 1), key=lambda i: (L[i - 1], i))   # (cut before element i: the gap whose level is L[i-1])
+    c1 = cut(LV, n)                     # removing the element at c1: its gap goes, the gap after it takes the element after's level
+    L2 = LV[:c1 - 1] + LV[c1:]          # (n-1 elements: the removed element's gap dropped)
+    c2 = cut(L2, n - 1)
+    def row(y, label, m, c, removed=None, moved=()):
+        r = [f'<text class="small" x="8" y="{y + 14}">{E(label)}</text>']
+        k = 0
+        for i in range(n):
+            if removed is not None and i == removed:
+                r.append(f'<rect x="{x0 + i * w}" y="{y}" width="{w - 3}" height="20" rx="2" fill="none" stroke="var(--warn)" stroke-dasharray="3 2"/>')
+                continue
+            side = "var(--accent)" if k < c else "var(--good)"
+            fill = "color-mix(in srgb, var(--warn) 55%, var(--paper))" if i in moved else f"color-mix(in srgb, {side} 22%, var(--paper))"
+            r.append(f'<rect x="{x0 + i * w}" y="{y}" width="{w - 3}" height="20" rx="2" fill="{fill}" stroke="var(--line)"/><text class="small" x="{x0 + i * w + (w - 3) / 2}" y="{y + 14}" text-anchor="middle" font-size="9">{i}</text>')
+            k += 1
+        # the cut, drawn before the element of index c in this row's own numbering
+        idx = [i for i in range(n) if i != removed][c]
+        r.append(f'<line x1="{x0 + idx * w - 2}" y1="{y - 8}" x2="{x0 + idx * w - 2}" y2="{y + 28}" stroke="var(--ink)" stroke-width="3"/>')
+        return "".join(r)
+    lo_old, lo_new = c1, [i for i in range(n) if i != c1][c2]
+    moved = set(range(min(lo_old, lo_new), max(lo_old, lo_new))) - {c1}
+    out.append(row(44, "before: cut at " + str(c1), n, c1))
+    out.append(row(96, f"{c1} removed: cut at {lo_new}", n - 1, c2, removed=c1, moved=moved))
+    # level bars for the gaps, above the first row
+    lvl = []
+    for g, l in enumerate(LV):
+        x = x0 + (g + 1) * w - 2
+        lvl.append(f'<line x1="{x}" y1="38" x2="{x}" y2="{38 - 5 - l * 5}" stroke="var(--muted)" stroke-width="2"/>')
+    third = f'<path d="M{x0 + (n // 3) * w - 2} 132 v6 h{(n - 2 * (n // 3)) * w} v-6" fill="none" stroke="var(--muted)"/><text class="small" x="{x0 + (n // 2) * w}" y="152" text-anchor="middle">the middle third, where the cut may fall</text>'
+    return (f'<svg class="fig" viewBox="0 0 {x0 + n * w + 20} 162" role="img" aria-label="Removing the element at the balanced cut moves the cut to the next highest gap in the middle third; every element between the two cuts changes side">'
+            f'<text class="small" x="8" y="14">the top cut (black) before and after its own element is removed; blue is the left subproblem, green the right; orange elements changed side</text>'
+            + "".join(lvl) + "".join(out) + third + "</svg>"), len(moved), c1, lo_new
+FIG3, MOVED3, C1_3, C2_3 = fig3()
+
+TREAP = """// Fumola, levelTree.fumola: the union of two treaps, each child a thunk named by the pair of roots compared
+public func treapUnion<X>(a : Treap<X>, b : Treap<X>) : Treap<X> {
+  switch (a, b) {
+    case (null, _) b;
+    case (_, null) a;
+    case (?ra, ?rb) {
+      let tag = (ra.symbol)(rb.symbol);        // a's root first: a holds the earlier part of the input
+      if (outranks(ra, rb)) {                  // the higher level roots the result (ties: the later key)
+        let (lo, hi) = treapSplit(tag, b, ra.element, ra.symbol);   // along one path of b
+        ?{ element = ra.element; symbol = ra.symbol; level = ra.level;
+           left  = `unionL(tag) := thunk { treapUnion(force(ra.left), lo) };    // lazy: forced on demand
+           right = `unionR(tag) := thunk { treapUnion(force(ra.right), hi) } }
+      } else { /* the same, with b's root */ }
+    };
+  }
+};"""
+
+
+
+def mean_changed(n, st):
+    xs = rand_rows(n, st); return sum(x["changed"] for x in xs) / len(xs) if xs else None
+def root_changed(n, st):
+    d = SW.get((n, st)); rr = d and [x for x in d["rows"] if x["who"].startswith("root")]; return rr[0]["changed"] if rr else None
+def rng(vals): vals = [v for v in vals if v is not None]; return (f"{min(vals):,.0f} to {max(vals):,.0f}" if vals else "…")
+ROOT1K = rng([root_changed(1000, st) for st, *_ in SORTS]); ROOT100 = rng([root_changed(100, st) for st, *_ in SORTS])
+M100 = rng([mean_changed(100, st) for st, *_ in SORTS]); M1K = rng([mean_changed(1000, st) for st, *_ in SORTS])
+RATIOS = [mean_changed(1000, st) / mean_changed(100, st) for st, *_ in SORTS if mean_changed(1000, st) and mean_changed(100, st)]
+RATIO = (f"{min(RATIOS):.1f}× to {max(RATIOS):.1f}×" if RATIOS else "…")
+TREAP_ROOT = root_changed(1000, "treap"); BTREAP_ROOT = root_changed(1000, "balanced-treap"); BC_ROOT = root_changed(1000, "balanced-cartesian")
+fmtv = lambda v: f"{v:,}" if v is not None else "…"
+
+
+# ---- Figure 4: the same seven keys in two AVL trees (insertion order decides), and in the one treap their priorities allow
+def fig4():
+    def tree(ox, nodes, edges, title, sub):
+        out = [f'<text class="small" x="{ox + 110}" y="18" text-anchor="middle" font-weight="600">{E(title)}</text>',
+               f'<text class="small" x="{ox + 110}" y="34" text-anchor="middle">{E(sub)}</text>']
+        for a, b in edges:
+            (xa, ya, _), (xb, yb, _) = nodes[a], nodes[b]
+            out.append(f'<line x1="{ox + xa}" y1="{ya}" x2="{ox + xb}" y2="{yb}" stroke="var(--line)" stroke-width="1.5"/>')
+        for k, (x, y, pr) in nodes.items():
+            out.append(f'<circle cx="{ox + x}" cy="{y}" r="13" fill="var(--paper)" stroke="var(--accent)" stroke-width="2"/>'
+                       f'<text class="small" x="{ox + x}" y="{y + 4}" text-anchor="middle">{k}</text>')
+            if pr is not None:
+                out.append(f'<text class="small" x="{ox + x + 17}" y="{y - 9}" fill="var(--warn)" font-size="10">{pr}</text>')
+        return "".join(out)
+    A = {4: (110, 64, None), 2: (55, 114, None), 6: (165, 114, None), 1: (28, 164, None), 3: (82, 164, None), 5: (138, 164, None), 7: (192, 164, None)}
+    Ae = [(4, 2), (4, 6), (2, 1), (2, 3), (6, 5), (6, 7)]
+    B = {3: (80, 64, None), 1: (35, 114, None), 2: (60, 164, None), 5: (140, 114, None), 4: (115, 164, None), 6: (170, 164, None), 7: (195, 214, None)}
+    Be = [(3, 1), (3, 5), (1, 2), (5, 4), (5, 6), (6, 7)]
+    PR = {1: 2, 2: 0, 3: 1, 4: 0, 5: 3, 6: 0, 7: 1}
+    T = {5: (140, 64, 3), 1: (55, 114, 2), 3: (95, 164, 1), 2: (72, 214, 0), 4: (118, 214, 0), 7: (190, 114, 1), 6: (165, 164, 0)}
+    Te = [(5, 1), (5, 7), (1, 3), (3, 2), (3, 4), (7, 6)]
+    return ('<svg class="fig" viewBox="0 0 760 240" role="img" aria-label="The keys 1 to 7 in two different AVL trees, and in the single treap that their priorities determine">'
+            + tree(0, A, Ae, "AVL, inserted 4 2 6 1 3 5 7", "height-balanced")
+            + tree(250, B, Be, "AVL, inserted 3 1 5 2 4 6 7", "the same set, another shape")
+            + tree(520, T, Te, "treap, priorities from a hash", "one shape for the set (orange: priority)")
+            + "</svg>")
+FIG4 = fig4()
+
+
+# ---- Figure 5: the same removal, seen by a re-sort (position ranges) and by a maintained treap (key ranges)
+VAL5 = [11, 3, 14, 6, 0, 9, 13, 2, 8, 15, 5, 1, 12, 7, 10, 4]   # (made-up elements in input order; positions 0..15)
+def fig5():
+    n = len(VAL5); w = 30; x0 = 190; out = []
+    CUT0, GONE, CUT1 = 8, 8, 12        # the top cut before position 8; position 8 (element 8) removed; the cut moves to before 12
+    moved = {VAL5[i] for i in range(GONE + 1, CUT1)}
+    def box(x, y, label, fill, stroke="var(--line)", dash=""):
+        return (f'<rect x="{x}" y="{y}" width="{w - 4}" height="22" rx="3" fill="{fill}" stroke="{stroke}"{dash}/>'
+                f'<text class="small" x="{x + (w - 4) / 2}" y="{y + 15}" text-anchor="middle">{label}</text>')
+    tint = lambda c: f"color-mix(in srgb, {c} 22%, var(--paper))"
+    hot = "color-mix(in srgb, var(--warn) 55%, var(--paper))"
+    side0 = {VAL5[i]: ("var(--accent)" if i < CUT0 else "var(--good)") for i in range(n)}
+    # row 1: input order, before
+    y = 40; out.append(f'<text class="small" x="8" y="{y + 15}">input, by position</text>')
+    for i, v in enumerate(VAL5): out.append(box(x0 + i * w, y, v, tint(side0[v])))
+    out.append(f'<line x1="{x0 + CUT0 * w - 2}" y1="{y - 6}" x2="{x0 + CUT0 * w - 2}" y2="{y + 28}" stroke="var(--ink)" stroke-width="3"/>')
+    # row 2: input after removing element 8, the new cut, moved elements orange
+    y = 82; out.append(f'<text class="small" x="8" y="{y + 15}">… 8 removed, the cut moves</text>')
+    for i, v in enumerate(VAL5):
+        if i == GONE: out.append(box(x0 + i * w, y, "", "none", "var(--warn)", ' stroke-dasharray="3 2"')); continue
+        out.append(box(x0 + i * w, y, v, hot if v in moved else tint(side0[v])))
+    out.append(f'<line x1="{x0 + CUT1 * w - 2}" y1="{y - 6}" x2="{x0 + CUT1 * w - 2}" y2="{y + 28}" stroke="var(--ink)" stroke-width="3"/>')
+    # row 3: sorted order, each element coloured by its position side: the moved ones scattered across it
+    y = 140; out.append(f'<text class="small" x="8" y="{y + 15}">re-sort: the top merge’s output</text>')
+    for i, v in enumerate(sorted(VAL5)):
+        if v == 8: out.append(box(x0 + i * w, y, "", "none", "var(--warn)", ' stroke-dasharray="3 2"')); continue
+        out.append(box(x0 + i * w, y, v, hot if v in moved else tint(side0[v])))
+    # row 4: the maintained treap: only 8's key neighbourhood
+    y = 198; out.append(f'<text class="small" x="8" y="{y + 15}">maintained treap: what changes</text>')
+    near = {7, 9}
+    for i, v in enumerate(sorted(VAL5)):
+        if v == 8: out.append(box(x0 + i * w, y, "", "none", "var(--warn)", ' stroke-dasharray="3 2"')); continue
+        out.append(box(x0 + i * w, y, v, hot if v in near else "var(--paper)"))
+    return ('<svg class="fig" viewBox="0 0 {W} 236" role="img" aria-label="One removal: a re-sort moves elements between position ranges, scattered across key order; a maintained treap changes only the removed key’s neighbours">'.replace("{W}", str(x0 + n * w + 10))
+            + '<text class="small" x="8" y="16">blue: left of the top cut, green: right; orange: changed by removing element 8 (dashed)</text>'
+            + "".join(out) + "</svg>"), sorted(moved)
+FIG5, MOVED5 = fig5()
+
+
+# ---- the balanced division's own top cut at 100 (position 68), and the maintained treap's bench (fumola tools/treap-update-bench.py)
+def cut68():
+    out = {}
+    path = os.path.join(HERE, "data", "cut-990.txt")
+    if os.path.exists(path):
+        for line in open(path):
+            m = re.match(r'100 (\S+) cut68 ".* 68:\d+:\((\d+), (\d+), (\d+), (\d+)\)"', line.strip())
+            if m: e, ne, ol, orr = map(int, m.groups()[1:]); out[m.group(1)] = (ne + orr, e + ne + orr)
+    return out
+CUT68 = cut68()
+def treapbench():
+    out = {}
+    path = os.path.join(HERE, "data", "treap-990.txt")
+    if not os.path.exists(path): return out
+    for line in open(path):
+        m = re.match(r'(element|content) (\d+)s "size (\d+) depth (\d+) build reads (\d+) writes (\d+) root (\d+) \(delete reads, writes, insert reads, writes\) \((\d+), (\d+), (\d+), (\d+)\) positions (\d+) delete mean reads (\d+)/100 writes (\d+)/100 max reads (\d+) max writes (\d+) at (\d+) insert mean reads (\d+)/100 writes (\d+)/100 max writes (\d+) at (\d+)"', line.strip())
+        if not m: continue
+        g = m.groups(); k = lambda i: int(g[i])
+        out[(g[0], k(2))] = dict(secs=k(1), size=k(2), depth=k(3), build_r=k(4), build_w=k(5), root=k(6), root_dr=k(7), root_dw=k(8), root_ir=k(9), root_iw=k(10),
+                                 n=k(11), del_r=k(12) / 100, del_w=k(13) / 100, del_rmax=k(14), del_wmax=k(15), del_wmax_at=k(16), ins_r=k(17) / 100, ins_w=k(18) / 100, ins_wmax=k(19), ins_wmax_at=k(20))
+    return out
+TB = treapbench()
+def tab_treap():
+    rows = []
+    for nm, label in (("element", "#element: one cell an element, overwritten"), ("content", "#content: named by a hash of its contents, persistent")):
+        for n in (100, 1000):
+            d = TB.get((nm, n))
+            if not d: rows.append(f'<tr><td class="l">{label}</td><td>{n:,}</td><td>…</td>' + '<td>…</td>' * 7 + '</tr>'); continue
+            rows.append(f'<tr><td class="l">{label}</td><td>{n:,}</td><td>{d["n"]:,}</td><td>{d["depth"]}</td><td>{d["root_dr"]} / {d["root_dw"]}</td>'
+                        f'<td>{d["del_r"]:.1f} / {d["del_w"]:.2f}</td><td>{d["del_rmax"]} / {d["del_wmax"]}</td><td>{d["ins_r"]:.1f} / {d["ins_w"]:.2f}</td><td>{d["ins_wmax"]}</td><td>{d["build_w"]:,}</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th class="l">naming</th><th>size</th><th>positions</th><th>depth</th><th>delete the root: reads / writes</th>'
+            '<th>delete, mean: reads / writes</th><th>delete, most: reads / writes</th><th>insert, mean: reads / writes</th><th>insert, most writes</th><th>build: writes</th></tr></thead><tbody>'
+            + "".join(rows) + '</tbody></table></div>')
+def tbv(nm, n, k, f="{:,}"):
+    d = TB.get((nm, n)); return f.format(d[k]) if d else "…"
+
+
+MAKE = """// Fumola, collections/Treap.fumola: the one place a node is written, and so the one place the two namings differ
+func make<X>(element : X, symbol : Symbol, priority : Nat, left : Treap<X>, right : Treap<X>) : Pointer<Node<X>> {
+  Counters.inc(`treapWrite);
+  let n = { element; symbol; priority; left; right };          // the same record under both namings
+  switch (naming()) {                                           // read with peek: no dependency, in no closure
+    case (#element) { `te(symbol) := n };                       // one cell an element, overwritten
+    case (#content) { `tc(Prim.symbolHash(symbol(nameOf(left))(nameOf(right)))) := n };   // Merkle: a new name, the old kept
+  }
+};
+
+// n with these children: n itself, unwritten, when they are the ones it has (both namings)
+func remake<X>(p : Pointer<Node<X>>, n : Node<X>, left : Treap<X>, right : Treap<X>) : Pointer<Node<X>> {
+  if (left == n.left and right == n.right) p else make(n.element, n.symbol, n.priority, left, right)
+};"""
+
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 085 · sequences · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after report 084</p>
 <h1>{TITLE}</h1>
 <p class="sub">Matthew, 2026-12-07: “I’m thinking about a way to offer sequences in Hazel (and Hazel JIT) that work at large scale, support efficient random access of elements, and splits/merges, all in sublinear time. I’m also wondering where we got stuck in Fumola, and what those limitations (or temp challenges) mean for using level trees for Hazel.” His questions, first answers, and the digging that would settle each (^ticket(990)). Earlier work this builds on: Fumola’s <code>collections/levelTree.fumola</code> and its mergeSort naming study (fumola#92), and the Seq prototype of ^report(54) (^ticket(846)).</p>
-<p><b>In short: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index.</b> Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there. The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse.</p>
+<p><b>In short, on sorting (sections 0, 6¾ to 8): re-sorting through the DCG and maintaining a sorted structure are different problems. Every re-sort we have, lazy or eager, balanced or not, however named, changes a fraction of n nodes when the edit moves the top of its division, because its trace does; a treap maintained by insert and delete, its nodes named by their elements, deletes any element, the root included, with about {tbv("element", 1000, "del_w", "{:.1f}")} node writes at 1,000. A deterministic O(log n) worst case needs a shape that depends on history, which only a maintained structure may have.</b></p>
+<p><b>In short, on sequences: level trees fit Hazel’s sequences if we keep what made them work in Fumola, a shape fixed by the contents, and change three things: arrays at the leaves below a level threshold, levels hashed from the elements themselves with a little context, and, for mergeSort, a split at the highest gap in the middle third rather than at the tree’s root or the middle index.</b> Fumola got stuck on two things that are one thing: a level tree’s root split is as uneven as the draw makes it, and its lazy mergeSort follows the tree, so the merges near the root are both the largest and the most disturbed by an edit there. The balanced split Matthew proposes fixes the first by construction; whether it fixes the second depends on how the split chooses its cut, and a cut chosen by index would make things worse.</p>
 
 <h2 id="outline">Outline</h2>
 <ol class="outline">
+<li><a href="#answers">Three questions, answered</a>: two problems; why a re-sort’s root is linear; how treaps and other trees get around the lower bounds.</li>
 <li><a href="#stuck">Where Fumola got stuck</a>: uneven root splits, and a merge network that follows them.</li>
 <li><a href="#arrays">Arrays at the leaves</a>: a threshold on the levels; content-defined chunks.</li>
 <li><a href="#levels">Levels without symbols</a>: from the elements, with a little context; duplicates; or from a generator.</li>
@@ -97,9 +350,21 @@ body = f'''<body><main>
 <li><a href="#transfer">What else transfers to Hazel and hazel-jit</a>.</li>
 <li><a href="#mergesort">mergeSort with a balanced split</a>: Matthew’s new idea, its naming and its stability.</li>
 <li><a href="#run">Experiment 1, run</a>: the split’s stability, measured.</li>
+<li><a href="#fumola">Experiment 2, in Fumola</a>: division, merge and naming as three axes; the lazy treap union; the root stays linear.</li>
+<li><a href="#balanced">Size-balanced trees, and what a canonical shape costs</a>: which trees balance by size; the lower bounds for deterministic canonical shapes, checked; why hashing escapes them.</li>
+<li><a href="#two">Two problems: maintaining a sorted structure, or sorting again</a>: what an edit must reproduce, a whole trace or a chosen state.</li>
 <li><a href="#digging">More digging</a>: the experiments, in order.</li>
 <li><a href="#method">How this was made</a>.</li>
 </ol>
+
+<h2 id="answers">0. Three questions, answered</h2>
+<p><b>Re-sorting through the DCG and maintaining a sorted structure are different problems. A re-sort pays for the difference between two from-scratch traces, and merge sort’s trace changes in a fraction of n places when an edit moves the top of its division: that, not the √n lower bound, is why its root is linear. The lower bounds price canonical structures, which reuse across runs requires; treaps escape them in expectation, through the hash, and AVL and red-black trees escape them by not being canonical, which only a maintained structure may do.</b> Matthew, at the end of the day: “I’m trying to understand the conclusions from today”, with three questions, answered here in his order.</p>
+<ol>
+<li><b>Is re-sorting via the DCG a different problem from maintaining a sort? Yes.</b> Maintaining a sort is the dictionary problem the papers in section 7 bound: a structure that owns its state and takes insertions and deletions. Re-sorting computes a function of the input again, reusing the last run where it can, so an edit costs at least the distance between the old run’s trace and the trace a run from scratch on the new input would build (section 8). Measured: the maintained treap deletes any element of 1,000 with {tbv("element", 1000, "del_r", "{:.1f}")} node reads and {tbv("element", 1000, "del_w", "{:.2f}")} writes on average, and its root with {tbv("element", 1000, "root_dr")} reads and {tbv("element", 1000, "root_dw")} writes; every re-sort changes {ROOT1K} nodes for the root’s removal (section 6¾).</li>
+<li><b>Why does re-sorting via the DCG cost a fraction of n at the root? Trace instability, not the lower bound.</b> Removing the element at the top of the division moves the cut, a fraction of n elements change subproblem, and every sorted run and merge above them differs from the last run’s; change propagation cannot do better than that difference. The balanced sorts show it at their own top cut, too: at 100 elements, removing it (position 68) changes {CUT68.get("balanced", ("…",))[0]} nodes (balanced), {CUT68.get("balanced-cartesian", ("…",))[0]} (balanced, cartesian) and {CUT68.get("balanced-treap", ("…",))[0]} (balanced treap union). The lower bounds enter more narrowly. Reuse across runs matches a run that started over, so every structure in the trace must be canonical, a function of the input and not of the edits that led to it; and for a deterministic canonical representation of a sorted set, search or update costs Ω(n<sup>1/3</sup>) in the worst case (Andersson and Ottmann), Θ(√n) for a binary search tree (Sundar and Tarjan). So a re-sort whose output is a canonical, searchable, balanced tree cannot promise O(log n) updates in the worst case, however stable its trace. A sorted list escapes the bound by its O(n) search: it changes in O(1) cells a deletion, and the cost is in the merges above it. I first answered this question as if the lower bound were the reason; it is not.</li>
+<li><b>How do treaps and other search trees get around the bound? Treaps through randomness, in expectation; AVL and red-black trees by not being canonical.</b> A treap’s shape is canonical given its hash, and its O(log n) holds in expectation over the hash, for edits chosen without looking at it; with a fixed, public hash, keys whose priorities rise with the key make it a path, Θ(n), worse than √n (section 7). AVL and red-black trees give a deterministic O(log n) worst case because their shape depends on their history, which the bounds allow and a run from scratch cannot match: usable for a structure that is maintained, never for one a re-sort must rebuild the same.</li>
+</ol>
+<p class="note">Removals at positions chosen without regard to levels cost the re-sorts {M100} nodes on average at 100 elements and {M1K} at 1,000, {RATIO} as much for ten times the input: logarithmic growth in expectation fits; linear would be about 10×. 30 positions at 100 and 20 at 1,000; the cost is heavy-tailed (an element of level L costs about 2<sup>L</sup>), so these means are rough (section 6¾).</p>
 
 <h2 id="stuck">1. Where Fumola got stuck</h2>
 <p><b>Two limits, one cause: the tree’s shape is a single draw, so its root split can be very uneven, and the lazy mergeSort’s merge network is that tree, so an edit near the root disturbs the largest merges.</b></p>
@@ -169,31 +434,120 @@ body = f'''<body><main>
 <li><b>What it leaves.</b> About 2n of merging per edit is still linear: each changed subproblem re-merges its two sorted halves in full. Getting below it means reusing the unchanged parts of a merge’s output stream, which is what Fumola’s namings (<code>#cartesian</code> above all) were for; that is experiment 2, now on a balanced network.</li>
 </ul>
 
-<h2 id="digging">7. More digging</h2>
+<h2 id="fumola">6¾. Experiment 2, in Fumola: division, merge and naming; the treap</h2>
+<p><b>In Fumola, removing the root’s symbol costs time linear in the input under every sort we have: at 1,000 elements it changes {ROOT1K} nodes, whatever the division, the merge or the naming, and the lazy treap union, whose sorted output has a canonical shape, does no better ({fmtv(TREAP_ROOT)}). A removal at a position drawn without regard to levels costs {M100} nodes on average at 100 elements and {M1K} at 1,000, {RATIO} as much for ten times the input.</b> Matthew, on the 2,171 of the best sort at the root: “2,171 at size 1,000 is not a good number.” It is not, and section 6½’s model said why: each changed subproblem re-merges in full.</p>
+<ul>
+<li><b>Three axes, independent.</b> Matthew: “it seems like the ‘balanced’ vs ‘not balanced’ choice could be orthogonal to the merge naming strategy?” It is: a sort here is a division (how the input is cut into subproblems), a merge (what combines two sorted halves, and what it returns), and a naming (what the merge’s nodes are called), and each combines with any choice of the others. They interact in one way: an inductive name carries the division inside it, as a space, so a division that moves renames everything under it; a cartesian name, the pair of elements compared, does not, since any division that keeps the input’s order compares a pair at most once, always in the same order. The seven sorts measured:</li>
+</ul>
+{tab_axes()}
+<p><b>At the root.</b> The symbol of the highest-level gap removed (position 3 at 100 elements, 586 at 1,000); “changed” is the nodes of the second run that are new or hold something new (the diff’s notEqual and onlyRight), and the share is of all the second run’s nodes.</p>
+{tab_root()}
+<figure>{FIG3}
+<figcaption>Figure 3. Why the root is linear, drawn with the made-up levels of Figure 1. The balanced division cuts at the highest gap in the middle third, here before element {C1_3}. Remove element {C1_3} and the cut moves to the next highest gap in the middle third, before {C2_3}, and the {MOVED3} elements between change side. Each of them leaves one subproblem’s sorted output and joins the other’s, at every level above, so the merges there have new inputs in a fraction of n places, and no naming reuses a merge whose inputs changed. The tree’s division does the same thing differently: deleting a treap’s root joins its two spines, and the subproblems along them gain or lose a fraction of n elements.</figcaption></figure>
+<ul>
+<li><b>The treap union, lazy (new).</b> The sorted output as a treap over the elements: keyed by the element (then its symbol, since elements repeat), prioritized by the symbol’s level, ties to the later key. So its shape, once forced, depends on the set of elements alone, as a level tree’s depends on its sequence. A union keeps the higher of the two roots as its root, splits the other treap at that root’s key along one path, and leaves both children as thunks, named by the pair of roots compared: <code>#cartesian</code> naming, for a tree. So it stays demand-driven, as the lazy stream merges are: asking for the first k elements forces the left spines it needs. It sorts correctly (a new test, <code>testTreapSort</code>, 47 of 47 passing), and at the root it changes {fmtv(TREAP_ROOT)} nodes with the tree’s division and {fmtv(BTREAP_ROOT)} with the balanced one, against {fmtv(BC_ROOT)} for the balanced, cartesian stream merge. A canonical output does not make the computation canonical: the unions of the new subproblems’ sets are new unions, whatever their results.</li>
+<li><b>The eager union (September’s).</b> <code>eagerMergeSort</code>, with <code>appendSorted</code>, the treap union Fumola already had, merges as it goes and names each union by the input node it belongs to; as in September’s notes, it is the most disturbed at the root.</li>
+</ul>
+{pre(TREAP)}
+<p><b>At random positions.</b> {NRAND[100]} positions at 100 elements and {NRAND[1000]} at 1,000, drawn uniformly (not by level), each removed alone and diffed against the run with nothing removed.</p>
+{tab_random()}
+<p class="note">Fumola release build, two-run node diff (<code>A.Diff.nodeValsDiff</code>), seed 10 input with positional symbols, every sort run to its last element. Each sort’s run with nothing removed, diffed against itself, has 0 changed nodes. The first balanced run did not: its cut search used <code>var</code>, and a <code>var</code> is a fresh gensym each run, so every thunk that closed over one differed from itself (Matthew: “it uses a gensym under the hood that’s always fresh … always use let”). Rewritten as a recursion over lets, its leaf removals at 1,000 fell from about 2,000 changed nodes to 44 to 502.</p>
+<ul>
+<li><b>What it settles.</b> Division, merge and naming are separate choices, and none of the combinations tried, the canonical treap output included, makes a removal at the root cost less than a fraction of n: the edit moves a fraction of n elements between subproblems, and every merge above them has new inputs.</li>
+<li><b>What it leaves.</b> Whether the cost of an edit made without regard to levels grows like log n: an element of level L costs about 2<sup>L</sup> and has level L with chance 2<sup>−L</sup>, so the mean would be about one unit per level, as treaps and Acar’s self-adjusting sorts promise in expectation. The ratios above test that at two sizes; a third would settle it, but the diff at 10,000 did not finish in ten minutes. And for the worst case, a different kind of answer: keep the sorted treap as the maintained structure, so that an edit to the input is one insertion or removal in it, O(log n) nodes, rather than recomputing a sort.</li>
+</ul>
+
+<h2 id="balanced">7. Size-balanced trees, and what a canonical shape costs</h2>
+<p><b>AVL and red-black trees are balanced by height, not size; the trees balanced by size are weight-balanced trees (BB[α]), Size Balanced Trees, scapegoat trees, Braun trees and median-split trees, and, in expectation only, treaps, skip lists and level trees. For reuse across runs a tree’s shape must be a function of its contents, and a deterministic shape costs more than log n per edit: Θ(√n) when the shape is fixed by the size alone (Snyder, 1977), Θ(n<sup>1/3</sup>) at best in any graph of bounded outdegree (Andersson and Ottmann, 1995), and Θ(√n) for a binary search tree fixed by its set (Sundar and Tarjan, 1990). Hashed priorities escape these bounds in expectation: O(log n) per update, even when restructuring a subtree costs its size (Seidel and Aragon).</b> Matthew: “what trees are ‘size balanced’ — AVL trees, and what else?”, then, of the bound I gave from memory: “Double check this — and add this discussion as section to report 85”.</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">tree</th><th class="l">balanced by</th><th class="l">its shape is a function of</th><th class="l">update</th></tr></thead><tbody>
+<tr><td class="l">AVL (Adelson-Velsky and Landis, 1962)</td><td class="l">height: the sides differ by at most one</td><td class="l">the history of operations</td><td class="l">O(log n) worst case</td></tr>
+<tr><td class="l">red-black (Bayer, 1972; Guibas and Sedgewick, 1978)</td><td class="l">height: equal black nodes on every path</td><td class="l">the history</td><td class="l">O(log n) worst case</td></tr>
+<tr><td class="l">B-trees (Bayer and McCreight, 1972)</td><td class="l">height: every leaf at one depth</td><td class="l">the history</td><td class="l">O(log<sub>B</sub> n)</td></tr>
+<tr><td class="l">weight-balanced, BB[α] (Nievergelt and Reingold, 1972; Adams’ variant)</td><td class="l">size: each side holds at least a fraction α</td><td class="l">the history</td><td class="l">O(log n), by rotations</td></tr>
+<tr><td class="l">Size Balanced Tree (Chen Qifeng)</td><td class="l">size: no subtree smaller than its nephews</td><td class="l">the history</td><td class="l">O(log n), by rotations</td></tr>
+<tr><td class="l">scapegoat (Galperin and Rivest, 1993; Andersson’s general balanced trees)</td><td class="l">size, by rebuilding a subtree that drifts past α</td><td class="l">the history</td><td class="l">O(log n) amortized</td></tr>
+<tr><td class="l">Braun trees (Braun and Rem)</td><td class="l">size, exactly: left = right or right + 1</td><td class="l">the count n alone</td><td class="l">O(log n) at the low end, as an array</td></tr>
+<tr><td class="l">median split (the middle index of experiment 1)</td><td class="l">size, exactly</td><td class="l">the count n alone</td><td class="l">a rebuild, O(n)</td></tr>
+<tr><td class="l">treaps (Vuillemin’s Cartesian trees, 1980; Seidel and Aragon, 1996)</td><td class="l">size, in expectation</td><td class="l">the set and its priorities (a hash)</td><td class="l">O(log n) expected</td></tr>
+<tr><td class="l">skip lists (Pugh, 1990)</td><td class="l">size, in expectation</td><td class="l">the set and its levels (a hash)</td><td class="l">O(log n) expected</td></tr>
+<tr><td class="l">level trees (Pugh and Teitelbaum, 1989)</td><td class="l">size, in expectation</td><td class="l">the sequence and its levels (a hash)</td><td class="l">O(log n) expected</td></tr>
+<tr><td class="l">B-treaps (Golovin, 2008)</td><td class="l">size, in expectation; Θ(α) keys a node</td><td class="l">the set and a hash</td><td class="l">O(log<sub>α</sub> n) nodes expected</td></tr>
+</tbody></table></div>
+<figure>{FIG4}
+<figcaption>Figure 4. The keys 1 to 7 in two AVL trees, both valid, one for each insertion order, and in the one treap their priorities (made up here; in Fumola a symbol’s level) allow. A shape that history decides is a shape two runs can disagree on with the same contents, so neither can reuse the other’s nodes by their shape.</figcaption></figure>
+<ul>
+<li><b>Only canonical shapes share across runs.</b> Of the trees above, the first six take their shape from the order of operations: two runs that reach the same set by different edits build different trees, and a cache keyed by shape or by name finds nothing in common. Braun and median trees are canonical, but by position, and position is what made the middle index the least stable cut in experiment 1. The hashed ones are canonical by content.</li>
+<li><b>Checked: what a deterministic canonical shape costs.</b> I first said, from memory, that Sundar and Tarjan proved about √n for unique representations of sets. Checked against Golovin’s thesis (CMU-CS-08-135, 2008, section 1.3) and Andersson’s own abstract, it is three results. Snyder (FOCS 1977) proved Θ(√n) per insertion, deletion and search, both necessary and sufficient, worst case, for a tree-like graph of bounded degree, but his “unique” means that any two dictionaries with the same number of keys have the same shape: exactly a size-balanced canonical tree. He drew the moral “for dynamic problems, avoid uniquely represented data structures”. Andersson and Ottmann (SIAM J. Computing, 1995; FOCS 1991) gave Θ(n<sup>1/3</sup>) for that size-unique case in any graph of bounded outdegree, worst case, both bounds, which, in their words, “sheds new light on previously claimed lower bounds”. Sundar and Tarjan (STOC 1990; SIAM J. Computing, 1994) gave Θ(√n) per operation for a binary search tree whose shape is fixed by its set of keys, the stronger notion, in a model like Snyder’s.</li>
+<li><b>Randomness is the escape, in expectation.</b> Golovin’s answer to Snyder is randomization: bounds in expectation or with high probability. For treaps with priorities from an 8-wise independent hash, Seidel and Aragon prove (thesis, Theorem 6) an expected depth of at most 2 ln n + 1, and, the part that matters here, that if restructuring a subtree of size k costs f(k), an update costs O(f(n)/n + Σ<sub>k&lt;n</sub> f(k)/k<sup>2</sup>) in expectation: O(log n) even when f(k) is linear in k.</li>
+<li><b>How a treap gets around the bound: it doesn’t, it changes what is bounded.</b> Matthew: “So, how is a Treap getting around this O(n^1/2) lower bound?” The lower bounds are worst cases over inputs for a fixed deterministic rule from set to shape. A treap with one fixed hash is such a rule, and its worst case is worse than √n: keys whose priorities rise with the key make it a path, Θ(n) per operation (Fumola met this as root splits of 2 : 254 with positional symbols, #72). Its O(log n) holds in expectation, or with high probability, over the choice of hash, for any set and any edit chosen without looking at the hash, as a hash table’s O(1) does. So a randomized canonical shape hides which inputs are bad; it does not remove them. Two consequences. Removing the root of a maintained treap stays cheap (about two rotations expected), because choosing the highest priority uses one value of the hash and the spines below depend on the others; the root was expensive only for sorts that recompute over subproblems. And Fumola’s hash is fixed and public (Rust’s <code>DefaultHasher</code>, SipHash with fixed keys); a keyed hash, a seed per program, would make the “without looking at the hash” assumption honest. A deterministic worst case needs a history-dependent tree (AVL, red-black, weight-balanced), which a sort maintained by updates can use but a from-scratch rerun cannot line up with.</li>
+<li><b>What it means for mergeSort.</b> A merge over a subproblem of k elements costs about k, so f(k) = Θ(k) is our case: the expected cost of an edit over the level tree’s division is O(log n), which is what the ratios of section 6¾ test. The term f(n)/n is the root: an edit there costs n and has chance 1/n. The root removal we chose on purpose is an edit made with knowledge of the hash, the adversary these bounds exclude; making it cheap deterministically is the problem Snyder, Andersson and Ottmann, and Sundar and Tarjan price at a power of n.</li>
+<li><b>B-treaps are section 2’s threshold tree, done.</b> Golovin’s B-treap is a uniquely represented, bushy treap with Θ(α) keys a node: lookup, insertion and deletion touch O(log<sub>α</sub> n) nodes in expectation, and its depth is O(log<sub>α</sub> n) with high probability. It is the analysis our arrays at the leaves need, for blocks of a size chosen in advance; the content-defined chunks of section 2 differ in letting the hash choose where a block ends.</li>
+</ul>
+<p class="note">Sources: Daniel Golovin, Uniquely Represented Data Structures with Applications to Privacy, CMU-CS-08-135, 2008, section 1.3 (Snyder; Andersson and Ottmann; Sundar and Tarjan; history independence), section 4.5 and Theorem 6 (Seidel and Aragon’s treap properties), section 5.5 and Theorem 16 (B-treaps); Arne Andersson’s abstracts of New Tight Bounds on Uniquely Represented Dictionaries and Faster Uniquely Represented Dictionaries. Sundar and Tarjan’s and Snyder’s papers themselves were not read (the copies found refused the fetch), so their results are as Golovin states them. The years and the update costs of the first nine trees in the table are from memory, not checked.</p>
+
+<h2 id="two">8. Two problems: maintaining a sorted structure, or sorting again</h2>
+<p><b>Maintaining a sorted treap and re-sorting incrementally differ in what an edit must reproduce. A re-sort reaches the new state by running a sort from scratch again, reusing only the steps whose inputs did not change, so an edit costs at least the distance between the old and new runs’ traces: every intermediate result the sort builds. A maintained structure reaches the new state by an edit chosen for the change, so an edit costs at least the distance between the old and new stored states, and the designer chooses both the state and the edit. Merge sort’s trace holds a sorted copy of every subproblem, and an edit that moves the division changes them in a fraction of n places; a treap’s state is only its output, each node holding just its children’s pointers, and deleting even its root moves about two of them.</b> Matthew: “I’m still trying to understand why the maintenance problem is fundamentally harder when we don’t control the structure internally ourselves, which seems to be the key difference.” Then: “I don’t think ‘by key’ vs ‘by position’ is the main difference, is it?” It is not; the first draft of this section said it was.</p>
+<figure>{FIG5}
+<figcaption>Figure 5. One removal, made-up elements. Top two rows: the input by position, cut at its top gap; removing element 8, the cut’s own element, moves the cut, and {", ".join(map(str, MOVED5))} change side. Third row: the top merge’s output in the run before and the run after differs at each element that changed side, scattered through the output, and so does every merge above a subproblem they joined or left: the distance between the two traces. Bottom row: what a maintained treap changes when 8 is deleted: the right spine of its left subtree and the left spine of its right subtree rejoin, pointers near 8 and nothing else.</figcaption></figure>
+<div class="wrap"><table class="nums"><thead><tr><th class="l"></th><th class="l">re-sorting incrementally (change propagation)</th><th class="l">maintaining a sorted structure</th></tr></thead><tbody>
+<tr><td class="l">the program</td><td class="l">a sort written for one run, from scratch; the runtime reuses what it can of the last run</td><td class="l">a data structure with an operation for each kind of edit</td></tr>
+<tr><td class="l">what an edit must reproduce</td><td class="l">the trace a run from scratch on the new input would build: every intermediate result</td><td class="l">a stored state the designer chose, and only that</td></tr>
+<tr><td class="l">the floor on an edit’s cost</td><td class="l">the distance between the two runs’ traces (trace stability)</td><td class="l">the distance between the two stored states</td></tr>
+<tr><td class="l">the intermediate state</td><td class="l">a sorted copy of each subproblem: its size is the subproblem’s</td><td class="l">none; the output’s nodes hold O(1) each, their children by pointer</td></tr>
+<tr><td class="l">must runs line up?</td><td class="l">yes: reuse matches a run that started over, so the shapes must be canonical, and section 7’s bounds apply</td><td class="l">no: nothing is rebuilt, so the shape may depend on history (AVL, red-black) and have a deterministic worst case</td></tr>
+<tr><td class="l">one removal, measured</td><td class="l">at a leaf, small; at the input’s top, a fraction of n (section 6¾)</td><td class="l">O(depth) reads and about two node writes expected, at any position</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>Not position against key.</b> Two cases rule it out. Maintaining a structure organized by position is cheap: an edit to the input’s own level tree is a treap deletion over its gaps, O(log n) even at its root. And a re-sort organized by key is still linear at its top: quicksort with the highest priority as its pivot recurses over key ranges, and removing that pivot makes the next one re-partition every element. In merge sort the positions show up only because its intermediate results are sorted copies of position ranges; what costs is that they are copies, rebuilt whenever a run from scratch would build them differently.</li>
+<li><b>Why control is the difference.</b> Under change propagation the program’s whole trace is the structure being maintained, and a run from scratch on the new input decides what it must become; the program cannot choose a cheaper restructuring that leaves it different. A maintainer owns its state: it keeps what it needs and no more (the output, not every subproblem’s sorted copy), and it chooses the edit (rejoin two spines, not re-merge). Moving a subtree of any size is one pointer to it, where in a trace it is every result computed over it.</li>
+<li><b>Why a re-sort must be canonical and a maintained one need not be.</b> Reuse across runs matches names and values from a run that started over, so every intermediate structure must come out the same whatever the history: section 7’s bounds then say a deterministic shape costs a power of n, and hashing gets O(log n) only in expectation. A maintained structure is never rebuilt, so its shape may depend on its history: an AVL or red-black tree gives a deterministic O(log n) worst case per edit, which no canonical structure can.</li>
+<li><b>A re-sort can do as well only if its trace is as small.</b> A sort whose trace were just the treap it builds would re-sort as cheaply as a treap is maintained. Building one by insertion keeps every intermediate version in the trace; building one by quicksort keeps every partition. So the sort with the cheap update is the one that stops being a sort run again and becomes the structure edited: Treap.fumola, next.</li>
+<li><b>What it means for Hazel.</b> An incremental evaluator running user code is the re-sorting problem: it reuses the user’s sort, and the sort’s trace is the user’s. A builtin <code>Seq.sort</code> could instead return a maintained sorted structure, as a database keeps an index rather than sorting a table again, and turn each edit of its input into an insert or delete. The two can meet: the evaluator handles user code by change propagation, and the builtin hands it an output that an edit changes in O(log n) places.</li>
+</ul>
+
+<p><b>Measured: the maintained treap (Fumola, collections/Treap.fumola, new). Built from 1,000 elements, it deletes any one of them with {tbv("element", 1000, "del_r", "{:.1f}")} node reads and {tbv("element", 1000, "del_w", "{:.2f}")} writes on average, at most {tbv("element", 1000, "del_wmax")} writes, and its root with {tbv("element", 1000, "root_dr")} reads and {tbv("element", 1000, "root_dw")} writes, when each element’s node is one cell; named by content, as a Merkle tree, a deletion renames the path above the change, {tbv("content", 1000, "del_w", "{:.2f}")} writes on average.</b> Matthew set the engineering problem: “The challenge here isn’t picking the best naming idea – it’s engineering the code so that we can fairly compare all possible choices, without duplicating any code or imposing some hidden cost to its stability.” So the module is written once, insert, delete, join and the builds, and a node is written in one function, where the naming is chosen:</p>
+{pre(MAKE)}
+<ul>
+<li><b>What keeps the comparison fair.</b> The node is the same record under both namings: no field that one needs and the other pays for (a content hash stored in the node would change every ancestor’s value under <code>#element</code> too, which is the hidden cost Matthew warned of). The naming is read from a cell with <code>peek</code>, which records no dependency, and nothing in the module is a thunk, so no closure carries the choice into a value. A node whose children did not change is not written under either naming. Reads and writes are counted in one place each.</li>
+<li><b>What is checked.</b> A new test, <code>testTreapCanonical</code>, under both namings, for 1 to 36 elements: built forwards and backwards, the same tree; in order; and every third element deleted, the tree that building without it gives (48 of 48 Fumola tests pass). The bench deletes each element of the input and inserts it back, and every 50th time, and for the root, checks the tree is exactly its old shape again.</li>
+<li><b>Insertion writes more than deletion, the same way under both.</b> An insertion rotates the new node up, and each rotation writes the rising node again, so a node that rises k levels is written k times where once would do: a cost to remove, shared by both namings.</li>
+</ul>
+{tab_treap()}
+<p class="note">Each position of the input (seed 10, positional symbols; for #content at 1,000, 250 positions drawn at random, since every position took longer than the run’s limit) deleted and inserted again, one at a time, on the tree built from all of them; reads and writes are Treap’s own counters (a write is a put of a named node, a read a dereference). Priority is the symbol’s hash, <code>Prim.symbolHash</code>, so ties do not occur in practice; the root is the element of highest priority (a different element from the level tree’s root). Fumola branch <code>exp/990-balanced-split</code>; <code>tools/treap-update-bench.py</code>; release build, one run at a time.</p>
+
+
+<h2 id="digging">9. More digging</h2>
 <p><b>Six experiments, the first three in Fumola with the tools it has, the last three toward Hazel.</b></p>
 <ol>
 <li><b>The split’s stability</b> (run in a JavaScript model, section 6½; next in Fumola itself). In levelTree.fumola, a <code>splitBalanced</code> by the highest gap in the middle third, and one by the middle index; for one insertion or removal at each position (root-adjacent and leaf), count the subproblems whose element set changes, n from 100 to 10,000. Expected: O(log n) for the gap’s choice, O(n) for the index.</li>
-<li><b>mergeSort with it.</b> The three namings plus the split’s, with the two-run node diff of fumola#92: unmatched nodes for root-adjacent edits, against the 1,741 (inductive) and 831 (cartesian) at n = 1,000.</li>
+<li><b>mergeSort with it</b> (run, section 6¾). The namings with the balanced division, and the treap union, with the two-run node diff of fumola#92, at the root and at random positions, n = 100 and 1,000.</li>
 <li><b>Levels from windows.</b> In Fumola without symbols: levels hashed from windows of w = 1, 2, 4 elements, on random data, sorted data and runs of repeats; root splits, depth, and how many levels an edit changes.</li>
 <li><b>The threshold tree.</b> Extend ^ticket(846)’s JavaScript Seq with content-defined leaves (threshold k from 3 to 7): node count, leaf-length tail, insert, split, concat and walk times from a thousand to a million, against the prototype’s fit-in-32 leaves and against Immutable.js and @funkia/list (installed in November, not yet timed).</li>
 <li><b>Seq in Hazel.</b> A builtin type <code>Seq(T)</code> and its operations (at, split, concat, fromList, toList, sort), the interpreter’s value, and hazel-jit’s runtime; the page boundary as segments have it.</li>
 <li><b>Seq under Hazel’s incremental evaluator.</b> Whether equal subtrees are recognized by their hashes across edits, and how much of a sort is reused.</li>
 </ol>
 
-<h2 id="method">8. How this was made</h2>
+<h2 id="method">10. How this was made</h2>
 <ul>
 <li><b>Fumola’s state</b>: <code>fumola/collections/levelTree.fumola</code> at Fumola’s main (cb2bcf5), its header and <code>lazyMergeSort</code>’s three namings; the measurements of 2026-09-08 and 2026-09-09 (seed 10, one removal, two-run node diff; root splits by size), kept in this work’s notes.</li>
 <li><b>The Seq prototype</b>: ^report(54) #seq and ^ticket(846) (2026-11-24, JavaScript, laptop).</li>
 <li><b>The figures</b> are illustrations with made-up levels, drawn by <code>085/gen085.py</code>; Figure 2’s cuts are computed from those levels by the two rules the text describes.</li>
-<li><b>Not yet run</b>: every claim in sections 2, 3 and 6 about stability and cost is an expectation from the structure, to be checked by section 7’s experiments.</li>
+<li><b>Experiment 2</b>: Fumola branch <code>exp/990-balanced-split</code> (commits f24674a, 229d622, e49f634), with the array primitives of Adapton/fumola#152 merged in; <code>tools/sort-diff-sweep.py</code> writes each run’s program; <code>target/release/fumola eval</code>, one run at a time, on the laptop; seed 10 input, removal positions drawn by Python’s <code>random.Random(7)</code>. The results files are <code>085/data/sweep-990.txt</code> (the seven sorts), <code>cut-990.txt</code> (the balanced top cut at 100) and <code>treap-990.txt</code> (the maintained treap, <code>tools/treap-update-bench.py</code>), which this page’s tables read; the same numbers are embedded in the page as JSON.</li>
+<li><b>Not yet run</b>: the claims in sections 2, 3 and 6 about arrays, levels and Seq are expectations from the structure, to be checked by section 9’s experiments 3 to 6.</li>
 </ul>
 </main></body>'''
 
 EXTRA = """
   pre.code { overflow-x: auto; font-size: 0.82em; }
 """
+
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(DESC)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
+NUMS = dict(re.findall(r'<h2 id="(\w+)">([0-9½¾]+)\.', body))
+o0 = body.index('<ol class="outline">'); o1 = body.index('</ol>', o0)
+outl = body[o0:o1].replace('<ol class="outline">', '<ol class="outline" style="list-style: none; padding-left: 0">')
+outl = re.sub(r'<li><a href="#(\w+)">', lambda m: f'<li>{NUMS.get(m.group(1), "")}. <a href="#{m.group(1)}">', outl)
+body = body[:o0] + outl + body[o1:]
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body)
 STY = ("<style>.bg { fill: #ffffff; } .t { font: 700 15px system-ui, sans-serif; fill: #1f2328; } .m { font: 9px system-ui, sans-serif; fill: #5b6470; } .hi { stroke: #2563eb; } .lo { stroke: #9aa3ad; } .ar { fill: none; stroke: #16a34a; }"
        " @media (prefers-color-scheme: dark) { .bg { fill: #16181d; } .t { fill: #e8e6e3; } .m { fill: #a2a9b3; } .hi { stroke: #60a5fa; } .lo { stroke: #5b6470; } .ar { stroke: #4ade80; } }</style>")
@@ -202,5 +556,14 @@ thumb = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="
          f'<text class="t" x="16" y="28">Sequences for Hazel</text><text class="m" x="16" y="44">level trees with arrays at the leaves</text>{bars}'
          f'<path class="ar" d="M16 160 v6 h300 v-6" stroke-width="2"/></svg>\n')
 open(os.path.join(HERE, "img", "thumb.svg"), "w").write(thumb)
-json.dump({"title": TITLE, "blurb": DESC, "files": ["gen085.py", "drivers/split-stability.mjs"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+json.dump({"title": TITLE, "blurb": json.load(open(os.path.join(ROOT, "blurbs.json")))["085"],
+           "builds": {"fumola": "Adapton/fumola branch exp/990-balanced-split (f24674a, 229d622, e49f634), release build, with the array primitives of Adapton/fumola#152",
+                      "model": "085/drivers/split-stability.mjs, node, laptop"},
+           "measures": {"changed": "nodes of the second run that are new or hold something new: notEqual + onlyRight of A.Diff.nodeValsDiff, two runs of the whole sort, one with one element removed",
+                        "share": "changed over all of the second run's nodes",
+                        "treap reads / writes": "Treap.fumola's own counters: a read is a dereference of a node, a write a put of a named node; per delete or insert of one element",
+                        "split-stability changed / work": "subproblems not there before an edit, and the sum of their lengths over n, in the JavaScript model"},
+           "runs": "seed 10 input with positional symbols; removal positions by Python's random.Random(7): 30 at 100, 20 at 1,000; each run once (the runs are deterministic: the no-edit control diffs to 0)",
+           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt"]},
+          open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 085/index.html;", updated)

@@ -18,9 +18,13 @@ const geo = h => { let l = 0; while (l < 31 && (h & 1)) { l++; h >>>= 1; } retur
 let rngState = SEED * 7919 + 1; const rnd = () => (rngState = (rngState * 16807) % 2147483647) / 2147483647;
 const levelsOf = els => els.map((e, i) => i === 0 ? -1 : geo(hash(WINDOW >= 2 ? els[i - 1] + "|" + e : e)));   // (gap i: before element i)
 const highest = (lv, lo, hi) => { let g = -1, best = -2; for (let i = lo; i < hi; i++) if (lv[i] >= best) { best = lv[i]; g = i; } return g; };   // (ties: the rightmost)
+const win = (lv, a, b, k) => { const t = Math.floor((b - a) / k), lo = Math.max(a + 1, a + t), hi = Math.min(b - 1, b - t); return lo <= hi ? highest(lv, lo, hi + 1) : (a + b) >> 1; };
 const CUT = {
   tree: (lv, a, b) => highest(lv, a + 1, b),
   median: (lv, a, b) => (a + b) >> 1,
+  quarter: (lv, a, b) => win(lv, a, b, 4), fifth: (lv, a, b) => win(lv, a, b, 5),
+  // (the tree's own split, unless it leaves a side under an eighth; then the middle third)
+  keep: (lv, a, b) => { const g = highest(lv, a + 1, b), n = b - a; return (g - a) * 8 >= n && (b - g) * 8 >= n ? g : CUT.third(lv, a, b); },
   third: (lv, a, b) => { const t = Math.floor((b - a) / 3), lo = Math.max(a + 1, a + t), hi = Math.min(b - 1, b - t); return lo <= hi ? highest(lv, lo, hi + 1) : (a + b) >> 1; },
 };
 // every subproblem of the recursion: "first|last|length", and the depth
@@ -34,7 +38,7 @@ console.log(`split stability: leaves of ${LEAF} or fewer, ${EDITS} random edits 
 console.log("n       rule    depth  | insert at root: changed work | remove at root: changed work | insert random: mean max work | remove random: mean max work");
 for (const n of NS) {
   const els = Array.from({ length: n }, (_, i) => "e" + i), lv0 = levelsOf(els), root = highest(lv0, 1, n);
-  for (const rule of ["tree", "median", "third"]) {
+  for (const rule of (process.env.RULES || "tree,median,third").split(",")) {
     const base = subproblems(els, rule), row = [`${String(n).padEnd(7)} ${rule.padEnd(7)} ${String(base.depth).padStart(5)}  |`];
     const edit = (kind, p) => { const e2 = els.slice(); if (kind === "insert") e2.splice(p, 0, "new" + p); else e2.splice(p, 1); return changed(base.set, subproblems(e2, rule).set); };
     for (const kind of ["insert", "remove"]) { const [k, w] = edit(kind, root); row.push(` ${String(k).padStart(14)} ${fmt(w / n).padStart(4)} |`); }
