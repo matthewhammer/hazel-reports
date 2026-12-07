@@ -490,8 +490,8 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
                        f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="elements" data-yl="{E(ylab)}" data-c="{sr["color"]}"></circle>')
         if sr.get("label"): labels.append([ty(max(pts[-1][1], lo)), sr["label"], tx(pts[-1][0])])
     labels.sort()
-    for i in range(1, len(labels)):            # (keep end labels 13px apart)
-        if labels[i][0] - labels[i - 1][0] < 13: labels[i][0] = labels[i - 1][0] + 13
+    for i in range(1, len(labels)):            # (keep end labels 16px apart)
+        if labels[i][0] - labels[i - 1][0] < 16: labels[i][0] = labels[i - 1][0] + 16
     for (y, t, x) in labels:
         out.append(f'<text class="lbl" x="{x + 8:.1f}" y="{y + 4:.1f}">{E(t)}</text>')
     if note: out.append(f'<text x="{ox}" y="{oy + h + 50}">{E(note)}</text>')
@@ -793,8 +793,8 @@ EXTRA = """
   .viz { cursor: crosshair; }
   .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
   .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
-            border-radius: 6px; padding: 6px 9px; font-size: 12px; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
-  .bubble .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
   .bubble .k { color: var(--muted); }
 """
 # (Matthew, 2026-12-07: "for figure 8, and all future plots, I want to hover over the line and get the data in a bubble (labeled numbers,
