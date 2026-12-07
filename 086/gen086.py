@@ -86,7 +86,8 @@ PIN_TABLE = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">sli
 PIN_IMG = '<img src="img/pinball-aside.png" alt="The pinball slide in Firefox: the table mid-game, score 5530, two balls left, a strike drawn beside the ball, the hold buttons below, and the frame meter at 50 fps with tall red bars at regular intervals" style="max-width: 100%">' if os.path.exists(os.path.join(HERE, "img", "pinball-aside.png")) else '<p><i>(screenshot to come)</i></p>'
 PIN_BROWSER = '<li><b>In the browser</b>, the matrix of JIT on and off for view and update, against state in the AST and aside, is next: frames per second from the page’s meter, ^ticket(994).</li>'
 TABLE_LABELS = ["Pinball in the browser, nine ways: where the state lives, and whether the view and the update are compiled. Ten seconds of play each, frames driven by a 16 ms timer; update and view per tick from the aside store’s counters.",
-                "Pinball’s two slides, the whole run with both livelits’ views, compiled by hazel-jit and interpreted: the range over four runs each (CLI)."]
+                "Pinball’s two slides, the whole run with both livelits’ views, compiled by hazel-jit and interpreted: the range over four runs each (CLI).",
+                "Pinball against Gnome Dig, compiled: the state aside, or in the text, its ticks committed or not."]
 
 PIN_MATRIX = json.load(open(os.path.join(HERE, "data", "pinball-matrix.json")))["rows"]
 def _ms(x): return "–" if x is None else (f"{x:.1f}" if x < 100 else f"{x:.0f}")
@@ -156,6 +157,7 @@ body = f'''<body><main>
 <li><b>Pinball, built.</b> State aside and compiled: 58.9 fps, no frame over 21 ms; every tick committed to the text: 42.1 fps (section 9.5).</li>
 <li><b>Queries are cheap.</b> A checkpoint as a compiled step costs 2 to 7 ms; as a text edit it cost 210 to 290 ms (section 9.2).</li>
 <li><b>Compiled, both halves.</b> An interpreted view or update drops the game to 1 to 3 fps (Table 1).</li>
+<li><b>A bigger state presses harder.</b> Gnome Dig aside: 55.7 fps; every tick committed to the text: 1.8 fps (section 9.6).</li>
 <li><b>Still open.</b> A zone click recompiles the slide, about 1 s; comments with a quote across a line hang the statics (hazelgrove/hazel#3017) (section 9.4).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -168,7 +170,7 @@ body = f'''<body><main>
 <li><a href="#queries">How a program reaches the index</a>: a Seq whose queries the index answers.</li>
 <li><a href="#history">History is allowed here</a>: an index may depend on its history, as a re-sort’s state may not.</li>
 <li><a href="#routes">Two routes, with ^report(85)</a>: sticky ancestors inside the DCG, indexes outside evaluation.</li>
-<li><a href="#pinball">Pinball, built</a>: a livelit whose state lives aside, its dataset, a table that queries it, three costs fixed, and the comparison.</li>
+<li><a href="#pinball">Pinball and Gnome Dig, built</a>: livelits whose state lives aside, a dataset and a table that queries it, three costs fixed, and the comparisons.</li>
 <li><a href="#next">What next</a>: the experiments, in order.</li>
 <li><a href="#conclusion">Conclusion</a>: livelits as the place for state and indexes beside the program.</li>
 <li><a href="#method">How this was made</a>.</li>
@@ -291,7 +293,22 @@ body = f'''<body><main>
 </ul>
 {PIN_TABLE}
 
-<h3 id="pin-means">9.6 What it says for livelits with indexes</h3>
+<h3 id="dig">9.6 Gnome Dig: a bigger state</h3>
+<p><b>Gnome Dig, a one-screen game with a state of 224 cells and its boulders, ghosts and animals, shows what pinball’s small state hid: committing every tick to the text drops it to 1.8 fps, each frame 545 ms of work, where its state aside plays at 55.7 fps with 7.1 ms.</b> Matthew: Gnome Dig “will still start to press on the difference between aside and AST” (^ticket(998), the same PR, #3010).</p>
+<div class="wrap"><table class="nums"><thead><tr><th class="l">game</th><th class="l">state</th><th>fps</th><th>frame, median ms</th><th>work a frame, ms</th></tr></thead><tbody>
+<tr><td class="l">pinball</td><td class="l">aside</td><td>58.9</td><td>17.0</td><td>9.1</td></tr>
+<tr><td class="l">pinball</td><td class="l">AST, each tick committed</td><td>42.1</td><td>24.1</td><td>8.1</td></tr>
+<tr><td class="l">Gnome Dig</td><td class="l">aside</td><td>55.7</td><td>17.1</td><td>7.1</td></tr>
+<tr><td class="l">Gnome Dig</td><td class="l">AST, ticks transient</td><td>31.7</td><td>30.9</td><td>24.3</td></tr>
+<tr><td class="l">Gnome Dig</td><td class="l">AST, each tick committed</td><td>1.8</td><td>555.9</td><td>544.7</td></tr>
+</tbody></table></div>
+<ul>
+<li><b>Built the way pinball was.</b> Dig’s Hazel rules are the livelit’s members, and its page’s part is Hazel too: a tick each frame, the keys, the drawing. The drawing is a list of canvas calls on one <code>&lt;hazel-canvas&gt;</code>: the ground, gems, boulders and ghosts by the slide, and the gnome by Gnome world’s own Hazel drawing, made pure (each drawing function takes the numbers written so far and returns them with its own; #3010 has no actions to write a buffer with).</li>
+<li><b>The state’s size is the cost.</b> A committed tick writes the model into the use’s text and the editor reads it back: pinball’s model is a few dozen numbers, Dig’s a 224-cell list and more, and its frame goes from 24 ms to 556 ms. Aside, neither game’s size matters to the frame.</li>
+<li><b>Measured</b> locally, compiled, frames on a 16 ms timer, 10 s each after 15 s of loading (commit 291f0688b8); pinball’s rows from Table 1.</li>
+</ul>
+
+<h3 id="pin-means">9.7 What it says for livelits with indexes</h3>
 <ul>
 <li><b>State beside the AST works.</b> A livelit can keep its live state outside the text, update it per action at the speed of compiled code, and draw only itself, as sections 2 and 4 propose for an index.</li>
 <li><b>The program sees it by asking.</b> A query’s granularity decides how stale the program’s view of the state may be, and a checkpoint is cheap when it is a step of the compiled run with a new parameter, not an edit. That is section 6’s query, with time as its argument.</li>
