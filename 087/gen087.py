@@ -166,6 +166,7 @@ TAB_RUST = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">benc
             '<tr><td class="l">map to strings</td><td>1.12</td><td>0.20</td><td>378×</td></tr>'
             '<tr><td class="l">reverse, over a level tree</td><td>3.23</td><td>0.10</td><td>28×</td></tr></tbody></table></div>')
 TABLE_LABELS = ["The two questions answered at each size: both sorts from scratch, and one removal repaired at the finest, the best middle and the coarsest chunk level (medians).",
+                "Where a repair's time goes, by chunk level: the repair alone (to the sorted stream), split by a fit into the graph's evaluations, merging in Fumola and re-sorting natively; and reading the output apart (means).",
                 "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop.",
                 "The builds and the runs.",
                 "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
@@ -182,9 +183,10 @@ def parse_kinds():
             m = ROW.match(line.strip())
             if not m or m[5].startswith("ERROR"): continue
             n, k = int(m[1]), int(m[2])
-            ts = {"b": [], "i": []}
-            for tag, us in re.findall(r"\b([bi])\d+:\((\d+),", m[5]):
+            ts = {"b": [], "i": [], "parts": []}
+            for tag, us, mi, rv, so, me, tr in re.findall(r"\b([bi])\d+:\((\d+), (\d+), (\d+), (\d+), (\d+)(?:, (\d+))?\)", m[5]):
                 ts[tag].append(int(us) / 1000)
+                if tr: ts["parts"].append({"total": int(us) / 1000, "repair": int(tr) / 1000, "evals": int(mi) + int(rv), "sorted": int(so), "merged": int(me)})
             out[(n, k)] = ts
     return out
 DK = parse_kinds()
@@ -203,6 +205,35 @@ KINDS_ANSWER = (f"<b>About the same: the chunk size sets the cost, not where the
                 + '<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>inside: removals</th><th>inside: median ms</th><th>across: removals</th><th>across: median ms</th><th>across ÷ inside</th></tr></thead><tbody>'
                 + "".join(kinds_rows()) + "</tbody></table></div>") if DK else (
                 "Being measured now: at each chunk level, 30 removals of elements inside a chunk against 30 of elements that start one, whose removal joins two chunks, on the same input, at 1,000 and 10,000 elements (<code>MODE=kinds</code>). A first trial at 300 elements and K = 2 ran both kinds in 13 to 23 ms; the full comparison will appear here.")
+# ---- where a repair's time goes (a reader's question): the repair alone (to the sorted stream) fitted, per size, to its
+# graph evaluations, the elements merged in Fumola, and the elements re-sorted natively; the output's reading apart
+def fit_parts(n):
+    ps = [p for (m, k), ts in DK.items() if m == n for p in ts.get("parts", [])]
+    if len(ps) < 12: return None
+    import numpy as np
+    A = np.array([[p["evals"], p["merged"], p["sorted"]] for p in ps], float); y = np.array([p["repair"] for p in ps])
+    c, *_ = np.linalg.lstsq(A, y, rcond=None); pred = A @ c
+    r2 = 1 - ((y - pred) ** 2).sum() / max(1e-12, ((y - y.mean()) ** 2).sum())
+    return {"per_eval": c[0], "per_merged": c[1], "per_sorted": c[2], "r2": r2, "n": len(ps)}
+FITS = {n: fit_parts(n) for n in sorted({m for (m, _) in DK})}
+def parts_rows():
+    rows = []
+    for (n, k), ts in sorted(DK.items()):
+        ps = ts.get("parts", []); f = FITS.get(n)
+        if not ps or not f: continue
+        mean = lambda key: sum(p[key] for p in ps) / len(ps)
+        g, me, so = f["per_eval"] * mean("evals"), f["per_merged"] * mean("merged"), f["per_sorted"] * mean("sorted")
+        rd = mean("total") - mean("repair")
+        rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(mean("repair"))}</td><td>{fms(g)}</td><td>{fms(me)}</td><td>{fms(so)}</td><td>{fms(rd)}</td></tr>')
+    return rows
+PARTS = ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>the repair, mean ms</th><th>the graph: evaluations</th>'
+         '<th>merging in Fumola</th><th>re-sorting chunks (Fumola’s preparation and the native sort)</th><th>reading the output, ms</th></tr></thead><tbody>' + "".join(parts_rows()) + "</tbody></table></div>") if any(FITS.values()) else ""
+if not PARTS:
+    TABLE_LABELS.pop(1)
+def fit_line(n):
+    f = FITS.get(n)
+    return (f"at {n:,} elements, {f['per_eval']:.2f} ms an evaluation of the graph, {f['per_merged'] * 1000:.1f} µs an element merged in Fumola, "
+            f"{f['per_sorted'] * 1000:.2f} µs an element re-sorted (R² {f['r2']:.2f}, {f['n']} repairs)") if f else ""
 N1, N2 = (SIZES[0], SIZES[-1]) if SIZES else (0, 0)
 BIG = 10000 if 10000 in SIZES else N2
 bB, kB = best(BIG); skB, sB = single(BIG)
@@ -223,7 +254,7 @@ body = f'''<body><main>
 <li><a href="#intro">Introduction</a>: change propagation, chunks, and the two questions.</li>
 <li><a href="#overview">Overview</a>: the continuum, one removal at three chunk sizes.</li>
 <li><a href="#method">Method</a>: what is timed, the baselines, the configurations.</li>
-<li><a href="#results">Results</a>: against sorting again; fine against coarse; memory; the first run.</li>
+<li><a href="#results">Results</a>: against sorting again; fine against coarse; memory; the first run; the graph or the chunk.</li>
 <li><a href="#discussion">Discussion</a>: chunking as compilation at one granularity.</li>
 <li><a href="#related">Related work</a>.</li>
 <li><a href="#future">Future work</a>: Fumola compiled to Wasm.</li>
@@ -255,7 +286,7 @@ body = f'''<body><main>
 <ul>
 <li><b>What a repair is.</b> The element's cell is removed from its chunk, the output is forced, and the clock stops; the output is then checked against the input sorted.</li>
 <li><b>The baselines.</b> The plain merge sort answers the first question in the same execution environment; the native sort marks the coarse end, the cost of one sort in compiled code.</li>
-<li><b>The settings.</b> Seed-10 input with positional symbols; inductive naming; sticky ancestors at level K + 3; the root's removal and 50 (500 and 1,000 elements) or 100 (10,000) removals at random positions; one configuration a process, one process at a time, on a GitHub runner (Table 3).</li>
+<li><b>The settings.</b> Seed-10 input with positional symbols; inductive naming; sticky ancestors at level K + 3; the root's removal and 50 (500 and 1,000 elements) or 100 (10,000) removals at random positions; one configuration a process, one process at a time, on a GitHub runner (Table 4).</li>
 </ul>
 
 <h2 id="results">4. Results</h2>
@@ -276,6 +307,8 @@ body = f'''<body><main>
 <h3 id="build">4.4 The first run</h3>
 <p><b>The build from scratch, with its graph, costs more than the plain sort except near the coarse end; at the best middle K it is {fms(ok(BIG, kB)["build_ms"]) if ok(BIG, kB) else "…"} ms at {BIG:,} elements, about {(ok(BIG, kB)["build_ms"] / plain(BIG)):.1f}× the plain sort, so a few edits pay for it.</b></p>
 {('<figure>' + FIG4 + '<figcaption>Figure 4. The first run, building the graph, by chunk level K, against both sorts from scratch. Log scale.</figcaption></figure>')}
+<h3 id="parts">4.5 The graph, or the work inside a chunk?</h3>
+{(f'''<p><b>Split by what each repair did: {fit_line(1000)}; {fit_line(10000)}. With small chunks the graph’s evaluations are most of a repair; with large chunks the work inside chunks is, merging in Fumola and re-sorting. The two cross where a repair is fastest: about K = 4 to 5 at 1,000 elements and K = 5 to 6 at 10,000.</b></p><ul><li><b>How it is split.</b> Each repair is timed to the sorted stream of chunks, every cell forced; reading the output, flattened into one array, is timed apart, as it walks every element whatever the chunk size (about 6 ms at 1,000 elements and 80 ms at 10,000). The repair’s own time is then fitted, by least squares over every repair of a size, to its graph evaluations, the elements merged and the elements re-sorted; the columns are those costs at each level’s mean counts.</li><li><b>Rough, by design.</b> The fit explains about half the variance (R² about 0.5): it apportions the averages, not each repair, and its columns need not sum to the repair.</li><li><b>Re-sorting is mostly interpreted too.</b> It comes to about 23 µs an element, where Rust’s sort itself takes under 1 µs (Table 1’s native column): Fumola prepares each element of a chunk before the one native call. Even inside a chunk, then, most of the work is the interpreter’s.</li></ul>''' + PARTS) if PARTS else '<p><b>Being measured:</b> each repair timed to the sorted stream of chunks apart from reading the output, and split by a fit into the graph’s evaluations, merging in Fumola, and re-sorting natively.</p>'}
 
 <h2 id="discussion">5. Discussion</h2>
 <p><b>Chunking is compilation at one granularity: each chunk's sort runs in Rust while everything above it runs in Fumola's small-step interpreter. The continuum is a dial between interpreted and native work, and its patterns are the interpreter's cost showing.</b></p>
@@ -283,7 +316,7 @@ body = f'''<body><main>
 <li><b>Why the finest graph loses.</b> Every element is a node, and every node a repair touches is a step of interpretation, with the graph's bookkeeping besides; the plain sort, also interpreted, does less per element.</li>
 <li><b>Why the minimum moves.</b> A repair costs the chunk it re-sorts (native, cheap) plus the merges above (interpreted, about a chunk's worth of elements per level, and more levels for smaller chunks). Larger inputs have more levels, so larger chunks pay off.</li>
 <li><b>Why the coarse end grows with n.</b> One native sort is cheap ({fms(native(BIG))} ms at {BIG:,}), but Fumola still passes every element into the chunk and out of it, at interpreted speed.</li>
-<li><b>Compiled, the picture changes.</b> In Rust, Adapton over chunked sequences ran its first time at 1.1 to 3.2× native and updated 28 to 378× faster than re-running native (Table 2). The algorithm is the same; the difference is the interpreter.</li>
+<li><b>Compiled, the picture changes.</b> In Rust, Adapton over chunked sequences ran its first time at 1.1 to 3.2× native and updated 28 to 378× faster than re-running native (Table 3). The algorithm is the same; the difference is the interpreter.</li>
 </ul>
 {TAB_RUST}
 
@@ -291,7 +324,7 @@ body = f'''<body><main>
 <ul>
 <li><b>Adapton:</b> Hammer, Phang, Hicks and Foster, “Adapton: Composable, Demand-Driven Incremental Computation”, PLDI 2014; with names, Hammer et al., “Incremental Computation with Names”, OOPSLA 2015.</li>
 <li><b>Chunked data in self-adjusting computation:</b> Chen, Acar and Tangwongsan, <a href="https://dl.acm.org/doi/pdf/10.1145/2692915.2628150">“Functional Programming for Dynamic and Large Data with Self-Adjusting Computation”</a>, ICFP 2014: probabilistic chunking by a hash of each item’s identity, and the same trade of block size against update time, measured for merge sort among others. Chen, Dunfield and Acar, “Type-Directed Automatic Incrementalization”, PLDI 2012: blocks chosen by type.</li>
-<li><b>Adapton in Rust, chunked:</b> cuplv/adapton.rust and the IODyn collections (cuplv/iodyn.rust), with results at <a href="https://github.com/cuplv/adapton-talk">cuplv/adapton-talk</a> (2017): folds, maps, filters and reverse over chunked sequences, no merge sort (Table 2).</li>
+<li><b>Adapton in Rust, chunked:</b> cuplv/adapton.rust and the IODyn collections (cuplv/iodyn.rust), with results at <a href="https://github.com/cuplv/adapton-talk">cuplv/adapton-talk</a> (2017): folds, maps, filters and reverse over chunked sequences, no merge sort (Table 3).</li>
 <li><b>Re-sorting under edits in Fumola:</b> <a href="../085/">^report(85)</a>: level trees, sticky ancestors, chunks counted in evaluations.</li>
 </ul>
 
@@ -320,7 +353,7 @@ body = f'''<body><main>
 <p><b>Questions a reader asked before this report, and their answers so far.</b></p>
 <ol>
 <li><b>When does keeping less dependency information save more than recomputing a larger chunk costs?</b> Up to a middle chunk size that grows with the input. At {BIG:,} elements, going from K = 2 to K = 5 keeps a tenth of the graph ({ok(BIG, 2)["nodes"]:,} nodes to {ok(BIG, 5)["nodes"]:,}, {fms(ok(BIG, 2)["rss_mb"])} MB to {fms(ok(BIG, 5)["rss_mb"])}) and the repair falls from {fms(med(rep_ms(BIG, 2)))} ms to {fms(med(rep_ms(BIG, 5)))}: less information saves more than the bigger chunks cost. Past K = 6 it turns: at K = 10, {ok(BIG, 10)["nodes"]:,} nodes and {fms(med(rep_ms(BIG, 10)))} ms, as each repair re-sorts a large chunk and merges the rest in the interpreter. At 500 and 1,000 elements the turn comes later and the coarsest case, a single chunk, wins outright (section 4.2, Figure 2). The balance point is set by the interpreter: compiled code would make the merges cheaper and move it.</li>
-<li><b>Is there a comparison on the same machine, with the same inputs and edits?</b> Every chunk level at a given size ran on one machine, a GitHub runner, one process at a time, over the same input (seed 10) and the same removals (the same random positions and the root’s), so each chart in Figures 2 to 4 compares like with like; the sizes ran on separate runners of the same kind (Table 3).</li>
+<li><b>Is there a comparison on the same machine, with the same inputs and edits?</b> Every chunk level at a given size ran on one machine, a GitHub runner, one process at a time, over the same input (seed 10) and the same removals (the same random positions and the root’s), so each chart in Figures 2 to 4 compares like with like; the sizes ran on separate runners of the same kind (Table 4).</li>
 <li><b>How does a change inside a chunk compare with one that crosses a chunk boundary?</b> {KINDS_ANSWER}</li>
 <li><b>Is there a public example, and the command to run it?</b> Fumola is public, at github.com/Adapton/fumola, branch <code>exp/990-balanced-split</code>. One configuration, 10,000 elements at K = 5, 40 random removals (the generator reads STICKY, the sticky level, when it writes the program):
 <pre class="code" data-lang="sh">git clone https://github.com/Adapton/fumola &amp;&amp; cd fumola &amp;&amp; git checkout exp/990-balanced-split
