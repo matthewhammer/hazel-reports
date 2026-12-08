@@ -195,7 +195,11 @@ def kinds_rows():
         rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{len(ts["i"])}</td><td>{fms(i)}</td><td>{len(ts["b"])}</td><td>{fms(b)}</td><td>{(b / i):.2f}×</td></tr>' if b and i else
                     f'<tr><td>{n:,}</td><td>{k}</td><td colspan="5">{len(ts["i"])} inside, {len(ts["b"])} across</td></tr>')
     return rows
-KINDS_ANSWER = ("Measured: the same input, at each chunk level, 30 removals of elements inside a chunk and 30 of elements that start one, whose removal joins two chunks (medians below). "
+def _ratio_range(n, ks):
+    rs = [med(DK[(n, k)]["b"]) / med(DK[(n, k)]["i"]) for k in ks if (n, k) in DK and DK[(n, k)]["b"] and DK[(n, k)]["i"]]
+    return f"{min(rs):.2f} to {max(rs):.2f}×" if rs else "…"
+KINDS_ANSWER = (f"<b>About the same: the chunk size sets the cost, not where the edit falls.</b> Through the useful middle of the continuum, a removal that crosses a boundary costs {_ratio_range(1000, range(1, 8))} what one inside a chunk costs at 1,000 elements (K = 1 to 7), and {_ratio_range(10000, range(2, 7))} at 10,000 (K = 2 to 6): joining two chunks re-sorts their union, natively, and renames one leaf, and the graph above barely changes. With a few large chunks the comparison is noisy, as the 30 boundary removals repeat the few boundaries there are, and crossing comes out cheaper as often as dearer; with one chunk there is no boundary to cross. "
+                + "Measured on the same input at each chunk level: 30 removals of elements inside a chunk and 30 of elements that start one, whose removal joins it to the chunk before, each evenly spread over the input, on one GitHub runner a size (medians below). "
                 + '<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>inside: removals</th><th>inside: median ms</th><th>across: removals</th><th>across: median ms</th><th>across ÷ inside</th></tr></thead><tbody>'
                 + "".join(kinds_rows()) + "</tbody></table></div>") if DK else (
                 "Being measured now: at each chunk level, 30 removals of elements inside a chunk against 30 of elements that start one, whose removal joins two chunks, on the same input, at 1,000 and 10,000 elements (<code>MODE=kinds</code>). A first trial at 300 elements and K = 2 ran both kinds in 13 to 23 ms; the full comparison will appear here.")
