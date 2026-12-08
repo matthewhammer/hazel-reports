@@ -406,21 +406,25 @@ FIG6 = fig6()
 # ---- repairs, measured inside A.scratch (fumola tools/repair-sweep.py), copied to data/repair-992.txt
 def repairs():
     res = {}
-    path = os.path.join(HERE, "data", "repair-992.txt")
-    if not os.path.exists(path): return res
-    for line in open(path):
+    # (^ticket(995): the balanced sorts' rows, their length the level tree's size, in a file of their own)
+    lines = []
+    for f in ("repair-992.txt", "repair-995.txt"):
+        path = os.path.join(HERE, "data", f)
+        if os.path.exists(path): lines += open(path).read().splitlines()
+    for line in lines:
         m = re.match(r'S(\d+) (\d+) (\S+) (\d+)s "(.*)"', line.strip())
         if not m: continue
         L, n, st, secs, body = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), m.group(5)
         mm = re.match(r'nodes (\d+) cells (\d+) ', body)
         nodes, cells = (int(mm.group(1)), int(mm.group(2))) if mm else (None, None)
         rows = []
-        for who, a, b, c, d, e, bad in re.findall(r'(root \d+|\d+):\((\d+), (\d+), (\d+), (\d+), (\d+)\)(WRONG)?', body):
+        for who, a, b, c, d, e, bad in re.findall(r'(root \d+|\d+):\((\d+), (\d+), (\d+), (\d+), (\d+)(?:, \d+)*\)(WRONG)?', body):
             rows.append({"who": who, "work": int(a) + int(b), "misses": int(a), "reevals": int(b), "hits": int(c), "aligned": int(d), "wrong": bool(bad)})
         res[(L, n, st)] = {"secs": secs, "rows": rows, "nodes": nodes, "cells": cells}
     return res
 RP = repairs()
-REPAIR_SORTS = ["inductive", "cartesian", "treap", "eager"]
+REPAIR_SORTS = ["inductive", "cartesian", "treap", "eager", "balanced", "balanced-cartesian", "balanced-treap"]
+DIVISION_SORTS = REPAIR_SORTS[:4]   # (Figure 7's, one colour each)
 def rp_stats(L, n, st):
     d = RP.get((L, n, st))
     if not d: return None
@@ -504,10 +508,10 @@ def fnum(y, full=False):
     return f"{y:,.0f}" if y >= 10 or full else (f"{y:.1f}" if y >= 1 else f"{y:.2f}")
 SIZES = [50, 100, 200, 500, 1000]
 def fig7():
-    have = [n for n in SIZES if any(rp_stats(0, n, st) for st in REPAIR_SORTS)]
+    have = [n for n in SIZES if any(rp_stats(0, n, st) for st in DIVISION_SORTS)]
     if len(have) < 2: return "", False
     sr = []
-    for st in REPAIR_SORTS:
+    for st in DIVISION_SORTS:
         for L in (0, 4):
             pts = [(n, (rp_stats(L, n, st)["nodes"] / n) if rp_stats(L, n, st) and rp_stats(L, n, st)["nodes"] else None) for n in have]
             sr.append({"name": f"{st}{', sticky' if L else ''}", "color": SER[st], "dash": bool(L), "pts": pts, "label": st if not L else None})
@@ -523,15 +527,15 @@ def fig8():
     if len(have) < 2: return "", False
     parts = []
     for i, st in enumerate(REPAIR_SORTS):
-        ox = 70 + (i % 2) * 420; oy = 40 + (i // 2) * 300
+        ox = 70 + (i % 2) * 420; oy = 40 + (i // 2) * 300   # (seven: four rows of two)
         sr = []
         for key, col, lab in (("max", "var(--s2)", "worst"), ("mean", "var(--s1)", "mean"), ("min", "var(--s3)", "best")):
             for L in (0, 4):
                 pts = [(n, rp_stats(L, n, st)[key] if rp_stats(L, n, st) else None) for n in have]
                 sr.append({"name": f"{lab}{', sticky' if L else ''}", "color": col, "dash": bool(L), "pts": pts, "label": (lab if not L else lab + ", sticky")})
         parts.append(panel(ox, oy, 280, 200, f"{st}: one removal, repaired", sr, have, fnum, ylog=True, ymin=1, ylab="work (evaluations)"))
-    return (f'<svg class="fig viz" viewBox="0 0 900 640" role="img" aria-label="Four charts, one per sort: the work a single removal costs to repair, worst, mean and best over every position, by input size, with and without sticky ancestors">'
-            + "".join(parts) + '<text x="70" y="630">work: thunks evaluated afresh plus re-evaluations; every position of each input; solid: no sticky ancestors, dashed: sticky level 4</text></svg>'), True
+    return (f'<svg class="fig viz" viewBox="0 0 900 {40 + ((len(REPAIR_SORTS) + 1) // 2) * 300}" role="img" aria-label="{len(REPAIR_SORTS)} charts, one per sort: the work a single removal costs to repair, worst, mean and best over every position, by input size, with and without sticky ancestors">'
+            + "".join(parts) + f'<text x="70" y="{30 + ((len(REPAIR_SORTS) + 1) // 2) * 300}">work: thunks evaluated afresh plus re-evaluations; every position of each input; solid: no sticky ancestors, dashed: sticky level 4</text></svg>'), True
 FIG7, HAVE7 = fig7()
 FIG8, HAVE8 = fig8()
 
@@ -867,12 +871,13 @@ body = f'''<body><main>
 <li><b>What it shows.</b> Without sticky ancestors the worst removal is the root’s, and it grows with the input: for the inductive sort {rpv(0, 50, "inductive", "max")} at 50 elements, {rpv(0, 1000, "inductive", "max")} at 1,000, linear. With them at level 4, the inductive and cartesian sorts’ worst removal stops growing: {rpv(4, 200, "inductive", "max")} at 200, {rpv(4, 1000, "inductive", "max")} at 1,000, about what a normal subtree of 2<sup>4</sup> elements and the path above it cost. The treap union’s worst grows slowly ({rpv(4, 1000, "treap", "max")} at 1,000), and the eager union’s still grows ({rpv(4, 1000, "eager", "max")}): an eager union rebuilds tree structure along whole spines, which sticky gaps do not stop. The mean grows gently either way ({rpv(0, 50, "inductive", "mean", "{:,.0f}")} to {rpv(0, 1000, "inductive", "mean", "{:,.0f}")} without, {rpv(4, 50, "inductive", "mean", "{:,.0f}")} to {rpv(4, 1000, "inductive", "mean", "{:,.0f}")} with), and the best stays between 13 and 31.</li>
 <li><b>How the bench uses it.</b> The sort is built once. For each position, inside a scratch: remove the element’s cell from the input, force the output, so that realignment repairs what the removal reached, read the repair’s counters, and check the output against the input’s elements sorted; then the scratch puts the graph back for the next position. So every position is measured, not a sample, and a removal costs its repair, not a rebuild. Work is the repair’s fresh evaluations (thunks new, or put again with a new body) plus its re-evaluations (repairs that could not realign).</li>
 <li><b>Checked.</b> {RP_COUNT:,} repairs, {RP_WRONG if RP_WRONG is not None else "…"} with a wrong output.</li>
-<li><b>Which sorts.</b> The four that follow the level tree’s division. The balanced sorts take the input’s length as an argument fixed when they are built; repairing them needs the length kept from the input, and a length kept that way is a fold a removal re-walks, so they wait for a length the input structure carries.</li>
+<li><b>Which sorts.</b> All seven. The four that follow the level tree’s division, and the three that divide by size (section 6¾), which once took the input’s length as an argument fixed when they were built. Now that length is the level tree’s size, kept at each node through <code>reduce_</code> as the merges are (<code>levelTree.treeSize</code>), so a removal changes the sizes on its path only, O(log n) cells, and the sort sees the new length (^ticket(995)).</li>
+<li><b>Dividing by size, repaired.</b> Without sticky ancestors it lowers the worst removal, which is still the root’s and still linear: {rpv(0, 1000, "balanced-cartesian", "max")} evaluations for the balanced cartesian sort at 1,000 against the inductive sort’s {rpv(0, 1000, "inductive", "max")}. But every removal now changes the length at the top, so each re-runs the cuts on its path: the mean removal costs {rpv(0, 1000, "balanced", "mean", "{:,.1f}")} against the inductive sort’s {rpv(0, 1000, "inductive", "mean", "{:,.1f}")}. With sticky ancestors at level 4 the worst nearly stops growing, as expected (sticky gaps become the cuts and no removal takes one): {rpv(4, 500, "balanced-cartesian", "max")} at 500, {rpv(4, 1000, "balanced-cartesian", "max")} at 1,000; but it stays above the level-tree sorts’ {rpv(4, 1000, "inductive", "max")}, and the mean stays about twice theirs. Divided by size, the treap union costs most: {rpv(4, 1000, "balanced-treap", "max")} at worst with sticky ancestors. So sticky ancestors on the level tree’s own division remain the cheapest repair measured here.</li>
 </ul>
 {('<figure>' + FIG7 + '<figcaption>Figure 7. Runs from scratch. Left: the graph each sort builds, in nodes per element, by input size; flat lines are linear growth. Right: the placeholders sticky ancestors add to the input at level 4, against the n/16 the level’s odds predict.</figcaption></figure>') if HAVE7 else ''}
 {('<figure>' + FIG8 + '<figcaption>Figure 8. One removal, repaired: the work for the worst, the mean and the best position of each input, by input size, one chart per sort, without sticky ancestors (solid) and with them at level 4 (dashed). A line that rises with the input as fast as the input does is linear; a flat one is constant.</figcaption></figure>') if HAVE8 else ''}
 {tab_repair()}
-<p class="note">Fumola branch <code>exp/990-balanced-split</code> at 6694a3f, <code>tools/repair-sweep.py &lt;sort&gt; &lt;size&gt; all</code>, with <code>STICKY=4</code> for the sticky rows; seed 10, positional symbols; “root” is the element whose gap is highest (position 3 at 100, 586 at 1,000), and the other columns cover every other position. Results in <code>085/data/repair-992.txt</code>.</p>
+<p class="note">Fumola branch <code>exp/990-balanced-split</code> at 6694a3f (the four level-tree sorts) and f36778b (the three balanced ones, run in parts by <code>tools/repair-table.py</code>), <code>tools/repair-sweep.py &lt;sort&gt; &lt;size&gt; all</code>, with <code>STICKY=4</code> for the sticky rows; seed 10, positional symbols; “root” is the element whose gap is highest (position 3 at 100, 586 at 1,000), and the other columns cover every other position. Results in <code>085/data/repair-992.txt</code> and <code>repair-995.txt</code>.</p>
 
 <h2 id="chunks">10½. Granularity control: chunks</h2>
 <p><b>Cut by the elements’ symbols, chunks make the graph’s size a matter of the number of chunks, not of elements, and keep a removal’s repair to a few dozen evaluations. With the input and the sorted stream both in chunks, 100,000 elements at K = 9 sort into a graph of {strv(100000, 9, "nodes")} nodes, about {(STREAMS[("inductive", 100000, 9)]["nodes"] / STREAMS[("inductive", 100000, 9)]["chunks"]) if ("inductive", 100000, 9) in STREAMS else 0:.0f} a chunk, and a removal costs {strv(100000, 9, "mean")} evaluations on average and {strv(100000, 9, "max")} at most, at 10,000 elements and 100,000 alike. The price is in the work each evaluation does: a chunk’s worth of merging, so a removal re-merges {strv(100000, 9, "emean")} elements at K = 9, more than one chunk per level of the tree, an open question.</b> Matthew named the problem: “the challenge for this approach is getting coarse grained DCGs to be stable for small changes (let’s call it granularity control …)”, and “the chunks represent decisions about coarse vs fine-grained DCGs”. First chunks at the leaves only (Figure 9, Table 10), then the input and the merges’ streams in chunks too (Figure 10, Table 11).</p>
@@ -1000,6 +1005,6 @@ json.dump({"title": TITLE, "blurb": json.load(open(os.path.join(ROOT, "blurbs.js
                         "treap reads / writes": "Treap.fumola's own counters: a read is a dereference of a node, a write a put of a named node; per delete or insert of one element",
                         "split-stability changed / work": "subproblems not there before an edit, and the sum of their lengths over n, in the JavaScript model"},
            "runs": "seed 10 input with positional symbols; removal positions by Python's random.Random(7): 30 at 100, 20 at 1,000; each run once (the runs are deterministic: the no-edit control diffs to 0)",
-           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt", "data/sticky-992.txt", "data/repair-992.txt", "data/insert-992.txt"]},
+           "files": ["gen085.py", "drivers/split-stability.mjs", "data/sweep-990.txt", "data/cut-990.txt", "data/treap-990.txt", "data/sticky-992.txt", "data/repair-992.txt", "data/repair-995.txt", "data/insert-992.txt"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 085/index.html;", updated)
