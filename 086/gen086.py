@@ -157,7 +157,7 @@ body = f'''<body><main>
 <li><b>Pinball, built.</b> State aside and compiled: 58.9 fps, no frame over 21 ms; every tick committed to the text: 42.1 fps (section 9.5).</li>
 <li><b>Queries are cheap.</b> A checkpoint as a compiled step costs 2 to 7 ms; as a text edit it cost 210 to 290 ms (section 9.2).</li>
 <li><b>Compiled, both halves.</b> An interpreted view or update drops the game to 1 to 3 fps (Table 1).</li>
-<li><b>A bigger state presses harder.</b> Gnome Dig aside: 55.7 fps; every tick committed to the text: 1.8 fps (section 9.6).</li>
+<li><b>A bigger state presses harder.</b> Gnome Dig with its roots, aside: 57.1 fps; every tick committed to the text: 17 s a frame (section 9.6).</li>
 <li><b>Still open.</b> A zone click recompiles the slide, about 1 s; comments with a quote across a line hang the statics (hazelgrove/hazel#3017) (section 9.4).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -294,20 +294,23 @@ body = f'''<body><main>
 {PIN_TABLE}
 
 <h3 id="dig">9.6 Gnome Dig: a bigger state</h3>
-<p><b>Gnome Dig, a one-screen game with a state of 224 cells and its boulders, ghosts and animals, shows what pinball’s small state hid: committing every tick to the text drops it to 1.8 fps, each frame 545 ms of work, where its state aside plays at 55.7 fps with 7.1 ms.</b> Matthew: Gnome Dig “will still start to press on the difference between aside and AST” (^ticket(998), the same PR, #3010).</p>
+<p><b>Gnome Dig, a one-screen game with a state of 224 cells and its boulders, ghosts and animals, shows what pinball’s small state hid: committing every tick to the text drops it to 1.8 fps, each frame 545 ms of work, where its state aside plays at 55.7 fps with 7.1 ms. With its roots, ~106,000 numbers of drawing in the model, aside plays at 57.1 fps and committed takes 17 s a frame.</b> Matthew: Gnome Dig “will still start to press on the difference between aside and AST” (^ticket(998), the same PR, #3010).</p>
 <div class="wrap"><table class="nums"><thead><tr><th class="l">game</th><th class="l">state</th><th>fps</th><th>frame, median ms</th><th>work a frame, ms</th></tr></thead><tbody>
 <tr><td class="l">pinball</td><td class="l">aside</td><td>58.9</td><td>17.0</td><td>9.1</td></tr>
 <tr><td class="l">pinball</td><td class="l">AST, each tick committed</td><td>42.1</td><td>24.1</td><td>8.1</td></tr>
 <tr><td class="l">Gnome Dig</td><td class="l">aside</td><td>55.7</td><td>17.1</td><td>7.1</td></tr>
 <tr><td class="l">Gnome Dig</td><td class="l">AST, ticks transient</td><td>31.7</td><td>30.9</td><td>24.3</td></tr>
 <tr><td class="l">Gnome Dig</td><td class="l">AST, each tick committed</td><td>1.8</td><td>555.9</td><td>544.7</td></tr>
-<tr><td class="l">Gnome Dig, with its roots and shafts</td><td class="l">aside</td><td>28.1</td><td>33.6</td><td>11.7</td></tr>
+<tr><td class="l">Gnome Dig, with its roots and shafts, before the fix</td><td class="l">aside</td><td>28.1</td><td>33.6</td><td>11.7</td></tr>
+<tr><td class="l">Gnome Dig, with its roots and shafts</td><td class="l">aside</td><td>57.1</td><td>16.3</td><td>5.7</td></tr>
+<tr><td class="l">Gnome Dig, with its roots and shafts</td><td class="l">AST, each tick committed</td><td>0.06</td><td>17,339</td><td>17,314</td></tr>
 </tbody></table></div>
 <ul>
 <li><b>Built the way pinball was.</b> Dig’s Hazel rules are the livelit’s members, and its page’s part is Hazel too: a tick each frame, the keys, the drawing. The drawing is a list of canvas calls on one <code>&lt;hazel-canvas&gt;</code>: the ground, gems, boulders and ghosts by the slide, and the gnome by Gnome world’s own Hazel drawing, made pure (each drawing function takes the numbers written so far and returns them with its own; #3010 has no actions to write a buffer with).</li>
 <li><b>The state’s size is the cost.</b> A committed tick writes the model into the use’s text and the editor reads it back: pinball’s model is a few dozen numbers, Dig’s a 224-cell list and more, and its frame goes from 24 ms to 556 ms. Aside, neither game’s size matters to the frame.</li>
-<li><b>The roots cost half the frame rate, and why is the next question.</b> Matthew asked for Dig’s roots, “including the layered effect post-dig, where roots remain in foreground”, and its sunlight shafts. Level 1’s scene has 2,685 roots, about 106,000 numbers of drawing in two layers that change only with the ground, so the livelit keeps them in its model and the canvas draws them only when they change; the frame still falls to 28.1 fps, its callbacks 11.7 ms of a 33.6 ms frame. The likely cost, not yet measured: each tick hands the whole model, layers included, across hazel-jit’s boundary, which walks it. Two layers of ~100,000 numbers as one list each overflowed the stack there and blocked the page; as lists of short lists they pass (commit e75ef1046e).</li>
-<li><b>Measured</b> locally, compiled, frames on a 16 ms timer, 10 s each after 15 s of loading (commit 291f0688b8); pinball’s rows from Table 1.</li>
+<li><b>The roots cost little per frame once they are made only when the ground changes.</b> Matthew asked for Dig’s roots, “including the layered effect post-dig, where roots remain in foreground”, and its sunlight shafts. Level 1’s scene has 2,685 roots, about 106,000 numbers of drawing in two layers, kept in the model and made again when the ground’s signature changes. At first that was every tick, 28.1 fps: Dig’s step gives the boulders back in reverse order, and the signature weighed their order. Summed in any order, the layers are made only on a dig, and Dig with its roots plays at 57.1 fps, 5.7 ms of work a frame (commit de5dcfe333). Committed to the text instead, the same model makes one frame take 17 s.</li>
+<li><b>Found on the way.</b> The command palette re-bound every hotkey at each page view, each animation frame (about 2.5 ms); it now does so only when its entries change. The compiled code was invisible to the browser’s sampling profiler until it got a script name (<code>hazel-jit-N.js</code>); the profiler still shows it as idle, so the cause was found by a readout of the signature on the page.</li>
+<li><b>Measured</b> locally, compiled, 10 s each after 15 s of loading (commit 291f0688b8); pinball’s rows from Table 1. Those rows had frames on a timer that waited 16 ms after each frame’s work; the last two rows use a timer that starts a frame every 16.7 ms when the work fits, as the screen would (commit de5dcfe333), 5 s each. The AST row with roots is one frame: the page did not finish a second in 45 s.</li>
 </ul>
 
 <h3 id="pin-means">9.7 What it says for livelits with indexes</h3>
