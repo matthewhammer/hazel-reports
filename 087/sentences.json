@@ -1,0 +1,2502 @@
+[
+{
+"id": "d152ef5b-eef4-4236-854a-d2d4cb1c7f86",
+"t": "Two questions about change propagation, measured in Fumola, our Adapton-based language: is a repair ever faster than sorting again from scratch, in the same language?"
+},
+{
+"id": "da4bc027-6bb5-4cdc-a807-6ac2a72e7ebc",
+"t": "And for a small edit, is a fine-grained graph faster, or a coarse one?"
+},
+{
+"id": "d8d19ecb-f8f8-48b4-8558-7f02ee1b6801",
+"t": "(^ticket(1003); after ^report(85).)"
+},
+{
+"id": "bfd29e10-5a8a-480b-ac7b-4a72349d30ca",
+"t": "Abstract."
+},
+{
+"id": "38a072cf-fa31-470b-9a0a-a08a1a8643ef",
+"t": "Incremental sorting by change propagation reuses the last run, but pays for its graph: memory, and a step of interpretation for every node it repairs."
+},
+{
+"id": "e1d0626a-b1cb-44a9-af08-3711eadb3996",
+"t": "Chunking the input makes the graph coarse, each chunk sorted natively in Rust, which trades graph overhead for bigger re-sorts."
+},
+{
+"id": "a61a8d77-c189-45ab-8936-44b02f24a36a",
+"t": "We timed one removal across the whole continuum of chunk sizes, from one element a chunk to a single chunk."
+},
+{
+"id": "375e6795-35e8-4bde-8d75-9e8055cf8e63",
+"t": "A repair beats sorting again in Fumola, by up to 7.6× at 10,000 elements, but only with middle-sized chunks; the finest graph loses."
+},
+{
+"id": "c012fbbd-ab25-4737-86f0-74fad4841ce1",
+"t": "The best chunk size grows with the input."
+},
+{
+"id": "252f0e4b-cba9-42bb-bc9e-6e49a133992e",
+"t": "Fine-grained loses."
+},
+{
+"id": "4cab1d4d-51cc-48ac-8022-33ea15a8f5bc",
+"t": "One element a chunk repairs a removal at a third to a half of the plain Fumola sort's speed, and builds a graph of 672 MB for 1,000 elements (Table 1)."
+},
+{
+"id": "7cc38b7a-966d-48e0-ab05-05d1956ae502",
+"t": "Middle-sized chunks win."
+},
+{
+"id": "a5277fe8-97ea-4d60-a5c8-03ec4b4d8983",
+"t": "160 ms a repair at K = 5, against 1,213 ms for Fumola's own sort from scratch (Figure 2)."
+},
+{
+"id": "ba818f7f-bc16-4ae1-abf2-d4c500df5c69",
+"t": "The coarse end is a native sort plus Fumola handling every element: best at 500 and 1,000 elements, beaten by the middle at 10,000 (238 ms against 160)."
+},
+{
+"id": "ce51e001-cd7d-40e3-bb57-662ac354cb15",
+"t": "Native Rust is still far ahead: 8.1 ms to sort 10,000 elements from scratch."
+},
+{
+"id": "f2ee7b91-775e-4268-8460-e9635295cf5c",
+"t": "Adapton compiled in Rust, chunked, beat native by 28 to 378× (2017); compiling Fumola to Wasm is the next step (section 7)."
+},
+{
+"id": "67418a81-ac9f-43dc-b9d8-bb9c240d09e3",
+"t": "1."
+},
+{
+"id": "332adef9-6b7f-4fb4-898d-2bb74050d52f",
+"t": "Introduction: change propagation, chunks, and the two questions."
+},
+{
+"id": "a343e929-44af-4f31-b5fc-1b19f3494e2c",
+"t": "2."
+},
+{
+"id": "672e7874-70f5-4c48-88da-11c5c98bd03c",
+"t": "Overview: the continuum, one removal at three chunk sizes."
+},
+{
+"id": "81be09a4-2ed9-4e46-8e3c-a98aff2b944e",
+"t": "3."
+},
+{
+"id": "f8440da8-803a-42c6-b887-3fa812b39322",
+"t": "Method: what is timed, the baselines, the configurations."
+},
+{
+"id": "a2b52d91-4a5b-4b83-86d3-704cb7b5f63d",
+"t": "4."
+},
+{
+"id": "14df7ed6-d16a-4579-bae5-6e4f8bf19b58",
+"t": "Results: against sorting again; fine against coarse; memory; the first run."
+},
+{
+"id": "53e41825-8004-4b9d-a06f-a453540e02dc",
+"t": "5."
+},
+{
+"id": "a275268d-0f2f-444b-bf5e-8dfd06f6c031",
+"t": "Discussion: chunking as compilation at one granularity."
+},
+{
+"id": "3e0edec6-fc8d-45f7-8e83-ca8292fc92d2",
+"t": "6."
+},
+{
+"id": "6b7049c0-0b6d-49a5-bdad-6536b46453e6",
+"t": "Related work."
+},
+{
+"id": "5cb69090-1e76-41a8-a047-8a7bdd8f9f8f",
+"t": "7."
+},
+{
+"id": "01017bb9-ac6c-4d8c-b2f8-3a13a8e7b3fd",
+"t": "Future work: Fumola compiled to Wasm."
+},
+{
+"id": "eef3682d-5567-40ef-b748-dffb9e846929",
+"t": "8."
+},
+{
+"id": "7560d7b3-2c5a-436b-b9a4-5254a3085350",
+"t": "Conclusion."
+},
+{
+"id": "06be67be-1338-4cf0-a1d2-c3b401824cc7",
+"t": "A."
+},
+{
+"id": "430c5529-55e3-49f0-b696-faf3f7d35099",
+"t": "How this was made."
+},
+{
+"id": "ca2633df-47c0-4380-a883-f68276f6baad",
+"t": "Fumola is a small language whose evaluator records a demanded computation graph, as Adapton does, so that after an edit to the input it repairs the last run instead of running again."
+},
+{
+"id": "bf6e48b7-9392-4dbd-a8dd-f2199f6970e4",
+"t": "Whether that pays depends on two costs: the graph's own overhead, and how much of the run an edit disturbs."
+},
+{
+"id": "a5117f52-1a17-4d98-854f-f4fbbf7775c8",
+"t": "Chunks trade one against the other."
+},
+{
+"id": "7bb78a96-3639-4c37-91f7-ad6930371c6d",
+"t": "The setting.^report(85) made re-sorting under edits stable: a level tree over the input, sticky ancestors so a removal never moves the top of the division, and chunks cut by the elements’ symbols, each sorted by one native call."
+},
+{
+"id": "ad38a147-6c1f-44f9-8ab1-41c881d0f70b",
+"t": "It counted the work as graph evaluations, which hides how much each evaluation does."
+},
+{
+"id": "f5909a2e-7558-40cb-b9ba-cd798d975464",
+"t": "The questions."
+},
+{
+"id": "fca9a672-192f-4a7a-adaa-c459cbc443fa",
+"t": "Measured in milliseconds: is change propagation ever faster than sorting from scratch in the same language?"
+},
+{
+"id": "b7485b4b-0495-4edd-a95f-61588a8c189c",
+"t": "And for a small edit, is the fine-grained graph faster, or the coarse one?"
+},
+{
+"id": "b25de1d1-7545-454c-9a4b-6ccd2bf38e68",
+"t": "The chunk level K sets the grain: a chunk ends at a gap whose level reaches K, so a chunk holds about 2K elements; K = 0 is one element a chunk, and a K past every level is a single chunk, where a repair is one native sort of everything."
+},
+{
+"id": "dce90f08-958a-4a76-92ff-6c6cf49fa00c",
+"t": "Contributions."
+},
+{
+"id": "863ba3bd-c54a-43c3-8806-e17ce65afdee",
+"t": "(1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process."
+},
+{
+"id": "29bd4b7a-675e-4ea4-ab8d-0af53dd8741f",
+"t": "(2) The continuum measured at 500, 1,000 and 10,000 elements (39 configurations, 2,739 repairs, 0 wrong)."
+},
+{
+"id": "36da505c-2138-42b4-9a91-30c57667684c",
+"t": "(3) Three patterns in it (section 4), and what they say about where the time goes (section 5)."
+},
+{
+"id": "0b364ae2-4676-4a81-9b73-6b0faaf6c55a",
+"t": "Take one removal, element h of sixteen, and follow it at three chunk levels."
+},
+{
+"id": "f0f63ea1-a5cc-4536-b73b-4e4010ebf6c8",
+"t": "Figure 1."
+},
+{
+"id": "c8c6f713-cdef-4b46-84d8-0d524a53a63e",
+"t": "The continuum, with made-up levels."
+},
+{
+"id": "8c869481-4b74-4671-982c-bba102bcbcbc",
+"t": "Finest: every element is its own chunk and node, so a removal repairs a path of small steps, each interpreted."
+},
+{
+"id": "da4604d0-0e35-4ed2-a035-e9044cc7017b",
+"t": "Middle: the removal re-sorts its chunk in one native call, then the merges above it."
+},
+{
+"id": "919d8120-405e-4559-9ef5-42f2fb928fbe",
+"t": "Coarsest: one chunk, and the repair is a native sort of the whole input, plus Fumola passing every element along."
+},
+{
+"id": "83740b8b-b97d-4a72-9d84-fc5bfbc62bf9",
+"t": "The finest graph has the most reuse and the most overhead: a node per element, each repaired step interpreted."
+},
+{
+"id": "8dd75f59-9ad4-44ab-a9f1-fdfd3c45d248",
+"t": "Middle-sized chunks do the bulk of the sorting natively and keep a small graph above it; a removal re-sorts one chunk and repairs the merges on its path."
+},
+{
+"id": "e45d4857-0021-4ac0-bec7-24d842718887",
+"t": "One chunk is a native sort again, but Fumola still moves every element into and out of it, so its cost grows with the whole input."
+},
+{
+"id": "a075e699-45c1-4df3-97ee-2e5768daafa1",
+"t": "For each input size and chunk level, one Fumola process builds the sorted output from scratch, then removes elements one at a time, each inside a scratch branch of the graph that is put back afterward, and times each repair with a microsecond clock."
+},
+{
+"id": "867f0e72-d596-407d-8adf-0d4f0d66c2ec",
+"t": "Two baselines run in the same process: a plain merge sort written in Fumola, with no graph, and Rust's native sort."
+},
+{
+"id": "81f0bbff-d914-4f58-9a14-9030440f67d0",
+"t": "What a repair is."
+},
+{
+"id": "1affd905-e7ea-4466-b773-f6939887fced",
+"t": "The element's cell is removed from its chunk, the output is forced, and the clock stops; the output is then checked against the input sorted."
+},
+{
+"id": "18bb3edf-76d4-4d2c-8251-f057f46d5a8d",
+"t": "The baselines."
+},
+{
+"id": "dcc571b0-72b1-4a03-be94-6b5f638e2570",
+"t": "The plain merge sort answers the first question in the same execution environment; the native sort marks the coarse end, the cost of one sort in compiled code."
+},
+{
+"id": "d05ddb9d-76f3-40fd-b7ee-b1b78d6fed07",
+"t": "The settings."
+},
+{
+"id": "484c3d73-56ff-4258-96b7-4aa848d61a0a",
+"t": "Seed-10 input with positional symbols; inductive naming; sticky ancestors at level K + 3; the root's removal and 50 (500 and 1,000 elements) or 100 (10,000) removals at random positions; one configuration a process, one process at a time, on a GitHub runner (Table 3)."
+},
+{
+"id": "5a08a2a4-0482-4043-acb9-c700b040f7ad",
+"t": "Table 1."
+},
+{
+"id": "b01246d3-30fa-4bd6-97d6-c8e5b839d477",
+"t": "The two questions answered at each size: both sorts from scratch, and one removal repaired at the finest, the best middle and the coarsest chunk level (medians)."
+},
+{
+"id": "46616a20-7148-4f2c-9481-425de1c8f5e4",
+"t": "elements"
+},
+{
+"id": "25715d97-0db5-4421-89ea-c870c1097e66",
+"t": "native sort, ms"
+},
+{
+"id": "db1fa335-3251-4134-93d6-cabebcd8a0c2",
+"t": "Fumola sort, ms"
+},
+{
+"id": "214118e0-0af9-4c58-bcd7-998c0c1d769a",
+"t": "repair, finest, ms"
+},
+{
+"id": "a899df8a-1712-4f21-83e1-b18aefe3761f",
+"t": "repair, best middle K, ms"
+},
+{
+"id": "8e0cd8e5-04f7-4fb1-97b9-fa2e680256dd",
+"t": "repair, one chunk, ms"
+},
+{
+"id": "660f0633-524c-4601-95c5-21cf926f3534",
+"t": "Fumola sort ÷ best middle"
+},
+{
+"id": "5d95b917-ec57-465c-adeb-d95e97127d78",
+"t": "Fumola sort ÷ one chunk"
+},
+{
+"id": "7e16f54b-4a94-48b8-a382-b5ea2ed8f973",
+"t": "500"
+},
+{
+"id": "c8f13f03-5cea-4590-bff6-5fd3481bef28",
+"t": "0.27"
+},
+{
+"id": "b0e43071-9c07-4b0c-a267-a9338b5042a8",
+"t": "37.6"
+},
+{
+"id": "03f28a66-6bd8-4901-acbc-51d9e5aa4c98",
+"t": "121 (K = 0)"
+},
+{
+"id": "393231a0-9e9b-43ba-95ae-fe8592ec272d",
+"t": "17.2 (K = 4)"
+},
+{
+"id": "cb56ce77-2bf0-4b8f-b09b-173080821889",
+"t": "9.2 (K = 8)"
+},
+{
+"id": "f9d2b4a1-4544-464c-bb79-3d9980ed8ecb",
+"t": "2.2×"
+},
+{
+"id": "d52e849b-ea58-44f7-8609-62adab62947d",
+"t": "4.1×"
+},
+{
+"id": "cd8af953-bced-4f3c-9975-17be4b118df7",
+"t": "1,000"
+},
+{
+"id": "bf694340-d458-4058-b528-d71cf87d7872",
+"t": "0.63"
+},
+{
+"id": "e70703ed-600a-442d-905d-3736cd5c8b08",
+"t": "75.1"
+},
+{
+"id": "08201253-f2b4-413e-b810-df87c9ba60d4",
+"t": "214 (K = 0)"
+},
+{
+"id": "74c37a34-09fa-4036-8797-d34e194fd09c",
+"t": "26.9 (K = 4)"
+},
+{
+"id": "896a7b6f-3027-4ce3-94e4-f37fd9671f11",
+"t": "15.6 (K = 9)"
+},
+{
+"id": "7dde3580-56e9-41c4-9d6d-2d84160bfd9e",
+"t": "2.8×"
+},
+{
+"id": "c9a4db8e-96da-478c-9af0-24e431c044ea",
+"t": "4.8×"
+},
+{
+"id": "7b5c9678-8a05-4382-b287-0978e7ba7f69",
+"t": "10,000"
+},
+{
+"id": "d3d2f53f-2906-4e08-802e-87cec1b8cc15",
+"t": "8.1"
+},
+{
+"id": "ed6dbe8e-b7ae-451d-ab28-d04c5a7061cb",
+"t": "1,213"
+},
+{
+"id": "c9853c35-e67a-4299-bee7-df65a5b588b4",
+"t": "160 (K = 5)"
+},
+{
+"id": "64d6f41a-e26f-4f0e-8d04-78ccf3c8435a",
+"t": "238 (K = 14)"
+},
+{
+"id": "cb3037b1-4cb3-44b7-a5d2-85b4aa6f6f82",
+"t": "7.6×"
+},
+{
+"id": "1a5c37d8-1163-4373-9170-9beb2cb74c4d",
+"t": "5.1×"
+},
+{
+"id": "831953c7-d5ba-41ac-9546-0ba2703480b9",
+"t": "Yes, with middle-sized chunks: 2.2× at 500 elements, 2.8× at 1,000, 7.6× at 10,000."
+},
+{
+"id": "ec1a95d9-68ef-48cf-9c65-b11b0d181b94",
+"t": "The margin grows with the input, as a repair touches a path while a sort touches everything."
+},
+{
+"id": "192a300a-fc1a-4564-8ee5-a9ed578d7908",
+"t": "With one element a chunk, no."
+},
+{
+"id": "7e792cb4-854e-466c-82c7-3637cc7da172",
+"t": "Figure 2."
+},
+{
+"id": "3e95855f-537e-4e57-9790-fbc906355b97",
+"t": "One removal, repaired, by chunk level K: median (solid) and 90th percentile (dashed), against a plain merge sort in Fumola and Rust’s native sort, each from scratch (flat lines)."
+},
+{
+"id": "d08433c3-c09b-40f3-a9b1-29344a88dc08",
+"t": "Log scale."
+},
+{
+"id": "93cc7f26-1706-4803-86dd-6d31ed60105f",
+"t": "Coarse, down to a point."
+},
+{
+"id": "58f73074-83a9-4bd8-bb29-feec4bfdf256",
+"t": "The repair time falls from the finest graph to a minimum and rises again toward few large chunks; the minimum moves to larger chunks as the input grows: K = 4 at 500 elements, 4 at 1,000, 5 at 10,000."
+},
+{
+"id": "235c8bdc-1e4c-4821-8d69-2a596268e1bd",
+"t": "The finest graph loses to sorting again: 121 ms at 500 elements and 214 ms at 1,000, against 37.6 and 75.1 for the plain sort."
+},
+{
+"id": "db33db71-2c83-4095-9c3b-48ed5d22099a",
+"t": "Few large chunks are slowest of the chunked: 557 ms at 10,000 elements and K = 10, seven chunks, where a removal re-sorts a seventh of the input and Fumola merges the rest."
+},
+{
+"id": "635142e1-8f29-46be-8921-9090abba2c19",
+"t": "The coarse end: a single chunk, 9.2 ms at 500 and 15.6 ms at 1,000, beats every middle K there; at 10,000, 238 ms loses to the middle's 160."
+},
+{
+"id": "33e1a56f-4e69-4236-94fc-6c285e4f324c",
+"t": "The crossover lies between 1,000 and 10,000 elements."
+},
+{
+"id": "73a2a240-fbe5-4d48-8073-6ecd09ca7b9c",
+"t": "The graph shrinks by about half with each level of K, and with it the memory, until the process's own floor: at 10,000 elements, 1,779 MB at K = 2, about 262 MB from K = 5 on."
+},
+{
+"id": "de38a8fe-620b-4da4-8cb2-6e8119e4e577",
+"t": "Figure 3."
+},
+{
+"id": "51268c18-6ca9-453a-8353-54007fb98fad",
+"t": "Peak memory of the process and the graph’s nodes after the build, by chunk level K."
+},
+{
+"id": "8e7cb11a-7d4b-47c8-a7af-5e0c972c327c",
+"t": "Log scale."
+},
+{
+"id": "b1b94f2a-d30a-4aa4-9937-8e2b002a7b25",
+"t": "The build from scratch, with its graph, costs more than the plain sort except near the coarse end; at the best middle K it is 4,011 ms at 10,000 elements, about 3.3× the plain sort, so a few edits pay for it."
+},
+{
+"id": "6d91a7f9-d370-44d0-bf27-ec883369b348",
+"t": "Figure 4."
+},
+{
+"id": "9dd2ed0d-0cf3-46ee-a500-e96aee14535f",
+"t": "The first run, building the graph, by chunk level K, against both sorts from scratch."
+},
+{
+"id": "3a785d8b-d2b8-4882-b899-efcac03fdeec",
+"t": "Log scale."
+},
+{
+"id": "bf36934e-976e-48f0-a7b5-a890fb864a0c",
+"t": "Chunking is compilation at one granularity: each chunk's sort runs in Rust while everything above it runs in Fumola's small-step interpreter."
+},
+{
+"id": "f932e440-343c-4473-bb77-e7508850b709",
+"t": "The continuum is a dial between interpreted and native work, and its patterns are the interpreter's cost showing."
+},
+{
+"id": "e1e6ef5e-a419-4eaf-969b-80056bfe49d0",
+"t": "Why the finest graph loses."
+},
+{
+"id": "909c49cc-11cc-4edc-82ab-9f86993fca62",
+"t": "Every element is a node, and every node a repair touches is a step of interpretation, with the graph's bookkeeping besides; the plain sort, also interpreted, does less per element."
+},
+{
+"id": "7e318293-fa3f-43d9-9dd6-9b256422a70c",
+"t": "Why the minimum moves."
+},
+{
+"id": "b218beb5-f7cf-4f1d-93e8-64a856a5c376",
+"t": "A repair costs the chunk it re-sorts (native, cheap) plus the merges above (interpreted, about a chunk's worth of elements per level, and more levels for smaller chunks)."
+},
+{
+"id": "af280fae-c5be-4893-ab83-7e546c474ab7",
+"t": "Larger inputs have more levels, so larger chunks pay off."
+},
+{
+"id": "fb39cc57-7dd8-4134-bdd8-960963d91398",
+"t": "Why the coarse end grows with n."
+},
+{
+"id": "f24449e1-1650-4d35-a0d5-932541263c56",
+"t": "One native sort is cheap (8.1 ms at 10,000), but Fumola still passes every element into the chunk and out of it, at interpreted speed."
+},
+{
+"id": "9caea9b0-b9b9-4fb4-b4fc-3a749d2fe9a8",
+"t": "Compiled, the picture changes."
+},
+{
+"id": "b5709415-a752-4790-987f-bd4c21e75436",
+"t": "In Rust, Adapton over chunked sequences ran its first time at 1.1 to 3.2× native and updated 28 to 378× faster than re-running native (Table 2)."
+},
+{
+"id": "cde8696e-58c1-4438-b12c-20af62a0a16d",
+"t": "The algorithm is the same; the difference is the interpreter."
+},
+{
+"id": "0a4bb703-430b-4553-8e88-5429900a1445",
+"t": "Table 2."
+},
+{
+"id": "c445be47-0d47-43ed-8f98-0d979e0b91bc",
+"t": "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop."
+},
+{
+"id": "0643adfc-220f-48b9-a801-78a1d4c8f96f",
+"t": "benchmark (1,000,000 elements)"
+},
+{
+"id": "586cde89-f99b-43a3-9f95-837bc65831ff",
+"t": "first run ÷ native"
+},
+{
+"id": "0c0efef2-cadc-4c17-9f13-9990ba017f6c",
+"t": "one update, ms"
+},
+{
+"id": "4841a1da-034a-4ecf-9bd3-23df006cdbe9",
+"t": "native rerun ÷ update"
+},
+{
+"id": "bf2a4252-a5ff-4190-8bb5-3c668ff26aaf",
+"t": "fold (max)"
+},
+{
+"id": "34364982-1465-4fa8-828b-6ee405e7a14b",
+"t": "2.07"
+},
+{
+"id": "322fec3f-a3db-45c1-82b2-e3e66a120730",
+"t": "0.05"
+},
+{
+"id": "766e82c7-4f15-4f05-844a-903511ba2a8b",
+"t": "62×"
+},
+{
+"id": "e0dae6e6-4072-4f4e-897a-28193511cc19",
+"t": "filter"
+},
+{
+"id": "c0d2bfc0-7e91-4bac-8550-3cf966cdff89",
+"t": "2.24"
+},
+{
+"id": "ffbbd071-0882-4db3-99ce-1036be35141c",
+"t": "0.11"
+},
+{
+"id": "d1c88757-d8c0-4a67-869b-29f370d44621",
+"t": "49×"
+},
+{
+"id": "dbad87ec-2fe2-448c-9f2e-8f11b5cfc926",
+"t": "map to strings"
+},
+{
+"id": "5e1db696-5231-46fc-9dfa-e57b5c3cd31e",
+"t": "1.12"
+},
+{
+"id": "a5bd5371-963a-4c46-ada6-d3fa60c5a37b",
+"t": "0.20"
+},
+{
+"id": "b2544147-19f1-4182-b663-ecffcbcbcead",
+"t": "378×"
+},
+{
+"id": "c71d7cff-05d6-4d54-87dc-7c88e7ce22e8",
+"t": "reverse, over a level tree"
+},
+{
+"id": "0dcbb45e-16e4-4868-a2be-29559615f88a",
+"t": "3.23"
+},
+{
+"id": "817a593e-b7fa-49f9-a9d1-adc4a1d00419",
+"t": "0.10"
+},
+{
+"id": "0d8362c3-b8f0-42ba-8751-38501052f677",
+"t": "28×"
+},
+{
+"id": "9dcfd52f-dfb8-4f21-a2f8-302faa82e142",
+"t": "Adapton: Hammer, Phang, Hicks and Foster, “Adapton: Composable, Demand-Driven Incremental Computation”, PLDI 2014; with names, Hammer et al., “Incremental Computation with Names”, OOPSLA 2015."
+},
+{
+"id": "09a87a27-ec5a-4255-8397-b2b6d9609a6f",
+"t": "Chunked data in self-adjusting computation: Chen, Acar and Tangwongsan, “Functional Programming for Dynamic and Large Data with Self-Adjusting Computation”, ICFP 2014: probabilistic chunking by a hash of each item’s identity, and the same trade of block size against update time, measured for merge sort among others."
+},
+{
+"id": "566ccca7-4861-4621-9e39-80bd6ab60a08",
+"t": "Chen, Dunfield and Acar, “Type-Directed Automatic Incrementalization”, PLDI 2012: blocks chosen by type."
+},
+{
+"id": "0ea2b97f-96d7-46d9-ae0b-46e4e3dea55f",
+"t": "Adapton in Rust, chunked: cuplv/adapton.rust and the IODyn collections (cuplv/iodyn.rust), with results at cuplv/adapton-talk (2017): folds, maps, filters and reverse over chunked sequences, no merge sort (Table 2)."
+},
+{
+"id": "679b795e-0a64-4ccb-8a1f-a0e112a1228f",
+"t": "Re-sorting under edits in Fumola:^report(85): level trees, sticky ancestors, chunks counted in evaluations."
+},
+{
+"id": "baa8a299-c4e9-44a6-a5b2-28e087c2a583",
+"t": "Fumola compiled to Wasm."
+},
+{
+"id": "cf5bdc45-fad3-41e8-8c30-75b406bf7a28",
+"t": "As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (^report(54)), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime."
+},
+{
+"id": "bd4ea4cf-c1f7-4674-b8bb-9d948be40c47",
+"t": "The sort around the graph would then have a chance to run as fast as the sorting inside a chunk."
+},
+{
+"id": "60fbfa41-af58-4b2e-8382-dd60c51237b9",
+"t": "An MVP covers about 30 of the 60 expression forms; we estimate 10 to 15 hours of work."
+},
+{
+"id": "109d1455-1910-4180-9ea2-f7063224d916",
+"t": "The largest size."
+},
+{
+"id": "b3661502-1efc-4e3f-8dc0-6f2d66755dac",
+"t": "100,000 elements, from K = 4 to a single chunk, is still running."
+},
+{
+"id": "73f19751-3700-43e3-b472-626f5c7c4eda",
+"t": "Other edits."
+},
+{
+"id": "f5c14c39-9eeb-49a7-abaa-b100e295acc7",
+"t": "Insertions, including of a sticky element (^report(85) section 4.2), and runs of edits."
+},
+{
+"id": "13f03c4a-b472-43c6-8ec9-08c016a68d98",
+"t": "Where a repair’s time goes."
+},
+{
+"id": "85f7bba4-adfb-4fff-ba8f-bc4831df479d",
+"t": "A per-evaluation profile: the chunk sort, the merges, the graph’s bookkeeping."
+},
+{
+"id": "7a8a6911-1c5f-4249-a0c8-951f61e594ec",
+"t": "In Fumola, change propagation beats sorting again in the same language, by a margin that grows with the input, but only with middle-sized chunks; the finest graph is slower than not being incremental at all."
+},
+{
+"id": "bb83ace2-8587-46d0-b1d5-357b35d9cffc",
+"t": "The best chunk size grows with the input, and the coarse end, a single native sort, wins only while inputs are small."
+},
+{
+"id": "fa716472-e314-4a44-9d3b-f54390f2847a",
+"t": "The patterns are the interpreter’s: compiled, the same approach beat native code by orders of magnitude, so compiling Fumola is the next step."
+},
+{
+"id": "1368b9a4-2ffc-45bf-bac8-29c9ea6cecc8",
+"t": "Table 3."
+},
+{
+"id": "792c7bbc-3027-4583-a744-e84312669f94",
+"t": "The builds and the runs."
+},
+{
+"id": "b2bac230-0946-4cb3-b018-747d409e6340",
+"t": "what"
+},
+{
+"id": "18cfaad2-60d5-4e27-a4da-9da36891bbf0",
+"t": "where"
+},
+{
+"id": "289de959-6a69-4990-879c-eb0b05de0b21",
+"t": "Fumola"
+},
+{
+"id": "421e5614-a59b-410a-8007-7f07e33149f0",
+"t": "Adapton/fumola, branch exp/990-balanced-split (bench run on bench/1003-chunk-ms at efc813e), release build; prim \"clockMicros\" added for this report"
+},
+{
+"id": "5a6c15f8-d1d9-4c79-bd70-c4c051aeb010",
+"t": "the bench"
+},
+{
+"id": "da1972e0-30ab-4db9-8db5-a24927fe809e",
+"t": "tools/chunk-time-sweep.py (the program) and tools/chunk-time-table.py (one configuration a process, peak memory by /usr/bin/time); .github/workflows/change-propagation-bench.yml, one runner per input size"
+},
+{
+"id": "c6b68f69-7d80-4ca2-bb05-8bf62030e0fe",
+"t": "the machine"
+},
+{
+"id": "cd168a1a-67b0-4328-96fa-48e74f80c0f1",
+"t": "GitHub’s ubuntu-latest runners, single-threaded processes"
+},
+{
+"id": "8fae9c9a-414a-4b39-8ac8-bf09244b7c51",
+"t": "the data"
+},
+{
+"id": "1ff12fa2-01e0-4b62-bda5-fbc1a93d7bc6",
+"t": "087/data/chunk-time-*.txt, and this page’s JSON"
+},
+{
+"id": "a3e011ef-fd31-461f-89dc-503368f11db1",
+"t": "the figures"
+},
+{
+"id": "d86dbf79-6e6c-4a48-92a3-1d1b96eaae02",
+"t": "087/gen087.py; Figure 1 an illustration with made-up levels"
+},
+{
+"id": "11edb3c0-217a-4257-b414-a6a82e03deaf",
+"t": "Table 4."
+},
+{
+"id": "f3f088b2-13f1-4448-b79a-e403f174cb85",
+"t": "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch."
+},
+{
+"id": "5256279c-76ba-468a-a5ae-ce0e7f44160a",
+"t": "elements"
+},
+{
+"id": "f799ff90-2249-4406-8fe8-994ce4ade6b5",
+"t": "K"
+},
+{
+"id": "05b032fe-35ae-4247-ad38-713a3247a9cb",
+"t": "chunks"
+},
+{
+"id": "d92101cb-beea-426a-b796-12196346f137",
+"t": "graph nodes"
+},
+{
+"id": "e89471f3-73e5-4c00-aa2a-2c5047a7f423",
+"t": "peak MB"
+},
+{
+"id": "2d63e667-a395-4aa3-b98f-7f487fcbdc18",
+"t": "build, ms"
+},
+{
+"id": "e0381cc4-0efe-4ec4-bc71-dd6e0f1eed81",
+"t": "repair, median ms"
+},
+{
+"id": "305551f4-5416-4efa-a9ad-0229be24a2fe",
+"t": "90th"
+},
+{
+"id": "6a935a31-da6a-4b9e-9de9-2eee75e4f856",
+"t": "worst"
+},
+{
+"id": "63414224-8888-47b8-9ba8-f3eefb894dfb",
+"t": "Fumola sort, ms"
+},
+{
+"id": "7331a4df-e0b2-4846-ac30-67d230ec8800",
+"t": "native sort, ms"
+},
+{
+"id": "2e44c4df-6f8e-43ca-b5d7-9b91fe3d043b",
+"t": "500"
+},
+{
+"id": "d4b6a9fc-ed9a-4ea4-a0b0-1532aef05886",
+"t": "0"
+},
+{
+"id": "0874f4ee-8b4a-450a-b9b0-e629e0a25ad7",
+"t": "562"
+},
+{
+"id": "0ff6115f-5f35-47e2-93c3-295b51cedcbf",
+"t": "10,496"
+},
+{
+"id": "a4b1833e-e463-48a5-83d4-93ccca3407b7",
+"t": "331"
+},
+{
+"id": "bbeeefbd-3ffa-45eb-8703-da5cc145802e",
+"t": "5,524"
+},
+{
+"id": "5ac9316c-cd46-4f7b-beaa-7f2a4996c633",
+"t": "121"
+},
+{
+"id": "fa38468b-8f74-4dab-8df5-3c69d951cb17",
+"t": "165"
+},
+{
+"id": "8f44c21b-fb7a-4fd7-9531-bd39d2aa8bf4",
+"t": "231"
+},
+{
+"id": "ad471790-ece2-417a-ac63-bd928f64b900",
+"t": "36.0"
+},
+{
+"id": "21347ae6-0b97-4442-9833-c1a5f7294a07",
+"t": "0.26"
+},
+{
+"id": "9bd15b4d-c78c-4055-a2ed-cddd1a803723",
+"t": "500"
+},
+{
+"id": "72d64f24-9b2b-48ca-beb1-d655b4934a74",
+"t": "1"
+},
+{
+"id": "7c78d175-4976-43e0-b7bd-82d0bdcea007",
+"t": "288"
+},
+{
+"id": "3e07f66a-2b91-411f-a0e0-5285bdad0c91",
+"t": "5,206"
+},
+{
+"id": "66ca69d8-0263-4a2c-bcdd-a90aafe09c5b",
+"t": "183"
+},
+{
+"id": "829b6b53-2678-4cfe-a583-8ac5b6fe4c67",
+"t": "1,356"
+},
+{
+"id": "688faeea-8283-4d3d-97d5-73e3710ab26d",
+"t": "53.9"
+},
+{
+"id": "037795fd-333a-40d0-aaf9-412c2a1a8b17",
+"t": "70.1"
+},
+{
+"id": "86e5bb2f-3ade-4832-9563-93231aeaf7ee",
+"t": "146"
+},
+{
+"id": "ffe097b1-d44a-4154-b129-9b4ac9d41630",
+"t": "36.4"
+},
+{
+"id": "8b2cf7b9-b360-4ae3-945d-e0fab69149df",
+"t": "0.28"
+},
+{
+"id": "a5482955-d985-4c0c-b824-c58254f6e7da",
+"t": "500"
+},
+{
+"id": "90754a52-17aa-4b79-a46e-3ba09ba20e49",
+"t": "2"
+},
+{
+"id": "3ff3c9ef-d7ce-40cf-b950-c29358c4fb2a",
+"t": "138"
+},
+{
+"id": "f081e713-6a3f-4b26-9b4f-a02d19b194bd",
+"t": "2,211"
+},
+{
+"id": "ba9803b5-4601-4a82-a8ab-41081c8417e8",
+"t": "96.2"
+},
+{
+"id": "e1faf84f-b832-4b5b-bedb-a173cd882927",
+"t": "335"
+},
+{
+"id": "e49f61f4-dd31-4ccd-9a88-bde96698692a",
+"t": "24.2"
+},
+{
+"id": "6eeea9a2-fcd3-4b5f-b73f-f60a936c699b",
+"t": "30.4"
+},
+{
+"id": "7b7aaf0a-e3a5-4b98-83ac-44eb02ad8a6c",
+"t": "40.9"
+},
+{
+"id": "585e4d60-4751-4a23-bfb9-8468707f0d2c",
+"t": "38.3"
+},
+{
+"id": "280f58f4-bff6-4345-b6de-0288910ea393",
+"t": "0.27"
+},
+{
+"id": "53fdae9e-bc60-4709-8167-f1ce654f1d35",
+"t": "500"
+},
+{
+"id": "42ad3b7c-d9dd-410a-b4af-8aeb9470ccb6",
+"t": "3"
+},
+{
+"id": "c30694e9-22e2-43ae-bb50-4c1ac2a5e7d1",
+"t": "70"
+},
+{
+"id": "b9da147c-e58d-4fca-813f-b92003a51c43",
+"t": "1,046"
+},
+{
+"id": "3b757bc7-d22b-42ec-bea6-4864a09404b3",
+"t": "65.3"
+},
+{
+"id": "3cf8657b-61b9-4870-ab75-32068e102e9e",
+"t": "175"
+},
+{
+"id": "2684a65e-2d72-44bc-9d6e-e5974433ba5a",
+"t": "18.4"
+},
+{
+"id": "39d1a896-16d3-4d6a-a53e-b05ff73a3d71",
+"t": "25.8"
+},
+{
+"id": "af4e004c-af65-43b4-8f33-5bcc13037cdf",
+"t": "41.0"
+},
+{
+"id": "cd3b991f-a2d7-428a-a925-a84924a02f34",
+"t": "36.2"
+},
+{
+"id": "6a1f44b7-132f-4966-a4a1-060f62c3d37f",
+"t": "0.26"
+},
+{
+"id": "56a20a53-9d7f-4690-a1a4-fc7ffd0946d8",
+"t": "500"
+},
+{
+"id": "9de1e69e-1aef-4294-8986-ef8080fa43c3",
+"t": "4"
+},
+{
+"id": "eca9716e-615d-4494-bab9-b06dbd1e3340",
+"t": "29"
+},
+{
+"id": "5634efe1-e8b4-4687-ae19-bd361d08d457",
+"t": "402"
+},
+{
+"id": "2128e5dd-d1b1-43f7-8255-b02631ec8cf6",
+"t": "39.6"
+},
+{
+"id": "22554672-4ce8-4035-854e-9be8bda3931e",
+"t": "106"
+},
+{
+"id": "2c1e20bf-06d5-487b-b1c5-506adcf38df8",
+"t": "17.2"
+},
+{
+"id": "b07a5917-c94a-4a62-8c0b-ebb2db80b9ca",
+"t": "23.5"
+},
+{
+"id": "a3f07a7f-3652-4a11-9ba8-05696bb9957a",
+"t": "27.3"
+},
+{
+"id": "3f8a9307-f41f-4f54-8d87-307924646b94",
+"t": "37.6"
+},
+{
+"id": "e63fbb9e-ba5a-43a1-8505-032fae4f373a",
+"t": "0.26"
+},
+{
+"id": "a1e0a6e3-7b3a-4cf3-9c86-e4e9cebdd23f",
+"t": "500"
+},
+{
+"id": "a10d6910-5abb-42a6-8d31-0bb0e5d5e661",
+"t": "5"
+},
+{
+"id": "eaee9869-6ce0-47b4-8bf6-6e2ea9d100a7",
+"t": "17"
+},
+{
+"id": "bf229664-9909-45a6-81bb-2f0a10255f69",
+"t": "234"
+},
+{
+"id": "295bcc2c-4298-47a0-b072-430b53165a7a",
+"t": "36.4"
+},
+{
+"id": "63700c81-2ea5-4f4d-a0f7-3d3e04ecc51c",
+"t": "90.1"
+},
+{
+"id": "a5ae1294-b424-41c3-a832-2b3f889ef536",
+"t": "20.2"
+},
+{
+"id": "3fe73236-02e1-4206-92e8-563a326773a3",
+"t": "28.0"
+},
+{
+"id": "1bca65f1-015a-4752-b191-6447c480ccd3",
+"t": "37.4"
+},
+{
+"id": "d00a325a-0a93-426b-b693-faff4113af2f",
+"t": "39.4"
+},
+{
+"id": "f76ace54-d458-4e34-8964-f39c4aa4c2f1",
+"t": "0.28"
+},
+{
+"id": "b478f3d7-661c-45c1-b020-e1c6bc2def63",
+"t": "500"
+},
+{
+"id": "1ed1c8f4-766b-432f-ae7e-53eb0bdb7141",
+"t": "6"
+},
+{
+"id": "2cc9ba30-fb91-4a1c-9061-cb87fcefa52e",
+"t": "8"
+},
+{
+"id": "fc9a9c0f-b136-4327-ba96-5512569fbba5",
+"t": "100"
+},
+{
+"id": "a4f822b0-a729-49f5-b2a5-d9d21a8da76b",
+"t": "30.2"
+},
+{
+"id": "250bd5d6-c18a-406a-8054-c5c8b966947f",
+"t": "60.7"
+},
+{
+"id": "3b98f7ba-6921-4ded-ba3d-7b4b18862e3e",
+"t": "24.6"
+},
+{
+"id": "ac9faab3-cb3a-4f6a-8aee-6a84352d0e6e",
+"t": "27.9"
+},
+{
+"id": "8dd4c2c3-0ea6-443b-b96e-99c2bd1bfb43",
+"t": "29.4"
+},
+{
+"id": "87509d30-4d6a-4d62-831f-47d45cfe4700",
+"t": "36.3"
+},
+{
+"id": "c58e3429-81c3-4bd2-bbd9-2db8204ed9b1",
+"t": "0.23"
+},
+{
+"id": "fe2f89a4-2e15-4ab1-ab25-77012a640aa3",
+"t": "500"
+},
+{
+"id": "3c59b4b9-6a47-4619-8ecb-7f55385cf202",
+"t": "7"
+},
+{
+"id": "9b4aa92a-9a69-41f6-8324-1fdc5a27e4e6",
+"t": "4"
+},
+{
+"id": "513b00af-2c94-4fc3-9780-7b6198303682",
+"t": "44"
+},
+{
+"id": "98aabf40-5594-4221-9f94-2e426b051ebe",
+"t": "29.1"
+},
+{
+"id": "02126d0e-a299-408f-8f6e-472933a50dbe",
+"t": "40.7"
+},
+{
+"id": "aea20209-0292-4687-a68b-2ec461824e69",
+"t": "28.8"
+},
+{
+"id": "6299a769-12e2-4753-a8b0-60c1eed83b4e",
+"t": "31.3"
+},
+{
+"id": "cd3b778c-ae03-4d7a-bcce-294f6955ecf4",
+"t": "31.6"
+},
+{
+"id": "27dfaad5-82de-4ba7-919c-dc9647b4d8ca",
+"t": "38.5"
+},
+{
+"id": "40d17c56-92d3-4c1d-9a60-93fa02b596fb",
+"t": "0.28"
+},
+{
+"id": "0e3e0012-1b93-4347-a30c-fc27d2a7e1b2",
+"t": "500"
+},
+{
+"id": "a5f54ce2-ba8e-43a0-ac48-10132ed10396",
+"t": "8"
+},
+{
+"id": "30e14fd4-0f10-4ff7-9280-8c0da404ff07",
+"t": "1"
+},
+{
+"id": "aba5d377-01b9-4616-af90-83bf0fe7c47d",
+"t": "13"
+},
+{
+"id": "44e33d55-d230-4071-96c0-ad569b5141ee",
+"t": "26.6"
+},
+{
+"id": "b9358405-4984-4ec9-9c8d-9f752af40199",
+"t": "15.4"
+},
+{
+"id": "d11e4056-a42a-4461-b175-f2c1bc722fe0",
+"t": "9.2"
+},
+{
+"id": "87eca669-12b4-46ba-a304-4d8a82e89609",
+"t": "10.2"
+},
+{
+"id": "d078563d-4baa-4aab-80d6-61a8d68574f5",
+"t": "10.5"
+},
+{
+"id": "62054789-5bed-4be8-b4ec-40548bea758b",
+"t": "36.8"
+},
+{
+"id": "4d9c96fc-772e-4e04-93a4-5c32762b0013",
+"t": "0.27"
+},
+{
+"id": "e173f3a2-2e7a-4a03-aead-542025969c64",
+"t": "500"
+},
+{
+"id": "37fffea8-5658-4ac2-91db-400cb653c125",
+"t": "9"
+},
+{
+"id": "c97c1fa8-e7c4-4feb-aa3c-9fe99cb2ed61",
+"t": "1"
+},
+{
+"id": "76b06937-311f-43cd-a393-f9c14d27172d",
+"t": "13"
+},
+{
+"id": "849d7328-6157-4d4e-bf7b-06398a988dc1",
+"t": "27.3"
+},
+{
+"id": "3e51750f-831f-47b8-8364-978e5dbe4440",
+"t": "15.6"
+},
+{
+"id": "8a1fb2f0-cb76-400d-aa2f-d3fb18ffbda1",
+"t": "9.0"
+},
+{
+"id": "e5e296f5-b664-4988-b2f9-7bf0d44d25c8",
+"t": "9.9"
+},
+{
+"id": "95dc002c-16dc-47e2-a758-68c873357480",
+"t": "10.2"
+},
+{
+"id": "71b37df9-367a-4544-ba76-71a9938f48d5",
+"t": "39.2"
+},
+{
+"id": "f88c2c1e-69c8-4229-9f4e-58e58148dbd8",
+"t": "0.29"
+},
+{
+"id": "d8cc7408-bb3e-4dc1-8f40-cf6d90a30af6",
+"t": "500"
+},
+{
+"id": "adbba71d-96ed-4fc0-9240-43721f16073e",
+"t": "10"
+},
+{
+"id": "68fdf1c8-2752-4daf-9c6a-41b2c4659e1a",
+"t": "1"
+},
+{
+"id": "6f8b21ef-47ef-4e6e-93fc-75c3d3d4f4df",
+"t": "13"
+},
+{
+"id": "58f5cfca-6ca1-40f8-882d-dec4a08da004",
+"t": "26.4"
+},
+{
+"id": "8e740fd4-6a10-48a7-b71a-bd4f7ba62cf3",
+"t": "16.3"
+},
+{
+"id": "e6e5e111-6cc6-48ba-a5fa-1fcdeec58d78",
+"t": "9.6"
+},
+{
+"id": "cdea72cc-a1dc-4203-b8a2-8fb768e697f4",
+"t": "10.5"
+},
+{
+"id": "dcbf363c-8c7e-4ba7-8b19-439fe8f11395",
+"t": "10.8"
+},
+{
+"id": "f18d52bf-fe83-4ba3-848b-591a5368e773",
+"t": "38.3"
+},
+{
+"id": "72e6cb63-2446-4bc2-a685-d8295a29a88e",
+"t": "0.26"
+},
+{
+"id": "3b2aeb0e-f969-42e3-ab7c-fee143fd87a4",
+"t": "1,000"
+},
+{
+"id": "ea5d9810-a972-496e-8b4c-899d4de42e20",
+"t": "0"
+},
+{
+"id": "261bd5d8-b9ae-47a7-afc7-d000f171f637",
+"t": "1,137"
+},
+{
+"id": "7709d031-89f8-4e31-a1bf-13bbc063ba88",
+"t": "21,697"
+},
+{
+"id": "66bc5b87-88e6-46b0-9ee1-0cb378520159",
+"t": "672"
+},
+{
+"id": "00f6463f-e088-4727-aaf9-10f814f0750f",
+"t": "17,759"
+},
+{
+"id": "a23d687f-0644-4dc8-930f-f1738c0355ba",
+"t": "214"
+},
+{
+"id": "b65675cd-5d4c-4b19-b69d-fe15c13a76bd",
+"t": "262"
+},
+{
+"id": "eda4e6cf-66f1-48b9-adb4-ff1b8b6847a9",
+"t": "379"
+},
+{
+"id": "c616a956-6340-4223-9f5d-635d5ef7355f",
+"t": "84.9"
+},
+{
+"id": "ec45b893-2241-4742-887d-43d2a335f717",
+"t": "0.72"
+},
+{
+"id": "6bfd1cc7-3682-484f-af5d-fd673f55c038",
+"t": "1,000"
+},
+{
+"id": "d0699fec-4b8a-4470-832b-b84a9a82aaaa",
+"t": "1"
+},
+{
+"id": "7dfe4b90-dac1-45be-8a7b-16d0b1eb55ce",
+"t": "559"
+},
+{
+"id": "5f2b9b87-301e-441b-ae64-62b9d2977185",
+"t": "10,108"
+},
+{
+"id": "e1c9b298-264e-4693-967d-2c5ea4246c15",
+"t": "337"
+},
+{
+"id": "261d4c2b-37da-4494-ad28-0ee6b8d0a8f1",
+"t": "3,612"
+},
+{
+"id": "f4945581-733c-47d5-8e46-7c38ef218140",
+"t": "88.6"
+},
+{
+"id": "0024bd93-73b0-45f3-9335-966fa83018bc",
+"t": "106"
+},
+{
+"id": "56560198-c499-4190-a08c-4c296235106e",
+"t": "172"
+},
+{
+"id": "c3e93677-f05e-450d-aa31-8013b4403c3c",
+"t": "70.9"
+},
+{
+"id": "64418248-1568-45c1-9386-c7b5fd6a7a59",
+"t": "0.73"
+},
+{
+"id": "6622c1a1-0acb-44de-89c1-fed1deaaff4a",
+"t": "1,000"
+},
+{
+"id": "c24609b4-a364-46c3-803c-f909250c468e",
+"t": "2"
+},
+{
+"id": "5fcc96cd-7003-41ac-ad14-0939fb63fe60",
+"t": "279"
+},
+{
+"id": "119b4f79-d376-4e80-8231-a7329d0b6fe5",
+"t": "4,588"
+},
+{
+"id": "0f0f7995-8aa5-46e9-8ded-66b0d73bd875",
+"t": "158"
+},
+{
+"id": "951b0afc-d168-44fb-b4e3-694d63bd64bc",
+"t": "872"
+},
+{
+"id": "44a13153-c34c-4222-a0bb-cb32b95b1763",
+"t": "39.4"
+},
+{
+"id": "a40b9318-885c-4660-9f60-fe93426724e6",
+"t": "45.2"
+},
+{
+"id": "df64f61f-6007-430a-97b5-44889fbb940e",
+"t": "59.1"
+},
+{
+"id": "e5adab13-37a6-4d26-8b97-d95fb4e5fd22",
+"t": "66.4"
+},
+{
+"id": "3c88f0f6-7d22-477f-a59b-18ca598040ca",
+"t": "0.60"
+},
+{
+"id": "95bda668-2f1f-405c-b778-32675fa773d4",
+"t": "1,000"
+},
+{
+"id": "8f156c5d-1b27-4d93-94ce-ae1c4902a948",
+"t": "3"
+},
+{
+"id": "e3139f6b-4828-49a2-bb4d-b855a0a9a2b1",
+"t": "155"
+},
+{
+"id": "00532ff5-2ccc-479a-9a6f-d7a97b95719d",
+"t": "2,400"
+},
+{
+"id": "549ea0e4-1735-468e-9480-3117b7bb0b08",
+"t": "105"
+},
+{
+"id": "d144741c-ab4d-4898-bbfa-555974c8e8c3",
+"t": "423"
+},
+{
+"id": "154f9afe-1e87-4e07-9c4f-8d6d541da71b",
+"t": "28.1"
+},
+{
+"id": "27f2b245-c61b-455d-b769-686264aa6536",
+"t": "32.8"
+},
+{
+"id": "92655fc5-009f-4f33-8446-4e8c3e074c5d",
+"t": "38.2"
+},
+{
+"id": "db45d3b6-196a-4cd1-82a2-5d6770decb9d",
+"t": "78.9"
+},
+{
+"id": "249eb517-7c6f-4634-a08a-e73f15cf8343",
+"t": "0.63"
+},
+{
+"id": "b5e79e8d-bff1-4ebd-aa90-22ddfe2c28bb",
+"t": "1,000"
+},
+{
+"id": "a91b4f8c-5f38-4790-b91e-59b3befd814d",
+"t": "4"
+},
+{
+"id": "e4323fca-5594-4902-b2ba-e164d0863e54",
+"t": "65"
+},
+{
+"id": "86e1d629-769a-4760-aa2d-da77f3d1f9dd",
+"t": "940"
+},
+{
+"id": "26ca7012-37c4-44e1-8c09-7fdcb21ac88e",
+"t": "61.5"
+},
+{
+"id": "88de41b4-4842-4b5d-95a0-b4c083af9929",
+"t": "242"
+},
+{
+"id": "5b1c53ae-9a9a-49eb-a505-d48132af44b2",
+"t": "26.9"
+},
+{
+"id": "686443f2-114a-4b35-b6cf-3af0ddd3ac37",
+"t": "36.6"
+},
+{
+"id": "995c4425-5790-417d-9016-2b850677f782",
+"t": "39.3"
+},
+{
+"id": "e68617eb-556a-44cc-9b54-0d1f11e7fdf5",
+"t": "76.1"
+},
+{
+"id": "84ebf6dd-f9b2-4e16-bf85-c01fc3d929c1",
+"t": "0.62"
+},
+{
+"id": "5b40bc33-ca8d-4768-a86f-d1af9cc2068e",
+"t": "1,000"
+},
+{
+"id": "649175be-2d2e-43a6-a086-21a9e4ea8be7",
+"t": "5"
+},
+{
+"id": "ba6251d8-fa7e-4526-a0a3-71f181cde492",
+"t": "37"
+},
+{
+"id": "d248704a-35b0-40f6-a9a1-26e0cb117b83",
+"t": "517"
+},
+{
+"id": "37490b02-934e-47f7-acda-840213bfa2ca",
+"t": "45.6"
+},
+{
+"id": "57e99b94-0b22-4ed9-b51c-daec72ceab72",
+"t": "190"
+},
+{
+"id": "d9cd8144-58d1-4665-84f1-61dc4816e9ca",
+"t": "27.3"
+},
+{
+"id": "372face8-e544-42fc-b795-9a6d06c27fa0",
+"t": "37.5"
+},
+{
+"id": "6f3ee53f-ff30-42d8-8dd9-27d585b3e66c",
+"t": "44.1"
+},
+{
+"id": "38e15eb6-397a-448c-8520-37f91cebb7ff",
+"t": "75.5"
+},
+{
+"id": "849a05f0-3815-4e69-b33d-0e3e205fd8f8",
+"t": "0.67"
+},
+{
+"id": "19bd1f30-fff0-4f05-87aa-51a77dca8842",
+"t": "1,000"
+},
+{
+"id": "c40b050a-7e75-441d-aee5-4348708abaca",
+"t": "6"
+},
+{
+"id": "07988d02-253f-4525-b86c-97f4b91a4cc3",
+"t": "18"
+},
+{
+"id": "15fd03c4-8785-462e-91a5-aa46e7bba531",
+"t": "236"
+},
+{
+"id": "a0d7be39-6268-432c-a4bc-5412435ae69a",
+"t": "39.6"
+},
+{
+"id": "e4234f82-c35a-4c5c-8b79-3d3fd507e770",
+"t": "149"
+},
+{
+"id": "1c5e1b5c-da71-4539-bbf6-2fa19020f96c",
+"t": "39.4"
+},
+{
+"id": "445c1dfa-5df0-41f8-8dc1-1b882887c8c5",
+"t": "50.3"
+},
+{
+"id": "499a7d31-63a6-4511-be99-8b01a9cd138d",
+"t": "61.1"
+},
+{
+"id": "56d6695b-e9df-4b66-9dde-22027d25638b",
+"t": "75.8"
+},
+{
+"id": "86425455-9e46-4249-a3c2-8817ab6152c7",
+"t": "0.61"
+},
+{
+"id": "97abe705-d747-47fb-ae12-cfb4d4c9fb85",
+"t": "1,000"
+},
+{
+"id": "78a2bd48-9a0f-4f09-8a31-b20c487a5d18",
+"t": "7"
+},
+{
+"id": "95bff849-353a-4a15-8b70-f47dfaa2b909",
+"t": "7"
+},
+{
+"id": "9f79adce-8d03-41ad-a525-999a4807e903",
+"t": "79"
+},
+{
+"id": "4965f0cb-c1f7-4568-ae06-6ec608364013",
+"t": "35.2"
+},
+{
+"id": "44059614-56c6-4d5d-bb28-ea151e91ee3c",
+"t": "95.3"
+},
+{
+"id": "083639c6-63ef-46bc-9e87-ce5d6f020f28",
+"t": "38.6"
+},
+{
+"id": "7ac82b60-7399-4026-9cde-a1a4bb9b9755",
+"t": "42.9"
+},
+{
+"id": "2eb3bcf8-5145-4bd8-8865-71ef017ff785",
+"t": "53.2"
+},
+{
+"id": "11804039-76d4-4e2f-8e1c-3110be5b1c35",
+"t": "75.1"
+},
+{
+"id": "0ed7116e-b610-48e5-9157-eed813e0291e",
+"t": "0.66"
+},
+{
+"id": "b5764c2d-cd92-4c02-9b59-1eacd4cfd2c1",
+"t": "1,000"
+},
+{
+"id": "9220dc3e-74ba-42fa-80ac-eed443abc31e",
+"t": "8"
+},
+{
+"id": "cd4085cd-486f-4131-959e-6955b854b2f9",
+"t": "3"
+},
+{
+"id": "6a82a035-ff3e-4794-8326-0deb819ea250",
+"t": "34"
+},
+{
+"id": "6a11e294-879c-450e-941e-6dfe2af235c7",
+"t": "33.5"
+},
+{
+"id": "8f4f2e41-6f14-4ff0-b27a-3cc0a81736cb",
+"t": "59.6"
+},
+{
+"id": "adf32fbf-d1cf-43fa-8601-a7ded74ead76",
+"t": "36.9"
+},
+{
+"id": "76740849-278b-4e85-bb23-fe9aab5025f5",
+"t": "38.3"
+},
+{
+"id": "d902d595-cf90-4961-b892-2e3d0e9de050",
+"t": "39.7"
+},
+{
+"id": "7032c4d9-30c5-4b31-9578-afabfffd5735",
+"t": "74.8"
+},
+{
+"id": "4402ef8b-434a-4c9f-9692-798a2fa6bc9a",
+"t": "0.57"
+},
+{
+"id": "a89a7d52-d103-4fd5-bd76-2388420458a3",
+"t": "1,000"
+},
+{
+"id": "544a588e-2351-48c8-a1ca-d940375432d6",
+"t": "9"
+},
+{
+"id": "570a4d48-8c05-42b3-8a77-ff46ecf6a74a",
+"t": "1"
+},
+{
+"id": "f53af3e1-2d7b-46a9-af8f-b6d4574c3709",
+"t": "13"
+},
+{
+"id": "b1ded202-9d98-4239-a9c7-a811c4d6f162",
+"t": "32.5"
+},
+{
+"id": "4740fd23-2fd7-4e0a-b0df-d1dc9884d67e",
+"t": "28.1"
+},
+{
+"id": "8e1fde4b-ba4d-44e7-955e-f781f54670ba",
+"t": "15.6"
+},
+{
+"id": "1837b0bf-d44b-47ab-9823-9430baffdea2",
+"t": "17.0"
+},
+{
+"id": "f023f1ad-53d2-40c6-9d9b-71333004cc32",
+"t": "18.2"
+},
+{
+"id": "a8ec326b-1533-4781-aa05-eea8683f91da",
+"t": "74.4"
+},
+{
+"id": "c77b5ab0-cf40-4a79-93b4-969f74e9998e",
+"t": "0.64"
+},
+{
+"id": "cd41b454-a876-4e50-b6d9-5aae4c12bdf1",
+"t": "1,000"
+},
+{
+"id": "73271ca5-38e7-49d6-834e-8b7daa0316d2",
+"t": "10"
+},
+{
+"id": "e3dce51e-b5f2-44dd-b64b-437a620fea46",
+"t": "1"
+},
+{
+"id": "51eb67ba-4f78-4d03-ba87-3719fb94162e",
+"t": "13"
+},
+{
+"id": "6b218403-0bcf-492f-b109-6c92c7f8037f",
+"t": "33.8"
+},
+{
+"id": "fc04273b-481b-4594-bd16-0ada62bf7077",
+"t": "29.7"
+},
+{
+"id": "32eef975-9f2f-462c-bf8d-0cc0aa898b64",
+"t": "19.0"
+},
+{
+"id": "56ef9a7f-e487-4e1b-a6a8-825fdc019a99",
+"t": "21.8"
+},
+{
+"id": "9baa0bac-1e28-46f5-bc05-b24afd7b48c6",
+"t": "23.7"
+},
+{
+"id": "a673bcdd-3fa2-46a1-8346-b7944ea92bae",
+"t": "68.9"
+},
+{
+"id": "5797d313-f230-42b0-8ca0-ad58347df82e",
+"t": "0.62"
+},
+{
+"id": "a7f4391c-1d4a-4c9f-8d8d-17bea5d9cff6",
+"t": "1,000"
+},
+{
+"id": "e9c21442-bde9-4a34-953b-48192b971d6a",
+"t": "11"
+},
+{
+"id": "60b22965-d970-4b44-9831-ffd01d8cec20",
+"t": "1"
+},
+{
+"id": "4530c9a3-a5a9-4b18-9cbd-b99767ebceab",
+"t": "13"
+},
+{
+"id": "1a8cfd07-491f-4c35-afea-f2c7d16711b3",
+"t": "34.4"
+},
+{
+"id": "0c4bb278-98e8-47a5-8e7c-884c84800824",
+"t": "34.0"
+},
+{
+"id": "e2cfa121-1999-4127-afca-d764cc04f2e5",
+"t": "19.6"
+},
+{
+"id": "58bf7855-e567-489e-9e1c-eca320d3e3a8",
+"t": "20.9"
+},
+{
+"id": "cecbe3b0-7a77-412a-bcb2-9311d54bb539",
+"t": "22.3"
+},
+{
+"id": "cd91e9c1-217a-4fe3-bbbc-95727a8e19be",
+"t": "79.2"
+},
+{
+"id": "44007baf-4f38-479f-9a84-3d8e28305010",
+"t": "0.64"
+},
+{
+"id": "d0feee96-35d9-4876-af8a-979654f54671",
+"t": "1,000"
+},
+{
+"id": "ab83fb91-9e01-4893-8979-4455a99850c9",
+"t": "12"
+},
+{
+"id": "6faa0f8a-fecb-45ea-9e5e-8098dd79fdae",
+"t": "1"
+},
+{
+"id": "cddca4d0-ba46-404c-ac42-50c0b0b05a22",
+"t": "13"
+},
+{
+"id": "cd2bf3fd-40b8-4941-adc4-e20bf15b4f9c",
+"t": "33.5"
+},
+{
+"id": "6b36b758-41ee-476b-9195-778bb1a37f84",
+"t": "30.3"
+},
+{
+"id": "47d5f969-bc1f-431e-933f-fa1151d12a77",
+"t": "17.8"
+},
+{
+"id": "af471147-bbfd-4214-a64e-f29f562bbb80",
+"t": "19.4"
+},
+{
+"id": "be1af801-8077-40fc-81a1-a1728c7fcfa9",
+"t": "20.9"
+},
+{
+"id": "e0d7caf3-4c30-4d29-a676-7134849818ec",
+"t": "75.0"
+},
+{
+"id": "e22525b4-ebdc-45c5-9c4e-f4de18730764",
+"t": "0.62"
+},
+{
+"id": "4ca1e968-ed5e-4857-8aac-28ad6110ec7b",
+"t": "10,000"
+},
+{
+"id": "94b3fa6d-cc0d-414f-9cc1-c88581b8fccf",
+"t": "2"
+},
+{
+"id": "76e9aaca-d873-4c41-9339-db2f98329ad6",
+"t": "2,832"
+},
+{
+"id": "8e327a49-a390-42da-b95b-e37b1da09599",
+"t": "54,653"
+},
+{
+"id": "fe47f275-11a4-4c2c-8d7d-693585e52b8c",
+"t": "1,779"
+},
+{
+"id": "642c8da6-72de-49b6-8613-d3501a0bfff4",
+"t": "204,396"
+},
+{
+"id": "d9c32926-0301-4b0c-a99b-2809b8004fa3",
+"t": "982"
+},
+{
+"id": "2470ef57-9f92-4e3b-815b-554abb86faed",
+"t": "1,213"
+},
+{
+"id": "a0f4a367-a4c1-4ba8-9caa-bab1af28ec72",
+"t": "1,925"
+},
+{
+"id": "972a3f9c-f279-4e2b-8bab-533f1eaa6308",
+"t": "1,229"
+},
+{
+"id": "53f7dc3c-6cc8-4421-b323-25f50a7c443c",
+"t": "7.9"
+},
+{
+"id": "3a868391-5f14-4f25-9af7-326b0035a2a6",
+"t": "10,000"
+},
+{
+"id": "644e0042-49ea-4b5e-a55d-a576b989b3f6",
+"t": "3"
+},
+{
+"id": "8d22eb94-f629-4ff4-b836-17d90921aa3e",
+"t": "1,379"
+},
+{
+"id": "c5fdfc8d-fca0-4ece-994d-6813e2542a00",
+"t": "25,452"
+},
+{
+"id": "6126d8a7-3a2c-44e5-95cc-b2960d068230",
+"t": "906"
+},
+{
+"id": "f5e14481-c5cc-4461-aacd-7a400851ae01",
+"t": "39,531"
+},
+{
+"id": "e49fcda6-aa5f-4665-abee-db7c52fb03f1",
+"t": "408"
+},
+{
+"id": "cce26c0e-e260-4bcf-862a-3a1996fd3f11",
+"t": "471"
+},
+{
+"id": "908c7451-896e-4164-836e-d91a2ad527b3",
+"t": "651"
+},
+{
+"id": "5224005f-d33a-4e91-80cc-f82edd73593f",
+"t": "1,202"
+},
+{
+"id": "334b6821-48c5-47b5-98a5-b54392ebc55a",
+"t": "8.1"
+},
+{
+"id": "033ecb2b-3120-477d-b560-efd96f9624a5",
+"t": "10,000"
+},
+{
+"id": "c6ca0240-4bee-4e39-ac69-ebe8a57095f2",
+"t": "4"
+},
+{
+"id": "f09ef664-71cf-4119-b2f0-6b4e006f33a7",
+"t": "692"
+},
+{
+"id": "b5106403-b3db-4308-aeec-87a263b988ab",
+"t": "12,152"
+},
+{
+"id": "d162317f-2273-422e-a099-dc851b8a57e7",
+"t": "475"
+},
+{
+"id": "4cf395c3-99ea-4cc4-bccd-b72b5396f3bf",
+"t": "9,960"
+},
+{
+"id": "132ec8bf-0a46-4e3f-8d6b-f875ea0f0691",
+"t": "213"
+},
+{
+"id": "3c736a49-5038-4729-870b-586abe03890b",
+"t": "246"
+},
+{
+"id": "2d7e1961-f225-43cf-a664-b9255e3ddf14",
+"t": "277"
+},
+{
+"id": "b66736fa-89a5-4074-93c6-9c0e61cc7250",
+"t": "1,280"
+},
+{
+"id": "f9eb2969-3e8d-4bbe-a530-f929d6574629",
+"t": "8.1"
+},
+{
+"id": "2dc32d44-c320-4c2b-a7fa-8014e4e19024",
+"t": "10,000"
+},
+{
+"id": "ddff983f-6c48-4bb1-997c-3974f798f789",
+"t": "5"
+},
+{
+"id": "6b2591c6-0f4a-49a5-8f1e-6b08d8d97598",
+"t": "343"
+},
+{
+"id": "e7a9912e-4a3c-428d-b30d-af3af1e562b8",
+"t": "5,675"
+},
+{
+"id": "9b8655f3-f1dd-4994-accd-51e42ddf3822",
+"t": "260"
+},
+{
+"id": "5eb914dd-b4d7-460d-98e2-cf7a9cf05103",
+"t": "4,011"
+},
+{
+"id": "47dcc7da-5965-4c4f-beec-9602a296ff63",
+"t": "160"
+},
+{
+"id": "3cd3a715-c6dd-4954-9e05-48ce48d06918",
+"t": "183"
+},
+{
+"id": "6647a78a-3843-4093-8043-ad01e48d377c",
+"t": "236"
+},
+{
+"id": "c73fc337-c7b3-42c4-b321-6bd1852a2479",
+"t": "1,135"
+},
+{
+"id": "32c9ce76-929a-436c-bd88-26a801014cb9",
+"t": "7.8"
+},
+{
+"id": "9bda80a0-3614-4af6-9d28-7d293afe8ef2",
+"t": "10,000"
+},
+{
+"id": "60aa6068-f4ae-4c78-af9a-1adfc5a85fd0",
+"t": "6"
+},
+{
+"id": "d048002f-cf1f-4f15-bbb5-81e9599ea7ad",
+"t": "151"
+},
+{
+"id": "2fb6b1d2-ac3f-4de2-8dcd-62dbd7b48143",
+"t": "2,275"
+},
+{
+"id": "6e9d14d3-1705-4d7b-a4dc-54721a0b7ac1",
+"t": "262"
+},
+{
+"id": "c761cf08-407f-4904-905b-3a4f41a41475",
+"t": "2,653"
+},
+{
+"id": "40228ebf-e80c-4d61-851e-5dfff0847b31",
+"t": "162"
+},
+{
+"id": "f3237a61-6686-4d84-bda2-2e8efe453be8",
+"t": "204"
+},
+{
+"id": "69938bfe-7f85-4672-91a9-98c012fd3ce6",
+"t": "244"
+},
+{
+"id": "9dd4c233-6f28-40a3-8917-12a7ba4875b2",
+"t": "1,268"
+},
+{
+"id": "75dc53e4-4c56-4917-9b64-be9a1a68a958",
+"t": "8.4"
+},
+{
+"id": "31d6cec6-a70f-4de6-a6be-87b163fb37a9",
+"t": "10,000"
+},
+{
+"id": "d055b351-14d9-4d62-a11b-e0bfa8ed0c9f",
+"t": "7"
+},
+{
+"id": "e01b837b-65fb-4b9f-80ea-80a9c1746eda",
+"t": "65"
+},
+{
+"id": "0b8a1cf6-d096-4c83-b9f8-61eb9691c83b",
+"t": "891"
+},
+{
+"id": "fd905990-19c6-41b6-897f-a4124680f316",
+"t": "261"
+},
+{
+"id": "314516c9-3f6f-4b9e-880e-738f7e20d947",
+"t": "1,969"
+},
+{
+"id": "517cada0-1eff-4516-9d1d-70627a672e62",
+"t": "214"
+},
+{
+"id": "3f73a816-a66d-4468-a319-001c292bc0f9",
+"t": "270"
+},
+{
+"id": "0ba98953-ab2a-4929-995e-d2e75cc9ca93",
+"t": "295"
+},
+{
+"id": "ce44990d-91c6-4c55-bf44-610f4ee70c90",
+"t": "1,277"
+},
+{
+"id": "4705ca6f-dff1-4359-be6a-1c3f28cc575b",
+"t": "8.6"
+},
+{
+"id": "1ea709e2-e9a8-4d4c-a325-1f54caafb891",
+"t": "10,000"
+},
+{
+"id": "464eea7b-25fb-4471-afa0-7507168246d3",
+"t": "8"
+},
+{
+"id": "d82b6b22-cfc5-4458-87e9-799368c55c38",
+"t": "29"
+},
+{
+"id": "d69becaf-8b35-449e-8b29-fa04d9ecc035",
+"t": "368"
+},
+{
+"id": "4cd91f43-178f-4e69-b559-e624fdd2873e",
+"t": "270"
+},
+{
+"id": "8bf47d57-f984-41db-bc55-188f7b88a369",
+"t": "1,623"
+},
+{
+"id": "93657182-e17d-42db-98b7-88e995670f97",
+"t": "262"
+},
+{
+"id": "ff8e64df-43f2-4ef7-a308-a9d4250e6a48",
+"t": "324"
+},
+{
+"id": "c847f286-b2da-498b-8889-5a705e2b1325",
+"t": "363"
+},
+{
+"id": "4368e239-f294-4054-8b02-06607d9050c5",
+"t": "1,242"
+},
+{
+"id": "93dbd209-6d46-4ed9-b821-7da4497ece3c",
+"t": "9.2"
+},
+{
+"id": "b89d518b-1cfa-4cd7-a787-014b87763284",
+"t": "10,000"
+},
+{
+"id": "771415f1-364a-4fce-adc0-c1ca66716503",
+"t": "9"
+},
+{
+"id": "151fcbc9-66f3-43fd-9c2f-4db12ab99de3",
+"t": "15"
+},
+{
+"id": "707c275c-bcc2-43b8-900a-53c10c1715a8",
+"t": "166"
+},
+{
+"id": "a168eaf3-0646-4e46-b3dd-f5818e5a190f",
+"t": "261"
+},
+{
+"id": "56ca43b9-8b79-41ef-87c6-8b70a353b82d",
+"t": "1,341"
+},
+{
+"id": "98bd38e8-1afc-435b-a8e1-4686158f2d28",
+"t": "385"
+},
+{
+"id": "3dd22500-c3b8-4165-96c4-6d14f36e3951",
+"t": "482"
+},
+{
+"id": "a1824a98-e270-4015-982f-953eb3a98ce7",
+"t": "503"
+},
+{
+"id": "68055227-f327-4b82-9c4e-eba39f778f88",
+"t": "1,213"
+},
+{
+"id": "8fdac694-29e6-4c42-b2ad-ee449396bfc9",
+"t": "8.2"
+},
+{
+"id": "708b1f78-8932-4b57-8421-00a781c3164d",
+"t": "10,000"
+},
+{
+"id": "6afd0c84-e3af-42ae-80a0-7b2294998868",
+"t": "10"
+},
+{
+"id": "e41efbc8-43fe-4b28-a049-8ddee98852a7",
+"t": "7"
+},
+{
+"id": "24c93599-17c9-4153-bdca-b556ee900e36",
+"t": "72"
+},
+{
+"id": "61cd106f-294c-4f21-92a4-4dc5bbd40e38",
+"t": "270"
+},
+{
+"id": "eaf1853a-a4b7-4c19-9df3-9a4257e66597",
+"t": "1,018"
+},
+{
+"id": "1b7b80ed-3ab5-40a9-8ac7-3fdef2cf3a51",
+"t": "557"
+},
+{
+"id": "a90bf1a3-d015-4356-b97f-29856370ffef",
+"t": "613"
+},
+{
+"id": "34daa013-8a56-46ad-b190-af187f35bba9",
+"t": "629"
+},
+{
+"id": "300bfaff-eb20-42c8-a207-43de82e4fd3c",
+"t": "1,163"
+},
+{
+"id": "d309a70d-29a6-4f78-8e4a-7496fb5a6983",
+"t": "7.8"
+},
+{
+"id": "b7641bd3-92a5-4bf2-9f04-f256178e80e4",
+"t": "10,000"
+},
+{
+"id": "2aa7fb91-f4c9-4046-b046-331295482c1a",
+"t": "11"
+},
+{
+"id": "8353a43f-8397-49be-a17c-9c9c4c53a14e",
+"t": "3"
+},
+{
+"id": "e9790f42-f7e1-42c9-af63-cd2493bdbc2a",
+"t": "34"
+},
+{
+"id": "cb120f71-5620-4816-84d8-cf7348514ad3",
+"t": "261"
+},
+{
+"id": "e09ef176-3a62-45a9-a6a8-7aabaf055f3c",
+"t": "675"
+},
+{
+"id": "9cc31872-4973-467a-bdc6-8a7732bc5fb7",
+"t": "483"
+},
+{
+"id": "b14cf8c6-5ed0-479c-ac5f-6b33a4f17697",
+"t": "504"
+},
+{
+"id": "a5f8d6a5-e071-4ed8-a834-32aa5464d76a",
+"t": "515"
+},
+{
+"id": "cda9e59b-6fce-4c5e-835d-9448a108d79a",
+"t": "1,145"
+},
+{
+"id": "8bd53193-376f-4ae9-9976-d702903e3283",
+"t": "7.8"
+},
+{
+"id": "1a20363a-8430-43e2-9621-50cc3b2dabfb",
+"t": "10,000"
+},
+{
+"id": "ab18a6f6-80f4-4725-87b2-bd558575b546",
+"t": "12"
+},
+{
+"id": "99ca12b2-1655-473a-89be-b229571c190d",
+"t": "3"
+},
+{
+"id": "5fbf7db2-2087-47e4-b729-ec6cce4ea95b",
+"t": "34"
+},
+{
+"id": "4ba6fbff-cf3d-4746-bed8-cca86fd2116d",
+"t": "261"
+},
+{
+"id": "11eb949b-9ea8-4627-a5f3-5c8903ecfcc0",
+"t": "688"
+},
+{
+"id": "a7decb7d-8b73-426d-b060-2d1ae3441e1d",
+"t": "480"
+},
+{
+"id": "59c11fe1-53ce-4889-9d2d-66afa818d1b9",
+"t": "501"
+},
+{
+"id": "8b0f2eac-bf10-43c4-b59b-b0d46c9b6468",
+"t": "521"
+},
+{
+"id": "a1fa1674-89b7-4203-b137-bc530c7ea319",
+"t": "1,123"
+},
+{
+"id": "ddfe947e-8ab0-4684-b28b-d2e8d70dfd06",
+"t": "7.7"
+},
+{
+"id": "5d214d75-aeb5-444a-b2ab-19dcb14638a7",
+"t": "10,000"
+},
+{
+"id": "3a630246-c07e-48f4-85e4-6f2ffcf7b2b8",
+"t": "13"
+},
+{
+"id": "539d0931-0941-4973-8d42-b863dd8cd36c",
+"t": "2"
+},
+{
+"id": "f174ad34-0ee8-4d6b-8eef-5cb659e514d0",
+"t": "23"
+},
+{
+"id": "f2986ec5-e7ec-495d-9eba-9d6ce34573ac",
+"t": "261"
+},
+{
+"id": "c1e430eb-fd4e-4b7c-a63e-49c96b8f4b40",
+"t": "615"
+},
+{
+"id": "57cfc0bf-5cf0-4a3f-8038-7c2706dc6b90",
+"t": "424"
+},
+{
+"id": "8491ff72-aedf-4337-80f7-9e5c2d15f694",
+"t": "447"
+},
+{
+"id": "e7366ffd-1b32-4b29-a292-f5bd9a5d426d",
+"t": "458"
+},
+{
+"id": "ce0784a0-e9f4-42b9-8010-adf58b6730b9",
+"t": "1,190"
+},
+{
+"id": "b3628667-51d9-47dc-b984-0dbbb8fd5852",
+"t": "8.5"
+},
+{
+"id": "b17ca4fd-6f2e-4533-97d5-610e73286b1c",
+"t": "10,000"
+},
+{
+"id": "ba5dd7bb-c9e5-4da8-b499-23dd5f434657",
+"t": "14"
+},
+{
+"id": "c0c9c227-03a8-46f4-bb62-3d8fe147054b",
+"t": "1"
+},
+{
+"id": "6e9b6939-79b4-429d-b88a-94f77081658a",
+"t": "13"
+},
+{
+"id": "2aa17c22-7278-4646-891a-087da94386f1",
+"t": "261"
+},
+{
+"id": "cf9c040f-3936-4db0-98e2-df367cd335e9",
+"t": "349"
+},
+{
+"id": "4c3cc62a-a511-477e-8c5f-1ca69fc9eb33",
+"t": "238"
+},
+{
+"id": "9b1bc8c1-b58f-4b59-94c5-c2047577ab4b",
+"t": "266"
+},
+{
+"id": "26787b7a-bde6-46fd-a754-f47025598743",
+"t": "272"
+},
+{
+"id": "df990328-ef6d-4d3b-8e94-d6046162b752",
+"t": "1,169"
+},
+{
+"id": "a03006b3-f418-4d17-b005-8c5b58c0a0d5",
+"t": "8.5"
+},
+{
+"id": "c0de5419-7238-4a73-90cd-d35ccbdef341",
+"t": "10,000"
+},
+{
+"id": "be547426-82b7-4e19-be1c-46f1222acf85",
+"t": "15"
+},
+{
+"id": "b5043bdd-91d9-4a75-ab27-beacdaac5a6f",
+"t": "1"
+},
+{
+"id": "9835cd9d-cae1-4206-9d78-4e0ba9a72dc8",
+"t": "13"
+},
+{
+"id": "dcdbacc1-16f1-407f-bf68-fd2a3f22f846",
+"t": "261"
+},
+{
+"id": "818afe72-b7dd-4d5f-9631-3bc77354f6b7",
+"t": "369"
+},
+{
+"id": "86ed95d7-7dce-472f-9141-aba42d7680d8",
+"t": "250"
+},
+{
+"id": "c80b6c19-aeea-4d86-9aeb-fea12e9158d9",
+"t": "277"
+},
+{
+"id": "2e0f4bee-cad7-4556-baba-a1d0d58fe011",
+"t": "283"
+},
+{
+"id": "00b69497-3c99-4f28-a244-c49c34bdc615",
+"t": "1,230"
+},
+{
+"id": "8c292655-11f0-47d3-af6e-25db5b783ecf",
+"t": "8.2"
+},
+{
+"id": "d41c1d23-efaa-41cb-911f-9127873aa77d",
+"t": "10,000"
+},
+{
+"id": "a8289a92-5281-4215-ab2e-1b6570422c4f",
+"t": "16"
+},
+{
+"id": "76a7f676-08dc-48d1-bed0-89c2edbc5489",
+"t": "1"
+},
+{
+"id": "ea14b586-db29-47c4-bf12-81853b20241a",
+"t": "13"
+},
+{
+"id": "cb9f9138-16f9-48b6-8684-08b78f48837f",
+"t": "270"
+},
+{
+"id": "a258a88b-d4f5-4988-bf97-883a2b3485dc",
+"t": "358"
+},
+{
+"id": "d552828b-d29c-44f9-8857-5c1761fd7e13",
+"t": "244"
+},
+{
+"id": "16005467-26c0-4232-a407-d6a2fb7cc6e3",
+"t": "255"
+},
+{
+"id": "497a2d04-667f-402d-849f-79dfc74cab24",
+"t": "269"
+},
+{
+"id": "e85b6856-23bf-4ed8-9013-d577006f36d4",
+"t": "1,235"
+},
+{
+"id": "184f8973-c3cb-4fc3-ae12-b5f9649fddc5",
+"t": "7.9"
+}
+]
