@@ -168,11 +168,37 @@ TAB_RUST = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">benc
 TABLE_LABELS = ["The two questions answered at each size: both sorts from scratch, and one removal repaired at the finest, the best middle and the coarsest chunk level (medians).",
                 "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop.",
                 "The builds and the runs.",
-                "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch."]
+                "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
+                "A removal inside a chunk against one that crosses a boundary, joining two chunks: the same input, 30 of each at every chunk level, medians."]
 
 def S(n, f, default="…"):
     try: return f(n)
     except Exception: return default
+# ---- inside a chunk or across a boundary (a reader's question; MODE=kinds runs, 087/data/chunk-kinds-*.txt)
+def parse_kinds():
+    out = {}
+    for f in sorted(glob.glob(os.path.join(HERE, "data", "chunk-kinds-*.txt"))):
+        for line in open(f):
+            m = ROW.match(line.strip())
+            if not m or m[5].startswith("ERROR"): continue
+            n, k = int(m[1]), int(m[2])
+            ts = {"b": [], "i": []}
+            for tag, us in re.findall(r"\b([bi])\d+:\((\d+),", m[5]):
+                ts[tag].append(int(us) / 1000)
+            out[(n, k)] = ts
+    return out
+DK = parse_kinds()
+def kinds_rows():
+    rows = []
+    for (n, k), ts in sorted(DK.items()):
+        b, i = med(ts["b"]), med(ts["i"])
+        rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{len(ts["i"])}</td><td>{fms(i)}</td><td>{len(ts["b"])}</td><td>{fms(b)}</td><td>{(b / i):.2f}×</td></tr>' if b and i else
+                    f'<tr><td>{n:,}</td><td>{k}</td><td colspan="5">{len(ts["i"])} inside, {len(ts["b"])} across</td></tr>')
+    return rows
+KINDS_ANSWER = ("Measured: the same input, at each chunk level, 30 removals of elements inside a chunk and 30 of elements that start one, whose removal joins two chunks (medians below). "
+                + '<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>inside: removals</th><th>inside: median ms</th><th>across: removals</th><th>across: median ms</th><th>across ÷ inside</th></tr></thead><tbody>'
+                + "".join(kinds_rows()) + "</tbody></table></div>") if DK else (
+                "Being measured now: at each chunk level, 30 removals of elements inside a chunk against 30 of elements that start one, whose removal joins two chunks, on the same input, at 1,000 and 10,000 elements (<code>MODE=kinds</code>). A first trial at 300 elements and K = 2 ran both kinds in 13 to 23 ms; the full comparison will appear here.")
 N1, N2 = (SIZES[0], SIZES[-1]) if SIZES else (0, 0)
 BIG = 10000 if 10000 in SIZES else N2
 bB, kB = best(BIG); skB, sB = single(BIG)
@@ -199,6 +225,7 @@ body = f'''<body><main>
 <li><a href="#future">Future work</a>: Fumola compiled to Wasm.</li>
 <li><a href="#conclusion">Conclusion</a>.</li>
 <li><a href="#method-a">How this was made</a>.</li>
+<li><a href="#qa">Q and A</a>: a reader’s questions, answered.</li>
 </ol>
 
 <h2 id="intro">1. Introduction</h2>
@@ -284,6 +311,20 @@ body = f'''<body><main>
 <tr><td class="l">the figures</td><td class="l">087/gen087.py; Figure 1 an illustration with made-up levels</td></tr>
 </tbody></table></div>
 {tab_all()}
+
+<h2 id="qa">B. Q and A</h2>
+<p><b>Questions a reader asked before this report, and their answers so far.</b></p>
+<ol>
+<li><b>When does keeping less dependency information save more than recomputing a larger chunk costs?</b> Up to a middle chunk size that grows with the input. At {BIG:,} elements, going from K = 2 to K = 5 keeps a tenth of the graph ({ok(BIG, 2)["nodes"]:,} nodes to {ok(BIG, 5)["nodes"]:,}, {fms(ok(BIG, 2)["rss_mb"])} MB to {fms(ok(BIG, 5)["rss_mb"])}) and the repair falls from {fms(med(rep_ms(BIG, 2)))} ms to {fms(med(rep_ms(BIG, 5)))}: less information saves more than the bigger chunks cost. Past K = 6 it turns: at K = 10, {ok(BIG, 10)["nodes"]:,} nodes and {fms(med(rep_ms(BIG, 10)))} ms, as each repair re-sorts a large chunk and merges the rest in the interpreter. At 500 and 1,000 elements the turn comes later and the coarsest case, a single chunk, wins outright (section 4.2, Figure 2). The balance point is set by the interpreter: compiled code would make the merges cheaper and move it.</li>
+<li><b>Is there a comparison on the same machine, with the same inputs and edits?</b> Every chunk level at a given size ran on one machine, a GitHub runner, one process at a time, over the same input (seed 10) and the same removals (the same random positions and the root’s), so each chart in Figures 2 to 4 compares like with like; the sizes ran on separate runners of the same kind (Table 3).</li>
+<li><b>How does a change inside a chunk compare with one that crosses a chunk boundary?</b> {KINDS_ANSWER}</li>
+<li><b>Is there a public example, and the command to run it?</b> Fumola is public, at github.com/Adapton/fumola, branch <code>exp/990-balanced-split</code>. One configuration, 10,000 elements at K = 5, 40 random removals (the generator reads STICKY, the sticky level, when it writes the program):
+<pre class="code" data-lang="sh">git clone https://github.com/Adapton/fumola &amp;&amp; cd fumola &amp;&amp; git checkout exp/990-balanced-split
+cargo build --release
+STICKY=8 python3 tools/chunk-time-sweep.py inductive 10000 5 40 &gt; /tmp/k5.fumola
+./target/release/fumola --log-warn eval "$(cat /tmp/k5.fumola)" -i $(find fumola -name '*.fumola' | sort)</pre>
+The whole table, one configuration a process with its peak memory: <code>python3 tools/chunk-time-table.py out.txt</code> (<code>SIZES=10000</code> for one size; <code>MODE=kinds</code> for the inside-or-boundary comparison). On GitHub, the workflow <code>.github/workflows/change-propagation-bench.yml</code> runs it when a <code>bench/</code> branch is pushed.</li>
+</ol>
 </main></body>'''
 
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
