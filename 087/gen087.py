@@ -398,6 +398,38 @@ if RN:
 else:
     REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = OVERLINE = "…"
 FIG_COMP = fig_comp()
+def fig_hazel():
+    o = []
+    t = lambda x, y, s, bold=False, anchor="start", col="var(--ink)": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}" fill="{col}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
+    hot = "color-mix(in srgb, var(--warn) 26%, var(--paper))"; cold = "color-mix(in srgb, var(--good) 12%, var(--paper))"
+    # top: a list, and a merge sort that halves it by length
+    o.append(t(10, 22, "A linked list, sorted by halving it by length: removing c moves every split after it", True))
+    xs = "abcdefghijklmnop"
+    for i, ch in enumerate(xs):
+        x = 20 + i * 46
+        o.append(f'<rect x="{x}" y="34" width="34" height="26" rx="4" fill="{hot if i >= 2 else cold}" stroke="var(--line)"/>' + t(x + 17, 52, "✕" if i == 2 else ch, anchor="middle", col="var(--warn)" if i == 2 else "var(--ink)"))
+        if i < 15: o.append(f'<path d="M{x + 34} 47 H{x + 46}" stroke="var(--muted)" stroke-width="1.2"/>')
+    o.append(t(20, 82, "every sub-sort from c on sees different elements: little of the last run is reused"))
+    # bottom: a level tree with chunks; the edit touches one chunk and the merges above it
+    o.append(t(10, 118, "A level tree with chunks: divided by the elements' own levels, so removing c changes one chunk and the merges above it", True))
+    chunks = [(0, 3), (4, 7), (8, 11), (12, 15)]
+    for j, (a, b) in enumerate(chunks):
+        x = 20 + a * 46
+        o.append(f'<rect x="{x - 4}" y="226" width="{(b - a + 1) * 46 - 4}" height="34" rx="6" fill="{hot if j == 0 else cold}" stroke="var(--line)"/>')
+        for i in range(a, b + 1):
+            o.append(t(20 + i * 46 + 17, 248, "✕" if i == 2 else xs[i], anchor="middle", col="var(--warn)" if i == 2 else "var(--ink)"))
+    nodes = [(3, 195, 0, 1, True), (11, 195, 2, 3, False), (7, 150, None, None, True)]
+    cx = lambda c: 20 + (chunks[c][0] + chunks[c][1] + 1) / 2 * 46 - 4
+    for (k, y, l, r, h) in nodes[:2]:
+        x = (cx(l) + cx(r)) / 2
+        o.append(f'<path d="M{x} {y + 12} L{cx(l)} 226 M{x} {y + 12} L{cx(r)} 226" stroke="var(--muted)" stroke-width="1.2" fill="none"/>')
+        o.append(f'<rect x="{x - 40}" y="{y - 12}" width="80" height="24" rx="12" fill="{hot if h else cold}" stroke="var(--line)"/>' + t(x, y + 4, "merge", anchor="middle"))
+    xl, xr = (cx(0) + cx(1)) / 2, (cx(2) + cx(3)) / 2; xm = (xl + xr) / 2
+    o.append(f'<path d="M{xm} 162 L{xl} 183 M{xm} 162 L{xr} 183" stroke="var(--muted)" stroke-width="1.2" fill="none"/>')
+    o.append(f'<rect x="{xm - 40}" y="138" width="80" height="24" rx="12" fill="{hot}" stroke="var(--line)"/>' + t(xm, 154, "merge", anchor="middle"))
+    o.append(t(20, 284, "orange: run again after the edit; green: reused from the DCG. Each chunk is an array, sorted or scanned in one step."))
+    return f'<svg class="fig" viewBox="0 0 760 296" role="img" aria-label="Above, a linked list of sixteen elements, a to p, with c removed: halving by length shifts every split after c, so almost every sub-sort runs again. Below, the same elements in a level tree of four chunks: only the first chunk and the two merges above it run again; the rest is reused.">{"".join(o)}</svg>'
+FIG_HAZEL = fig_hazel()
 def _rng(keys, phases=("first", "repair")):
     xs = [phase_share(n, k, ph, keys) for (n, k) in [(10000, 6), (10000, 16), (1000, 4)] for ph in phases if phase_share(n, k, ph, keys) is not None]
     return f"{min(xs):.0f} to {max(xs):.0f}%" if xs else "…"
@@ -457,7 +489,7 @@ COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?<
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
 <h1>{TITLE}</h1>
-<p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again. To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
+<p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again, notably for its computations over collections (section 6). To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
 <p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits; we expect linking the runtime and compiled code into one Wasm to bring that point sooner still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
@@ -472,6 +504,7 @@ body = f'''<body><main>
 <li><a href="#compiling">Compilation into Wasm</a>: how a body is compiled; how values cross; the techniques; where the time goes in the first run and in a repair; what each change bought; what would remove the crossings.</li>
 <li><a href="#results">Experimental results</a>: the setup; compiled against interpreted; the best chunk level; against Rust; the graph's overhead; the crossover; memory.</li>
 <li><a href="#discussion">Discussion</a>: chunking as compilation at one granularity.</li>
+<li><a href="#hazel">What this means for Hazel</a>: why linked lists stand in the way of a DCG, what a level tree with chunks gives, and what carries over.</li>
 <li><a href="#related">Related work</a>.</li>
 <li><a href="#future">Future work</a>.</li>
 <li><a href="#conclusion">Conclusion</a>.</li>
@@ -483,7 +516,7 @@ body = f'''<body><main>
 <h2 id="intro">1. Introduction</h2>
 <p><b>Fumola is a small language whose evaluator records a demanded computation graph, as Adapton does, so that after an edit to the input it repairs the last run instead of running again. Whether that pays depends on two costs: the graph's own overhead, and how much of the run an edit disturbs. Chunks trade one against the other.</b></p>
 <ul>
-<li><b>Why Hazel.</b> Hazel represents every sequence as a linked list today, and a DCG for Hazel would need sequences that edits disturb only locally. Fumola has both a DCG and such a sequence, the level tree, so this report tests the two together (section 7, Sequences for Hazel).</li>
+<li><b>Why Hazel.</b> Hazel represents every sequence as a linked list today, and a DCG for Hazel would need sequences that edits disturb only locally. Fumola has both a DCG and such a sequence, the level tree, so this report tests the two together (section 6).</li>
 <li><b>The setting.</b> <a href="../085/">^report(85)</a> made re-sorting under edits stable: a level tree over the input, sticky ancestors so a removal never moves the top of the division, and chunks cut by the elements’ symbols, each sorted by one native call. It counted the work as graph evaluations, which hides how much each evaluation does.</li>
 <li><b>The questions.</b> Measured in milliseconds: is change propagation ever faster than sorting from scratch in the same language? And for a small edit, is the fine-grained graph faster, or the coarse one? The chunk level K sets the grain: a chunk ends at a gap whose level reaches K, so a chunk holds about 2<sup>K</sup> elements; K = 0 is one element a chunk, and a K past every level is a single chunk, where a repair is one native sort of everything.</li>
 <li><b>Contributions.</b> (1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process. (2) The continuum measured at 500, 1,000 and 10,000 elements, every chunk level ({RS.CONFIGS} configurations, {RS.REPAIRS:,} repairs). (3) One dataset, from one job on one machine, interpreted and compiled to Wasm, asked one question at a time (section 4).</li>
@@ -538,7 +571,29 @@ body = f'''<body><main>
 </ul>
 {cap(TAB_RUST, "rust")}
 
-<h2 id="related">6. Related work</h2>
+<h2 id="hazel">6. What this means for Hazel: collections, and DCGs over them</h2>
+<p><b>A DCG pays off when an edit reaches only a small part of a computation. For a computation over a collection, that depends on how the collection is represented: the DCG can only reuse the pieces the representation keeps the same from one run to the next. Hazel's linked lists keep almost nothing the same; a level tree with chunks keeps almost everything, and this report measures what that costs and what it buys.</b></p>
+<figure>{FIG_HAZEL}<figcaption>Figure {RN.get("fig_next", 7) if RN else 7}. One removal, under a DCG, over the same sixteen elements represented two ways, with made-up levels.</figcaption></figure>
+<h3 id="hazel-lists">6.1 Why Hazel's lists stand in the way</h3>
+<ul>
+<li><b>Every sequence in Hazel is a linked list today.</b> A map, a filter or a fold walks it from its head, one element a step; a sort divides it by length. Matthew and Cyrus have discussed sequence representations and chunking for Hazel several times, with this limit in mind.</li>
+<li><b>Under a DCG, the pieces a computation can reuse are the calls whose inputs did not change.</b> Over a linked list those calls are suffixes: an edit at position i re-runs every call from the head to i, and a sort that halves by length shifts every split after the edit, so nearly every sub-sort sees different elements (Figure {RN.get("fig_next", 7) if RN else 7}, above). Without a stable division, the work a removal repairs grows linearly with the input (<a href="../085/">^report(85)</a>).</li>
+</ul>
+<h3 id="hazel-tree">6.2 What a level tree with chunks gives instead</h3>
+<ul>
+<li><b>A division that does not move.</b> A level tree divides a sequence by each element's own level, drawn from its name, not by length, so an edit changes only the nodes on its path to the root; sticky ancestors keep even the top of the tree in place (<a href="../085/">^report(85)</a>).</li>
+<li><b>Fewer, larger nodes.</b> Below a chunk level, runs of elements are arrays, sorted or scanned in one step, so the DCG has a node per chunk, not per element. This report measures the trade: one element a chunk loses to sorting again, while with chunks the first run costs {OVERLINE}, and the DCG pays for itself within {MAXCROSS} edits (sections 4.5, 4.6).</li>
+<li><b>A chunk size to choose.</b> The best chunk level depends on the input's size and on how fast the code inside a chunk runs: compiling moves it coarser (section 4.3).</li>
+</ul>
+<h3 id="hazel-next">6.3 What carries over to Hazel, and what is still open</h3>
+<ul>
+<li><b>A sequence type beside List</b>, on the level tree, with array leaves (^ticket(846), ^ticket(990)). Its operations (map, filter, fold, sort, as Fumola's <code>levelTree</code> has them) would be library code whose recursion makes one named thunk per tree node, so a Hazel program that uses them gets a DCG over its collection computations without writing one.</li>
+<li><b>Chunks are where Hazel's compiler already works.</b> A chunk is an array: the form hazel-jit's compiled code passes to a page with no copy (its segments, <a href="../074/">^report(74)</a>), and the form compiled code can read directly once values have a fixed layout (section 3.6). So the DCG would sit above the chunks and the compiled code inside them, as here.</li>
+<li><b>Open: names.</b> Fumola's level tree needs a name for each element, from which its level comes. In Hazel, names might come from where an element was made, or from the editor's own term ids.</li>
+<li><b>Open: Hazel's values.</b> Hazel's results are expressions, which may contain holes; a DCG for Hazel must decide what a cached result is when its inputs are incomplete. And Hazel's compiled code is JavaScript, not Wasm, so its costs must be measured again there.</li>
+</ul>
+
+<h2 id="related">7. Related work</h2>
 <ul>
 <li><b>Adapton:</b> Hammer, Phang, Hicks and Foster, “Adapton: Composable, Demand-Driven Incremental Computation”, PLDI 2014; with names, Hammer et al., “Incremental Computation with Names”, OOPSLA 2015.</li>
 <li><b>Chunked data in self-adjusting computation:</b> Chen, Acar and Tangwongsan, <a href="https://dl.acm.org/doi/pdf/10.1145/2692915.2628150">“Functional Programming for Dynamic and Large Data with Self-Adjusting Computation”</a>, ICFP 2014: probabilistic chunking by a hash of each item’s identity, and the same trade of block size against update time, measured for merge sort among others. Chen, Dunfield and Acar, “Type-Directed Automatic Incrementalization”, PLDI 2012: blocks chosen by type.</li>
@@ -546,9 +601,9 @@ body = f'''<body><main>
 <li><b>Re-sorting under edits in Fumola:</b> <a href="../085/">^report(85)</a>: level trees, sticky ancestors, chunks counted in evaluations.</li>
 </ul>
 
-<h2 id="future">7. Future work</h2>
+<h2 id="future">8. Future work</h2>
 <ol>
-<li><b>Sequences for Hazel.</b> Hazel represents every sequence as a linked list, which makes random access, splitting and appending cost the whole length; Matthew and Cyrus have discussed sequence representations and chunking for Hazel several times with that limit in mind. These reports are validating Fumola's level tree as a candidate, in several ways. Its shape comes from the elements' symbols, so it stays put under edits, and sticky ancestors keep even the top of it in place (<a href="../085/">^report(85)</a>). Its chunks, cut by the same symbols, make array leaves that one call sorts or scans; this report finds that with chunking the DCG's overhead is low and pays off within a few edits (section 4). And a chunk is an array, the form hazel-jit's compiled code already passes to a page without copying (its segments, <a href="../074/">^report(74)</a>), and the form a fixed layout lets compiled code read directly (section 3.6). Next for Hazel: a sequence type on the level tree beside List (^ticket(846), ^ticket(990)).</li>
+<li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, and collection operations that build their DCG themselves (section 6; ^ticket(846), ^ticket(990)).</li>
 <li><b>Fumola compiled to Wasm.</b> As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (<a href="../054/">^report(54)</a>), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime. The sort around the graph would then have a chance to run as fast as the sorting inside a chunk. A first compiler, run inside the interpreter, makes a repair {fx(RN["rep_lo"]) if RN else "…"} to {fx(RN["rep_hi"]) if RN else "…"} faster (section 4.2); at 10,000 elements the best repair still takes {fx(RN["best"][10000][1] / RS.rust_wasm(10000)) if RN else "…"} as long as Rust's whole sort, both as Wasm (repair ÷ Rust's sort). Where its time goes, measured (section 3.4): the largest share, a quarter to a half, in values crossing between Wasm and the runtime; about a tenth in the graph. Removing kinds of crossing one at a time has reached its limit (section 3.5).</li>
 <li><b>One representation, no conversion.</b> The next design compiles Fumola's runtime itself to Wasm and links compiled code to it, so both use the runtime's values in one memory and compiled code calls the runtime's functions as ordinary Wasm calls (^ticket(1005)). The first measurement, the runtime alone as Wasm against native on this bench, one GitHub job (run 48321321651): 1.46 to 1.63× slower (Wasm time ÷ native time), the same for repairs, the plain sort and the first run, with every count the same. The second measurement, the crossing itself (run 48330227804): the same runtime operations, called from a Wasm loop as today's host imports and as Wasm-to-Wasm calls into the runtime compiled to Wasm. The Wasm-to-Wasm calls were 11 to 13% slower for reading an element and a field, and for pushing, and faster only for a size: a host call costs just 2 to 4 ns, and the time is in the operations' own work (reference counts, the slot each result takes, the persistent vector), which runs slower as Wasm. So linking pays only once compiled code reads the runtime's values directly, from a fixed layout, without that work. The same aim, for Hazel: its interpreter holding finished values in the plain JavaScript forms hazel-jit's code uses.</li>
 <li><b>The largest size.</b> 100,000 elements, from K = 4 to a single chunk, is still running.</li>
@@ -556,7 +611,7 @@ body = f'''<body><main>
 <li><b>Where a repair’s time goes.</b> A per-evaluation profile: the chunk sort, the merges, the graph’s bookkeeping.</li>
 </ol>
 
-<h2 id="conclusion">8. Conclusion</h2>
+<h2 id="conclusion">9. Conclusion</h2>
 <p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}, Rust's sort also running as Wasm.</b> The best chunk level depends on the input's size (section 4.3). The remaining gap is mostly values crossing between the compiled code and the runtime (section 3.4), which the next design removes by giving both one representation (^ticket(1005)).</p>
 
 <h2 id="method-a">A. How this was made</h2>
