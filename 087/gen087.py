@@ -549,6 +549,15 @@ def _mono_line():
     else:
         out += f"At the chunk level that pays off soonest at each size, a repair after wasm-opt runs {fx(min(r.values()))} to {fx(max(r.values()))} today's speed (today's time ÷ the monolith's); "
     out += f"the plain sort is faster at every size ({fx(min(p.values()))} to {fx(max(p.values()))})."
+    # and at the level whose repair is fastest today (many edits): where the monolith gains most
+    fastk = {}
+    for (n, k), v in MONO.items():
+        if n not in fastk or v["native_mixed"]["r"] < MONO[(n, fastk[n])]["native_mixed"]["r"]: fastk[n] = k
+    fr = {n: MONO[(n, k)]["native_mixed"]["r"] / MONO[(n, k)]["mono_O3"]["r"] for n, k in fastk.items()}
+    big = sorted(n for n in fr if fr[n] >= 1)
+    if big:
+        out += (f" At the level whose repair is fastest today (what pays over many edits), the monolith's repair is faster from {big[0]:,} elements up, "
+                f"by {fx(min(fr[n] for n in big))} to {fx(max(fr[n] for n in big))}" + (f" (at {', '.join(f'{n:,}: K = {fastk[n]}' for n in big)})." if len(big) <= 4 else "."))
     return out
 def _mono_why():
     """the decomposition of section 3.7: today's repair split by the profile's shares (Table 1), the runtime's part scaled by
