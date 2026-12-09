@@ -413,14 +413,22 @@ def parse_mono():
         if m: info["bodies"] = int(m[1])
         m = re.match(r"n=(\d+) K=(\d+) rounds=\d+ counts_agree=(\w+) wrong=(\w+) (.*?) \|", line)
         if m:
-            v = {name: {"r": float(r), "p": float(pl), "b": float(b)} for name, r, pl, b in re.findall(r"(\w+) repair=([\d.]+) plain=([\d.]+) build=([\d.]+)", m[5])}
+            v = {name: {"r": float(st) if st else float(r), "w": float(r), "p": float(pl), "b": float(b)}
+                 for name, r, st, pl, b in re.findall(r"(\w+) repair=([\d.]+)(?: stream=([\d.]+))? plain=([\d.]+) build=([\d.]+)", m[5])}
             v["agree"] = m[3] == "True" and m[4] == "False"
             out[(int(m[1]), int(m[2]))] = v
     return out, info
 MONO, MONO_INFO = parse_mono()
+def mono_pick():
+    """a configuration a size: the chunk level whose repair is fastest with today's compiler"""
+    best = {}
+    for (n, k), v in MONO.items():
+        if "native_mixed" in v and (n not in best or v["native_mixed"]["r"] < MONO[(n, best[n])]["native_mixed"]["r"]): best[n] = k
+    return sorted((n, k) for n, k in best.items())
 def tab_mono():
     rows = []
-    for (n, k), v in sorted(MONO.items()):
+    for (n, k) in mono_pick():
+        v = MONO[(n, k)]
         t, m, o = v["native_mixed"], v["mono"], v["mono_O3"]
         rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(t["r"])}</td><td>{fms(m["r"])}</td><td>{fms(o["r"])}</td><td>{t["r"] / o["r"]:.2f}×</td>'
                     f'<td>{fms(t["p"])}</td><td>{fms(o["p"])}</td><td>{t["p"] / o["p"]:.2f}×</td><td>{fms(t["b"])}</td><td>{fms(o["b"])}</td></tr>')
@@ -433,16 +441,16 @@ def fig_mono(num):
     if not MONO: return ""
     from _panel import panel as _p
     parts = []
-    for i, ((n, k), v) in enumerate(sorted(MONO.items())):
-        t, o = v["native_mixed"], v["mono_O3"]
+    for i, (n, k) in enumerate(mono_pick()):
+        v = MONO[(n, k)]; t, o = v["native_mixed"], v["mono_O3"]
         span = 10; xs = list(range(0, span + 1))
         ser = [{"name": "plain sort, today", "color": "var(--s2)", "pts": [(e, (e + 1) * t["p"]) for e in xs], "label": "plain, today"},
                {"name": "plain sort, monolith + wasm-opt", "color": "var(--s2)", "dash": True, "pts": [(e, (e + 1) * o["p"]) for e in xs], "label": None},
                {"name": f"with DCG, K = {k}, today", "color": "var(--s3)", "pts": [(e, t["b"] + e * t["r"]) for e in xs], "label": "DCG, today"},
                {"name": f"with DCG, K = {k}, monolith + wasm-opt", "color": "var(--s3)", "dash": True, "pts": [(e, o["b"] + e * o["r"]) for e in xs], "label": None}]
-        parts.append(_p(70 + (i % 2) * 430, 40 + (i // 2) * 300, 300, 220, f"{n:,} elements, K = {k}", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
-    rows = (len(MONO) + 1) // 2
-    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 880 {40 + rows * 300}" width="100%" role="img" aria-label="Cumulative time against edits, today against the monolith">{"".join(parts)}</svg>'
+        parts.append(_p(70 + (i % 3) * 310, 40 + (i // 3) * 300, 200, 220, f"{n:,} elements, K = {k}", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
+    rows = (len(mono_pick()) + 2) // 3
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 990 {40 + rows * 300}" width="100%" role="img" aria-label="Cumulative time against edits, today against the monolith">{"".join(parts)}</svg>'
             f'<figcaption>Figure {num}. The crossover plots of section 4.6, today (solid) against the monolithic Wasm after wasm-opt (dashed), for the plain sort (orange) and with DCG (green); total ms against edits. One GitHub job (run {MONO_INFO.get("run", "")}).</figcaption></figure>')
 def fig_hazel():
     o = []
@@ -550,12 +558,11 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <li><b>Why the plain sort gains instead.</b> It has no DCG, and little runtime work per call: it reads small numbers, which cross as plain words, and pushes them. Its time is mostly compiled code and transitions, so removing the transitions, and letting <code>wasm-opt</code> inline the small operations, makes it faster.</li>
 </ul>
 <p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change, and linking alone makes a repair's a larger, so it moves the turn further away. Linking is the foundation, not the gain: with everything in one module, compiled code can reach the runtime's values directly.</p>
-<p><b>The ladder, and where we are.</b></p>
+<p><b>The ladder, and where we are.</b> Today, compiled bodies are separate Wasm modules, and each operation on a value is a host call into the native runtime (measured in section 4). Then:</p>
 <ol>
-<li><b>Today:</b> compiled bodies are separate Wasm modules; each operation on a value is a host call into the native runtime. Measured (section 4).</li>
 <li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower.</li>
 <li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: back a third of the way.</li>
-<li><b>Direct handles, then fixed layouts:</b> a tuple or an array crosses as a pointer to the runtime's own value, not a new slot, so reading an element or a field skips the slot and the reference counts; then the hot values laid out so that the read is a plain load. The probe put that at 2 ns for an element and its field, against 32 through today's calls (section 3.6). Being built next; it is the rung that should lower a repair's a, and with it turn “never”.</li>
+<li><b>Direct handles, then fixed layouts:</b> a tuple or an array crosses as a pointer to the runtime's own value, not a new slot, so reading an element or a field skips the slot and the reference counts; then the hot values laid out so that the read is a plain load (a change to how the runtime represents arrays, today persistent vectors). The probe put that at 2 ns for an element and its field, against 32 through today's calls (section 3.6). Being built next; it is the rung that should lower a repair's a, and with it turn “never”.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>

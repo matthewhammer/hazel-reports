@@ -11,7 +11,7 @@ sys.path.insert(0, HERE)
 from _style import EXTRA  # noqa: E402
 
 FUMOLA = os.path.expanduser("~/fumola")
-COMMIT = os.environ.get("CODE_COMMIT", "384e08736dc6246be18a484d0ed3ee8cf90ca5ec")
+COMMIT = os.environ.get("CODE_COMMIT", "775413e995640a20e984fdc773b7f1a06b4aa9ce")
 GH = "https://github.com/Adapton/fumola/blob/" + COMMIT + "/"
 E = lambda s: html.escape(str(s), quote=True)
 
@@ -82,6 +82,8 @@ cm0, cm1 = block(lt, r"func chunkMerge<X>\(")
 lf0, lf1 = block(lt, r"func leafSorted<X>\(")
 ts0, ts1 = block(lt, r"public func chunkTreeSort_<X>\(")
 cv0, cv1 = block(lt, r"public func chunkStreamVals<X>\(")
+ot0, _ = block(lt, r"public func chunkStreamTree<X>\(")
+_, ot1 = block(lt, r"func chunkTreeRec<X>\(")
 ms0, ms1 = block(vp, r"fn merge_sort\(items")
 
 # chunkMerge's parts, found by their lines, so the marks follow the code if it moves
@@ -106,7 +108,7 @@ L.append(listing(VP, vp, ms0, ms1, "rust", [
 L.append(listing(SW, sw, tb0, tb1, "fumola", [
     (tb0, tb0, "timed", "The first run with DCG starts: chunking, the tree and the sorted output, from nothing."),
     (tb0 + 1, tb1 - 1, "new", "Each stage a <b>named thunk</b> (<code>`Sorted := thunk {…}</code>) inside its own <b>space</b>: the DCG records what each reads, so a later edit re-runs only the stages it touched."),
-    (tb1, tb1, "timed", "The output forced to the end, then the clock: this is “the first run”, the plain sort's counterpart plus building the DCG."),
+    (tb1, tb1, "timed", "The output tree's root forced, then the clock: this is “the first run”, the plain sort's counterpart plus building the DCG."),
 ], "The sort with DCG, end to end (timed as “the first run”)"))
 L.append(listing(LT, lt, r0, r1, "fumola", [
     (r0, r1, "changed", "<b>Splits by the tree, not by size.</b> The level tree's shape comes from each element's symbol, so it stays the same away from an edit (the plain sort's halves would all shift). Each half is a thunk named by the symbol at the split, which is how a repair finds the work it can reuse."),
@@ -132,14 +134,17 @@ L.append(listing(LT, lt, cb0, ca1, "fumola", [
     (cb0, cb1, "new", "The cut's rule: a symbol's level against K."),
     (ca0, ca1, "new", "One step along a stream of chunks."),
 ], "Two helpers"))
+L.append(listing(LT, lt, ot0, ot1, "fumola", [
+    (ot0, ot1, "new", "<b>The output as a level tree</b> over the sorted chunk stream, built as the input's tree is: each chunk a leaf, each node a named thunk. A first run ends when its root is forced; a repair ends when it is forced again, and only the nodes over changed chunks run, so demanding the output is incremental too."),
+], "The output, demanded incrementally"))
 L.append(listing(LT, lt, cv0, cv1 + 3, "fumola", [
-    (cv0, cv1 + 3, "", "The sorted stream read out into one array, every chunk forced: the end of a first run, and of a repair's read-out."),
-], "Reading the output"))
+    (cv0, cv1 + 3, "", "The sorted stream read out into one array, every chunk forced: what a sort from scratch gives, timed apart from the repair."),
+], "Reading the whole output"))
 L.append(listing(SW, sw, o0, o1, "fumola", [
     (o0, o0 + 3, "", "Each removal runs inside <code>A.scratch</code>, which puts the DCG back afterwards, so every removal starts from the same first run."),
     (rm - 1, rm, "timed", "The edit: one element removed from its chunk (<code>chunkRemove</code> edits one cell of the input list)."),
-    (rm + 1, tr, "timed", "<b>The repair</b>: the sorted stream forced again; only thunks downstream of the edited cell re-run."),
-    (tr + 1, t1, "timed", "Then reading the output out, every element; “a repair” in the report is from the edit to here."),
+    (rm + 1, tr, "timed", "<b>The repair</b>: the output tree's root forced again; only thunks on the edit's path re-run. “A repair” in the report is from the edit to here."),
+    (tr + 1, t1, "timed", "Then reading the whole output into one array, every element: timed apart, for the comparison with a sort from scratch."),
     (t1 + 1, o1, "", "What is printed: the time, the DCG's counts, and a check against the input sorted again without the element."),
 ], "One removal and its repair (timed as “a repair”)"))
 
