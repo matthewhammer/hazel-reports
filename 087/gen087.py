@@ -419,12 +419,21 @@ def parse_mono():
             out[(int(m[1]), int(m[2]))] = v
     return out, info
 MONO, MONO_INFO = parse_mono()
+def _cross(v):
+    """edits until first run + repairs costs no more than a plain sort each time (section 4.6's crossover), or None"""
+    f, r, p = v["b"], v["r"], v["p"]
+    if f <= p: return 0
+    if r >= p: return None
+    return math.ceil((f - p) / (p - r))
 def mono_pick():
-    """a configuration a size: the chunk level whose repair is fastest with today's compiler"""
+    """a configuration a size: the chunk level that pays off soonest with today's compiler (as section 4.6 picks)"""
     best = {}
     for (n, k), v in MONO.items():
-        if "native_mixed" in v and (n not in best or v["native_mixed"]["r"] < MONO[(n, best[n])]["native_mixed"]["r"]): best[n] = k
-    return sorted((n, k) for n, k in best.items())
+        t = v.get("native_mixed")
+        if not t or _cross(t) is None: continue
+        key = (_cross(t), t["r"])
+        if n not in best or key < best[n][0]: best[n] = (key, k)
+    return sorted((n, k) for n, (_, k) in best.items())
 def tab_mono():
     rows = []
     for (n, k) in mono_pick():
@@ -443,7 +452,7 @@ def fig_mono(num):
     parts = []
     for i, (n, k) in enumerate(mono_pick()):
         v = MONO[(n, k)]; t, o = v["native_mixed"], v["mono_O3"]
-        span = 10; xs = list(range(0, span + 1))
+        span = max(10, 2 * max(_cross(t) or 0, _cross(o) or 0)); xs = list(range(0, span + 1, max(1, span // 10)))
         ser = [{"name": "plain sort, today", "color": "var(--s2)", "pts": [(e, (e + 1) * t["p"]) for e in xs], "label": "plain, today"},
                {"name": "plain sort, monolith + wasm-opt", "color": "var(--s2)", "dash": True, "pts": [(e, (e + 1) * o["p"]) for e in xs], "label": None},
                {"name": f"with DCG, K = {k}, today", "color": "var(--s3)", "pts": [(e, t["b"] + e * t["r"]) for e in xs], "label": "DCG, today"},
@@ -526,7 +535,7 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 </ol>
 """
 def _mono_line():
-    """the monolith against today, a size at a time, at the chunk level whose repair is fastest today"""
+    """the monolith against today, a size at a time, at the chunk level that pays off soonest today"""
     if not MONO: return ""
     picks = mono_pick()
     r = {n: MONO[(n, k)]["native_mixed"]["r"] / MONO[(n, k)]["mono_O3"]["r"] for n, k in picks}
@@ -535,10 +544,10 @@ def _mono_line():
     turn = min(fast) if fast and (not slow or min(fast) > max(slow)) else None
     out = "Built and timed at every size: every body the runtime looked for was in the monolith, and every count agrees. "
     if turn:
-        out += (f"At each size's best chunk level, a repair after wasm-opt is slower than today below {turn:,} elements ({fx(min(r[n] for n in slow))} to {fx(max(r[n] for n in slow))}, today's time ÷ the monolith's) "
+        out += (f"At the chunk level that pays off soonest at each size, a repair after wasm-opt is slower than today below {turn:,} elements ({fx(min(r[n] for n in slow))} to {fx(max(r[n] for n in slow))}, today's time ÷ the monolith's) "
                 f"and faster from {turn:,} up ({fx(min(r[n] for n in fast))} to {fx(max(r[n] for n in fast))}); ")
     else:
-        out += f"At each size's best chunk level, a repair after wasm-opt runs {fx(min(r.values()))} to {fx(max(r.values()))} today's speed (today's time ÷ the monolith's); "
+        out += f"At the chunk level that pays off soonest at each size, a repair after wasm-opt runs {fx(min(r.values()))} to {fx(max(r.values()))} today's speed (today's time ÷ the monolith's); "
     out += f"the plain sort is faster at every size ({fx(min(p.values()))} to {fx(max(p.values()))})."
     return out
 def _mono_why():
