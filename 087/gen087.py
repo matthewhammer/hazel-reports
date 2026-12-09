@@ -391,14 +391,14 @@ if RN:
     wins = [RS.at_size(n, "plain") / RN["best"][n][1] for n in RS.SIZES]
     WINRANGE = fx(min(wins)) + " to " + fx(max(wins))
     slower = [n for n in RS.SIZES if RS.rust_wasm(n) < RN["best"][n][1]]
-    RUSTABS = ("Rust sorting everything is still faster than one repair" if len(slower) == len(RS.SIZES)
-               else "One repair now beats Rust's sort of everything at " + ", ".join(f"{n:,}" for n in RS.SIZES if n not in slower) + " elements." if len(slower) < len(RS.SIZES) else "")
+    RUSTABS = ("Rust sorting everything, also as Wasm, is still faster than one repair" if len(slower) == len(RS.SIZES)
+               else f"From {min(n for n in RS.SIZES if n not in slower):,} elements up, one repair costs no more than Rust sorting everything, both as Wasm" if len(slower) < len(RS.SIZES) else "")
     cs = [v for v in RN["cross"].values() if v is not None]
     MAXCROSS = max(cs) if cs else "no"
     CROSSLINE = ", ".join((f"{RN['cross'][n]} edit{'' if RN['cross'][n] == 1 else 's'} at {n:,} elements") if RN["cross"][n] is not None else f"never at {n:,} elements" for n in RS.SIZES) + "; against Rust's sort, " + ("never yet" if all(v is None for v in RN["cross_rust"].values()) else "sometimes")
 else:
     REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = OVERLINE = "…"
-RUSTFIND = (("one repair beats Rust sorting everything from " + f"{RN['rust_first_win']:,}" + " elements up") if RN and RN.get("rust_first_win") else
+RUSTFIND = (("one repair at the fastest chunk level costs no more than Rust sorting everything from " + f"{RN['rust_first_win']:,}" + " elements up (Rust from scratch ÷ repair " + ", ".join(f"{fx(RN['rust_over_repair'][n])} at {n:,}" for n in RS.SIZES if n >= RN['rust_first_win']) + "): there, “never” turns") if RN and RN.get("rust_first_win") else
             ("not yet: " + (RUSTABS if RUSTABS.startswith("Rust") else RUSTABS[0].lower() + RUSTABS[1:])) if RN else "…")
 FIG_COMP = fig_comp()
 # (section 3.7) the monolithic Wasm, from its own job (data/mono.txt, mono.yml): today's compiler, the runtime as Wasm
@@ -625,7 +625,7 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
 <h1>{TITLE}</h1>
 <p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again, notably for its computations over collections (section 6). To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
-<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (3.7); and linking the runtime and the compiled code into one Wasm module makes large repairs faster still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
+<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (4.6); and linking the runtime and the compiled code into one Wasm module makes large repairs faster still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
 <li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6).</li>
@@ -718,7 +718,7 @@ body = f'''<body><main>
 <ol>
 <li><b>Divide by names, not by length.</b> A level tree's shape comes from its elements' own names, so an edit moves only the nodes on its path; a division by length moves every split after the edit, and the work a repair does then grows with the input (section 6.1, <a href="../085/">^report(85)</a>). Sticky ancestors keep even the top in place under removals.</li>
 <li><b>Leaves are chunks, not elements.</b> One element a chunk loses to recomputing from scratch: every element is a DCG node, and the bookkeeping costs more than the work it saves (sections 4.3, 5). With a node per chunk, the first run costs {OVERLINE}, and the DCG pays for itself within {MAXCROSS} edits (sections 4.5, 4.6).</li>
-<li><b>The chunk size is a choice, with two good answers.</b> If few edits are expected, coarse chunks pay off soonest: a cheap first run. If many, middle-sized chunks repair fastest: a dearer first run, earned back over the edits (section 4.6; at 10,000 elements, K = {RN["soon"][10000] if RN else "…"} against K = {RN["best"][10000][0] if RN else "…"}). The best size also grows with the input and with the speed of the code inside a chunk (section 4.3). So the type should carry its chunk size as a parameter with a default chosen from its length, not fix it.</li>
+<li><b>The chunk size is a choice, with two good answers.</b> If few edits are expected, coarse chunks pay off soonest: a cheap first run. If many, middle-sized chunks repair fastest: a dearer first run, earned back over the edits (section 4.6; at {max(RS.SIZES):,} elements, K = {RN["soon"][max(RS.SIZES)] if RN else "…"} against K = {RN["best"][max(RS.SIZES)][0] if RN else "…"}). The best size also grows with the input and with the speed of the code inside a chunk (section 4.3). So the type should carry its chunk size as a parameter with a default chosen from its length, not fix it.</li>
 <li><b>Outputs are sequences too, demanded incrementally.</b> A sort, map or filter over a sequence should give a sequence of the same kind, a level tree over its result, so that a consumer demands only what it reads. Ending a computation by walking its whole output makes every repair at least as long as the output, whatever the DCG saves above it (section 4.1).</li>
 <li><b>Operations build their own DCG.</b> Map, filter, fold, sort and merge as library code whose recursion makes one named thunk per tree node, as Fumola's <code>levelTree</code> does: a Hazel program that uses them gets incremental computation over its collections without naming anything itself.</li>
 <li><b>Chunks in the compiled code's own form.</b> A chunk is an array, the form hazel-jit's compiled code already passes to a page without copying (its segments, <a href="../074/">^report(74)</a>). Compiled code should read a chunk directly: reading through calls into a runtime, with a reference count and a slot per element, was 15× slower than direct loads in this report's probe (section 3.6). And an accumulator that only one function holds should grow in place (section 3.3).</li>
@@ -744,13 +744,18 @@ body = f'''<body><main>
 </ol>
 
 <h2 id="conclusion">9. Conclusion</h2>
-<p><b>In Fumola, compiled to Wasm, with chunks and an output that is demanded incrementally, a DCG pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level).</b> {RUSTABS}, Rust's sort also running as Wasm. The best chunk level depends on the input's size and on how many edits are expected (sections 4.3, 4.6). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); linking the runtime and the compiled code into one Wasm module already makes large repairs faster (section 3.7), and reading a fixed layout directly was 15× faster in a probe (section 3.6). For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, chunks at the leaves, and outputs that are demanded incrementally too, which a level tree gives (section 6).</p>
+<p><b>In Fumola, compiled to Wasm, with chunks and an output that is demanded incrementally, a DCG pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}: a repair pays for the edit's path, a sort for the whole input.</b> The best chunk level depends on the input's size and on how many edits are expected (sections 4.3, 4.6). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); linking the runtime and the compiled code into one Wasm module already makes large repairs faster (section 3.7), and reading a fixed layout directly was 15× faster in a probe (section 3.6). For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, chunks at the leaves, and outputs that are demanded incrementally too, which a level tree gives (section 6).</p>
 
 <h2 id="method-a">A. How this was made</h2>
-<p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about 75 minutes on a GitHub runner):</p>
+<p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about three hours on a GitHub runner):</p>
 <pre class="code" data-lang="sh">git clone https://github.com/Adapton/fumola &amp;&amp; cd fumola &amp;&amp; git checkout {RS.META.get("sha", "exp/1004-wasm") or "exp/1004-wasm"}
 cargo build --release -p fumola_jit --features run --bin fumola-mixed
-ROUNDS=3 COUNT=30 python3 tools/report87-data.py target/release/fumola-mixed 500:0-10 1000:0-12 10000:2-16 &gt; report87-data.jsonl</pre>
+cargo build --release -p rust_sort_probe &amp;&amp; cargo build --release -p rust_sort_probe --target wasm32-wasip1
+RUSTFLAGS="-C link-arg=-zstack-size=536870912" cargo build --release -p fumola --no-default-features --bin fumola-eval --target wasm32-wasip1
+cp target/wasm32-wasip1/release/rust-sort-probe.wasm target/release/
+RUST_WASM=target/wasm32-wasip1/release/fumola-eval.wasm RUST_PROBE=target/release/rust-sort-probe ROUNDS=3 COUNT=30 \
+  python3 tools/report87-data.py target/release/fumola-mixed 500:0-10 1000:0-12 10000:2-16 20000:4-18@compiled 30000:4-18@compiled \
+  40000:4-18@compiled 50000:4-18@compiled 100000:6,8,10,12,14,16,18@compiled 200000:8,10,12,14,16,18@compiled &gt; report87-data.jsonl</pre>
 <p>One JSON line a run, raw times in microseconds; <code>087/results.py</code> in the reports repository turns them into section 4. The code measured is on <a href="code.html">its own page</a>.</p>
 
 <div class="wrap" data-cap="{E(LBL['builds'])}"><table class="nums"><thead><tr><th class="l">what</th><th class="l">where</th></tr></thead><tbody>
