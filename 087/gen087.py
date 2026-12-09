@@ -525,11 +525,11 @@ body = f'''<body><main>
 <h2 id="overview">2. Overview</h2>
 <p><b>Take one removal, element h of sixteen, and follow it at three chunk levels.</b></p>
 <figure>{FIG1}
-<figcaption>Figure 1. The continuum, with made-up levels. Finest: every element is its own chunk and node, so a removal repairs a path of small steps, each interpreted. Middle: the removal re-sorts its chunk in one native call, then the merges above it. Coarsest: one chunk, and the repair is a native sort of the whole input, plus Fumola passing every element along.</figcaption></figure>
+<figcaption>Figure 1. The continuum, with made-up levels. Finest: every element is its own chunk and node, so a removal repairs a path of small steps, each interpreted. Middle: the removal re-sorts its chunk in one native call, then the merges above it. Coarsest: one chunk, and the repair is Rust's sort of the whole input, plus Fumola passing every element along.</figcaption></figure>
 <ul>
 <li><b>The finest graph</b> has the most reuse and the most overhead: a node per element, each repaired step interpreted.</li>
 <li><b>Middle-sized chunks</b> do the bulk of the sorting natively and keep a small graph above it; a removal re-sorts one chunk and repairs the merges on its path.</li>
-<li><b>One chunk</b> is a native sort again, but Fumola still moves every element into and out of it, so its cost grows with the whole input.</li>
+<li><b>One chunk</b> is Rust's sort of everything again, but Fumola still moves every element into and out of it, so its cost grows with the whole input. Compiling makes that pass cheaper per element, and linking the runtime and compiled code, with direct reads, should make it cheaper still (section 3.6); it does not make it shorter, so one chunk approaches Rust's sort plus a fast scan, not a repair that touches a path.</li>
 </ul>
 
 {COMP_HEAD}
