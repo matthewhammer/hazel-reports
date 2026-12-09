@@ -700,15 +700,23 @@ open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.
 
 # ---- thumbnail: repair time against K, a U
 STY = ("<style>.bg { fill: #ffffff; } .t { font: 700 15px system-ui, sans-serif; fill: #1f2328; } .m { font: 9px system-ui, sans-serif; fill: #5b6470; } .u { fill: none; stroke: #2563eb; } .p { stroke: #eb6834; }"
-       " @media (prefers-color-scheme: dark) { .bg { fill: #16181d; } .t { fill: #e8e6e3; } .m { fill: #a2a9b3; } .u { stroke: #60a5fa; } .p { stroke: #f08a5d; } }</style>")
-xs = Ks(BIG); pts = [(k, med(rep_ms(BIG, k))) for k in xs]
-if pts:
-    lo, hi = math.log10(min(v for _, v in pts)), math.log10(max(max(v for _, v in pts), plain(BIG)))
-    X = lambda k: 20 + (k - xs[0]) / max(1, xs[-1] - xs[0]) * 280; Y = lambda v: 180 - (math.log10(v) - lo) / max(1e-9, hi - lo) * 110
-    line = " ".join(f"{X(k):.0f},{Y(v):.0f}" for k, v in pts)
+       " .r { stroke: #b07d00; fill: none; } @media (prefers-color-scheme: dark) { .bg { fill: #16181d; } .t { fill: #e8e6e3; } .m { fill: #a2a9b3; } .u { stroke: #60a5fa; } .p { stroke: #f08a5d; } .r { stroke: #e0b341; } }</style>")
+# (Matthew, 2026-12-09: the crossover plots are the more interesting picture for the thumbnail) total time against
+# edits at the largest size measured interpreted and compiled: sorting again each edit, against the first run with DCG
+# plus a repair each edit (the level that pays off soonest), and Rust's sort as Wasm, dashed
+if RN:
+    n = max(RS.SIZES); k = RN["soon"][n]
+    first, rep, plain_, rust_ = RS.val(n, k, "first"), RS.val(n, k, "repair"), RS.at_size(n, "plain"), RS.rust_wasm(n)
+    E = 10
+    tot = lambda e, a, b: a + e * b
+    top = max(tot(E, plain_, plain_), tot(E, first, rep))
+    X = lambda e: 20 + e / E * 280; Y = lambda v: 182 - v / top * 122
+    line = lambda f: " ".join(f"{X(e):.0f},{Y(f(e)):.0f}" for e in range(E + 1))
     thumb = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">{STY}<rect class="bg" width="320" height="200"/>'
-             f'<text class="t" x="16" y="28">Chunks, in milliseconds</text><text class="m" x="16" y="44">a repair against sorting again, fine to coarse</text>'
-             f'<path class="p" d="M20 {Y(plain(BIG)):.0f} H300" stroke-width="1.5" stroke-dasharray="5 4"/><polyline class="u" points="{line}" stroke-width="2.5"/></svg>\n')
+             f'<text class="t" x="16" y="28">With DCG, in milliseconds</text><text class="m" x="16" y="44">total time over 10 edits, {n:,} elements: sorting again against the DCG</text>'
+             f'<polyline class="p" points="{line(lambda e: (e + 1) * plain_)}" fill="none" stroke-width="2.5"/>'
+             f'<polyline class="u" points="{line(lambda e: first + e * rep)}" stroke-width="2.5"/>'
+             f'<polyline class="r" points="{line(lambda e: (e + 1) * rust_)}" fill="none" stroke-width="1.5" stroke-dasharray="5 4"/></svg>\n')
     open(os.path.join(HERE, "img", "thumb.svg"), "w").write(thumb)
 os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
 json.dump({"title": TITLE, "blurb": DESC,
