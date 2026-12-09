@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """^report(87)'s code page (087/code.html): the Fumola and Rust that report 87 times, at the commit its data was taken
-from, with notes in the margin specific to this report: what each piece is timed as, and how the sort with the graph
+from, with notes in the margin specific to this report: what each piece is timed as, and how the sort with DCG
 differs from the plain sort (Matthew, 2026-12-09: "link to the fumola code that we are measuring ... on a sub-page for
 posterity ... highlighting diffs between versions ... with indications that are specific to this report, perhaps in the
 margins"). Every listing is cut from the repository by `git show <commit>:<path>`, so it is what ran.
@@ -47,6 +47,7 @@ MARKS = {"same": ("as in the plain sort", "same"), "new": ("only with DCG", "new
 def listing(path, lines, a, b, lang, segs, title):
     """lines a..b (1-based) of `path`, cut into segments [(first, last, mark, note)] (1-based, inside a..b, in order); the
     lines between segments are shown unmarked, without a note"""
+    assert a <= b and all(x <= y for (x, y, _, _) in segs) and all(segs[i][1] < segs[i + 1][0] for i in range(len(segs) - 1)), (path, a, b, [(x, y) for (x, y, _, _) in segs])
     rows, at = [], a
     def row(x, y, mark, note):
         code = "\n".join(dedent_all[x - a: y - a + 1])
@@ -91,22 +92,22 @@ cm_cut = at(r"if \(acc\.size\(\) > 0 and chunkBoundary", cm0); cm_else = at(r"\}
 cm_else_end = at(r"chunkMerge\(xc, i, yc2, j2", cm_else) + 1
 
 L = []
-L.append(listing(SW, sw, p0, m1, "fumola", [
+L.append(listing(SW, sw, min(m0, p0), max(m1, p1), "fumola", sorted([
     (p0, p1, "", "<b>Splits by size</b>, the input array cut in half each time. Nothing is named or remembered: an edit means sorting again from scratch."),
     (m0, m1, "", "<b>The merge.</b> Compare the two heads, push the smaller onto the output, recur; when one side runs out, the rest of the other is appended in one step (<code>arrayConcat</code>, <code>arraySlice</code>). Compiled to Wasm, the recursion becomes a loop and the push happens in place."),
-], "The plain sort (timed as “the plain Fumola sort”)"))
+]), "The plain sort (timed as “the plain Fumola sort”)"))
 L.append(listing(SW, sw, tp0, tn1, "fumola", [
     (tp0, tp0 + 2, "timed", "The plain sort, timed alone, over the input's values."),
     (tp0 + 3, tn1, "timed", "Rust's sort, timed alone, over the same values: one call to a primitive (below). It is the floor: no Fumola code runs."),
 ], "Timing the two from-scratch sorts"))
 L.append(listing(VP, vp, ms0, ms1, "rust", [
-    (ms0, ms1, "", "<b>The primitive <code>arraySort</code></b>, Fumola's runtime in Rust: a stable merge sort (not <code>slice::sort_by</code>, which may panic when a comparison is not a total order). The graph version calls this same code on each chunk."),
+    (ms0, ms1, "", "<b>The primitive <code>arraySort</code></b>, Fumola's runtime in Rust: a stable merge sort (not <code>slice::sort_by</code>, which may panic when a comparison is not a total order). The version with DCG calls this same code on each chunk."),
 ], "Rust's sort (timed as “Rust's sort”)"))
 L.append(listing(SW, sw, tb0, tb1, "fumola", [
-    (tb0, tb0, "timed", "The first run with the graph starts: chunking, the tree and the sorted output, from nothing."),
-    (tb0 + 1, tb1 - 1, "new", "Each stage a <b>named thunk</b> (<code>`Sorted := thunk {…}</code>) inside its own <b>space</b>: the graph records what each reads, so a later edit re-runs only the stages it touched."),
-    (tb1, tb1, "timed", "The output forced to the end, then the clock: this is “the first run”, the plain sort's counterpart plus building the graph."),
-], "The sort with the graph, end to end (timed as “the first run”)"))
+    (tb0, tb0, "timed", "The first run with DCG starts: chunking, the tree and the sorted output, from nothing."),
+    (tb0 + 1, tb1 - 1, "new", "Each stage a <b>named thunk</b> (<code>`Sorted := thunk {…}</code>) inside its own <b>space</b>: the DCG records what each reads, so a later edit re-runs only the stages it touched."),
+    (tb1, tb1, "timed", "The output forced to the end, then the clock: this is “the first run”, the plain sort's counterpart plus building the DCG."),
+], "The sort with DCG, end to end (timed as “the first run”)"))
 L.append(listing(LT, lt, r0, r1, "fumola", [
     (r0, r1, "changed", "<b>Splits by the tree, not by size.</b> The level tree's shape comes from each element's symbol, so it stays the same away from an edit (the plain sort's halves would all shift). Each half is a thunk named by the symbol at the split, which is how a repair finds the work it can reuse."),
 ], "The recursion over the level tree"))
@@ -114,10 +115,12 @@ L.append(listing(LT, lt, ts0, ts1, "fumola", [
     (ts0, ts0 + 3, "new", "Leaves are <b>chunks</b>: runs of elements cut wherever a symbol's level reaches K. Larger K, fewer and larger chunks."),
     (ts0 + 4, ts1, "changed", "The same recursion as the plain sort's, through <code>reduce_</code>, with each merge in a space of its own."),
 ], "The sort over chunks"))
-L.append(listing(LT, lt, lf0, sc1, "fumola", [
-    (lf0, lf1, "new", "A leaf's sort, a thunk named by its chunk: an unchanged chunk is not sorted again."),
+L.append(listing(LT, lt, sc0, sc1, "fumola", [
     (sc0, sc1, "changed", "<b>A chunk sorted in one step by Rust's sort</b>, the primitive above. This is the report's trade-off: the more of the work happens inside chunks, the more of it runs as Rust, and the more an edit has to redo."),
 ], "A leaf: one chunk, sorted by Rust"))
+L.append(listing(LT, lt, lf0, lf1, "fumola", [
+    (lf0, lf1, "new", "A leaf's sort, a thunk named by its chunk: an unchanged chunk is not sorted again."),
+], "A leaf's sort, remembered by the DCG"))
 L.append(listing(LT, lt, cm0, cm1, "fumola", [
     (cm0, cm0 + 1, "changed", "Takes two <b>chunk streams</b> and a position in each, not two arrays; the output is built as (element, symbol) pairs, the symbol kept for naming."),
     (cm_sw, cm_take - 1, "changed", "When both streams end, the last chunk goes out. The plain sort appends the rest in one step; this one keeps merging an element at a time, so that a cut can fall anywhere."),
@@ -133,11 +136,11 @@ L.append(listing(LT, lt, cv0, cv1 + 3, "fumola", [
     (cv0, cv1 + 3, "", "The sorted stream read out into one array, every chunk forced: the end of a first run, and of a repair's read-out."),
 ], "Reading the output"))
 L.append(listing(SW, sw, o0, o1, "fumola", [
-    (o0, o0 + 3, "", "Each removal runs inside <code>A.scratch</code>, which puts the graph back afterwards, so every removal starts from the same first run."),
+    (o0, o0 + 3, "", "Each removal runs inside <code>A.scratch</code>, which puts the DCG back afterwards, so every removal starts from the same first run."),
     (rm - 1, rm, "timed", "The edit: one element removed from its chunk (<code>chunkRemove</code> edits one cell of the input list)."),
     (rm + 1, tr, "timed", "<b>The repair</b>: the sorted stream forced again; only thunks downstream of the edited cell re-run."),
     (tr + 1, t1, "timed", "Then reading the output out, every element; “a repair” in the report is from the edit to here."),
-    (t1 + 1, o1, "", "What is printed: the time, the graph's counts, and a check against the input sorted again without the element."),
+    (t1 + 1, o1, "", "What is printed: the time, the DCG's counts, and a check against the input sorted again without the element."),
 ], "One removal and its repair (timed as “a repair”)"))
 
 TITLE = "Report 87: the code measured"
@@ -161,14 +164,14 @@ body = f"""<body><main>
 <p><a href="./">← Report 87</a></p>
 <h1>{TITLE}</h1>
 <p class="sub">The Fumola and Rust code report 87 times, cut from the repository at the commit its data comes from, <a href="https://github.com/Adapton/fumola/tree/{COMMIT}"><code>{COMMIT[:10]}</code></a> (branch exp/1004-wasm), with notes in the margin for this report.</p>
-<p>Three sorts are timed on the same input. <b>Rust's sort</b> is the floor: no Fumola runs. <b>The plain Fumola sort</b> is a merge sort with no graph: an edit means sorting again from scratch. <b>The sort with the graph</b> is the same merge sort written for Adapton: its first run builds a graph of named thunks, and after an edit a <b>repair</b> re-runs only what the edit reaches. The bench program is generated by <a href="{GH}{SW}"><code>tools/chunk-time-sweep.py</code></a>; the sort with the graph is in <a href="{GH}{LT}"><code>fumola/collections/levelTree.fumola</code></a>. Each line number links to GitHub at that commit.</p>
+<p>Three sorts are timed on the same input. <b>Rust's sort</b> is the floor: no Fumola runs. <b>The plain Fumola sort</b> is a merge sort with no graph: an edit means sorting again from scratch. <b>The sort with DCG</b> is the same merge sort written for Adapton: its first run builds a DCG (demanded computation graph) of named thunks, and after an edit a <b>repair</b> re-runs only what the edit reaches. The bench program is generated by <a href="{GH}{SW}"><code>tools/chunk-time-sweep.py</code></a>; the sort with DCG is in <a href="{GH}{LT}"><code>fumola/collections/levelTree.fumola</code></a>. Each line number links to GitHub at that commit.</p>
 <p class="legend">In the margin: <span><span class="chip same">as in the plain sort</span></span><span><span class="chip changed">same job, another form</span></span><span><span class="chip new">only with DCG</span></span><span><span class="chip timed">the clock</span></span></p>
 {"".join(L)}
 <p class="note">Made by <code>087/gen087_code.py</code>, which cuts each listing with <code>git show</code> at the commit above.</p>
 </main></body></html>
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"The code report 87 times: Rust's sort, the plain Fumola sort, and the sort with the graph, with margin notes on how they differ.\">\n"
+        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"The code report 87 times: Rust's sort, the plain Fumola sort, and the sort with DCG, with margin notes on how they differ.\">\n"
         "<style>" + CSS + EXTRA + PAGE_CSS + "</style>\n</head>\n")
 open(os.path.join(HERE, "code.html"), "w", encoding="utf-8").write(head + body)
 print("087/code.html:", len(L), "listings at", COMMIT[:10])
