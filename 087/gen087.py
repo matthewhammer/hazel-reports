@@ -524,6 +524,16 @@ def _mono_line():
     big = [(k, v) for (n, k), v in MONO.items() if n == max(n for (n, _) in MONO)]
     return (f"Built and timed: every body the runtime looked for was in the monolith, and every count agrees. A repair is {min(rm):.2f} to {max(rm):.2f}× today's speed as linked, and {min(rr):.2f} to {max(rr):.2f}× after wasm-opt (today's time ÷ the monolith's: under 1×, slower); "
             f"the plain sort {min(pp):.2f} to {max(pp):.2f}×. As the probes predicted, removing the boundary saves little while the runtime's own work, now Wasm, is about 1.5× slower: repairs are mostly that work, the plain sort mostly crossings. At the small sizes, the plain sort and the first run gain mostly for another reason: the bodies were compiled ahead of time, so neither pays for compiling, which today happens inside them (the plain sort runs first, so it compiles its own bodies). At 10,000 elements, the plain sort's gain is the boundary's.")
+def _mono_why():
+    """the decomposition of section 3.7: today's repair split by the profile's shares (Table 1), the runtime's part scaled by
+    its measured slowdown as Wasm (section 3.6), against what the monolith measured"""
+    key = (10000, 6)
+    if key not in MONO or phase_share(10000, 6, "repair", ("wasm",)) is None: return None
+    t = MONO[key]["native_mixed"]["r"]; m = MONO[key]["mono"]["r"]; o = MONO[key]["mono_O3"]["r"]
+    w = phase_share(10000, 6, "repair", ("wasm",)) / 100
+    lo, hi = t * ((1 - w) * 1.46 + w), t * ((1 - w) * 1.63 + w)
+    return dict(t=t, m=m, o=o, w=w, rt=t * (1 - w), wc=t * w, lo=lo, hi=hi, save_lo=lo - m, save_hi=hi - m)
+MW = _mono_why()
 COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <p><b>{_mono_line()} The gain has to come from the next rung: fixed layouts, so that the operations compiled code now calls directly become plain loads.</b></p>
 <ul>
@@ -532,6 +542,21 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 </ul>
 {tab_mono()}
 {fig_mono(3)}
+{(f"""<p><b>Why linking alone makes a repair slower.</b> Linking removes one thing and slows another, and a repair has much more of the second.</p>
+<ul>
+<li><b>What linking removes:</b> the transition into the runtime, wasmtime's host-call wrapper. The probe measured it at 2 to 4 ns a call (section 3.6).</li>
+<li><b>What linking slows:</b> everything the runtime does, which today runs as native code and in the monolith runs as Wasm, about 1.5× slower (1.46 to 1.63×, section 3.6): the work inside each operation compiled code calls (reference counts, a slot per result, persistent vectors), the DCG's bookkeeping, Rust's sort of a chunk, and the interpreter for forms handed back.</li>
+<li><b>The arithmetic, at 10,000 elements and K = 6.</b> Today a repair takes {fms(MW["t"])} ms. The profile puts {100 * MW["w"]:.0f}% of it in the compiled code itself ({fms(MW["wc"])} ms) and the rest in the runtime ({fms(MW["rt"])} ms; Table 1). As Wasm the runtime's part becomes 1.46 to 1.63× as long, so a repair would take {fms(MW["lo"])} to {fms(MW["hi"])} ms before counting the transitions saved. The monolith measured {fms(MW["m"])} ms: the transitions it saves come to about {fms(max(0, MW["save_lo"]))} to {fms(MW["save_hi"])} ms. Real, but smaller than what the slower runtime costs. After <code>wasm-opt</code>, {fms(MW["o"])} ms. (An estimate: the shares come from a profiling run, another job, whose profiler adds to the crossings; the times are this job's.)</li>
+<li><b>Why the plain sort gains instead.</b> It has no DCG, and little runtime work per call: it reads small numbers, which cross as plain words, and pushes them. Its time is mostly compiled code and transitions, so removing the transitions, and letting <code>wasm-opt</code> inline the small operations, makes it faster.</li>
+</ul>
+<p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change, and linking alone makes a repair's a larger, so it moves the turn further away. Linking is the foundation, not the gain: with everything in one module, compiled code can reach the runtime's values directly.</p>
+<p><b>The ladder, and where we are.</b></p>
+<ol>
+<li><b>Today:</b> compiled bodies are separate Wasm modules; each operation on a value is a host call into the native runtime. Measured (section 4).</li>
+<li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower.</li>
+<li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: back a third of the way.</li>
+<li><b>Direct handles, then fixed layouts:</b> a tuple or an array crosses as a pointer to the runtime's own value, not a new slot, so reading an element or a field skips the slot and the reference counts; then the hot values laid out so that the read is a plain load. The probe put that at 2 ns for an element and its field, against 32 through today's calls (section 3.6). Being built next; it is the rung that should lower a repair's a, and with it turn “never”.</li>
+</ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
 <p><b>One representation of values, used by both sides, so nothing is converted at the boundary, and then no boundary at all. Three measurements say where the gain comes from: not from making the calls cheaper, but from removing the work each operation does. Compiled code reading a fixed layout itself read an element and its field 15× faster than through today's calls.</b></p>
