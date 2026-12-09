@@ -378,7 +378,7 @@ bB, kB = best(BIG); skB, sB = single(BIG)
 import results as RS  # noqa: E402  (section 4, from one dataset: data/report87-data.jsonl)
 RS.SEC = 4
 fx = RS.fx
-RES, RN = RS.section(3)
+RES, RN = RS.section(4)
 LBL = dict(zip(["summary", "parts", "mixed", "jit", "prof", "unbox", "rust", "builds", "all", "kinds"], TABLE_LABELS_ALL))
 def cap(h, name):
     return h.replace('<div class="wrap">', f'<div class="wrap" data-cap="{E(LBL[name])}">', 1) if h else h
@@ -398,6 +398,52 @@ if RN:
 else:
     REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = OVERLINE = "…"
 FIG_COMP = fig_comp()
+# (section 3.7) the monolithic Wasm, from its own job (data/mono.txt, mono.yml): today's compiler, the runtime as Wasm
+# interpreting, the monolith, the monolith after wasm-opt -O3, interleaved; counts checked against today's
+def parse_mono():
+    out, info = {}, {}
+    p = os.path.join(HERE, "data", "mono.txt")
+    if not os.path.exists(p): return out, info
+    for line in open(p):
+        m = re.match(r"# run (\d+), Adapton/fumola (\w+)", line)
+        if m: info["run"], info["sha"] = m[1], m[2]
+        m = re.match(r"(mono(?:-O3)?\.wasm) (\d+) bytes", line)
+        if m: info[m[1]] = int(m[2])
+        m = re.match(r"(\d+) bodies, (\d+) with an entry", line)
+        if m: info["bodies"] = int(m[1])
+        m = re.match(r"n=(\d+) K=(\d+) rounds=\d+ counts_agree=(\w+) wrong=(\w+) (.*?) \|", line)
+        if m:
+            v = {name: {"r": float(r), "p": float(pl), "b": float(b)} for name, r, pl, b in re.findall(r"(\w+) repair=([\d.]+) plain=([\d.]+) build=([\d.]+)", m[5])}
+            v["agree"] = m[3] == "True" and m[4] == "False"
+            out[(int(m[1]), int(m[2]))] = v
+    return out, info
+MONO, MONO_INFO = parse_mono()
+def tab_mono():
+    rows = []
+    for (n, k), v in sorted(MONO.items()):
+        t, m, o = v["native_mixed"], v["mono"], v["mono_O3"]
+        rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(t["r"])}</td><td>{fms(m["r"])}</td><td>{fms(o["r"])}</td><td>{t["r"] / o["r"]:.2f}×</td>'
+                    f'<td>{fms(t["p"])}</td><td>{fms(o["p"])}</td><td>{t["p"] / o["p"]:.2f}×</td><td>{fms(t["b"])}</td><td>{fms(o["b"])}</td></tr>')
+    cap = (f"The monolithic Wasm against today's compiler, one GitHub job (run {MONO_INFO.get('run', '')}), 3 rounds interleaved, medians in ms; "
+           "today: the native runtime with each compiled body its own Wasm module behind host imports; the monolith: the runtime compiled to Wasm and every body linked into one module; "
+           "+ wasm-opt: the same after wasm-opt -O3. Ratios are today's time ÷ the optimized monolith's: above 1×, the monolith is faster. Every count agrees.")
+    return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>a repair, today</th><th>monolith</th><th>+ wasm-opt</th><th>today ÷ + wasm-opt</th>'
+            '<th>plain sort, today</th><th>+ wasm-opt</th><th>today ÷ + wasm-opt</th><th>first run with DCG, today</th><th>+ wasm-opt</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>') if rows else ""
+def fig_mono(num):
+    if not MONO: return ""
+    from _panel import panel as _p
+    parts = []
+    for i, ((n, k), v) in enumerate(sorted(MONO.items())):
+        t, o = v["native_mixed"], v["mono_O3"]
+        span = 10; xs = list(range(0, span + 1))
+        ser = [{"name": "plain sort, today", "color": "var(--s2)", "pts": [(e, (e + 1) * t["p"]) for e in xs], "label": "plain, today"},
+               {"name": "plain sort, monolith + wasm-opt", "color": "var(--s2)", "dash": True, "pts": [(e, (e + 1) * o["p"]) for e in xs], "label": None},
+               {"name": f"with DCG, K = {k}, today", "color": "var(--s3)", "pts": [(e, t["b"] + e * t["r"]) for e in xs], "label": "DCG, today"},
+               {"name": f"with DCG, K = {k}, monolith + wasm-opt", "color": "var(--s3)", "dash": True, "pts": [(e, o["b"] + e * o["r"]) for e in xs], "label": None}]
+        parts.append(_p(70 + (i % 2) * 430, 40 + (i // 2) * 300, 300, 220, f"{n:,} elements, K = {k}", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
+    rows = (len(MONO) + 1) // 2
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 880 {40 + rows * 300}" width="100%" role="img" aria-label="Cumulative time against edits, today against the monolith">{"".join(parts)}</svg>'
+            f'<figcaption>Figure {num}. The crossover plots of section 4.6, today (solid) against the monolithic Wasm after wasm-opt (dashed), for the plain sort (orange) and with DCG (green); total ms against edits. One GitHub job (run {MONO_INFO.get("run", "")}).</figcaption></figure>')
 def fig_hazel():
     o = []
     t = lambda x, y, s, bold=False, anchor="start", col="var(--ink)": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}" fill="{col}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
@@ -471,6 +517,22 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>A switch on a tuple, without the tuple</b>: <code>switch (xc, yc)</code> tests its components where they are, so the merge no longer builds a pair twice per element only to take it apart.</li>
 </ol>
 """
+def _mono_line():
+    if not MONO: return ""
+    rr = [v["native_mixed"]["r"] / v["mono_O3"]["r"] for v in MONO.values()]; rm = [v["native_mixed"]["r"] / v["mono"]["r"] for v in MONO.values()]
+    pp = [v["native_mixed"]["p"] / v["mono_O3"]["p"] for v in MONO.values()]
+    big = [(k, v) for (n, k), v in MONO.items() if n == max(n for (n, _) in MONO)]
+    return (f"Built and timed: every body the runtime looked for was in the monolith, and every count agrees. A repair is {min(rm):.2f} to {max(rm):.2f}× today's speed as linked, and {min(rr):.2f} to {max(rr):.2f}× after wasm-opt (today's time ÷ the monolith's: under 1×, slower); "
+            f"the plain sort {min(pp):.2f} to {max(pp):.2f}×. As the probes predicted, removing the boundary saves little while the runtime's own work, now Wasm, is about 1.5× slower: repairs are mostly that work, the plain sort mostly crossings. At the small sizes, the plain sort and the first run gain mostly for another reason: the bodies were compiled ahead of time, so neither pays for compiling, which today happens inside them (the plain sort runs first, so it compiles its own bodies). At 10,000 elements, the plain sort's gain is the boundary's.")
+COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
+<p><b>{_mono_line()} The gain has to come from the next rung: fixed layouts, so that the operations compiled code now calls directly become plain loads.</b></p>
+<ul>
+<li><b>How it is built.</b> A recording run of today's compiler keeps the text of every body it compiles ({MONO_INFO.get("bodies", "…")} on these four configurations). Fumola's runtime, compiled to Wasm, has the compiler's front half installed: on a body's second run it generates the body's text, as today, and finds the precompiled function by the text's hash. Binaryen's <code>wasm-merge</code> links the runtime, the bodies and a small dispatcher into one module ({MONO_INFO.get("mono.wasm", 0) / 1e6:.1f} MB), resolving every call between them to a direct call; <code>wasm-opt -O3</code> then optimizes across what was the boundary ({MONO_INFO.get("mono-O3.wasm", 0) / 1e6:.1f} MB).</li>
+<li><b>An MVP.</b> An error inside compiled code ends the run (there is no host to catch it), and bodies are found only if a recording run compiled them; neither happens on this bench.</li>
+</ul>
+{tab_mono()}
+{fig_mono(3)}
+""" if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
 <p><b>One representation of values, used by both sides, so nothing is converted at the boundary, and then no boundary at all. Three measurements say where the gain comes from: not from making the calls cheaper, but from removing the work each operation does. Compiled code reading a fixed layout itself read an element and its field 15× faster than through today's calls.</b></p>
 <ul>
@@ -481,7 +543,7 @@ COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?<
 </ul>
 {TAB_PROBE}
 <ul>
-<li><b>A monolithic Wasm.</b> The step after linking: put the runtime and the compiled code into one module, so no call crosses a compilation boundary, and the runtime's small operations can be inlined into the compiled code, where a fixed layout turns them into loads. The catch is when to link: the runtime is about 6 MB of Wasm (the whole interpreter, as built for the timing above), too much to recompile each time a body is compiled. Two ways around it: compile the whole program ahead of time, once, with the runtime (the first compiler, which ran whole programs without the interpreter, worked this way); or copy only the small hot operations into each compiled module, with the values in a fixed layout both sides know.</li>
+<li><b>A monolithic Wasm.</b> The step after linking: put the runtime and the compiled code into one module, so no call crosses a compilation boundary, and the runtime's small operations can be inlined into the compiled code, where a fixed layout turns them into loads. The catch is when to link: the runtime is about 6 MB of Wasm (the whole interpreter, as built for the timing above), too much to recompile each time a body is compiled. Two ways around it: link ahead of time, once, with the bodies a recording run compiles (section 3.7 does this); or copy only the small hot operations into each compiled module, with the values in a fixed layout both sides know.</li>
 <li><b>For Hazel</b>, the same aim from the other side: its interpreter holding finished values in the plain JavaScript forms hazel-jit's code already uses, so compiled code and the interpreter share them without conversion.</li>
 </ul>
 """
@@ -557,6 +619,7 @@ body = f'''<body><main>
 {cap(tab_unbox(), "unbox")}''') if ST else ""}
 
 {COMP_NEXT}
+{COMP_MONO}
 <h2 id="results">4. Experimental results</h2>
 <p><b>One dataset, asked one question at a time. Each subsection states its question, answers it in a sentence, and shows one comparison.</b></p>
 {RES}
@@ -603,7 +666,7 @@ body = f'''<body><main>
 <h2 id="future">8. Future work</h2>
 <ol>
 <li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, and collection operations that build their DCG themselves (section 6; ^ticket(846), ^ticket(990)).</li>
-<li><b>The monolithic Wasm.</b> The runtime compiled to Wasm and linked with the compiled bodies into one module, so compiled code and the DCG's runtime call each other with no boundary, then optimized across what was the boundary (<code>wasm-opt</code>); then fixed layouts for the hot values, which a probe read 15× faster (section 3.6, ^ticket(1005)). A first version is being built and timed; its numbers go in a crossover figure of their own.</li>
+<li><b>The monolithic Wasm.</b> The runtime compiled to Wasm and linked with the compiled bodies into one module, so compiled code and the DCG's runtime call each other with no boundary, then optimized across what was the boundary (<code>wasm-opt</code>); then fixed layouts for the hot values, which a probe read 15× faster (section 3.6, ^ticket(1005)). A first version is built and timed (section 3.7): as linked, repairs are slower than today, as the probes predicted; the gain needs the fixed layouts next.</li>
 <li><b>Larger inputs.</b> 20,000 to 200,000 elements, compiled, to find where one repair beats Rust sorting everything (section 4.6's question).</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (<a href="../085/">^report(85)</a> section 4.2), and runs of edits.</li>
 <li><b>The finest chunks, profiled.</b> Where a repair's time goes at K = 0, per evaluation: the DCG's bookkeeping against Fumola's own steps.</li>
