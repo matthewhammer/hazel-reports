@@ -138,13 +138,13 @@ L.append(listing(LT, lt, ot0, ot1, "fumola", [
     (ot0, ot1, "new", "<b>The output as a level tree</b> over the sorted chunk stream, built as the input's tree is: each chunk a leaf, each node a named thunk. A first run ends when its root is forced; a repair ends when it is forced again, and only the nodes over changed chunks run, so demanding the output is incremental too."),
 ], "The output, demanded incrementally"))
 L.append(listing(LT, lt, cv0, cv1 + 3, "fumola", [
-    (cv0, cv1 + 3, "", "The sorted stream read out into one array, every chunk forced: what a sort from scratch gives, timed apart from the repair."),
+    (cv0, cv1 + 3, "", "The sorted stream read out into one array, every chunk forced: the bench's own check of the output. No time in the report includes it."),
 ], "Reading the whole output"))
 L.append(listing(SW, sw, o0, o1, "fumola", [
     (o0, o0 + 3, "", "Each removal runs inside <code>A.scratch</code>, which puts the DCG back afterwards, so every removal starts from the same first run."),
     (rm - 1, rm, "timed", "The edit: one element removed from its chunk (<code>chunkRemove</code> edits one cell of the input list)."),
     (rm + 1, tr, "timed", "<b>The repair</b>: the output tree's root forced again; only thunks on the edit's path re-run. “A repair” in the report is from the edit to here."),
-    (tr + 1, t1, "timed", "Then reading the whole output into one array, every element: timed apart, for the comparison with a sort from scratch."),
+    (tr + 1, t1, "timed", "Then reading the whole output into one array, to check it: outside every time the report compares."),
     (t1 + 1, o1, "", "What is printed: the time, the DCG's counts, and a check against the input sorted again without the element."),
 ], "One removal and its repair (timed as “a repair”)"))
 
