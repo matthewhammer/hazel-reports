@@ -183,7 +183,7 @@ TABLE_LABELS = ["The two questions answered at each size: both sorts from scratc
                 "Report 87's bench compiled to Wasm in mixed mode, against the interpreter, paired: the same program, input and removals run twice in one job, medians over the removals; the compiled plain sort for comparison.",
                 "Fumola compiled to Wasm against the interpreter: a chunked merge sort of 8,192 elements on the graph, the build from scratch and one removal repaired, by chunk size; the same program and answers, one run each.",
                 "Where one compiled repair's time goes (median over 31 removals, one GitHub job): self time in the compiled Wasm; in the host imports it calls (values crossing in and out, arrays, tuples, fields, calls between compiled functions); in forms handed back to the interpreter (the graph's brackets among them); in the interpreter's primitives (the native chunk sort among them); the rest rounds to zero. Profiling adds the difference between the first two columns, most of it to the imports.",
-                "The first change to the boundary, pushes onto an accumulator in place: the same bench before (run 48195442749) and after (run 48198104373), each on its own GitHub runner, so each speedup is over the interpreter on the same runner; medians over 31 removals. Every removal's counts agree with the interpreter's in both.",
+                "The first two changes to the boundary, timed against each other in one job on one GitHub runner (run 48204331890): the interpreter, and the compiled code with neither change (step 0, which keeps two smaller fixes made alongside: cheaper element reads and sizes, and tail positions in switches and blocks), in-place pushes (step 1), and also calls by entry and inline patterns (step 2), switched by FUMOLA_JIT_STEPS in one build; medians over 30 removals, then over 3 interleaved rounds. Every variant's counts agree with the interpreter's.",
                 "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop.",
                 "The builds and the runs.",
                 "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
@@ -225,31 +225,30 @@ def tab_prof():
                     + cell(p.get("deleg", 0)) + cell(p.get("primcall", 0)) + '</tr>')
     return ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>repair, ms</th><th>repair, profiled, ms</th><th>compiled Wasm, ms</th>'
             '<th>host imports, ms</th><th>handed back, ms</th><th>primitives, ms</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>') if rows else ""
-# ---- unboxing 1: pushes onto owned accumulators in place (exp/1004-wasm 7c498c7), the same bench on two runners
-def parse_bench(f):
+# ---- the boundary changes, paired: one job, one runner, rounds interleaved (tools/jit-steps.py, FUMOLA_JIT_STEPS)
+def parse_steps():
     out = {}
-    p = os.path.join(HERE, "data", f)
+    p = os.path.join(HERE, "data", "jit-steps.txt")
     if not os.path.exists(p): return out
     for line in open(p):
-        m = re.match(r"n=(\d+) K=(\d+) .*counts_agree=(\w+).*repair_ms interp=([\d.]+) mixed=([\d.]+).*plain_ms interp=([\d.]+) mixed=([\d.]+).*?(?:apush (\d+) in_place (\d+))?", line)
-        if m:
-            a = re.search(r"apush (\d+) in_place (\d+)", line)
-            out[(int(m[1]), int(m[2]))] = {"ok": m[3] == "True", "ri": float(m[4]), "rm": float(m[5]), "pi": float(m[6]), "pm": float(m[7]),
-                                           "ap": int(a[1]) if a else 0, "ip": int(a[2]) if a else 0}
+        m = re.match(r"n=(\d+) K=(\d+) rounds=(\d+) counts_agree=(\w+)", line)
+        if not m: continue
+        v = {name: {"r": float(r), "p": float(pl), "b": float(bu)} for name, r, pl, bu in re.findall(r"(\w+) repair=([\d.]+) plain=([\d.]+) build=([\d.]+)", line)}
+        v["ok"] = m[4] == "True"; v["rounds"] = int(m[3])
+        out[(int(m[1]), int(m[2]))] = v
     return out
-UB, UA = parse_bench("jit-unbox-before.txt"), parse_bench("jit-unbox-after.txt")
+ST = parse_steps()
 def tab_unbox():
     rows = []
-    for key in sorted(UA):
-        if key not in UB: continue
-        b, a = UB[key], UA[key]; n, k = key
-        rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(b["rm"])}</td><td>{fms(a["rm"])}</td><td>{b["ri"] / b["rm"]:.1f}×</td><td>{a["ri"] / a["rm"]:.1f}×</td>'
-                    f'<td>{b["pi"] / b["pm"]:.0f}×</td><td>{a["pi"] / a["pm"]:.0f}×</td><td>{100 * a["ip"] / max(a["ap"], 1):.0f}%</td></tr>')
-    return ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>repair, compiled before, ms</th><th>after, ms</th>'
-            '<th>repair speedup over interpreted, before</th><th>after</th><th>plain sort speedup, before</th><th>after</th><th>pushes in place</th></tr></thead><tbody>'
+    for (n, k), v in sorted(ST.items()):
+        rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(v["interp"]["r"])}</td><td>{fms(v["steps0"]["r"])}</td><td>{fms(v["steps1"]["r"])}</td><td>{fms(v["steps2"]["r"])}</td>'
+                    f'<td>{v["steps0"]["r"] / v["steps2"]["r"]:.2f}×</td><td>{v["interp"]["r"] / v["steps2"]["r"]:.1f}×</td>'
+                    f'<td>{fms(v["steps0"]["p"])}</td><td>{fms(v["steps2"]["p"])}</td></tr>')
+    return ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>repair, interpreted, ms</th><th>compiled, step 0, ms</th><th>step 1, ms</th><th>step 2, ms</th>'
+            '<th>step 2 against step 0</th><th>step 2 against interpreted</th><th>plain sort, step 0, ms</th><th>step 2, ms</th></tr></thead><tbody>'
             + "".join(rows) + '</tbody></table></div>') if rows else ""
-def usp(n, k, which):
-    x = (UB if which == "b" else UA).get((n, k)); return x["ri"] / x["rm"] if x else 0
+def stp(n, k, a, b, what="r"):
+    v = ST.get((n, k)); return v[a][what] / v[b][what] if v else 0
 def jprof(n, k, part):
     x = JP.get((n, k, "mixed"), {}); p = x.get("parts", {}); t = sum(p.values()) or 1
     return 100 * p.get(part, 0) / t
@@ -417,14 +416,15 @@ body = f'''<body><main>
 <li><b>Next.</b> Keep numbers and arrays in Wasm's own representation across a compiled region, and cross only at its edges, as hazel-jit's lists cross as segments with no copy (<a href="../054/">^report(54)</a>). The finest graph (K = 0) is not yet profiled, so the claim that its time is the graph's own is still an inference.</li>
 </ul>
 {tab_prof()}''') if JP else ""}
-{(f'''<p id="unbox-1"><b>A first change to the boundary: pushing onto an accumulator in place. Repairs got {usp(10000, 6, "a") / usp(10000, 6, "b"):.1f}× faster at K = 6 and {usp(10000, 16, "a") / usp(10000, 16, "b"):.1f}× with one chunk, relative to the interpreter. With one chunk a repair now takes {fms(UA[(10000, 16)]["rm"])} ms, {usp(10000, 16, "a"):.0f}× faster than interpreted (Table 6).</b></p>
+{(f'''<p id="unbox-1"><b>The first two changes to the boundary: pushing onto an accumulator in place, then calling compiled functions and matching patterns without the runtime's general machinery. Timed against each other on one runner, together they make a repair at 10,000 elements {stp(10000, 6, "steps0", "steps2"):.2f}× faster at K = 6 and {stp(10000, 16, "steps0", "steps2"):.2f}× with one chunk, and the plain sort {stp(10000, 6, "steps0", "steps2", "p"):.1f}× faster. A repair is now {stp(10000, 6, "interp", "steps2"):.1f}× and {stp(10000, 16, "interp", "steps2"):.0f}× faster than interpreted (Table 6).</b></p>
 <ul>
-<li><b>What was slow.</b> The merges grow their output one push at a time. Each push copied the persistent vector's last block, up to 64 elements, because the compiled code still held the old array.</li>
-<li><b>What changed.</b> The compiler now checks, for each parameter, that no other compiled variable can hold the same array. That holds when every other use only reads it (its size, an element, an argument to another function, a value handed to the interpreter) and the push is in a call of the function itself in tail position. Such a push grows the array in place whenever the runtime holds no other reference to it; otherwise it copies, as before. In the bench, {100 * UA[(10000, 6)]["ip"] / max(UA[(10000, 6)]["ap"], 1):.0f}% of these pushes ran in place. Switch cases and a block's last expression also became tail positions, so the merge loops instead of recursing.</li>
-<li><b>Checked.</b> Every removal's counts agree with the interpreter's. Tests check the emitted code: the bench's merge pushes in place, and four ways of naming the array again (a second name, a later argument, a call that is not a tail call, a <code>let</code>) keep the copy.</li>
-<li><b>Still to do.</b> A profile after the change shows the same shape: host calls about half of a profiled repair, the graph about a tenth. Next are numbers that leave Wasm (each still becomes a boxed big integer), elements read out of arrays, and the forms still handed back.</li>
+<li><b>1. In-place pushes.</b> The merges grow their output one push at a time, and each push copied the persistent vector's last block, up to 64 elements, because the compiled code still held the old array. The compiler now checks, for each parameter, that no other compiled variable can hold the same array: every other use only reads it (its size, an element, an argument to another function, a value handed to the interpreter), and the push is in a call of the function itself in tail position. Such a push grows the array in place whenever the runtime holds no other reference to it; otherwise it copies, as before. In the bench, 94 to 99% of these pushes ran in place. On its own this step made one chunk's repair {stp(10000, 16, "steps0", "steps1"):.2f}× faster, and K = 6's {stp(10000, 6, "steps0", "steps1"):.2f}×. Switch cases and a block's last expression also became tail positions, so the merge loops instead of recursing.</li>
+<li><b>2. Calls and patterns.</b> A per-import profile then put calls between compiled functions at 16% of a repair and pattern matching at 7%. Each call built a persistent hash map of the callee's parameters, and the callee read them back by hashing. Now a compiled function with plain parameters takes its argument directly, in its closure's own environment. Patterns of <code>null</code>, <code>?p</code>, tuples, literals and variables are tested inline. After that, calls take 8% and matching almost none. This step made K = 6's repair {stp(10000, 6, "steps1", "steps2"):.2f}× faster and left one chunk's unchanged, as a single chunk's repair makes few calls.</li>
+<li><b>Measured fairly.</b> The steps are switches in one build, run in one job with the rounds interleaved. Comparing runs from different GitHub runners, even as a speedup over the interpreter, misled: one runner's interpreter was 1.9× slower than another's while its compiled code was about the same, which made the plain sort's speedup over the interpreter appear to rise from 16× to 28× for a change that barely touches it.</li>
+<li><b>Checked.</b> Every removal's counts agree with the interpreter's in every variant. Tests check the emitted code: the bench's merge pushes in place and matches inline, and four ways of naming the array again (a second name, a later argument, a call that is not a tail call, a <code>let</code>) keep the copy.</li>
+<li><b>Still to do.</b> With one chunk, a repair's remaining imports are mostly reading elements and tuple fields and pushing, each still crossing as a reference-counted value. The graph's own code is about a tenth at K = 6.</li>
 </ul>
-{tab_unbox()}''') if UA and UB else ""}
+{tab_unbox()}''') if ST else ""}
 
 <h2 id="discussion">5. Discussion</h2>
 <p><b>Chunking is compilation at one granularity: each chunk's sort runs in Rust while everything above it runs in Fumola's small-step interpreter. The continuum is a dial between interpreted and native work, and its patterns are the interpreter's cost showing.</b></p>
@@ -459,7 +459,7 @@ body = f'''<body><main>
 <div class="wrap"><table class="nums"><thead><tr><th class="l">what</th><th class="l">where</th></tr></thead><tbody>
 <tr><td class="l">Fumola</td><td class="l">Adapton/fumola, branch exp/990-balanced-split (bench run on bench/1003-chunk-ms at efc813e), release build; prim "clockMicros" added for this report</td></tr>
 <tr><td class="l">the compiler</td><td class="l">Adapton/fumola exp/1004-wasm at 064f121: crates/fumola_jit (Fumola to Wasm, wasmtime 25); section 4.6 from tests/m2.rs m3_continuum, data/jit-m3.txt, .github/workflows/jit.yml</td></tr>
-<tr><td class="l">unboxing 1</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs), GitHub runs 48195442749 (before) and 48198104373 (after); data/jit-unbox-before.txt, data/jit-unbox-after.txt, data/jit-prof-unbox.txt (Table 6)</td></tr>
+<tr><td class="l">unboxing 1 and 2</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs) and 27d3062 (calls by entry, inline patterns), timed paired by tools/jit-steps.py at d979f7e, GitHub run 48204331890, data/jit-steps.txt (Table 6); profiles data/jit-prof-unbox.txt, data/jit-prof-unbox2.txt</td></tr>
 <tr><td class="l">the compiled profile</td><td class="l">exp/1004-wasm at af5e428: tools/jit-prof.py (self time by boundary, FUMOLA_JIT_PROF=1) and tools/jit-perf.sh (perf, grouped by crate), GitHub run 48193498501; data/jit-prof.txt, data/jit-perf.txt (Table 5)</td></tr>
 <tr><td class="l">the bench</td><td class="l">tools/chunk-time-sweep.py (the program) and tools/chunk-time-table.py (one configuration a process, peak memory by /usr/bin/time); .github/workflows/change-propagation-bench.yml, one runner per input size</td></tr>
 <tr><td class="l">the machine</td><td class="l">GitHub’s ubuntu-latest runners, single-threaded processes</td></tr>
