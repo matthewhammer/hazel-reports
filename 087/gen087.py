@@ -434,7 +434,7 @@ def tab_mono():
                     f'<td>{fms(t["p"])}</td><td>{fms(o["p"])}</td><td>{t["p"] / o["p"]:.2f}×</td><td>{fms(t["b"])}</td><td>{fms(o["b"])}</td></tr>')
     cap = (f"The monolithic Wasm against today's compiler, one GitHub job (run {MONO_INFO.get('run', '')}), 3 rounds interleaved, medians in ms; "
            "today: the native runtime with each compiled body its own Wasm module behind host imports; the monolith: the runtime compiled to Wasm and every body linked into one module; "
-           "+ wasm-opt: the same after wasm-opt -O3. Ratios are today's time ÷ the optimized monolith's: above 1×, the monolith is faster. Every count agrees.")
+           "+ wasm-opt: the same after wasm-opt -O3. A repair ends at the output tree's root, forced again. Each size at the chunk level whose repair is fastest today. Ratios are today's time ÷ the optimized monolith's: above 1×, the monolith is faster. Every count agrees.")
     return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>a repair, today</th><th>monolith</th><th>+ wasm-opt</th><th>today ÷ + wasm-opt</th>'
             '<th>plain sort, today</th><th>+ wasm-opt</th><th>today ÷ + wasm-opt</th><th>first run with DCG, today</th><th>+ wasm-opt</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>') if rows else ""
 def fig_mono(num):
@@ -526,12 +526,21 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 </ol>
 """
 def _mono_line():
+    """the monolith against today, a size at a time, at the chunk level whose repair is fastest today"""
     if not MONO: return ""
-    rr = [v["native_mixed"]["r"] / v["mono_O3"]["r"] for v in MONO.values()]; rm = [v["native_mixed"]["r"] / v["mono"]["r"] for v in MONO.values()]
-    pp = [v["native_mixed"]["p"] / v["mono_O3"]["p"] for v in MONO.values()]
-    big = [(k, v) for (n, k), v in MONO.items() if n == max(n for (n, _) in MONO)]
-    return (f"Built and timed: every body the runtime looked for was in the monolith, and every count agrees. A repair is {min(rm):.2f} to {max(rm):.2f}× today's speed as linked, and {min(rr):.2f} to {max(rr):.2f}× after wasm-opt (today's time ÷ the monolith's: under 1×, slower); "
-            f"the plain sort {min(pp):.2f} to {max(pp):.2f}×. As the probes predicted, removing the boundary saves little while the runtime's own work, now Wasm, is about 1.5× slower: repairs are mostly that work, the plain sort mostly crossings. At the small sizes, the plain sort and the first run gain mostly for another reason: the bodies were compiled ahead of time, so neither pays for compiling, which today happens inside them (the plain sort runs first, so it compiles its own bodies). At 10,000 elements, the plain sort's gain is the boundary's.")
+    picks = mono_pick()
+    r = {n: MONO[(n, k)]["native_mixed"]["r"] / MONO[(n, k)]["mono_O3"]["r"] for n, k in picks}
+    p = {n: MONO[(n, k)]["native_mixed"]["p"] / MONO[(n, k)]["mono_O3"]["p"] for n, k in picks}
+    slow = [n for n in r if r[n] < 1]; fast = [n for n in r if r[n] >= 1]
+    turn = min(fast) if fast and (not slow or min(fast) > max(slow)) else None
+    out = "Built and timed at every size: every body the runtime looked for was in the monolith, and every count agrees. "
+    if turn:
+        out += (f"At each size's best chunk level, a repair after wasm-opt is slower than today below {turn:,} elements ({fx(min(r[n] for n in slow))} to {fx(max(r[n] for n in slow))}, today's time ÷ the monolith's) "
+                f"and faster from {turn:,} up ({fx(min(r[n] for n in fast))} to {fx(max(r[n] for n in fast))}); ")
+    else:
+        out += f"At each size's best chunk level, a repair after wasm-opt runs {fx(min(r.values()))} to {fx(max(r.values()))} today's speed (today's time ÷ the monolith's); "
+    out += f"the plain sort is faster at every size ({fx(min(p.values()))} to {fx(max(p.values()))})."
+    return out
 def _mono_why():
     """the decomposition of section 3.7: today's repair split by the profile's shares (Table 1), the runtime's part scaled by
     its measured slowdown as Wasm (section 3.6), against what the monolith measured"""
@@ -543,25 +552,26 @@ def _mono_why():
     return dict(t=t, m=m, o=o, w=w, rt=t * (1 - w), wc=t * w, lo=lo, hi=hi, save_lo=lo - m, save_hi=hi - m)
 MW = _mono_why()
 COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
-<p><b>{_mono_line()} The gain has to come from the next rung: fixed layouts, so that the operations compiled code now calls directly become plain loads.</b></p>
+<p><b>{_mono_line()} Why it turns with size is below: small inputs repair with the DCG's bookkeeping and the runtime's own work, which linking slows; large inputs, at their larger chunks, repair more with compiled code and its calls into the runtime, which linking speeds. The next rung, direct handles and fixed layouts, should help at every size.</b></p>
 <ul>
-<li><b>How it is built.</b> A recording run of today's compiler keeps the text of every body it compiles ({MONO_INFO.get("bodies", "…")} on these four configurations). Fumola's runtime, compiled to Wasm, has the compiler's front half installed: on a body's second run it generates the body's text, as today, and finds the precompiled function by the text's hash. Binaryen's <code>wasm-merge</code> links the runtime, the bodies and a small dispatcher into one module ({MONO_INFO.get("mono.wasm", 0) / 1e6:.1f} MB), resolving every call between them to a direct call; <code>wasm-opt -O3</code> then optimizes across what was the boundary ({MONO_INFO.get("mono-O3.wasm", 0) / 1e6:.1f} MB).</li>
+<li><b>How it is built.</b> A recording run of today's compiler keeps the text of every body it compiles ({MONO_INFO.get("bodies", "…")} on these {len(MONO)} configurations). Fumola's runtime, compiled to Wasm, has the compiler's front half installed: on a body's second run it generates the body's text, as today, and finds the precompiled function by the text's hash. Binaryen's <code>wasm-merge</code> links the runtime, the bodies and a small dispatcher into one module ({MONO_INFO.get("mono.wasm", 0) / 1e6:.1f} MB), resolving every call between them to a direct call; <code>wasm-opt -O3</code> then optimizes across what was the boundary ({MONO_INFO.get("mono-O3.wasm", 0) / 1e6:.1f} MB).</li>
 <li><b>An MVP.</b> An error inside compiled code ends the run (there is no host to catch it), and bodies are found only if a recording run compiled them; neither happens on this bench.</li>
 </ul>
 {tab_mono()}
 {fig_mono(3)}
-{(f"""<p><b>Why linking alone makes a repair slower.</b> Linking removes one thing and slows another, and a repair has much more of the second.</p>
+{(f"""<p><b>Why linking alone makes a small repair slower.</b> Linking removes one thing and slows another, and a small repair has much more of the second.</p>
 <ul>
 <li><b>What linking removes:</b> the transition into the runtime, wasmtime's host-call wrapper. The probe measured it at 2 to 4 ns a call (section 3.6).</li>
 <li><b>What linking slows:</b> everything the runtime does, which today runs as native code and in the monolith runs as Wasm, about 1.5× slower (1.46 to 1.63×, section 3.6): the work inside each operation compiled code calls (reference counts, a slot per result, persistent vectors), the DCG's bookkeeping, Rust's sort of a chunk, and the interpreter for forms handed back.</li>
 <li><b>The arithmetic, at 10,000 elements and K = 6.</b> Today a repair takes {fms(MW["t"])} ms. The profile puts {100 * MW["w"]:.0f}% of it in the compiled code itself ({fms(MW["wc"])} ms) and the rest in the runtime ({fms(MW["rt"])} ms; Table 1). As Wasm the runtime's part becomes 1.46 to 1.63× as long, so a repair would take {fms(MW["lo"])} to {fms(MW["hi"])} ms before counting the transitions saved. The monolith measured {fms(MW["m"])} ms: the transitions it saves come to about {fms(max(0, MW["save_lo"]))} to {fms(MW["save_hi"])} ms. Real, but smaller than what the slower runtime costs. After <code>wasm-opt</code>, {fms(MW["o"])} ms. (An estimate: the shares come from a profiling run, another job, whose profiler adds to the crossings; the times are this job's.)</li>
+<li><b>Why large repairs gain (our reading, not yet profiled).</b> At larger inputs the best chunk level is larger, and a repair re-merges larger chunks: more of its time is compiled code and its calls into the runtime, which linking makes direct, and less is the DCG's bookkeeping, which linking slows.</li>
 <li><b>Why the plain sort gains instead.</b> It has no DCG, and little runtime work per call: it reads small numbers, which cross as plain words, and pushes them. Its time is mostly compiled code and transitions, so removing the transitions, and letting <code>wasm-opt</code> inline the small operations, makes it faster.</li>
 </ul>
-<p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change, and linking alone makes a repair's a larger, so it moves the turn further away. Linking is the foundation, not the gain: with everything in one module, compiled code can reach the runtime's values directly.</p>
+<p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change. Linking alone makes a small repair's a larger and a large repair's a smaller, so at large inputs it brings the turn closer (section 4.6 has where it falls). It is also the foundation of the next rung: with everything in one module, compiled code can reach the runtime's values directly.</p>
 <p><b>The ladder, and where we are.</b> Today, compiled bodies are separate Wasm modules, and each operation on a value is a host call into the native runtime (measured in section 4). Then:</p>
 <ol>
-<li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower.</li>
-<li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: back a third of the way.</li>
+<li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower; a net loss for small repairs, a gain for large ones.</li>
+<li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: a further gain at every size.</li>
 <li><b>Direct handles, then fixed layouts:</b> a tuple or an array crosses as a pointer to the runtime's own value, not a new slot, so reading an element or a field skips the slot and the reference counts; then the hot values laid out so that the read is a plain load (a change to how the runtime represents arrays, today persistent vectors). The probe put that at 2 ns for an element and its field, against 32 through today's calls (section 3.6). Being built next; it is the rung that should lower a repair's a, and with it turn “never”.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
