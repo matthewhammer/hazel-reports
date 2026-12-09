@@ -83,7 +83,7 @@ def fig1():
             if cut:
                 hot = start <= rem <= i
                 fill = "color-mix(in srgb, var(--warn) 22%, var(--paper))" if hot else "color-mix(in srgb, var(--good) 12%, var(--paper))"
-                o.append(f'<rect x="{x0 + start * W - 150 + 10}" y="{y}" width="{(i - start + 1) * W - 6}" height="34" rx="5" fill="{fill}" stroke="var(--line)"/>')
+                o.append(f'<rect x="{x0 + start * W - 150 + 10}" y="{y}" width="{(i - start + 1) * W - 6}" height="34" rx="5" fill="{fill}" stroke="{"var(--warn)" if hot else "var(--good)"}" stroke-width="1.6"/>')
                 start = i + 1
         for i in range(16):
             cx = x0 + i * W - 150 + 10 + W / 2 - 3
@@ -94,13 +94,13 @@ def fig1():
 FIG1 = fig1()
 def fig_comp():
     o = []
-    box = lambda x, y, w, h, fill: f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="var(--line)"/>'
+    box = lambda x, y, w, h, fill, stroke="var(--ink)": f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>'
     t = lambda x, y, s, bold=False, anchor="start": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
     wasm = "color-mix(in srgb, var(--good) 14%, var(--paper))"; rust = "color-mix(in srgb, var(--warn) 14%, var(--paper))"
-    o.append(box(10, 30, 270, 250, wasm)); o.append(t(24, 54, "Compiled Fumola (Wasm)", True))
+    o.append(box(10, 30, 270, 250, wasm, "var(--good)")); o.append(t(24, 54, "Compiled Fumola (Wasm)", True))
     for i, (a, b) in enumerate([("a merge, a loop", "self tail calls as loops"), ("small numbers", "inline words, inline arithmetic"), ("calls between bodies", "Wasm to Wasm, by entry"), ("patterns", "tested inline")]):
         o.append(box(24, 70 + i * 50, 242, 40, "var(--paper)")); o.append(t(34, 87 + i * 50, a, True)); o.append(t(34, 102 + i * 50, b))
-    o.append(box(500, 30, 270, 250, rust)); o.append(t(514, 54, "Fumola's runtime (Rust)", True))
+    o.append(box(500, 30, 270, 250, rust, "var(--warn)")); o.append(t(514, 54, "Fumola's runtime (Rust)", True))
     for i, (a, b) in enumerate([("values", "reference-counted, a slot each"), ("the DCG", "thunks, forces, names, cells"), ("primitives", "Rust's sort of a chunk, …"), ("the interpreter", "forms not compiled")]):
         o.append(box(514, 70 + i * 50, 242, 40, "var(--paper)")); o.append(t(524, 87 + i * 50, a, True)); o.append(t(524, 102 + i * 50, b))
     arr = lambda y, s, back=False: (f'<path d="M{500 if back else 280} {y} H{280 if back else 500}" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#ah)" fill="none"/>' + t(390, y - 6, s, anchor="middle"))
@@ -407,26 +407,26 @@ def fig_hazel():
     xs = "abcdefghijklmnop"
     for i, ch in enumerate(xs):
         x = 20 + i * 46
-        o.append(f'<rect x="{x}" y="34" width="34" height="26" rx="4" fill="{hot if i >= 2 else cold}" stroke="var(--line)"/>' + t(x + 17, 52, "✕" if i == 2 else ch, anchor="middle", col="var(--warn)" if i == 2 else "var(--ink)"))
-        if i < 15: o.append(f'<path d="M{x + 34} 47 H{x + 46}" stroke="var(--muted)" stroke-width="1.2"/>')
+        o.append(f'<rect x="{x}" y="34" width="34" height="26" rx="4" fill="{hot if i >= 2 else cold}" stroke="{"var(--warn)" if i >= 2 else "var(--good)"}" stroke-width="1.6"/>' + t(x + 17, 52, "✕" if i == 2 else ch, anchor="middle", col="var(--warn)" if i == 2 else "var(--ink)"))
+        if i < 15: o.append(f'<path d="M{x + 34} 47 H{x + 46}" stroke="var(--ink)" stroke-width="1.6"/>')
     o.append(t(20, 82, "every sub-sort from c on sees different elements: little of the last run is reused"))
     # bottom: a level tree with chunks; the edit touches one chunk and the merges above it
     o.append(t(10, 118, "A level tree with chunks: divided by the elements' own levels, so removing c changes one chunk and the merges above it", True))
     chunks = [(0, 3), (4, 7), (8, 11), (12, 15)]
     for j, (a, b) in enumerate(chunks):
         x = 20 + a * 46
-        o.append(f'<rect x="{x - 4}" y="226" width="{(b - a + 1) * 46 - 4}" height="34" rx="6" fill="{hot if j == 0 else cold}" stroke="var(--line)"/>')
+        o.append(f'<rect x="{x - 4}" y="226" width="{(b - a + 1) * 46 - 4}" height="34" rx="6" fill="{hot if j == 0 else cold}" stroke="{"var(--warn)" if j == 0 else "var(--good)"}" stroke-width="1.6"/>')
         for i in range(a, b + 1):
             o.append(t(20 + i * 46 + 17, 248, "✕" if i == 2 else xs[i], anchor="middle", col="var(--warn)" if i == 2 else "var(--ink)"))
     nodes = [(3, 195, 0, 1, True), (11, 195, 2, 3, False), (7, 150, None, None, True)]
     cx = lambda c: 20 + (chunks[c][0] + chunks[c][1] + 1) / 2 * 46 - 4
     for (k, y, l, r, h) in nodes[:2]:
         x = (cx(l) + cx(r)) / 2
-        o.append(f'<path d="M{x} {y + 12} L{cx(l)} 226 M{x} {y + 12} L{cx(r)} 226" stroke="var(--muted)" stroke-width="1.2" fill="none"/>')
-        o.append(f'<rect x="{x - 40}" y="{y - 12}" width="80" height="24" rx="12" fill="{hot if h else cold}" stroke="var(--line)"/>' + t(x, y + 4, "merge", anchor="middle"))
+        o.append(f'<path d="M{x} {y + 12} L{cx(l)} 226 M{x} {y + 12} L{cx(r)} 226" stroke="var(--ink)" stroke-width="1.5" fill="none"/>')
+        o.append(f'<rect x="{x - 40}" y="{y - 12}" width="80" height="24" rx="12" fill="{hot if h else cold}" stroke="{"var(--warn)" if h else "var(--good)"}" stroke-width="1.6"/>' + t(x, y + 4, "merge", anchor="middle"))
     xl, xr = (cx(0) + cx(1)) / 2, (cx(2) + cx(3)) / 2; xm = (xl + xr) / 2
-    o.append(f'<path d="M{xm} 162 L{xl} 183 M{xm} 162 L{xr} 183" stroke="var(--muted)" stroke-width="1.2" fill="none"/>')
-    o.append(f'<rect x="{xm - 40}" y="138" width="80" height="24" rx="12" fill="{hot}" stroke="var(--line)"/>' + t(xm, 154, "merge", anchor="middle"))
+    o.append(f'<path d="M{xm} 162 L{xl} 183 M{xm} 162 L{xr} 183" stroke="var(--ink)" stroke-width="1.5" fill="none"/>')
+    o.append(f'<rect x="{xm - 40}" y="138" width="80" height="24" rx="12" fill="{hot}" stroke="var(--warn)" stroke-width="1.6"/>' + t(xm, 154, "merge", anchor="middle"))
     o.append(t(20, 284, "orange: run again after the edit; green: reused from the DCG. Each chunk is an array, sorted or scanned in one step."))
     return f'<svg class="fig" viewBox="0 0 760 296" role="img" aria-label="Above, a linked list of sixteen elements, a to p, with c removed: halving by length shifts every split after c, so almost every sub-sort runs again. Below, the same elements in a level tree of four chunks: only the first chunk and the two merges above it run again; the rest is reused.">{"".join(o)}</svg>'
 FIG_HAZEL = fig_hazel()
