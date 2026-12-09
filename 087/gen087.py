@@ -12,7 +12,7 @@ from _style import EXTRA, BUBBLE  # noqa: E402
 s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
 updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
 E = lambda s: html.escape(str(s), quote=True)
-TITLE = "Change Propagation in Fumola: Chunk Size, in Milliseconds"
+TITLE = "Experimental Analysis of Demanded Computation Graphs for Interpreted Languages"
 import blurbs as BLURBS  # noqa: E402
 DESC = BLURBS.get("087") or TITLE
 
@@ -385,16 +385,18 @@ def cap(h, name):
 if RN:
     k10, r10 = RN["best"][10000]
     REPWIN = fx(RS.at_size(10000, "plain") / r10)
+    ovs = [RS.val(n, RN["soon"][n], "first") / RS.at_size(n, "plain") for n in RS.SIZES]
+    OVERLINE = f"{fx(min(ovs))} to {fx(max(ovs))} one plain sort (first run with DCG ÷ plain sort, at the chunk levels that pay off soonest)"
     wins = [RS.at_size(n, "plain") / RN["best"][n][1] for n in RS.SIZES]
     WINRANGE = fx(min(wins)) + " to " + fx(max(wins))
-    slower = [n for n in RS.SIZES if RS.at_size(n, "rust") < RN["best"][n][1]]
-    RUSTABS = ("Rust's sort of everything is still faster than one repair." if len(slower) == len(RS.SIZES)
+    slower = [n for n in RS.SIZES if RS.rust_wasm(n) < RN["best"][n][1]]
+    RUSTABS = ("Rust sorting everything is still faster than one repair" if len(slower) == len(RS.SIZES)
                else "One repair now beats Rust's sort of everything at " + ", ".join(f"{n:,}" for n in RS.SIZES if n not in slower) + " elements." if len(slower) < len(RS.SIZES) else "")
     cs = [v for v in RN["cross"].values() if v is not None]
     MAXCROSS = max(cs) if cs else "no"
     CROSSLINE = ", ".join((f"{RN['cross'][n]} edit{'' if RN['cross'][n] == 1 else 's'} at {n:,} elements") if RN["cross"][n] is not None else f"never at {n:,} elements" for n in RS.SIZES) + "; against Rust's sort, " + ("never yet" if all(v is None for v in RN["cross_rust"].values()) else "sometimes")
 else:
-    REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = "…"
+    REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = OVERLINE = "…"
 FIG_COMP = fig_comp()
 def _rng(keys, phases=("first", "repair")):
     xs = [phase_share(n, k, ph, keys) for (n, k) in [(10000, 6), (10000, 16), (1000, 4)] for ph in phases if phase_share(n, k, ph, keys) is not None]
@@ -455,14 +457,13 @@ COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?<
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
 <h1>{TITLE}</h1>
-<p class="sub">Is change propagation faster than sorting again in the same language, and at what chunk size? Measured in Fumola, our Adapton-based language, interpreted and compiled to Wasm (^ticket(1003), ^ticket(1004); after <a href="../085/">^report(85)</a>). The code measured: <a href="code.html">its own page</a>.</p>
-<p class="main-idea"><b>Abstract.</b> Incremental sorting by change propagation reuses the last run, but pays for its graph. We timed three sorts of the same input in one Fumola process, Rust's sort, a plain merge sort in Fumola, and the same merge sort with Adapton's graph, across every chunk size, interpreted and compiled to Wasm, in one job on one machine. <b>Compiled, at the chunk level that suits the input, the graph pays for itself within {MAXCROSS} edits, and at 10,000 elements a repair is {REPWIN} faster than sorting again in Fumola (one plain sort's time ÷ one repair's). {RUSTABS}</b></p>
+<p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again. To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
+<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits; we expect linking the runtime and compiled code into one Wasm to bring that point sooner still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
 <ul class="findings">
-<li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (section 4.2).</li>
+<li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
 <li><b>The fastest repair:</b> {"a single chunk at " + " and ".join(f"{n:,}" for n in RN["single"]) + " elements; " if RN["single"] else ""}{", ".join(f"K = {RN['best'][n][0]} at {n:,}" for n in RS.SIZES if n not in RN["single"])} (4.3).</li>
-<li><b>Fumola's plain sort, compiled,</b> takes {fx(min(RN["rust_ratio"].values()))} to {fx(max(RN["rust_ratio"].values()))} as long as Rust's (4.4).</li>
-<li><b>Building the graph</b> costs {fx(min(RN["overhead"].values()))} to {fx(max(RN["overhead"].values()))} one plain sort, before the first output (4.5).</li>
-<li><b>The crossover:</b> {CROSSLINE} (4.6).</li>
+<li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> not yet: {RUSTABS} (4.4, 4.6).</li>
+<li><b>Where compiled time goes:</b> the runtime's operations on values, which compiled code calls; reading values directly from a fixed layout instead was 15× faster in a probe (3.4, 3.6).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -546,7 +547,7 @@ body = f'''<body><main>
 
 <h2 id="future">7. Future work</h2>
 <ol>
-<li><b>Fumola compiled to Wasm.</b> As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (<a href="../054/">^report(54)</a>), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime. The sort around the graph would then have a chance to run as fast as the sorting inside a chunk. A first compiler, run inside the interpreter, makes a repair {fx(RN["rep_lo"]) if RN else "…"} to {fx(RN["rep_hi"]) if RN else "…"} faster (section 4.2); at 10,000 elements the best repair still takes {fx(RN["best"][10000][1] / RS.at_size(10000, "rust")) if RN else "…"} as long as Rust's whole sort (repair ÷ Rust's sort). Where its time goes, measured (section 3.4): the largest share, a quarter to a half, in values crossing between Wasm and the runtime; about a tenth in the graph. Removing kinds of crossing one at a time has reached its limit (section 3.5).</li>
+<li><b>Fumola compiled to Wasm.</b> As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (<a href="../054/">^report(54)</a>), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime. The sort around the graph would then have a chance to run as fast as the sorting inside a chunk. A first compiler, run inside the interpreter, makes a repair {fx(RN["rep_lo"]) if RN else "…"} to {fx(RN["rep_hi"]) if RN else "…"} faster (section 4.2); at 10,000 elements the best repair still takes {fx(RN["best"][10000][1] / RS.rust_wasm(10000)) if RN else "…"} as long as Rust's whole sort, both as Wasm (repair ÷ Rust's sort). Where its time goes, measured (section 3.4): the largest share, a quarter to a half, in values crossing between Wasm and the runtime; about a tenth in the graph. Removing kinds of crossing one at a time has reached its limit (section 3.5).</li>
 <li><b>One representation, no conversion.</b> The next design compiles Fumola's runtime itself to Wasm and links compiled code to it, so both use the runtime's values in one memory and compiled code calls the runtime's functions as ordinary Wasm calls (^ticket(1005)). The first measurement, the runtime alone as Wasm against native on this bench, one GitHub job (run 48321321651): 1.46 to 1.63× slower (Wasm time ÷ native time), the same for repairs, the plain sort and the first run, with every count the same. The second measurement, the crossing itself (run 48330227804): the same runtime operations, called from a Wasm loop as today's host imports and as Wasm-to-Wasm calls into the runtime compiled to Wasm. The Wasm-to-Wasm calls were 11 to 13% slower for reading an element and a field, and for pushing, and faster only for a size: a host call costs just 2 to 4 ns, and the time is in the operations' own work (reference counts, the slot each result takes, the persistent vector), which runs slower as Wasm. So linking pays only once compiled code reads the runtime's values directly, from a fixed layout, without that work. The same aim, for Hazel: its interpreter holding finished values in the plain JavaScript forms hazel-jit's code uses.</li>
 <li><b>The largest size.</b> 100,000 elements, from K = 4 to a single chunk, is still running.</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (^report(85) section 4.2), and runs of edits.</li>
@@ -554,7 +555,7 @@ body = f'''<body><main>
 </ol>
 
 <h2 id="conclusion">8. Conclusion</h2>
-<p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}</b> The best chunk level depends on the input's size (section 4.3). The remaining gap is mostly values crossing between the compiled code and the runtime (section 3.4), which the next design removes by giving both one representation (^ticket(1005)).</p>
+<p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}, Rust's sort also running as Wasm.</b> The best chunk level depends on the input's size (section 4.3). The remaining gap is mostly values crossing between the compiled code and the runtime (section 3.4), which the next design removes by giving both one representation (^ticket(1005)).</p>
 
 <h2 id="method-a">A. How this was made</h2>
 <p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about 75 minutes on a GitHub runner):</p>

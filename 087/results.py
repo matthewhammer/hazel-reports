@@ -42,6 +42,29 @@ def cfg(n, k, mode):
             "rss_mb": g(lambda r: (r["rss_kb"] or 0) / 1024) or None, "chunks": rs[0].get("chunks"), "nodes": rs[0].get("nodes"),
             "rounds": len(rs), "wrong": any(r["wrong"] for r in rs), "counts": rs[0]["counts"]}
 def ks(n): return sorted({k for (m, k, _) in RUNS if m == n})
+# Rust's sorts as Wasm and native, one job (tools/runtime-wasm.py and rust-sort-probe, runtime-wasm.yml): the runtime's
+# arraySort over Fumola values (the bench's "native" field, in the runtime built native and for wasm32-wasip1), and an
+# ordinary Rust slice::sort of plain u64 values; tables compare Wasm with Wasm (Matthew, 2026-12-09)
+RW_PATH = os.path.join(HERE, "data", "rust-wasm.txt")
+def load_rw():
+    arr, ordi, run = {}, {}, ""
+    if not os.path.exists(RW_PATH): return arr, ordi, run
+    import re as _re
+    for line in open(RW_PATH):
+        m = _re.match(r"# run (\d+)", line)
+        if m: run = m[1]
+        m = _re.match(r"n=(\d+) K=\d+ .* native repair=\S+ plain=\S+ build=\S+ rust_sort=([\d.]+) wasm repair=\S+ plain=\S+ build=\S+ rust_sort=([\d.]+)", line)
+        if m: arr.setdefault(int(m[1]), {"native": [], "wasm": []}); arr[int(m[1])]["native"].append(float(m[2])); arr[int(m[1])]["wasm"].append(float(m[3]))
+        m = _re.match(r"rust_sort target=(\w+) n=(\d+) reps=\d+ sort_us=([\d.]+) sort_unstable_us=([\d.]+)", line)
+        if m: ordi.setdefault((m[1], int(m[2])), []).append((float(m[3]) / 1e3, float(m[4]) / 1e3))
+    return arr, ordi, run
+RW_ARR, RW_ORD, RW_RUN = load_rw()
+def rust_wasm(n):
+    """Rust's sort as Wasm: the runtime's arraySort compiled to wasm32, ms (the tables' Rust); the native one if not measured"""
+    x = RW_ARR.get(n)
+    return med(x["wasm"]) if x else None
+def ord_sort(target, n, unstable=False):
+    xs = RW_ORD.get((target, n)); return med([x[1 if unstable else 0] for x in xs]) if xs else None
 C = {(n, k, m): cfg(n, k, m) for n in SIZES for k in ks(n) for m in ("interp", "compiled")}
 def c(n, k, m="compiled"): return C.get((n, k, m))
 def val(n, k, f, m="compiled"):
@@ -86,17 +109,29 @@ def section(fig0):
     run = META.get("run", ""); sha = META.get("sha", "")[:10]
     BUILD = f'GitHub run {run}, Adapton/fumola {sha}' if run else "one GitHub job"
 
+    # ---- the setup's one comparison of Wasm with native: Rust's sorts
+    rr = []
+    for n in SIZES:
+        an, aw = (med(RW_ARR[n]["native"]), med(RW_ARR[n]["wasm"])) if n in RW_ARR else (None, None)
+        on, ow = ord_sort("native", n), ord_sort("wasm", n)
+        us = lambda x: fms(x * 1000) if x else "…"
+        rr.append([f"{n:,}", us(on), us(ow), fx(ow / on) if on and ow else "…", fms(an), fms(aw), fx(aw / an) if an and aw else "…"])
+    RUSTTAB = (table(f"Rust's sorts, native against Wasm (the one place this report compares them), one GitHub job{' (run ' + RW_RUN + ')' if RW_RUN else ''}: an ordinary Rust sort (slice::sort) of n plain integers, median of 201 sorts a round, three rounds; and the runtime's arraySort over Fumola's values, as the bench times it, five rounds. The ratio is Wasm time ÷ native time; the ordinary sort in microseconds, the runtime's in milliseconds.",
+                   ["elements", "ordinary Rust sort, native, µs", "as Wasm, µs", "Wasm ÷ native", "the runtime's arraySort, native, ms", "as Wasm, ms", "Wasm ÷ native"], rr) if RW_ARR or RW_ORD else "")
+    N["rust_slow"] = {n: (med(RW_ARR[n]["wasm"]) / med(RW_ARR[n]["native"])) for n in SIZES if n in RW_ARR}
+    N["ord_slow"] = {n: ord_sort("wasm", n) / ord_sort("native", n) for n in SIZES if ord_sort("native", n) and ord_sort("wasm", n)}
     # ---- 3.1 setup
     out.append(f'''<h3 id="setup">{SEC}.1 The setup</h3>
 <p><b>Three sorts of the same input, timed in one Fumola process: Rust's sort, a plain merge sort written in Fumola, and the same merge sort written with Adapton's graph, whose first run builds the graph and whose repairs follow single removals. Every configuration ran interpreted and compiled to Wasm, in one job on one machine.</b></p>
 <ul>
 <li><b>The code.</b> All three sorts, at the commit measured, with notes in the margin on how the version with the graph differs from the plain one: <a href="code.html">the code measured</a>.</li>
 <li><b>The input.</b> n pairs (symbol, number), seed 10, at n = 500, 1,000 and 10,000. The chunk level K sets the grain: a chunk ends where a symbol's level reaches K, so a chunk holds about 2<sup>K</sup> elements; the largest K measured at each size is a single chunk. Sticky ancestors at level K + 3.</li>
-<li><b>What “Rust's sort” is.</b> Fumola's <code>arraySort</code> primitive: native machine code in Fumola's Rust runtime (built with <code>cargo build --release</code> for x86-64), not Wasm, in the interpreted and the compiled runs alike; only Fumola code is compiled to Wasm. It is the runtime's stable merge sort over Fumola's own values (reference-counted, numbers as big integers), so an idiomatic Rust sort of plain integers would be faster still. It is timed inside the Fumola program by the program's microsecond clock, as one call to the primitive. The version with DCG calls this same primitive on each chunk (<a href="code.html">the code</a>).</li>
+<li><b>What “Rust's sort” is, and where everything runs.</b> Compiled Fumola runs as Wasm (wasmtime 25, Cranelift), so every table and plot compares it with Rust's sort running as Wasm too: Fumola's <code>arraySort</code> primitive, the runtime's stable merge sort over Fumola's values (reference-counted, numbers as big integers), compiled to wasm32-wasip1 and run by the same wasmtime, timed inside the program around one call. Only the comparison below is Wasm against native. One asymmetry remains, in the version with DCG's favor: in the compiled runs only Fumola's code is Wasm, while the DCG's operations and Rust's sort of each chunk run as native code in the runtime; the runtime as Wasm runs 1.46 to 1.63× slower (section 3.6).</li>
 <li><b>The edits.</b> {META.get("count", 30)} removals, at the same randomly chosen positions in every run. Each runs inside a scratch branch of the graph, which is put back afterwards, so every repair starts from the same first run.</li>
 <li><b>What a time is.</b> A run's repair time is the median over its removals; each number in this section is the median over {META.get("rounds", 3)} rounds, interpreted and compiled interleaved, so drift in the machine falls on both alike. All of it is from {E(BUILD)}; Appendix A says how to run it again.</li>
 <li><b>Checked.</b> {CONFIGS} configurations, {REPAIRS:,} repairs: every removal's graph counts (cache misses, re-evaluations, elements re-sorted, elements merged) are {"the same" if AGREE else "NOT the same"} interpreted and compiled, and {"none" if not WRONG else WRONG} of the outputs {"is" if not WRONG else "are"} wrong.</li>
 </ul>
+{RUSTTAB}
 <p class="defs"><b>How the numbers are said.</b> A <b>speedup</b> is one time divided by another, and the text names both: “compiled is 5× faster (interpreted time ÷ compiled time)”. The graph's <b>overhead</b> is its first run, which builds the graph, divided by the plain sort's one run: the price of the first output. The <b>crossover</b> is the number of edits after which the first run plus a repair per edit has cost less in total than sorting from scratch once at the start and again after every edit.</p>''')
 
     # ---- 3.2 interpreted against compiled
@@ -149,13 +184,13 @@ def section(fig0):
     # ---- 3.4 compiled plain sort against Rust
     rows = []
     for n in SIZES:
-        r, p = at_size(n, "rust"), at_size(n, "plain")
+        r, p = rust_wasm(n), at_size(n, "plain")
         rows.append([f"{n:,}", fms(r), fms(p), fx(p / r)])
-    N["rust_ratio"] = {n: at_size(n, "plain") / at_size(n, "rust") for n in SIZES}
-    out.append(f'''<h3 id="q-rust">{SEC}.4 How does compiled Fumola's plain sort compare with Rust's sort?</h3>
-<p><b>Fumola's plain merge sort, compiled, takes {fx(min(N["rust_ratio"].values()))} to {fx(max(N["rust_ratio"].values()))} as long as Rust's sort of the same values (Fumola's time ÷ Rust's time). Both are from scratch, with no graph.</b></p>
-{table("From scratch, without DCG: Rust's sort against Fumola's plain sort, compiled", ["elements", "Rust's sort, ms", "Fumola's plain sort, compiled, ms", "Fumola's time ÷ Rust's"], rows)}
-<p>Rust's sort is the primitive the version with the graph calls on each chunk (<a href="code.html">the code</a>), so it is also the floor for the coarsest chunk level.</p>''')
+    N["rust_ratio"] = {n: at_size(n, "plain") / rust_wasm(n) for n in SIZES}
+    out.append(f'''<h3 id="q-rust">{SEC}.4 How does compiled Fumola's plain sort compare with Rust's sort, both as Wasm?</h3>
+<p><b>Fumola's plain merge sort, compiled, takes {fx(min(N["rust_ratio"].values()))} to {fx(max(N["rust_ratio"].values()))} as long as Rust's sort of the same values, both running as Wasm (Fumola's time ÷ Rust's time). Both are from scratch, without DCG.</b></p>
+{table("From scratch, without DCG, both as Wasm: Rust's sort (the runtime's arraySort, compiled to Wasm) against Fumola's plain sort (compiled to Wasm).", ["elements", "Rust's sort, Wasm, ms", "Fumola's plain sort, Wasm, ms", "Fumola's time ÷ Rust's"], rows)}
+<p>Rust's sort here is the runtime's own (<code>arraySort</code>), the primitive the version with DCG calls on each chunk (<a href="code.html">the code</a>); section {SEC}.1 compares it, and an ordinary Rust sort of plain integers, native against Wasm.</p>''')
 
     # ---- 3.5 overhead
     ov = {n: [(k, val(n, k, "first") / at_size(n, "plain")) for k in ks(n) if val(n, k, "first")] for n in SIZES}
@@ -180,7 +215,7 @@ def section(fig0):
         cands = [(cr(n, k), val(n, k, "repair"), k) for k in ks(n) if cr(n, k) is not None]
         ks_ = min(cands)[2] if cands else kf
         N["soon"][n] = ks_; N["cross"][n] = cr(n, ks_)
-        plain = at_size(n, "plain"); rust = at_size(n, "rust")
+        plain = at_size(n, "plain"); rust = rust_wasm(n)
         N["cross_rust"][n] = crossover(val(n, ks_, "first"), val(n, ks_, "repair"), rust)
         span = max(10, 2 * max(cr(n, ks_) or 5, cr(n, kf) or 5))
         xs = list(range(0, span + 1, max(1, span // 10)))
@@ -188,7 +223,7 @@ def section(fig0):
                {"name": f"with DCG, K = {ks_}: first run + repairs", "color": COL["graph"], "pts": [(e, val(n, ks_, "first") + e * val(n, ks_, "repair")) for e in xs], "label": f"with DCG, K = {ks_}"}]
         if kf != ks_:
             ser.append({"name": f"with DCG, K = {kf} (fastest repair)", "color": COL["interp"], "dash": True, "pts": [(e, val(n, kf, "first") + e * val(n, kf, "repair")) for e in xs], "label": f"with DCG, K = {kf}"})
-        ser.append({"name": "Rust's sort, again each edit", "color": COL["rust"], "dash": True, "pts": [(e, (e + 1) * rust) for e in xs], "label": "Rust"})
+        ser.append({"name": "Rust's sort as Wasm, again each edit", "color": COL["rust"], "dash": True, "pts": [(e, (e + 1) * rust) for e in xs], "label": "Rust"})
         panels.append(panel(70 + i * 310, 40, 200, 220, f"{n:,} elements", ser, xs[::2] if len(xs) > 6 else xs, lambda y, full=False: fnum(y, full) + (" ms" if full else ""),
                             ylog=False, ylab="total ms", xlog=False, xlab="edits"))
         for (k, why) in ([(ks_, "pays off soonest")] + ([(kf, "repairs fastest")] if kf != ks_ else [])) if kf != ks_ else [(kf, "both")]:
@@ -196,13 +231,13 @@ def section(fig0):
             rp = val(n, k, "repair")
             nev = lambda beat, who: f"never (to beat: {fms(beat)} ms; {who} ÷ repair {fx(beat / rp)})"
             rows.append([f"{n:,}", f"K = {k}", why, fms(val(n, k, "first")), fms(rp), fms(plain), (f"{m}" if m is not None else nev(plain, "plain sort")), (f"{mr}" if mr is not None else nev(rust, "Rust from scratch"))])
-    RUSTLINE = ("Against Rust's sort it never pays off yet: one repair costs more than Rust sorting everything." if all(v is None for v in N["cross_rust"].values())
+    RUSTLINE = ("Against Rust's sort, both as Wasm, it never pays off yet: one repair costs more than Rust sorting everything." if all(v is None for v in N["cross_rust"].values())
                 else "Against Rust's sort it pays off at " + ", ".join(f"{n:,} elements ({N['cross_rust'][n]} edits)" for n in SIZES if N["cross_rust"][n] is not None) + ".")
     diff = [n for n in SIZES if N["soon"][n] != N["best"][n][0]]
     out.append(f'''<h3 id="q-crossover">{SEC}.6 With the best settings, after how many edits has the graph paid for itself?</h3>
 <p><b>Compiled, at the chunk level that pays off soonest: after {", ".join((f"{N['cross'][n]} edit{'' if N['cross'][n] == 1 else 's'} at {n:,} elements (K = {N['soon'][n]})") if N['cross'][n] is not None else f"never at {n:,} elements" for n in SIZES)}, the first run plus the repairs has cost less in total than sorting from scratch after every edit. {("The level that repairs fastest is not always the one that pays off soonest: at " + ", ".join(f"{n:,} elements, K = {N['best'][n][0]} repairs fastest but its first run costs more, so it pays off only after " + (str(cr(n, N['best'][n][0])) if cr(n, N['best'][n][0]) is not None else "no number of") + " edits" for n in diff) + ".") if diff else ""} {RUSTLINE}</b></p>
-{fig(svg(990, 320, "".join(panels), "Cumulative time against edits"), f"Total time in ms against the number of edits, compiled. Sorting from scratch costs one plain sort at the start and one after each edit; the graph costs its first run, then one repair per edit. Where the lines cross, the graph has paid for itself. The level that pays off soonest, solid; the level that repairs fastest, dashed, where it differs; Rust's sort, dashed, for reference. After the 2017 Adapton talk's plots. From {E(BUILD)}.")}
-{table("The crossover, compiled: the chunk level that pays off soonest, and the one that repairs fastest where it differs. Each edit column counts the edits after which the total with DCG (its first run, then a repair per edit) is less than sorting from scratch at the start and after every edit. “Never” means one repair with DCG already costs more than one sort from scratch; in parentheses, the time a repair would have to beat (that sort's time from scratch) and the ratio of that sort from scratch ÷ one repair with DCG (for Rust: Rust from scratch ÷ repair with DCG), under 1× when the repair is slower. Rust's sort is native machine code (the runtime's arraySort, release build), not Wasm (section 4.1).", ["elements", "level", "chosen as", "first run with DCG, ms", "a repair with DCG, ms", "plain sort, ms", "edits until with DCG costs less than the plain sort", "… than Rust's sort"], rows)}
+{fig(svg(990, 320, "".join(panels), "Cumulative time against edits"), f"Total time in ms against the number of edits, compiled. Sorting from scratch costs one plain sort at the start and one after each edit; the graph costs its first run, then one repair per edit. Where the lines cross, the graph has paid for itself. The level that pays off soonest, solid; the level that repairs fastest, dashed, where it differs; Rust's sort as Wasm, dashed, for reference. After the 2017 Adapton talk's plots. From {E(BUILD)}.")}
+{table("The crossover, compiled: the chunk level that pays off soonest, and the one that repairs fastest where it differs. Each edit column counts the edits after which the total with DCG (its first run, then a repair per edit) is less than sorting from scratch at the start and after every edit. “Never” means one repair with DCG already costs more than one sort from scratch; in parentheses, the time a repair would have to beat (that sort's time from scratch) and the ratio of that sort from scratch ÷ one repair with DCG (for Rust: Rust from scratch ÷ repair with DCG), under 1× when the repair is slower. Rust's sort is the runtime's arraySort compiled to Wasm, as compiled Fumola is (section {SEC}.1).", ["elements", "level", "chosen as", "first run with DCG, ms", "a repair with DCG, ms", "plain sort, ms", "edits until with DCG costs less than the plain sort", "… than Rust's sort, as Wasm"], rows)}
 <p>The crossover is the smallest number of edits m for which first run + m × repair ≤ (m + 1) × plain sort; “never” where a repair is no faster than the sort it replaces.</p>''')
 
     # ---- 3.7 memory
