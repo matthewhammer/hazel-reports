@@ -92,6 +92,26 @@ def fig1():
     o.append(f'<text class="small" x="10" y="{40 + 3 * 118 - 10}">orange: the chunk a removal of element h re-sorts; above it, the merges whose inputs changed are repaired, one interpreted step at a time</text>')
     return f'<svg class="fig" viewBox="0 0 780 {40 + 3 * 118}" role="img" aria-label="Sixteen elements cut into chunks three ways: a chunk per element, middle-sized chunks where a gap&apos;s level reaches 2, and one chunk for everything; removing one element re-sorts the chunk that holds it">' + "".join(o) + "</svg>"
 FIG1 = fig1()
+def fig_comp():
+    o = []
+    box = lambda x, y, w, h, fill: f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" stroke="var(--line)"/>'
+    t = lambda x, y, s, bold=False, anchor="start": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
+    wasm = "color-mix(in srgb, var(--good) 14%, var(--paper))"; rust = "color-mix(in srgb, var(--warn) 14%, var(--paper))"
+    o.append(box(10, 30, 270, 250, wasm)); o.append(t(24, 54, "Compiled Fumola (Wasm)", True))
+    for i, (a, b) in enumerate([("a merge, a loop", "self tail calls as loops"), ("small numbers", "inline words, inline arithmetic"), ("calls between bodies", "Wasm to Wasm, by entry"), ("patterns", "tested inline")]):
+        o.append(box(24, 70 + i * 50, 242, 40, "var(--paper)")); o.append(t(34, 87 + i * 50, a, True)); o.append(t(34, 102 + i * 50, b))
+    o.append(box(500, 30, 270, 250, rust)); o.append(t(514, 54, "Fumola's runtime (Rust)", True))
+    for i, (a, b) in enumerate([("values", "reference-counted, a slot each"), ("the DCG", "thunks, forces, names, cells"), ("primitives", "Rust's sort of a chunk, …"), ("the interpreter", "forms not compiled")]):
+        o.append(box(514, 70 + i * 50, 242, 40, "var(--paper)")); o.append(t(524, 87 + i * 50, a, True)); o.append(t(524, 102 + i * 50, b))
+    arr = lambda y, s, back=False: (f'<path d="M{500 if back else 280} {y} H{280 if back else 500}" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#ah)" fill="none"/>' + t(390, y - 6, s, anchor="middle"))
+    o.append('<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker></defs>')
+    o.append(arr(92, "an element, a field, a size, a push"))
+    o.append(arr(142, "thunk, force, a name, a cell"))
+    o.append(arr(192, "a call to a primitive"))
+    o.append(arr(242, "a form handed back"))
+    o.append(arr(268, "the interpreter runs a compiled body", back=True))
+    o.append(t(390, 300, "each arrow out is a host call: the word in, a slot looked up, the work done, a slot out", anchor="middle"))
+    return f'<svg class="fig" viewBox="0 0 780 312" role="img" aria-label="Compiled Wasm bodies on the left, Fumola&apos;s Rust runtime on the right, and the calls between them: an element, a field, a size or a push; the graph&apos;s operations; primitives; forms handed back; and the interpreter running a compiled body.">{"".join(o)}</svg>'
 
 # (M4) the bench itself, interpreted and mixed, paired in one run (tools/jit-bench.py)
 JM = {}
@@ -129,8 +149,8 @@ def fig_memory():
         xs = Ks(n)
         if len(xs) < 2: continue
         sr = [{"name": "peak memory, MB", "color": "var(--s1)", "pts": by_k(n, lambda k: ok(n, k)["rss_mb"]), "label": "peak MB"},
-              {"name": "graph nodes after the build", "color": "var(--s2)", "dash": True, "pts": by_k(n, lambda k: ok(n, k)["nodes"]), "label": "graph nodes"}]
-        parts.append(panel(ox, oy, 290, 200, f"{n:,} elements: memory and graph", sr, xs, fnum, ylog=True, ylab="MB, or nodes", xlog=False, xlab="chunk level K"))
+              {"name": "DCG nodes after the build", "color": "var(--s2)", "dash": True, "pts": by_k(n, lambda k: ok(n, k)["nodes"]), "label": "DCG nodes"}]
+        parts.append(panel(ox, oy, 290, 200, f"{n:,} elements: memory and DCG", sr, xs, fnum, ylog=True, ylab="MB, or nodes", xlog=False, xlab="chunk level K"))
     rows = (len(SIZES) + 1) // 2
     return (f'<svg class="fig viz" viewBox="0 0 900 {40 + rows * 300}" role="img" aria-label="One chart per input size: the process&apos;s peak memory and the graph&apos;s nodes after the build, by chunk level K">' + "".join(parts) + "</svg>")
 def fig_build():
@@ -139,7 +159,7 @@ def fig_build():
         ox = 70 + (i % 2) * 420; oy = 40 + (i // 2) * 300
         xs = Ks(n)
         if len(xs) < 2: continue
-        sr = [{"name": "the build, with the graph, from scratch", "color": COL["build"], "pts": by_k(n, lambda k: ok(n, k)["build_ms"]), "label": "build"},
+        sr = [{"name": "the first run with DCG, from scratch", "color": COL["build"], "pts": by_k(n, lambda k: ok(n, k)["build_ms"]), "label": "first run with DCG"},
               {"name": "plain Fumola sort, from scratch", "color": COL["plain"], "dash": True, "pts": [(xs[0], plain(n)), (xs[-1], plain(n))], "label": "Fumola sort"},
               {"name": "native Rust sort, from scratch", "color": COL["native"], "dash": True, "pts": [(xs[0], native(n)), (xs[-1], native(n))], "label": "native sort"}]
         parts.append(panel(ox, oy, 290, 200, f"{n:,} elements: the first run", sr, xs, fnum, ylog=True, ylab="milliseconds", xlog=False, xlab="chunk level K"))
@@ -171,7 +191,7 @@ def tab_all():
         r = rep_ms(n, k)
         rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{x["chunks"]:,}</td><td>{x["nodes"]:,}</td><td>{fms(x["rss_mb"])}</td><td>{fms(x["build_ms"])}</td>'
                     f'<td>{fms(med(r))}</td><td>{fms(q(r, .9))}</td><td>{fms(max(r))}</td><td>{fms(x["plain_ms"])}</td><td>{fms(x["native_ms"])}</td></tr>')
-    return ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>chunks</th><th>graph nodes</th><th>peak MB</th><th>build, ms</th>'
+    return ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>chunks</th><th>DCG nodes</th><th>peak MB</th><th>build, ms</th>'
             '<th>repair, median ms</th><th>90th</th><th>worst</th><th>Fumola sort, ms</th><th>native sort, ms</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>')
 TAB_RUST = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">benchmark (1,000,000 elements)</th><th>first run ÷ native</th><th>one update, ms</th><th>native rerun ÷ update</th></tr></thead><tbody>'
             '<tr><td class="l">fold (max)</td><td>2.07</td><td>0.05</td><td>62×</td></tr>'
@@ -179,14 +199,14 @@ TAB_RUST = ('<div class="wrap"><table class="nums"><thead><tr><th class="l">benc
             '<tr><td class="l">map to strings</td><td>1.12</td><td>0.20</td><td>378×</td></tr>'
             '<tr><td class="l">reverse, over a level tree</td><td>3.23</td><td>0.10</td><td>28×</td></tr></tbody></table></div>')
 TABLE_LABELS = ["The two questions answered at each size: both sorts from scratch, and one removal repaired at the finest, the best middle and the coarsest chunk level (medians).",
-                "Where a repair's time goes, by chunk level: the repair alone (to the sorted stream), split by a fit into the graph's evaluations, merging in Fumola and re-sorting natively; and reading the output apart (means).",
+                "Where a repair's time goes, by chunk level: the repair alone (to the sorted stream), split by a fit into the DCG's evaluations, merging in Fumola and re-sorting natively; and reading the output apart (means).",
                 "Report 87's bench compiled to Wasm in mixed mode, against the interpreter, paired: the same program, input and removals run twice in one job, medians over the removals; the compiled plain sort for comparison.",
-                "Fumola compiled to Wasm against the interpreter: a chunked merge sort of 8,192 elements on the graph, the build from scratch and one removal repaired, by chunk size; the same program and answers, one run each.",
-                "Where one compiled repair's time goes (median over 31 removals, one GitHub job): self time in the compiled Wasm; in the host imports it calls (values crossing in and out, arrays, tuples, fields, calls between compiled functions); in forms handed back to the interpreter (the graph's brackets among them); in the interpreter's primitives (the native chunk sort among them); the rest rounds to zero. Profiling adds the difference between the first two columns, most of it to the imports.",
+                "Fumola compiled to Wasm against the interpreter: a chunked merge sort of 8,192 elements with DCG, the build from scratch and one removal repaired, by chunk size; the same program and answers, one run each.",
+                "Where one compiled repair's time goes (median over 31 removals, one GitHub job): self time in the compiled Wasm; in the host imports it calls (values crossing in and out, arrays, tuples, fields, calls between compiled functions); in forms handed back to the interpreter (the DCG's brackets among them); in the interpreter's primitives (the native chunk sort among them); the rest rounds to zero. Profiling adds the difference between the first two columns, most of it to the imports.",
                 "The changes to the boundary, timed against each other in one job on one GitHub runner (run 48318131198): the interpreter, and the compiled code with none of them (step 0, which keeps two smaller fixes made alongside: cheaper element reads and sizes, and tail positions in switches and blocks), in-place pushes (step 1), also calls by entry and inline patterns (step 2), and also switches on a tuple without building it (step 3), switched by FUMOLA_JIT_STEPS in one build; medians over 30 removals, then over 3 interleaved rounds. Every variant's counts agree with the interpreter's.",
                 "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop.",
                 "The builds and the runs.",
-                "Every configuration: the graph and memory a build from scratch makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
+                "Every configuration: the DCG and memory a first run with DCG makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
                 "A removal inside a chunk against one that crosses a boundary, joining two chunks: the same input, 30 of each at every chunk level, medians."]
 
 TABLE_LABELS_ALL = list(TABLE_LABELS)
@@ -216,6 +236,33 @@ def parse_prof():
             out[cur]["parts"] = {k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+)ms", m[2])}
     return out
 JP = parse_prof()
+# (section 3.4) self time by phase, the first run and a repair, from the profile taken after boundary steps 1 and 2
+def parse_phases():
+    out, cur = {}, None
+    p = os.path.join(HERE, "data", "jit-prof-unbox2.txt")
+    if not os.path.exists(p): return out
+    for line in open(p):
+        m = re.match(r"n=(\d+) K=(\d+) (mixed|interp) ", line)
+        if m:
+            cur = (int(m[1]), int(m[2])) if m[3] == "mixed" else None; continue
+        m = re.match(r"\s+(build|repair, median of \d+ by category): total=([\d.]+)ms (.*)", line)
+        if m and cur:
+            out.setdefault(cur, {})["first" if m[1] == "build" else "repair"] = {k: float(v) for k, v in re.findall(r"(\w+)=([\d.]+)ms", m[3])}
+    return out
+PH = parse_phases()
+PHASE_PARTS = [("compiled Wasm", ("wasm",)), ("crossings: the runtime's operations, called from Wasm", ("import",)),
+               ("the runtime's primitives (DCG operations, Rust's sort)", ("primcall",)), ("forms handed back to the interpreter", ("deleg", "mcall", "dot", "var")),
+               ("interpreted, before a body is compiled", ("interp",)), ("compiling", ("compile",))]
+def phase_share(n, k, phase, keys):
+    x = PH.get((n, k), {}).get(phase); 
+    if not x: return None
+    return 100 * sum(x.get(q, 0) for q in keys) / (sum(x.values()) or 1)
+def tab_phases():
+    cfgs = [c for c in [(10000, 6), (10000, 16), (1000, 4)] if c in PH]
+    if not cfgs: return ""
+    head = "".join(f"<th>{n:,}, K = {k}: first run with DCG</th><th>a repair with DCG</th>" for (n, k) in cfgs)
+    rows = "".join("<tr><td class=\"l\">" + name + "</td>" + "".join(f"<td>{phase_share(n, k, 'first', keys):.0f}%</td><td>{phase_share(n, k, 'repair', keys):.0f}%</td>" for (n, k) in cfgs) + "</tr>" for name, keys in PHASE_PARTS)
+    return (f'<div class="wrap" data-cap="Where compiled time goes, by phase: self time in each part of the first run with DCG (which builds the DCG) and of a median repair with DCG, as a share of the profiled time; from the profile after boundary steps 1 and 2 (data/jit-prof-unbox2.txt). The profiler adds about a third to a repair, mostly charged to the crossings."><table class="nums"><thead><tr><th class="l">where</th>' + head + "</tr></thead><tbody>" + rows + "</tbody></table></div>")
 def tab_prof():
     rows = []
     for (n, k, mode), x in sorted(JP.items()):
@@ -317,7 +364,7 @@ def parts_rows():
         rd = mean("total") - mean("repair")
         rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(mean("repair"))}</td><td>{fms(g)}</td><td>{fms(me)}</td><td>{fms(so)}</td><td>{fms(rd)}</td></tr>')
     return rows
-PARTS = ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>the repair, mean ms</th><th>the graph: evaluations</th>'
+PARTS = ('<div class="wrap"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>the repair, mean ms</th><th>the DCG: evaluations</th>'
          '<th>merging in Fumola</th><th>re-sorting chunks (Fumola’s preparation and the native sort)</th><th>reading the output, ms</th></tr></thead><tbody>' + "".join(parts_rows()) + "</tbody></table></div>") if any(FITS.values()) else ""
 if not PARTS:
     TABLE_LABELS.pop(1)
@@ -328,9 +375,10 @@ def fit_line(n):
 N1, N2 = (SIZES[0], SIZES[-1]) if SIZES else (0, 0)
 BIG = 10000 if 10000 in SIZES else N2
 bB, kB = best(BIG); skB, sB = single(BIG)
-import results as RS  # noqa: E402  (section 3, from one dataset: data/report87-data.jsonl)
+import results as RS  # noqa: E402  (section 4, from one dataset: data/report87-data.jsonl)
+RS.SEC = 4
 fx = RS.fx
-RES, RN = RS.section(2)
+RES, RN = RS.section(3)
 LBL = dict(zip(["summary", "parts", "mixed", "jit", "prof", "unbox", "rust", "builds", "all", "kinds"], TABLE_LABELS_ALL))
 def cap(h, name):
     return h.replace('<div class="wrap">', f'<div class="wrap" data-cap="{E(LBL[name])}">', 1) if h else h
@@ -347,6 +395,62 @@ if RN:
     CROSSLINE = ", ".join((f"{RN['cross'][n]} edit{'' if RN['cross'][n] == 1 else 's'} at {n:,} elements") if RN["cross"][n] is not None else f"never at {n:,} elements" for n in RS.SIZES) + "; against Rust's sort, " + ("never yet" if all(v is None for v in RN["cross_rust"].values()) else "sometimes")
 else:
     REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = "…"
+FIG_COMP = fig_comp()
+def _rng(keys, phases=("first", "repair")):
+    xs = [phase_share(n, k, ph, keys) for (n, k) in [(10000, 6), (10000, 16), (1000, 4)] for ph in phases if phase_share(n, k, ph, keys) is not None]
+    return f"{min(xs):.0f} to {max(xs):.0f}%" if xs else "…"
+PH_CROSS, PH_WASM, PH_COMPILE = _rng(("import",)), _rng(("wasm",)), _rng(("compile",), ("first",))
+PH_PRIM16 = f"{phase_share(10000, 16, 'repair', ('primcall',)):.0f}%" if phase_share(10000, 16, 'repair', ('primcall',)) is not None else "…"
+TAB_PROBE = ('<div class="wrap" data-cap="What one operation costs compiled code, four ways, nanoseconds per element over 10,000 elements (an element is two operations, a size one), median of 7 interleaved rounds, one GitHub job (run 48346254783): today&#x27;s host imports; Wasm-to-Wasm calls into the runtime compiled to Wasm; plain loads from a fixed layout in the runtime&#x27;s memory; Rust reading the same layout. The same results in every variant."><table class="nums"><thead><tr><th class="l">loop</th><th>host imports (today)</th><th>Wasm to Wasm</th><th>direct reads</th><th>Rust, same layout</th><th>host ÷ direct</th></tr></thead><tbody>'
+             '<tr><td class="l">read: an element and its field</td><td>31.9</td><td>44.8</td><td>2.12</td><td>0.55</td><td>15×</td></tr>'
+             '<tr><td class="l">push: an element onto an owned array</td><td>37.4</td><td>49.8</td><td>6.24</td><td>2.35</td><td>6.0×</td></tr>'
+             '<tr><td class="l">size</td><td>6.6</td><td>7.0</td><td>2.09</td><td>0.27</td><td>3.1×</td></tr></tbody></table></div>')
+
+# ---- section 3, Compilation into Wasm (Matthew, 2026-12-09: "a section called 'compilation into Wasm' where we describe the
+# techniques we are using, and where the main costs sit as we do initial build, and repair, with compiled Fumola using a DCG";
+# "we had some ideas to have a monolithic Wasm with no calls across the Wasm compilation boundary, after linking")
+COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
+<p><b>Fumola's compiler translates the interpreter's expressions into Wasm one function body at a time, while the program runs, and runs the result inside the interpreter's own graph. The graph's operations stay in the Rust runtime, which compiled code calls. So the costs sit in three places: the compiled code, the calls across the boundary into the runtime, and the runtime's own work.</b></p>
+<figure>{FIG_COMP}<figcaption>Figure 2. What runs where. Compiled bodies (Wasm, left) call the runtime (Rust, right) for every operation on a value that is not a small number, and for the graph's operations; a form the compiler does not cover is handed back to the interpreter, which may in turn run other compiled bodies.</figcaption></figure>
+<h3 id="c-how">3.1 How does a body get compiled?</h3>
+<p><b>The second time the interpreter is about to run a function's or a thunk's body, it compiles that body to a small Wasm module, and from then on runs the module instead.</b></p>
+<ul>
+<li><b>Case by case.</b> The compiler covers about 30 of Fumola's 60 expression forms, the ones the sort needs: functions and calls, numbers and booleans, tuples, arrays, options and variants, pattern matching, blocks, and the graph's forms (thunk, force, names, spaces, cells). Any other form inside a body is handed back to the interpreter in place, with the body's variables, and the result comes back to the compiled code.</li>
+<li><b>One store, re-entered.</b> Every module runs in one wasmtime store (Cranelift). When compiled code calls into the interpreter and the interpreter meets another compiled body, that body runs in the same store.</li>
+<li><b>The graph is the runtime's.</b> A thunk, a force, a name, a space or a cell is a call into Fumola's Rust runtime, the same code the interpreter uses, so the graph a compiled run builds is the interpreter's graph, node for node: every removal's counts of cache misses, re-evaluations, elements re-sorted and elements merged agree (section 4.1).</li>
+<li><b>The cost of compiling.</b> 45 to 57 bodies in a run, 65 to 89 ms in all, about 1.5 ms each (translating, wasmtime's compile, instantiating), paid inside the first run.</li>
+</ul>
+<h3 id="c-values">3.2 How do values cross between compiled code and the runtime?</h3>
+<p><b>As 64-bit words. A small natural number is the word itself (tagged odd), so arithmetic and comparisons on it stay in Wasm; unit and the booleans are fixed words; every other value stays in the runtime, reference-counted, and the word is a slot number in a table of the values a run has touched.</b></p>
+<ul>
+<li><b>So every operation on such a value is a call.</b> Reading an array's element or its size, a tuple's field or an object's, building a tuple, pushing onto an array, testing a pattern against an option: each is a call from Wasm into the runtime (a wasmtime host import), which looks up the slot, does the operation on the runtime's own value, and puts any result that is not a small number into a new slot.</li>
+<li><b>A number past 2<sup>62</sup></b> takes the runtime's big-integer path, so overflow is never silent.</li>
+</ul>
+<h3 id="c-techniques">3.3 Which techniques cut the crossings?</h3>
+<p><b>Six, each checked against the interpreter, and the later three timed against each other in one job (section 3.5).</b></p>
+<ol>
+<li><b>Self tail calls become loops</b> (<code>return_call</code>), so a merge that recurses once per element runs in constant stack.</li>
+<li><b>Small-number arithmetic inline</b>, with a fallback to the runtime on overflow.</li>
+<li><b>In-place pushes onto an owned accumulator.</b> An analysis finds parameters that no other compiled variable can hold (every other use only reads them, and the push is in a self tail call); such a push grows the runtime's array in place when nothing else holds it, instead of copying its last block.</li>
+<li><b>Calls between compiled functions by entry</b>: the argument passed as is, Wasm to Wasm, instead of through the interpreter's environment, a persistent hash map per call.</li>
+<li><b>Patterns tested inline</b>: <code>null</code>, <code>?p</code>, tuples, literals and variables, with a call only to look inside an option or a tuple.</li>
+<li><b>A switch on a tuple, without the tuple</b>: <code>switch (xc, yc)</code> tests its components where they are, so the merge no longer builds a pair twice per element only to take it apart.</li>
+</ol>
+"""
+COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
+<p><b>One representation of values, used by both sides, so nothing is converted at the boundary, and then no boundary at all. Three measurements say where the gain comes from: not from making the calls cheaper, but from removing the work each operation does. Compiled code reading a fixed layout itself read an element and its field 15× faster than through today's calls.</b></p>
+<ul>
+<li><b>The design</b> (^ticket(1005)). Compile the runtime itself to Wasm and link compiled code to it: one memory, the runtime's values in it, and compiled code calling the runtime's operations as ordinary Wasm calls, reading nothing directly at first; then fixed layouts for the hot values (a tuple's fields, an array's elements and length) that compiled code reads itself.</li>
+<li><b>First measurement: the runtime as Wasm</b> runs this bench 1.46 to 1.63× slower than native (Wasm time ÷ native time), evenly across repairs, the plain sort and the first run, every count the same (GitHub run 48321321651).</li>
+<li><b>Second: the call.</b> The operations compiled code calls most, written once and called three ways from the same Wasm loop: as today's host imports, Wasm to Wasm into the runtime compiled to Wasm, and from Rust directly. A host import costs only 2 to 4 ns more than calling the operation from Rust; the time is in the operation itself (reference counts, a slot per result, the persistent vector), which runs slower as Wasm. So the Wasm-to-Wasm calls were slower than host imports for reading an element and a field and for pushing: 11 to 13% slower in one run (48330227804), 25 to 35% in another (48346254783).</li>
+<li><b>Third: direct reads.</b> The values in a fixed layout in the runtime's memory (an array: a count, a length, a capacity and its elements; a tuple: a count, a length and its fields), and the same loops reading it with plain loads: a bounds check, an element and its field; a push that adds one to the element's count and stores it, calling the runtime only to grow; a size that is one load. Nanoseconds per element at 10,000 elements, the same results in every variant (run 48346254783, the table below): reading an element and its field 31.9 through host imports, 2.12 directly (15× faster); pushing 37.4 and 6.24 (6×); a size 6.6 and 2.09 (3×). Rust reading the same layout takes 0.55, 2.35 and 0.27: the Wasm loads cost 3 to 8× Rust's, mostly bounds checks and wasm32 address arithmetic. The probe leaves out what the real design must add: the runtime's own operations (the graph, the interpreter) using that layout too, or converting at the edges of a compiled region.</li>
+</ul>
+{TAB_PROBE}
+<ul>
+<li><b>A monolithic Wasm.</b> The step after linking: put the runtime and the compiled code into one module, so no call crosses a compilation boundary, and the runtime's small operations can be inlined into the compiled code, where a fixed layout turns them into loads. The catch is when to link: the runtime is about 6 MB of Wasm (the whole interpreter, as built for the timing above), too much to recompile each time a body is compiled. Two ways around it: compile the whole program ahead of time, once, with the runtime (the first compiler, which ran whole programs without the interpreter, worked this way); or copy only the small hot operations into each compiled module, with the values in a fixed layout both sides know.</li>
+<li><b>For Hazel</b>, the same aim from the other side: its interpreter holding finished values in the plain JavaScript forms hazel-jit's code already uses, so compiled code and the interpreter share them without conversion.</li>
+</ul>
+"""
 
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
@@ -354,17 +458,18 @@ body = f'''<body><main>
 <p class="sub">Is change propagation faster than sorting again in the same language, and at what chunk size? Measured in Fumola, our Adapton-based language, interpreted and compiled to Wasm (^ticket(1003), ^ticket(1004); after <a href="../085/">^report(85)</a>). The code measured: <a href="code.html">its own page</a>.</p>
 <p class="main-idea"><b>Abstract.</b> Incremental sorting by change propagation reuses the last run, but pays for its graph. We timed three sorts of the same input in one Fumola process, Rust's sort, a plain merge sort in Fumola, and the same merge sort with Adapton's graph, across every chunk size, interpreted and compiled to Wasm, in one job on one machine. <b>Compiled, at the chunk level that suits the input, the graph pays for itself within {MAXCROSS} edits, and at 10,000 elements a repair is {REPWIN} faster than sorting again in Fumola (one plain sort's time ÷ one repair's). {RUSTABS}</b></p>
 <ul class="findings">
-<li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (section 3.2).</li>
-<li><b>The fastest repair:</b> {"a single chunk at " + " and ".join(f"{n:,}" for n in RN["single"]) + " elements; " if RN["single"] else ""}{", ".join(f"K = {RN['best'][n][0]} at {n:,}" for n in RS.SIZES if n not in RN["single"])} (3.3).</li>
-<li><b>Fumola's plain sort, compiled,</b> takes {fx(min(RN["rust_ratio"].values()))} to {fx(max(RN["rust_ratio"].values()))} as long as Rust's (3.4).</li>
-<li><b>Building the graph</b> costs {fx(min(RN["overhead"].values()))} to {fx(max(RN["overhead"].values()))} one plain sort, before the first output (3.5).</li>
-<li><b>The crossover:</b> {CROSSLINE} (3.6).</li>
+<li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (section 4.2).</li>
+<li><b>The fastest repair:</b> {"a single chunk at " + " and ".join(f"{n:,}" for n in RN["single"]) + " elements; " if RN["single"] else ""}{", ".join(f"K = {RN['best'][n][0]} at {n:,}" for n in RS.SIZES if n not in RN["single"])} (4.3).</li>
+<li><b>Fumola's plain sort, compiled,</b> takes {fx(min(RN["rust_ratio"].values()))} to {fx(max(RN["rust_ratio"].values()))} as long as Rust's (4.4).</li>
+<li><b>Building the graph</b> costs {fx(min(RN["overhead"].values()))} to {fx(max(RN["overhead"].values()))} one plain sort, before the first output (4.5).</li>
+<li><b>The crossover:</b> {CROSSLINE} (4.6).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#intro">Introduction</a>: change propagation, chunks, and the questions.</li>
 <li><a href="#overview">Overview</a>: the continuum, one removal at three chunk sizes.</li>
-<li><a href="#results">Experimental results</a>: the setup; compiled against interpreted; the best chunk level; against Rust; the graph's overhead; the crossover; memory; where compiled time goes; what each change at the boundary bought.</li>
+<li><a href="#compiling">Compilation into Wasm</a>: how a body is compiled; how values cross; the techniques; where the time goes in the first run and in a repair; what each change bought; what would remove the crossings.</li>
+<li><a href="#results">Experimental results</a>: the setup; compiled against interpreted; the best chunk level; against Rust; the graph's overhead; the crossover; memory.</li>
 <li><a href="#discussion">Discussion</a>: chunking as compilation at one granularity.</li>
 <li><a href="#related">Related work</a>.</li>
 <li><a href="#future">Future work</a>.</li>
@@ -379,7 +484,7 @@ body = f'''<body><main>
 <ul>
 <li><b>The setting.</b> <a href="../085/">^report(85)</a> made re-sorting under edits stable: a level tree over the input, sticky ancestors so a removal never moves the top of the division, and chunks cut by the elements’ symbols, each sorted by one native call. It counted the work as graph evaluations, which hides how much each evaluation does.</li>
 <li><b>The questions.</b> Measured in milliseconds: is change propagation ever faster than sorting from scratch in the same language? And for a small edit, is the fine-grained graph faster, or the coarse one? The chunk level K sets the grain: a chunk ends at a gap whose level reaches K, so a chunk holds about 2<sup>K</sup> elements; K = 0 is one element a chunk, and a K past every level is a single chunk, where a repair is one native sort of everything.</li>
-<li><b>Contributions.</b> (1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process. (2) The continuum measured at 500, 1,000 and 10,000 elements, every chunk level ({RS.CONFIGS} configurations, {RS.REPAIRS:,} repairs). (3) One dataset, from one job on one machine, interpreted and compiled to Wasm, asked one question at a time (section 3).</li>
+<li><b>Contributions.</b> (1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process. (2) The continuum measured at 500, 1,000 and 10,000 elements, every chunk level ({RS.CONFIGS} configurations, {RS.REPAIRS:,} repairs). (3) One dataset, from one job on one machine, interpreted and compiled to Wasm, asked one question at a time (section 4).</li>
 </ul>
 
 <h2 id="overview">2. Overview</h2>
@@ -392,11 +497,11 @@ body = f'''<body><main>
 <li><b>One chunk</b> is a native sort again, but Fumola still moves every element into and out of it, so its cost grows with the whole input.</li>
 </ul>
 
-<h2 id="results">3. Experimental results</h2>
-<p><b>One dataset, asked one question at a time. Each subsection states its question, answers it in a sentence, and shows one comparison.</b></p>
-{RES}
-<h3 id="q-profile">3.8 Where does a compiled repair's time go?</h3>
-{(f'''<p id="compiled-profile"><b>Where the compiled repair's time goes: the largest share is moving values between Wasm and the runtime, not the graph. At 10,000 elements and K = 6, the host calls that pass values in and out take {jprof(10000, 6, "import"):.0f}% of a profiled repair, about a quarter once the profiler's own cost is taken out. The compiled code itself takes {jprof(10000, 6, "wasm"):.0f}%, forms handed back to the interpreter {jprof(10000, 6, "deleg"):.0f}%, primitives {jprof(10000, 6, "primcall"):.0f}%, and the graph's own code about a tenth (the table below).</b></p>
+{COMP_HEAD}
+<h3 id="c-phases">3.4 Where does the time go, in the first run and in a repair?</h3>
+<p><b>In both phases the crossings between compiled code and the runtime are the largest share, {PH_CROSS}; the compiled code itself takes {PH_WASM}. What differs is the rest. The first run also pays for compiling ({PH_COMPILE}) and for building the graph, through the runtime's primitives; a repair pays nothing to compile, and its primitives grow with the chunks: with one chunk, at 10,000 elements, they are {PH_PRIM16} of a repair, mostly Rust re-sorting the chunk, which is the work itself.</b></p>
+{tab_phases()}
+{(f'''<p id="compiled-profile"><b>An earlier, finer profile of a repair, before the boundary changes: the largest share was moving values between Wasm and the runtime, not the graph. At 10,000 elements and K = 6, the host calls that pass values in and out take {jprof(10000, 6, "import"):.0f}% of a profiled repair, about a quarter once the profiler's own cost is taken out. The compiled code itself takes {jprof(10000, 6, "wasm"):.0f}%, forms handed back to the interpreter {jprof(10000, 6, "deleg"):.0f}%, primitives {jprof(10000, 6, "primcall"):.0f}%, and the graph's own code about a tenth (the table below).</b></p>
 <ul>
 <li><b>How it was measured.</b> The compiler counts self time at each boundary: entering Wasm, each host import, each hand-over to the interpreter. It cuts the counts wherever the program reads its own clock, so each repair gets its own split. Counting costs two clock reads a boundary, which made a repair 12 ms slower at K = 6 (the table's first two columns), most of it charged to the imports; so the imports' true share is between about a quarter and a half.</li>
 <li><b>Perf agrees on the shape.</b> A perf profile of a 100-removal run, without the counting, grouped by crate: wasmtime's host-call wrappers, with the import code inlined into them, take about 23% of samples; the graph's own code (<code>fumola_semantics::adapton</code>) about 10% at K = 6 and under 1% with one chunk; the interpreter 6 to 7%. About a third of samples did not resolve to a symbol, most likely the compiled Wasm itself.</li>
@@ -405,7 +510,7 @@ body = f'''<body><main>
 <li><b>Next.</b> Keep numbers and arrays in Wasm's own representation across a compiled region, and cross only at its edges, as hazel-jit's lists cross as segments with no copy (<a href="../054/">^report(54)</a>). The finest graph (K = 0) is not yet profiled, so the claim that its time is the graph's own is still an inference.</li>
 </ul>
 {cap(tab_prof(), "prof")}''') if JP else ""}
-<h3 id="q-boundary">3.9 What did each change at the boundary between Wasm and the runtime buy?</h3>
+<h3 id="c-steps">3.5 What did each change at the boundary buy?</h3>
 {(f'''<p id="unbox-1"><b>The first two changes to the boundary: pushing onto an accumulator in place, then calling compiled functions and matching patterns without the runtime's general machinery. Timed against each other on one runner, together they make a repair at 10,000 elements {stp(10000, 6, "steps0", "steps2"):.2f}× faster at K = 6 and {stp(10000, 16, "steps0", "steps2"):.2f}× with one chunk, and the plain sort {stp(10000, 6, "steps0", "steps2", "p"):.1f}× faster. A repair is now {stp(10000, 6, "interp", "steps2"):.1f}× and {stp(10000, 16, "interp", "steps2"):.0f}× faster than interpreted (the table below).</b></p>
 <ul>
 <li><b>1. In-place pushes.</b> The merges grow their output one push at a time, and each push copied the persistent vector's last block, up to 64 elements, because the compiled code still held the old array. The compiler now checks, for each parameter, that no other compiled variable can hold the same array: every other use only reads it (its size, an element, an argument to another function, a value handed to the interpreter), and the push is in a call of the function itself in tail position. Such a push grows the array in place whenever the runtime holds no other reference to it; otherwise it copies, as before. In the bench, 94 to 99% of these pushes ran in place. On its own this step made one chunk's repair {stp(10000, 16, "steps0", "steps1"):.2f}× faster, and K = 6's {stp(10000, 6, "steps0", "steps1"):.2f}×. Switch cases and a block's last expression also became tail positions, so the merge loops instead of recursing.</li>
@@ -417,7 +522,11 @@ body = f'''<body><main>
 </ul>
 {cap(tab_unbox(), "unbox")}''') if ST else ""}
 
-<h2 id="discussion">4. Discussion</h2>
+{COMP_NEXT}
+<h2 id="results">4. Experimental results</h2>
+<p><b>One dataset, asked one question at a time. Each subsection states its question, answers it in a sentence, and shows one comparison.</b></p>
+{RES}
+<h2 id="discussion">5. Discussion</h2>
 <p><b>Chunking is compilation at one granularity: each chunk's sort runs in Rust while everything above it runs in Fumola's small-step interpreter. The continuum is a dial between interpreted and native work, and its patterns are the interpreter's cost showing.</b></p>
 <ul>
 <li><b>Why the finest graph loses.</b> Every element is a node, and every node a repair touches is a step of interpretation, with the graph's bookkeeping besides; the plain sort, also interpreted, does less per element.</li>
@@ -427,7 +536,7 @@ body = f'''<body><main>
 </ul>
 {cap(TAB_RUST, "rust")}
 
-<h2 id="related">5. Related work</h2>
+<h2 id="related">6. Related work</h2>
 <ul>
 <li><b>Adapton:</b> Hammer, Phang, Hicks and Foster, “Adapton: Composable, Demand-Driven Incremental Computation”, PLDI 2014; with names, Hammer et al., “Incremental Computation with Names”, OOPSLA 2015.</li>
 <li><b>Chunked data in self-adjusting computation:</b> Chen, Acar and Tangwongsan, <a href="https://dl.acm.org/doi/pdf/10.1145/2692915.2628150">“Functional Programming for Dynamic and Large Data with Self-Adjusting Computation”</a>, ICFP 2014: probabilistic chunking by a hash of each item’s identity, and the same trade of block size against update time, measured for merge sort among others. Chen, Dunfield and Acar, “Type-Directed Automatic Incrementalization”, PLDI 2012: blocks chosen by type.</li>
@@ -435,30 +544,30 @@ body = f'''<body><main>
 <li><b>Re-sorting under edits in Fumola:</b> <a href="../085/">^report(85)</a>: level trees, sticky ancestors, chunks counted in evaluations.</li>
 </ul>
 
-<h2 id="future">6. Future work</h2>
+<h2 id="future">7. Future work</h2>
 <ol>
-<li><b>Fumola compiled to Wasm.</b> As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (<a href="../054/">^report(54)</a>), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime. The sort around the graph would then have a chance to run as fast as the sorting inside a chunk. A first compiler, run inside the interpreter, makes a repair {fx(RN["rep_lo"]) if RN else "…"} to {fx(RN["rep_hi"]) if RN else "…"} faster (section 3.2); at 10,000 elements the best repair still takes {fx(RN["best"][10000][1] / RS.at_size(10000, "rust")) if RN else "…"} as long as Rust's whole sort (repair ÷ Rust's sort). Where its time goes, measured (section 3.8): the largest share, a quarter to a half, in values crossing between Wasm and the runtime; about a tenth in the graph. Removing kinds of crossing one at a time has reached its limit (section 3.9).</li>
+<li><b>Fumola compiled to Wasm.</b> As hazel-jit compiles Hazel to JavaScript, close to what one would write by hand with Hazel’s extra checks, and cut the interpreter’s cost by two to three orders of magnitude (<a href="../054/">^report(54)</a>), Fumola’s expressions could be translated to Wasm case by case, the graph’s operations left as calls into the Rust runtime. The sort around the graph would then have a chance to run as fast as the sorting inside a chunk. A first compiler, run inside the interpreter, makes a repair {fx(RN["rep_lo"]) if RN else "…"} to {fx(RN["rep_hi"]) if RN else "…"} faster (section 4.2); at 10,000 elements the best repair still takes {fx(RN["best"][10000][1] / RS.at_size(10000, "rust")) if RN else "…"} as long as Rust's whole sort (repair ÷ Rust's sort). Where its time goes, measured (section 3.4): the largest share, a quarter to a half, in values crossing between Wasm and the runtime; about a tenth in the graph. Removing kinds of crossing one at a time has reached its limit (section 3.5).</li>
 <li><b>One representation, no conversion.</b> The next design compiles Fumola's runtime itself to Wasm and links compiled code to it, so both use the runtime's values in one memory and compiled code calls the runtime's functions as ordinary Wasm calls (^ticket(1005)). The first measurement, the runtime alone as Wasm against native on this bench, one GitHub job (run 48321321651): 1.46 to 1.63× slower (Wasm time ÷ native time), the same for repairs, the plain sort and the first run, with every count the same. The second measurement, the crossing itself (run 48330227804): the same runtime operations, called from a Wasm loop as today's host imports and as Wasm-to-Wasm calls into the runtime compiled to Wasm. The Wasm-to-Wasm calls were 11 to 13% slower for reading an element and a field, and for pushing, and faster only for a size: a host call costs just 2 to 4 ns, and the time is in the operations' own work (reference counts, the slot each result takes, the persistent vector), which runs slower as Wasm. So linking pays only once compiled code reads the runtime's values directly, from a fixed layout, without that work. The same aim, for Hazel: its interpreter holding finished values in the plain JavaScript forms hazel-jit's code uses.</li>
 <li><b>The largest size.</b> 100,000 elements, from K = 4 to a single chunk, is still running.</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (^report(85) section 4.2), and runs of edits.</li>
 <li><b>Where a repair’s time goes.</b> A per-evaluation profile: the chunk sort, the merges, the graph’s bookkeeping.</li>
 </ol>
 
-<h2 id="conclusion">7. Conclusion</h2>
-<p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}</b> The best chunk level depends on the input's size (section 3.3). The remaining gap is mostly values crossing between the compiled code and the runtime (section 3.8), which the next design removes by giving both one representation (^ticket(1005)).</p>
+<h2 id="conclusion">8. Conclusion</h2>
+<p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}</b> The best chunk level depends on the input's size (section 4.3). The remaining gap is mostly values crossing between the compiled code and the runtime (section 3.4), which the next design removes by giving both one representation (^ticket(1005)).</p>
 
 <h2 id="method-a">A. How this was made</h2>
-<p><b>To run section 3 again.</b> Everything in sections 3.1 to 3.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about 75 minutes on a GitHub runner):</p>
+<p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about 75 minutes on a GitHub runner):</p>
 <pre class="code" data-lang="sh">git clone https://github.com/Adapton/fumola &amp;&amp; cd fumola &amp;&amp; git checkout {RS.META.get("sha", "exp/1004-wasm") or "exp/1004-wasm"}
 cargo build --release -p fumola_jit --features run --bin fumola-mixed
 ROUNDS=3 COUNT=30 python3 tools/report87-data.py target/release/fumola-mixed 500:0-10 1000:0-12 10000:2-16 &gt; report87-data.jsonl</pre>
-<p>One JSON line a run, raw times in microseconds; <code>087/results.py</code> in the reports repository turns them into section 3. The code measured is on <a href="code.html">its own page</a>.</p>
+<p>One JSON line a run, raw times in microseconds; <code>087/results.py</code> in the reports repository turns them into section 4. The code measured is on <a href="code.html">its own page</a>.</p>
 
 <div class="wrap" data-cap="{E(LBL['builds'])}"><table class="nums"><thead><tr><th class="l">what</th><th class="l">where</th></tr></thead><tbody>
 <tr><td class="l">Fumola</td><td class="l">Adapton/fumola, branch exp/990-balanced-split (bench run on bench/1003-chunk-ms at efc813e), release build; prim "clockMicros" added for this report</td></tr>
 <tr><td class="l">the compiler</td><td class="l">Adapton/fumola exp/1004-wasm at 064f121: crates/fumola_jit (Fumola to Wasm, wasmtime 25); Appendix C.6 from tests/m2.rs m3_continuum, data/jit-m3.txt, .github/workflows/jit.yml</td></tr>
-<tr><td class="l">unboxing 1, 2 and 3</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs) and 27d3062 (calls by entry, inline patterns), and 81511c8 (a switch on a tuple, unbuilt), timed paired by tools/jit-steps.py, GitHub run 48318131198, data/jit-steps.txt (section 3.9); profiles data/jit-prof-unbox.txt, data/jit-prof-unbox2.txt</td></tr>
-<tr><td class="l">the compiled profile</td><td class="l">exp/1004-wasm at af5e428: tools/jit-prof.py (self time by boundary, FUMOLA_JIT_PROF=1) and tools/jit-perf.sh (perf, grouped by crate), GitHub run 48193498501; data/jit-prof.txt, data/jit-perf.txt (section 3.8)</td></tr>
+<tr><td class="l">unboxing 1, 2 and 3</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs) and 27d3062 (calls by entry, inline patterns), and 81511c8 (a switch on a tuple, unbuilt), timed paired by tools/jit-steps.py, GitHub run 48318131198, data/jit-steps.txt (section 3.5); profiles data/jit-prof-unbox.txt, data/jit-prof-unbox2.txt</td></tr>
+<tr><td class="l">the compiled profile</td><td class="l">exp/1004-wasm at af5e428: tools/jit-prof.py (self time by boundary, FUMOLA_JIT_PROF=1) and tools/jit-perf.sh (perf, grouped by crate), GitHub run 48193498501; data/jit-prof.txt, data/jit-perf.txt (section 3.4)</td></tr>
 <tr><td class="l">the bench</td><td class="l">tools/chunk-time-sweep.py (the program) and tools/chunk-time-table.py (one configuration a process, peak memory by /usr/bin/time); .github/workflows/change-propagation-bench.yml, one runner per input size</td></tr>
 <tr><td class="l">the machine</td><td class="l">GitHub’s ubuntu-latest runners, single-threaded processes</td></tr>
 <tr><td class="l">the data</td><td class="l">087/data/chunk-time-*.txt, and this page’s JSON</td></tr>
@@ -469,16 +578,16 @@ ROUNDS=3 COUNT=30 python3 tools/report87-data.py target/release/fumola-mixed 500
 <h2 id="qa">B. Q and A</h2>
 <p><b>Questions a reader asked before this report, and their answers so far.</b></p>
 <ol>
-<li><b>When does keeping less dependency information save more than recomputing a larger chunk costs?</b> Compiled, up to K = {RN['best'][500][0]}, {RN['best'][1000][0]} and {RN['best'][10000][0]} at 500, 1,000 and 10,000 elements (section 3.3). Interpreted, as first measured (Appendix C): up to a middle chunk size that grows with the input. At {BIG:,} elements, going from K = 2 to K = 5 keeps a tenth of the graph ({ok(BIG, 2)["nodes"]:,} nodes to {ok(BIG, 5)["nodes"]:,}, {fms(ok(BIG, 2)["rss_mb"])} MB to {fms(ok(BIG, 5)["rss_mb"])}) and the repair falls from {fms(med(rep_ms(BIG, 2)))} ms to {fms(med(rep_ms(BIG, 5)))}: less information saves more than the bigger chunks cost. Past K = 6 it turns: at K = 10, {ok(BIG, 10)["nodes"]:,} nodes and {fms(med(rep_ms(BIG, 10)))} ms, as each repair re-sorts a large chunk and merges the rest in the interpreter. At 500 and 1,000 elements the turn comes later and the coarsest case, a single chunk, wins outright (Appendix C.2, Figure C1). The balance point is set by the interpreter: compiled code would make the merges cheaper and move it.</li>
-<li><b>Is there a comparison on the same machine, with the same inputs and edits?</b> Yes: section 3's dataset ran in one job on one machine, every size and chunk level, interpreted and compiled interleaved, over the same input and removals. Before it (Appendix C), every chunk level at a given size ran on one machine, a GitHub runner, one process at a time, over the same input (seed 10) and the same removals (the same random positions and the root’s), so each chart in Figures C1 to C3 compares like with like; the sizes ran on separate runners of the same kind (Appendix A). Section 3's dataset goes further: every size and level, interpreted and compiled, in one job on one machine.</li>
+<li><b>When does keeping less dependency information save more than recomputing a larger chunk costs?</b> Compiled, up to K = {RN['best'][500][0]}, {RN['best'][1000][0]} and {RN['best'][10000][0]} at 500, 1,000 and 10,000 elements (section 4.3). Interpreted, as first measured (Appendix C): up to a middle chunk size that grows with the input. At {BIG:,} elements, going from K = 2 to K = 5 keeps a tenth of the graph ({ok(BIG, 2)["nodes"]:,} nodes to {ok(BIG, 5)["nodes"]:,}, {fms(ok(BIG, 2)["rss_mb"])} MB to {fms(ok(BIG, 5)["rss_mb"])}) and the repair falls from {fms(med(rep_ms(BIG, 2)))} ms to {fms(med(rep_ms(BIG, 5)))}: less information saves more than the bigger chunks cost. Past K = 6 it turns: at K = 10, {ok(BIG, 10)["nodes"]:,} nodes and {fms(med(rep_ms(BIG, 10)))} ms, as each repair re-sorts a large chunk and merges the rest in the interpreter. At 500 and 1,000 elements the turn comes later and the coarsest case, a single chunk, wins outright (Appendix C.2, Figure C1). The balance point is set by the interpreter: compiled code would make the merges cheaper and move it.</li>
+<li><b>Is there a comparison on the same machine, with the same inputs and edits?</b> Yes: section 4's dataset ran in one job on one machine, every size and chunk level, interpreted and compiled interleaved, over the same input and removals. Before it (Appendix C), every chunk level at a given size ran on one machine, a GitHub runner, one process at a time, over the same input (seed 10) and the same removals (the same random positions and the root’s), so each chart in Figures C1 to C3 compares like with like; the sizes ran on separate runners of the same kind (Appendix A). Section 4's dataset goes further: every size and level, interpreted and compiled, in one job on one machine.</li>
 <li><b>How does a change inside a chunk compare with one that crosses a chunk boundary?</b> {KINDS_ANSWER}</li>
-<li><b>Is there a public example, and the command to run it?</b> For section 3, Appendix A has the commands and the workflow. For the earlier interpreted runs: Fumola is public, at github.com/Adapton/fumola, branch <code>exp/990-balanced-split</code>. One configuration, 10,000 elements at K = 5, 40 random removals (the generator reads STICKY, the sticky level, when it writes the program):
+<li><b>Is there a public example, and the command to run it?</b> For section 4, Appendix A has the commands and the workflow. For the earlier interpreted runs: Fumola is public, at github.com/Adapton/fumola, branch <code>exp/990-balanced-split</code>. One configuration, 10,000 elements at K = 5, 40 random removals (the generator reads STICKY, the sticky level, when it writes the program):
 <pre class="code" data-lang="sh">git clone https://github.com/Adapton/fumola &amp;&amp; cd fumola &amp;&amp; git checkout exp/990-balanced-split
 cargo build --release
 STICKY=8 python3 tools/chunk-time-sweep.py inductive 10000 5 40 &gt; /tmp/k5.fumola
 ./target/release/fumola --log-warn eval "$(cat /tmp/k5.fumola)" -i $(find fumola -name '*.fumola' | sort)</pre>
 The whole table, one configuration a process with its peak memory: <code>python3 tools/chunk-time-table.py out.txt</code> (<code>SIZES=10000</code> for one size; <code>MODE=kinds</code> for the inside-or-boundary comparison). On GitHub, the workflow <code>.github/workflows/change-propagation-bench.yml</code> runs it when a <code>bench/</code> branch is pushed.</li>
-<li><b>Do the compiled speedups include compiling and startup, and where does the up-front cost pay off?</b> Section 3.6 now answers the second part for compiled code, at each size's best chunk level, with cumulative plots. The rest of this answer is from the earlier runs. Each body is compiled the second time it runs, inside the first run: 65 to 89 ms in all for 45 to 57 bodies (about 1.5 ms each: translating to Wasm, wasmtime's compile, instantiating). The first run is still faster compiled: from the program's start to its first sorted output, the two baselines included, 5,892 ms interpreted against 1,144 compiled at 10,000 elements and K = 6, and 571 against 201 at 1,000 and K = 4 (one paired job, an earlier build). C.6's repair times are after that, steady state. Where incremental pays off is a crossover, as our 2017 Adapton results in Rust measured it: the edits after which the first run plus every repair costs less than sorting again each time. Those crossed over against native Rust in 2 changes. Here, against Fumola's own sort: at 10,000 elements and K = 6, 2 edits interpreted and 9 compiled; with one chunk, 0 and 1; at 1,000 and K = 4, 4 and 172. Compiling moves the crossover later, as it speeds the plain sort (about 13×) more than a repair (1 to 9×), whose remaining time goes mostly to values crossing between Wasm and the runtime (section 3.8). Against native Rust a repair never crosses over yet: one costs more (about 39 ms) than Rust's whole sort (about 9 ms).</li>
+<li><b>Do the compiled speedups include compiling and startup, and where does the up-front cost pay off?</b> Section 4.6 now answers the second part for compiled code, at each size's best chunk level, with cumulative plots. The rest of this answer is from the earlier runs. Each body is compiled the second time it runs, inside the first run: 65 to 89 ms in all for 45 to 57 bodies (about 1.5 ms each: translating to Wasm, wasmtime's compile, instantiating). The first run is still faster compiled: from the program's start to its first sorted output, the two baselines included, 5,892 ms interpreted against 1,144 compiled at 10,000 elements and K = 6, and 571 against 201 at 1,000 and K = 4 (one paired job, an earlier build). C.6's repair times are after that, steady state. Where incremental pays off is a crossover, as our 2017 Adapton results in Rust measured it: the edits after which the first run plus every repair costs less than sorting again each time. Those crossed over against native Rust in 2 changes. Here, against Fumola's own sort: at 10,000 elements and K = 6, 2 edits interpreted and 9 compiled; with one chunk, 0 and 1; at 1,000 and K = 4, 4 and 172. Compiling moves the crossover later, as it speeds the plain sort (about 13×) more than a repair (1 to 9×), whose remaining time goes mostly to values crossing between Wasm and the runtime (section 3.4). Against native Rust a repair never crosses over yet: one costs more (about 39 ms) than Rust's whole sort (about 9 ms).</li>
 </ol>
 <h2 id="earlier">C. Earlier results</h2>
 <p><b>The measurements this report began with, kept for the record: the continuum interpreted only (2026-12-08, one GitHub runner a size), and the first compiled runs. Section 3 supersedes them; their patterns are the interpreter's.</b></p>
@@ -500,10 +609,10 @@ The whole table, one configuration a process with its peak memory: <code>python3
 <p><b>The build from scratch, with its graph, costs more than the plain sort except near the coarse end; at the best middle K it is {fms(ok(BIG, kB)["build_ms"]) if ok(BIG, kB) else "…"} ms at {BIG:,} elements, about {(ok(BIG, kB)["build_ms"] / plain(BIG)):.1f}× the plain sort, so a few edits pay for it.</b></p>
 {('<figure>' + FIG4 + '<figcaption>Figure C3. The first run, building the graph, by chunk level K, against both sorts from scratch. Log scale.</figcaption></figure>')}
 <h3 id="c-parts">C.5 Interpreted: the graph, or the work inside a chunk?</h3>
-{(f'''<p><b>Split by what each repair did: {fit_line(1000)}; {fit_line(10000)}. With small chunks the graph’s evaluations are most of a repair; with large chunks the work inside chunks is, merging in Fumola and re-sorting. The two cross where a repair is fastest: about K = 4 to 5 at 1,000 elements and K = 5 to 6 at 10,000.</b></p><ul><li><b>How it is split.</b> Each repair is timed to the sorted stream of chunks, every cell forced; reading the output, flattened into one array, is timed apart, as it walks every element whatever the chunk size (about 6 ms at 1,000 elements and 80 ms at 10,000). The repair’s own time is then fitted, by least squares over every repair of a size, to its graph evaluations, the elements merged and the elements re-sorted; the columns are those costs at each level’s mean counts.</li><li><b>Rough, by design.</b> The fit explains about half the variance (R² about 0.5): it apportions the averages, not each repair, and its columns need not sum to the repair.</li><li><b>Re-sorting is mostly interpreted too.</b> It comes to about 23 µs an element, where Rust’s sort itself takes under 1 µs (Table 12’s native column): Fumola prepares each element of a chunk before the one native call. Even inside a chunk, then, most of the work is the interpreter’s.</li></ul>''' + cap(PARTS, "parts")) if PARTS else '<p><b>Being measured:</b> each repair timed to the sorted stream of chunks apart from reading the output, and split by a fit into the graph’s evaluations, merging in Fumola, and re-sorting natively.</p>'}
+{(f'''<p><b>Split by what each repair did: {fit_line(1000)}; {fit_line(10000)}. With small chunks the graph’s evaluations are most of a repair; with large chunks the work inside chunks is, merging in Fumola and re-sorting. The two cross where a repair is fastest: about K = 4 to 5 at 1,000 elements and K = 5 to 6 at 10,000.</b></p><ul><li><b>How it is split.</b> Each repair is timed to the sorted stream of chunks, every cell forced; reading the output, flattened into one array, is timed apart, as it walks every element whatever the chunk size (about 6 ms at 1,000 elements and 80 ms at 10,000). The repair’s own time is then fitted, by least squares over every repair of a size, to its graph evaluations, the elements merged and the elements re-sorted; the columns are those costs at each level’s mean counts.</li><li><b>Rough, by design.</b> The fit explains about half the variance (R² about 0.5): it apportions the averages, not each repair, and its columns need not sum to the repair.</li><li><b>Re-sorting is mostly interpreted too.</b> It comes to about 23 µs an element, where Rust’s sort itself takes under 1 µs (the native column of the summary table in C.1): Fumola prepares each element of a chunk before the one native call. Even inside a chunk, then, most of the work is the interpreter’s.</li></ul>''' + cap(PARTS, "parts")) if PARTS else '<p><b>Being measured:</b> each repair timed to the sorted stream of chunks apart from reading the output, and split by a fit into the graph’s evaluations, merging in Fumola, and re-sorting natively.</p>'}
 
 <h3 id="c-compiled">C.6 The first compiled runs</h3>
-<p><b>Compiled to Wasm inside the interpreter (^ticket(1004)), the same bench repairs a removal {jsp(10000, "min"):.1f} to {jsp(10000, "max"):.1f}× faster at 10,000 elements, with the same graph and the same answers. The gain grows with the chunks: the finest graph gains almost nothing, the coarsest most. A profile (section 3.8) puts the compiled repair's remaining time mostly in values crossing between Wasm and the runtime, not in the graph. So compiling moves the best chunk size coarser: at 10,000 elements a single chunk now ties the middle, {fms(jm(10000, 16, "rm"))} ms against {fms(jm(10000, 6, "rm"))} (Figure C1, purple).</b></p>
+<p><b>Compiled to Wasm inside the interpreter (^ticket(1004)), the same bench repairs a removal {jsp(10000, "min"):.1f} to {jsp(10000, "max"):.1f}× faster at 10,000 elements, with the same graph and the same answers. The gain grows with the chunks: the finest graph gains almost nothing, the coarsest most. A profile (section 3.4) puts the compiled repair's remaining time mostly in values crossing between Wasm and the runtime, not in the graph. So compiling moves the best chunk size coarser: at 10,000 elements a single chunk now ties the middle, {fms(jm(10000, 16, "rm"))} ms against {fms(jm(10000, 6, "rm"))} (Figure C1, purple).</b></p>
 <ul>
 <li><b>How it runs.</b> The interpreter drives. A thunk's or a closure's body is compiled the second time the interpreter is about to run it, and runs as Wasm after that, against the interpreter's own graph and environment; any form the compiler does not cover is handed back to the interpreter in place, as <code>do big</code> hands back a region's. Calls between compiled functions go Wasm to Wasm; primitives and a module's members go to the interpreter's own.</li>
 <li><b>Checked.</b> Every configuration ({len(JM)}) ran twice in one job, interpreted and compiled, over the same input and the same 31 removals: every removal's counts of cache misses, re-evaluations, elements re-sorted and elements merged agree, and none is wrong .</li>

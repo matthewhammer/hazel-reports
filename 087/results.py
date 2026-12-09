@@ -10,6 +10,7 @@ E = lambda s: html.escape(str(s), quote=True)
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(HERE, "data", "report87-data.jsonl")
 SIZES = [500, 1000, 10000]
+SEC = 3   # (the section this is, set by the report)
 COL = {500: "var(--s1)", 1000: "var(--s2)", 10000: "var(--s3)", "plain": "var(--s2)", "graph": "var(--s3)", "rust": "var(--s4)", "interp": "var(--s5)"}
 
 def fms(x):
@@ -86,7 +87,7 @@ def section(fig0):
     BUILD = f'GitHub run {run}, Adapton/fumola {sha}' if run else "one GitHub job"
 
     # ---- 3.1 setup
-    out.append(f'''<h3 id="setup">{"3.1"} The setup</h3>
+    out.append(f'''<h3 id="setup">{SEC}.1 The setup</h3>
 <p><b>Three sorts of the same input, timed in one Fumola process: Rust's sort, a plain merge sort written in Fumola, and the same merge sort written with Adapton's graph, whose first run builds the graph and whose repairs follow single removals. Every configuration ran interpreted and compiled to Wasm, in one job on one machine.</b></p>
 <ul>
 <li><b>The code.</b> All three sorts, at the commit measured, with notes in the margin on how the version with the graph differs from the plain one: <a href="code.html">the code measured</a>.</li>
@@ -110,16 +111,16 @@ def section(fig0):
              if rising else "The gain does not simply grow with the chunks at every size (Figure " + str(F[0]) + ").")
     N["plain_sp"] = plain_sp
     kmax = max(max(ks(n)) for n in SIZES)
-    inner = (panel(70, 40, 310, 220, "A repair: interpreted ÷ compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": pts_r[n], "label": f"{n:,}"} for n in SIZES],
+    inner = (panel(70, 40, 310, 220, "A repair with DCG: interpreted ÷ compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": pts_r[n], "label": f"{n:,}"} for n in SIZES],
                    list(range(0, kmax + 1, 2)), lambda y, full=False: f"{y:.1f}×" if y < 10 else f"{y:.0f}×", ylog=True, ylab="speedup", xlog=False, xlab="chunk level K")
-             + panel(480, 40, 310, 220, "The first run: interpreted ÷ compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": pts_f[n], "label": f"{n:,}"} for n in SIZES],
+             + panel(480, 40, 310, 220, "The first run with DCG: interpreted ÷ compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": pts_f[n], "label": f"{n:,}"} for n in SIZES],
                      list(range(0, kmax + 1, 2)), lambda y, full=False: f"{y:.1f}×" if y < 10 else f"{y:.0f}×", ylog=True, ylab="speedup", xlog=False, xlab="chunk level K"))
     rows = [[f"{n:,}", fx(min(y for _, y in pts_r[n] if y)) + " to " + fx(max(y for _, y in pts_r[n] if y)), fx(min(y for _, y in pts_f[n] if y)) + " to " + fx(max(y for _, y in pts_f[n] if y)),
              fx(plain_sp[n])] for n in SIZES]
-    out.append(f'''<h3 id="q-compiled">3.2 Is compiled Fumola faster than interpreted, and is it ever slower?</h3>
+    out.append(f'''<h3 id="q-compiled">{SEC}.2 Is compiled Fumola faster than interpreted, and is it ever slower?</h3>
 <p><b>{"Faster everywhere we measured, and never slower" if worst[0] >= 1.0 else "Faster almost everywhere"}: a repair is {fx(min(allr))} to {fx(max(allr))} faster compiled (interpreted time ÷ compiled time), the first run {fx(min(allf))} to {fx(max(allf))}, and the plain sort {fx(min(plain_sp.values()))} to {fx(max(plain_sp.values()))}. {TREND} {"So every section after this one uses compiled code." if worst[0] >= 1.0 else ""}</b></p>
 {fig(svg(860, 320, inner, "Speedup of compiling, by chunk level"), f"How much faster compiled code is, interpreted time ÷ compiled time, by chunk level K, for a repair (left) and the first run (right). Above 1×, compiled is faster. Log scale. From {E(BUILD)}.")}
-{table("Compiled against interpreted: interpreted time ÷ compiled time, over every chunk level K", ["elements", "a repair", "the first run", "the plain sort"], rows)}
+{table("Compiled against interpreted: interpreted time ÷ compiled time, over every chunk level K", ["elements", "a repair with DCG", "the first run with DCG", "the plain sort (without DCG)"], rows)}
 {"" if worst[0] >= 1.0 else f'<p>The one place compiled is not faster: {worst[1]:,} elements, K = {worst[2]}, at {fx(worst[0])}.</p>'}''')
 
     # ---- 3.3 the best K
@@ -137,12 +138,12 @@ def section(fig0):
     KWORDS = ("A middle level, which grows with the input" if not single and grows else
               ("A single chunk at " + " and ".join(f"{n:,}" for n in single) + " elements, " + ("a middle level at " + " and ".join(f"{n:,}" for n in mid) + " elements" if mid else "") ) if single else
               "It depends on the size")
-    inner = panel(70, 40, 720, 260, "A repair, compiled, by chunk level", [{"name": f"{n:,} elements", "color": COL[n], "pts": [(k, val(n, k, "repair")) for k in ks(n)], "label": f"{n:,}"} for n in SIZES],
+    inner = panel(70, 40, 720, 260, "A repair with DCG, compiled, by chunk level", [{"name": f"{n:,} elements", "color": COL[n], "pts": [(k, val(n, k, "repair")) for k in ks(n)], "label": f"{n:,}"} for n in SIZES],
                   list(range(0, kmax + 1)), lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=True, ylab="ms", xlog=False, xlab="chunk level K (larger: fewer, bigger chunks)")
-    out.append(f'''<h3 id="q-k">3.3 Which chunk level K makes a repair fastest, at each size?</h3>
+    out.append(f'''<h3 id="q-k">{SEC}.3 Which chunk level K makes a repair fastest, at each size?</h3>
 <p><b>{KWORDS}: K = {N["best"][500][0]} at 500 elements, {N["best"][1000][0]} at 1,000 and {N["best"][10000][0]} at 10,000{(" (at " + ", ".join(f"{n:,}" for n in single) + " elements that level, and every level above it, is a single chunk)") if single else ""}. {"The finest chunks pay the graph's overhead on every element; the coarsest re-sort, and pass along, nearly everything." if not single else "The finest chunks pay the graph's overhead on every element. Compiled, Fumola passes elements along cheaply enough that one chunk, re-sorted whole by Rust, is fastest at the smaller sizes" + (f"; at {mid[-1]:,} elements one chunk is close behind the best ({fms(val(mid[-1], max(ks(mid[-1])), 'repair'))} ms against {fms(N['best'][mid[-1]][1])})." if mid else ".")}</b></p>
 {fig(svg(860, 340, inner, "Repair time by chunk level"), f"One removal repaired, compiled, by chunk level K: the median over {META.get('count', 30)} removals, then over rounds. Log scale. From {E(BUILD)}.")}
-{table("The fastest chunk level for a repair, compiled", ["elements", "fastest", "repair, ms", "chunks", "levels within 10% of it", "a single chunk, ms"], rows)}''')
+{table("The fastest chunk level for a repair, compiled", ["elements", "fastest", "a repair with DCG, ms", "chunks", "levels within 10% of it", "a single chunk, ms"], rows)}''')
 
     # ---- 3.4 compiled plain sort against Rust
     rows = []
@@ -150,9 +151,9 @@ def section(fig0):
         r, p = at_size(n, "rust"), at_size(n, "plain")
         rows.append([f"{n:,}", fms(r), fms(p), fx(p / r)])
     N["rust_ratio"] = {n: at_size(n, "plain") / at_size(n, "rust") for n in SIZES}
-    out.append(f'''<h3 id="q-rust">3.4 How does compiled Fumola's plain sort compare with Rust's sort?</h3>
+    out.append(f'''<h3 id="q-rust">{SEC}.4 How does compiled Fumola's plain sort compare with Rust's sort?</h3>
 <p><b>Fumola's plain merge sort, compiled, takes {fx(min(N["rust_ratio"].values()))} to {fx(max(N["rust_ratio"].values()))} as long as Rust's sort of the same values (Fumola's time ÷ Rust's time). Both are from scratch, with no graph.</b></p>
-{table("From scratch, no graph: Rust's sort against Fumola's plain sort, compiled", ["elements", "Rust's sort, ms", "Fumola's plain sort, compiled, ms", "Fumola's time ÷ Rust's"], rows)}
+{table("From scratch, without DCG: Rust's sort against Fumola's plain sort, compiled", ["elements", "Rust's sort, ms", "Fumola's plain sort, compiled, ms", "Fumola's time ÷ Rust's"], rows)}
 <p>Rust's sort is the primitive the version with the graph calls on each chunk (<a href="code.html">the code</a>), so it is also the floor for the coarsest chunk level.</p>''')
 
     # ---- 3.5 overhead
@@ -162,12 +163,12 @@ def section(fig0):
         k = N["best"][n][0]
         rows.append([f"{n:,}", f"K = {k}", fms(at_size(n, "plain")), fms(val(n, k, "first")), fx(val(n, k, "first") / at_size(n, "plain"))])
     N["overhead"] = {n: val(n, N["best"][n][0], "first") / at_size(n, "plain") for n in SIZES}
-    inner = panel(70, 40, 720, 240, "The first run's overhead, compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": ov[n], "label": f"{n:,}"} for n in SIZES],
-                  list(range(0, kmax + 1)), lambda y, full=False: f"{y:.1f}×" if y < 10 else f"{y:.0f}×", ylog=True, ylab="first run ÷ plain sort", xlog=False, xlab="chunk level K")
-    out.append(f'''<h3 id="q-overhead">3.5 What does building the graph cost, before the first output?</h3>
+    inner = panel(70, 40, 720, 240, "The first run with DCG ÷ the plain sort, compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": ov[n], "label": f"{n:,}"} for n in SIZES],
+                  list(range(0, kmax + 1)), lambda y, full=False: f"{y:.1f}×" if y < 10 else f"{y:.0f}×", ylog=True, ylab="first run with DCG ÷ plain sort", xlog=False, xlab="chunk level K")
+    out.append(f'''<h3 id="q-overhead">{SEC}.5 What does building the graph cost, before the first output?</h3>
 <p><b>At the chunk level that repairs fastest, the first run takes {fx(min(N["overhead"].values()))} to {fx(max(N["overhead"].values()))} as long as the plain sort (first run with the graph ÷ one plain sort, both compiled). That is the investment a repair must earn back.{" It falls as chunks grow, since a coarser graph has fewer nodes to build." if all(ov[n][0][1] > ov[n][-1][1] for n in SIZES) else ""}</b></p>
 {fig(svg(860, 320, inner, "First run over plain sort by chunk level"), f"The graph's overhead: the first run, which builds the graph, ÷ one plain sort from scratch, both compiled, by chunk level K. Log scale. From {E(BUILD)}.")}
-{table("The overhead at the fastest chunk level for a repair, compiled", ["elements", "level", "plain sort, ms", "first run with the graph, ms", "first run ÷ plain sort"], rows)}''')
+{table("The overhead at the fastest chunk level for a repair, compiled", ["elements", "level", "plain sort, ms", "first run with DCG, ms", "first run with DCG ÷ plain sort"], rows)}''')
 
     # ---- 3.6 crossover, cumulative: the level that repairs fastest, and the level that pays off soonest
     panels, rows, N["cross"], N["cross_rust"], N["soon"] = [], [], {}, {}, {}
@@ -183,9 +184,9 @@ def section(fig0):
         span = max(10, 2 * max(cr(n, ks_) or 5, cr(n, kf) or 5))
         xs = list(range(0, span + 1, max(1, span // 10)))
         ser = [{"name": "plain sort, again each edit", "color": COL["plain"], "pts": [(e, (e + 1) * plain) for e in xs], "label": "plain sort"},
-               {"name": f"with the graph, K = {ks_}: first run + repairs", "color": COL["graph"], "pts": [(e, val(n, ks_, "first") + e * val(n, ks_, "repair")) for e in xs], "label": f"graph, K = {ks_}"}]
+               {"name": f"with DCG, K = {ks_}: first run + repairs", "color": COL["graph"], "pts": [(e, val(n, ks_, "first") + e * val(n, ks_, "repair")) for e in xs], "label": f"with DCG, K = {ks_}"}]
         if kf != ks_:
-            ser.append({"name": f"with the graph, K = {kf} (fastest repair)", "color": COL["interp"], "dash": True, "pts": [(e, val(n, kf, "first") + e * val(n, kf, "repair")) for e in xs], "label": f"K = {kf}"})
+            ser.append({"name": f"with DCG, K = {kf} (fastest repair)", "color": COL["interp"], "dash": True, "pts": [(e, val(n, kf, "first") + e * val(n, kf, "repair")) for e in xs], "label": f"with DCG, K = {kf}"})
         ser.append({"name": "Rust's sort, again each edit", "color": COL["rust"], "dash": True, "pts": [(e, (e + 1) * rust) for e in xs], "label": "Rust"})
         panels.append(panel(70 + i * 310, 40, 200, 220, f"{n:,} elements", ser, xs[::2] if len(xs) > 6 else xs, lambda y, full=False: fnum(y, full) + (" ms" if full else ""),
                             ylog=False, ylab="total ms", xlog=False, xlab="edits"))
@@ -195,10 +196,10 @@ def section(fig0):
     RUSTLINE = ("Against Rust's sort it never pays off yet: one repair costs more than Rust sorting everything." if all(v is None for v in N["cross_rust"].values())
                 else "Against Rust's sort it pays off at " + ", ".join(f"{n:,} elements ({N['cross_rust'][n]} edits)" for n in SIZES if N["cross_rust"][n] is not None) + ".")
     diff = [n for n in SIZES if N["soon"][n] != N["best"][n][0]]
-    out.append(f'''<h3 id="q-crossover">3.6 With the best settings, after how many edits has the graph paid for itself?</h3>
+    out.append(f'''<h3 id="q-crossover">{SEC}.6 With the best settings, after how many edits has the graph paid for itself?</h3>
 <p><b>Compiled, at the chunk level that pays off soonest: after {", ".join((f"{N['cross'][n]} edit{'' if N['cross'][n] == 1 else 's'} at {n:,} elements (K = {N['soon'][n]})") if N['cross'][n] is not None else f"never at {n:,} elements" for n in SIZES)}, the first run plus the repairs has cost less in total than sorting from scratch after every edit. {("The level that repairs fastest is not always the one that pays off soonest: at " + ", ".join(f"{n:,} elements, K = {N['best'][n][0]} repairs fastest but its first run costs more, so it pays off only after " + (str(cr(n, N['best'][n][0])) if cr(n, N['best'][n][0]) is not None else "no number of") + " edits" for n in diff) + ".") if diff else ""} {RUSTLINE}</b></p>
 {fig(svg(990, 320, "".join(panels), "Cumulative time against edits"), f"Total time in ms against the number of edits, compiled. Sorting from scratch costs one plain sort at the start and one after each edit; the graph costs its first run, then one repair per edit. Where the lines cross, the graph has paid for itself. The level that pays off soonest, solid; the level that repairs fastest, dashed, where it differs; Rust's sort, dashed, for reference. After the 2017 Adapton talk's plots. From {E(BUILD)}.")}
-{table("The crossover, compiled: the chunk level that pays off soonest, and the one that repairs fastest where it differs", ["elements", "level", "chosen as", "first run, ms", "a repair, ms", "plain sort, ms", "edits to cross over the plain sort", "edits to cross over Rust's sort"], rows)}
+{table("The crossover, compiled: the chunk level that pays off soonest, and the one that repairs fastest where it differs", ["elements", "level", "chosen as", "first run with DCG, ms", "a repair with DCG, ms", "plain sort, ms", "edits until with DCG costs less than the plain sort", "… than Rust's sort"], rows)}
 <p>The crossover is the smallest number of edits m for which first run + m × repair ≤ (m + 1) × plain sort; “never” where a repair is no faster than the sort it replaces.</p>''')
 
     # ---- 3.7 memory
@@ -206,7 +207,7 @@ def section(fig0):
         inner = panel(70, 40, 720, 240, "Peak memory, compiled", [{"name": f"{n:,} elements", "color": COL[n], "pts": [(k, val(n, k, "rss_mb")) for k in ks(n)], "label": f"{n:,}"} for n in SIZES],
                       list(range(0, kmax + 1)), lambda y, full=False: fnum(y, full) + (" MB" if full else ""), ylog=True, ylab="MB", xlog=False, xlab="chunk level K")
         hi = val(10000, min(ks(10000)), "rss_mb"); lo = val(10000, max(ks(10000)), "rss_mb")
-        out.append(f'''<h3 id="q-memory">3.7 How much memory does the graph take?</h3>
+        out.append(f'''<h3 id="q-memory">{SEC}.7 How much memory does the graph take?</h3>
 <p><b>{"Less with each level of K, down to the process's own floor" if hi and lo and hi > 1.5 * lo else "About the same at every level"}: at 10,000 elements, {fms(hi)} MB at K = {min(ks(10000))} and {fms(lo)} MB with a single chunk (peak resident memory of the whole process, compiled).</b></p>
 {fig(svg(860, 320, inner, "Peak memory by chunk level"), f"Peak resident memory of the process, compiled, by chunk level K. Log scale. From {E(BUILD)}.")}''')
     N["fig_next"] = F[0]; N["build"] = BUILD
