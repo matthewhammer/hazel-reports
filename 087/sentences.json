@@ -336,8 +336,12 @@
 "t": "A number past 262 takes the runtime's big-integer path, so overflow is never silent."
 },
 {
-"id": "1d2de53f-a9e8-45c3-b631-256af6df91e5",
-"t": "Seven, each checked against the interpreter; the last five, in four steps, were timed against each other in one job (section 3.5)."
+"id": "ccb7c15a-c036-444a-98f4-ed7f2e39f308",
+"t": "Eight, each checked against the interpreter."
+},
+{
+"id": "830dabd2-10e1-481b-a4d0-700070210f3a",
+"t": "The third to the seventh, in four steps, were timed against each other in one job (section 3.5); the eighth, a new layout for arrays, is being timed against the old one."
 },
 {
 "id": "d59daffe-c569-4a9f-9a5f-1fcdc0dd2f38",
@@ -370,6 +374,114 @@
 {
 "id": "d7ac3865-c89d-4e03-ba06-39c300913a7b",
 "t": "Direct handles: a value read out of another crosses as a borrowed address, with no slot of its own and no reference count."
+},
+{
+"id": "056e8465-8647-4bc9-af09-179a0d903823",
+"t": "Arrays in a fixed layout (step 5): an array is a length and a shared, contiguous buffer of elements, in place of the persistent vector (a tree of 64-element blocks)."
+},
+{
+"id": "557d0ed0-f641-4449-a4be-3c82286d1998",
+"t": "It is a change to the runtime, so the interpreter, compiled code and the monolith all use it; it is what lets compiled code read an array with plain loads next (section 3.6)."
+},
+{
+"id": "d3c1e6a4-981d-496e-9bf1-b4be97014c93",
+"t": "How the array operations stay cheap, and how writes stay exclusive."
+},
+{
+"id": "4feb9301-a6f4-432f-8876-dfaffb9d57ee",
+"t": "The persistent vector made every operation cheap and every copy share structure."
+},
+{
+"id": "2f58e8f0-5ada-480c-af46-c2decd1c1e5d",
+"t": "The fixed layout keeps the cheap operations the sort uses and copies where it must."
+},
+{
+"id": "de38a8fe-620b-4da4-8cb2-6e8119e4e577",
+"t": "Figure 3."
+},
+{
+"id": "6f384984-b099-43ed-b46c-d657c172d3be",
+"t": "Two arrays sharing one buffer. a sees the first three elements, b all four."
+},
+{
+"id": "777530fd-a0a1-461e-a987-ddc2854e3955",
+"t": "A push onto b writes the slot past used, which no array sees yet, in place; a push onto a would overwrite what b sees, so it copies a's three elements into a new buffer first."
+},
+{
+"id": "32b358e1-535a-4fcf-a597-74289bd465d3",
+"t": "The layout."
+},
+{
+"id": "70186ff7-a83e-41c5-8e87-2c954f45129c",
+"t": "An array value is (buf, len), the buffer {used, cap, data} in a fixed order: data[0..used] hold elements, and an array sees data[0..len], with len ≤ used."
+},
+{
+"id": "4e09a7d8-3f0c-450c-ba18-2d8831da8021",
+"t": "Elements below used never move, and the buffer never grows where it is: when it is full, the array moves to a new buffer twice the size."
+},
+{
+"id": "cc4c2662-ef2a-4b50-88a5-abc41d16fbb2",
+"t": "So an element's address, and the buffer's, are fixed for the buffer's life."
+},
+{
+"id": "b1ba637b-e492-46c5-b1bd-681a36f3e8f9",
+"t": "Reading an element or the length is a bounds check and a load, where the persistent vector walked a tree."
+},
+{
+"id": "e1f09c74-899a-4c24-908b-34dbe47b1be4",
+"t": "Pushing appends in place when the array ends where the buffer's use ends (len = used) and there is room, even when other arrays share the buffer: the new slot is past what any of them sees."
+},
+{
+"id": "d26362cd-dc25-44c5-b3ea-cc3cdbf93fcf",
+"t": "An accumulator in the merge grows this way whether or not the interpreter or another variable still holds the array it came from, which covers what the in-place push analysis (technique 3) did for compiled code, and the interpreter too."
+},
+{
+"id": "7ff2723b-ed4f-4511-a174-4e4bf48a5949",
+"t": "Pushing onto an array that someone else already pushed past (len < used) copies it first."
+},
+{
+"id": "551e6d65-f708-4fbb-967b-8fbf09442fbd",
+"t": "Popping, cloning, and keeping a prefix are a change of length or a reference count: no copy."
+},
+{
+"id": "0f2e1cb9-ac31-43c9-8f30-fe3ed3dbbca9",
+"t": "Setting an element (of a var array) is in place only when this array is the buffer's only owner; a shared buffer is copied first."
+},
+{
+"id": "ef40d48e-c8cf-4c4f-b0b3-11df6171bad1",
+"t": "Taking out the last element is the same."
+},
+{
+"id": "ed008cee-10fe-4394-b0ae-6f1d0169c24d",
+"t": "What copies: a suffix, a slice, a concatenation, and a push or set as above."
+},
+{
+"id": "a53bd5e3-b5cf-46e9-b6c5-ee3598996dc2",
+"t": "In the sort these happen only when an edit reshapes a chunk, not in a repair's merges."
+},
+{
+"id": "df7cbc01-ccba-47a0-a9ea-75e39e287d01",
+"t": "Why writes are exclusive."
+},
+{
+"id": "fa4f2eee-83bb-4944-b4af-7152f85fa81b",
+"t": "Two guards, one static and one dynamic."
+},
+{
+"id": "71fa031a-3139-44a4-b3c9-5a9c54bd93ca",
+"t": "Rust's type system: a write takes the array mutably (&mut self), so no reference into it is live during the write, and buffers are reference-counted without atomics (Rc), which the type system keeps on one thread, so two writes can never race."
+},
+{
+"id": "c6ab9205-51d2-4749-bc72-bf8cd76a5d3f",
+"t": "The reference count: setting or taking out an element first checks that this array is the buffer's only owner (Rc::get_mut), which no type can say, since a copy of an array shares its buffer."
+},
+{
+"id": "a909188b-ba88-4d01-8a81-ff08e09f437e",
+"t": "The push into a shared buffer is the one write with no exclusive owner; it is safe because it writes only the slot past every array's view and moves nothing, an invariant the code states and tests check, inside a small unsafe core."
+},
+{
+"id": "393e2bc5-6176-4b1c-9b60-982724fb5fa7",
+"t": "Compiled code will read the layout directly but leave every write to the runtime, so these guards hold across the boundary."
 },
 {
 "id": "ac27aaf8-d1f6-4bbb-b6e8-f9cf3768ae59",
@@ -1840,8 +1952,8 @@
 "t": "786"
 },
 {
-"id": "de38a8fe-620b-4da4-8cb2-6e8119e4e577",
-"t": "Figure 3."
+"id": "6d91a7f9-d370-44d0-bf27-ec883369b348",
+"t": "Figure 4."
 },
 {
 "id": "a108e935-c2bd-4dd0-9a5e-73f8fe6a722a",
@@ -2284,8 +2396,12 @@
 "t": "Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (Table 6)."
 },
 {
-"id": "93a6fb95-e76a-4587-8691-e82beba1b634",
-"t": "Fixed layouts are next; the probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6)."
+"id": "94026cc0-de28-4478-aa5e-6aa6e04c5a20",
+"t": "Fixed layouts have begun: arrays are in one (technique 8, section 3.3), being timed; compiled code reading them with plain loads comes next."
+},
+{
+"id": "341ed532-f708-4fca-abaf-6f3e23ec7e66",
+"t": "The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6)."
 },
 {
 "id": "a7d9a4ef-4d8d-45d9-ae56-287a14431ff9",
@@ -2720,8 +2836,8 @@
 "t": "So every section after this one uses compiled code."
 },
 {
-"id": "6d91a7f9-d370-44d0-bf27-ec883369b348",
-"t": "Figure 4."
+"id": "78244877-fae1-45b3-99e1-1ec190c0b458",
+"t": "Figure 5."
 },
 {
 "id": "9db77447-bc72-495e-b9b8-6c4008619fa0",
@@ -2824,8 +2940,8 @@
 "t": "Compiled, Fumola passes elements along cheaply enough that one chunk, re-sorted whole by Rust, is fastest at the smaller sizes; at 200,000 elements one chunk is well behind the best (883 ms against 243)."
 },
 {
-"id": "78244877-fae1-45b3-99e1-1ec190c0b458",
-"t": "Figure 5."
+"id": "e1e09ca3-3475-4c8c-a7a0-9f0479a345bf",
+"t": "Figure 6."
 },
 {
 "id": "cb2ea590-b917-4694-928f-3acd896646f2",
@@ -3280,8 +3396,8 @@
 "t": "It falls as chunks grow, since a coarser DCG has fewer nodes to build."
 },
 {
-"id": "e1e09ca3-3475-4c8c-a7a0-9f0479a345bf",
-"t": "Figure 6."
+"id": "2826832e-40be-4585-a059-5de69598cf1e",
+"t": "Figure 7."
 },
 {
 "id": "a4aaa964-e136-4175-abcd-94b0888f1c16",
@@ -3520,8 +3636,8 @@
 "t": "From 10,000 to 200,000 elements, a repair grows 9.23× while Rust's sort grows 24.8×: a repair pays for the edit's path, Rust's sort for the whole input."
 },
 {
-"id": "2826832e-40be-4585-a059-5de69598cf1e",
-"t": "Figure 7."
+"id": "c5b9cca0-2c6c-4768-9e54-aed8e8d5acd0",
+"t": "Figure 8."
 },
 {
 "id": "63074857-7c9c-4779-a50c-e88dac51e3d4",
@@ -4220,8 +4336,8 @@
 "t": "The crossover is where they meet, x = (b with DCG − b from scratch) ÷ (a from scratch − a with DCG), rounded up; “never” where a with DCG ≥ a from scratch, so the lines do not meet."
 },
 {
-"id": "c5b9cca0-2c6c-4768-9e54-aed8e8d5acd0",
-"t": "Figure 8."
+"id": "2db7ec98-5ee4-40a9-9bc2-cec0481eb4b3",
+"t": "Figure 9."
 },
 {
 "id": "76c71acd-3c02-48e4-9beb-0c50290a7dcb",
@@ -4244,8 +4360,8 @@
 "t": "Less with each level of K, down to the process's own floor: at 10,000 elements, 1,999 MB at K = 2 and 268 MB with a single chunk (peak resident memory of the whole process, compiled)."
 },
 {
-"id": "2db7ec98-5ee4-40a9-9bc2-cec0481eb4b3",
-"t": "Figure 9."
+"id": "d3aae71e-3eb3-4b1a-9578-c71e1e4fa484",
+"t": "Figure 10."
 },
 {
 "id": "02668780-8ffe-4a3c-ba16-30a1f58019dd",
@@ -4412,8 +4528,8 @@
 "t": "Hazel's linked lists keep almost nothing the same; a level tree with chunks keeps almost everything, and this report measures what that costs and what it buys."
 },
 {
-"id": "d3aae71e-3eb3-4b1a-9578-c71e1e4fa484",
-"t": "Figure 10."
+"id": "6f38f644-40cc-437a-940f-47ffca46412b",
+"t": "Figure 11."
 },
 {
 "id": "aa93b04c-a847-4bcb-a380-d442bf2a5c9d",
@@ -4432,8 +4548,8 @@
 "t": "Under a DCG, the pieces a computation can reuse are the calls whose inputs did not change."
 },
 {
-"id": "166c504c-d72e-40c0-929e-a8af0b53399c",
-"t": "Over a linked list those calls are suffixes: an edit at position i re-runs every call from the head to i, and a sort that halves by length shifts every split after the edit, so nearly every sub-sort sees different elements (Figure 10, above)."
+"id": "4e34511e-3d41-4773-aff4-7ccf89536c30",
+"t": "Over a linked list those calls are suffixes: an edit at position i re-runs every call from the head to i, and a sort that halves by length shifts every split after the edit, so nearly every sub-sort sees different elements (Figure 11, above)."
 },
 {
 "id": "9a359283-6f19-49b6-8a18-78348e2d9257",

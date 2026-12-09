@@ -379,7 +379,7 @@ bB, kB = best(BIG); skB, sB = single(BIG)
 import results as RS  # noqa: E402  (section 4, from one dataset: data/report87-data.jsonl)
 RS.SEC = 4
 fx = RS.fx
-RES, RN = RS.section(4)
+RES, RN = RS.section(5)
 LBL = dict(zip(["summary", "parts", "mixed", "jit", "prof", "unbox", "rust", "builds", "all", "kinds"], TABLE_LABELS_ALL))
 def cap(h, name):
     return h.replace('<div class="wrap">', f'<div class="wrap" data-cap="{E(LBL[name])}">', 1) if h else h
@@ -401,6 +401,39 @@ else:
 RUSTFIND = (("one repair at the fastest chunk level costs no more than Rust sorting everything from " + f"{RN['rust_first_win']:,}" + " elements up (Rust from scratch ÷ repair " + ", ".join(f"{fx(RN['rust_over_repair'][n])} at {n:,}" for n in RS.SIZES if n >= RN['rust_first_win']) + "): there, “never” turns") if RN and RN.get("rust_first_win") else
             ("not yet: " + (RUSTABS if RUSTABS.startswith("Rust") else RUSTABS[0].lower() + RUSTABS[1:])) if RN else "…")
 FIG_COMP = fig_comp()
+def fig_arr():
+    """section 3.3: two arrays sharing one buffer; a push in place past used, and a push that copies"""
+    o = []
+    t = lambda x, y, s, bold=False, anchor="start", col="var(--ink)": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}" fill="{col}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
+    good = "color-mix(in srgb, var(--good) 14%, var(--paper))"; warn = "color-mix(in srgb, var(--warn) 22%, var(--paper))"
+    X0, W, Y = 150, 64, 92
+    cell = lambda i, y, fill, stroke, label, dash=False: (f'<rect x="{X0 + i * W}" y="{y}" width="{W - 8}" height="34" rx="5" fill="{fill}" stroke="{stroke}" stroke-width="1.8"{" stroke-dasharray=\"5 4\"" if dash else ""}/>'
+                                                       + (t(X0 + i * W + (W - 8) / 2, y + 22, label, anchor="middle") if label else ""))
+    o.append(t(10, Y + 22, "one buffer", True))
+    for i in range(6):
+        o.append(cell(i, Y, "var(--paper)" if i >= 4 else good if i < 3 else good, "var(--ink)" if i < 4 else "var(--muted, var(--ink))", ["x0", "x1", "x2", "x3", "", ""][i], dash=i >= 4))
+    o.append(t(X0 + 6 * W + 4, Y + 14, "used = 4"))
+    o.append(t(X0 + 6 * W + 4, Y + 30, "cap = 6"))
+    # the views: a sees three, b sees four
+    br = lambda x1, x2, y, label, col: (f'<path d="M{x1} {y + 8} V{y} H{x2} V{y + 8}" stroke="{col}" stroke-width="2" fill="none"/>' + t((x1 + x2) / 2, y - 6, label, True, "middle", col))
+    o.append(br(X0, X0 + 3 * W - 8, Y - 46, "a: len = 3", "var(--accent)"))
+    o.append(br(X0, X0 + 4 * W - 8, Y - 18, "b: len = 4", "var(--ink)"))
+    # push onto b: in place, into slot 4
+    o.append(f'<path d="M{X0 + 4 * W + 28} {Y + 70} V{Y + 40}" stroke="var(--good)" stroke-width="2" marker-end="url(#arrA)"/>')
+    o.append(t(X0 + 4 * W + 28, Y + 86, "push onto b (len = used): writes slot 4 in place;", anchor="middle", col="var(--good)"))
+    o.append(t(X0 + 4 * W + 28, Y + 102, "a and b still see what they saw", anchor="middle", col="var(--good)"))
+    # push onto a: copies into a new buffer
+    Y2 = Y + 140
+    o.append(t(10, Y2 + 22, "push onto a", True))
+    o.append(t(10, Y2 + 38, "(len < used)"))
+    for i in range(4):
+        o.append(cell(i, Y2, warn, "var(--warn)", ["x0", "x1", "x2", "y"][i]))
+    o.append(cell(4, Y2, "var(--paper)", "var(--warn)", "", dash=True)); o.append(cell(5, Y2, "var(--paper)", "var(--warn)", "", dash=True))
+    o.append(t(X0 + 6 * W + 4, Y2 + 22, "a new buffer: x0 to x2 copied, then y", col="var(--warn)"))
+    defs = '<defs><marker id="arrA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--good)"/></marker></defs>'
+    return (f'<svg class="fig" viewBox="0 0 760 {Y2 + 52}" role="img" aria-label="A buffer of capacity six holding x0 to x3, used four. Array a sees x0 to x2, array b sees x0 to x3. '
+            f'A push onto b writes the fifth slot in place. A push onto a cannot, since b sees the fourth slot, so it copies x0 to x2 into a new buffer and adds y.">{defs}{"".join(o)}</svg>')
+FIG_ARR = fig_arr()
 # (section 3.7) the monolithic Wasm, from its own job (data/mono.txt, mono.yml): today's compiler, the runtime as Wasm
 # interpreting, the monolith, the monolith after wasm-opt -O3, interleaved; counts checked against today's
 def parse_mono(fname="mono.txt"):
@@ -561,7 +594,7 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>A number past 2<sup>62</sup></b> takes the runtime's big-integer path, so overflow is never silent.</li>
 </ul>
 <h3 id="c-techniques">3.3 Which techniques cut the crossings?</h3>
-<p><b>Seven, each checked against the interpreter; the last five, in four steps, were timed against each other in one job (section 3.5).</b></p>
+<p><b>Eight, each checked against the interpreter. The third to the seventh, in four steps, were timed against each other in one job (section 3.5); the eighth, a new layout for arrays, is being timed against the old one.</b></p>
 <ol>
 <li><b>Self tail calls become loops</b> (<code>return_call</code>), so a merge that recurses once per element runs in constant stack.</li>
 <li><b>Small-number arithmetic inline</b>, with a fallback to the runtime on overflow.</li>
@@ -570,7 +603,19 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>Patterns tested inline</b>: <code>null</code>, <code>?p</code>, tuples, literals and variables, with a call only to look inside an option or a tuple.</li>
 <li><b>A switch on a tuple, without the tuple</b>: <code>switch (xc, yc)</code> tests its components where they are, so the merge no longer builds a pair twice per element only to take it apart.</li>
 <li><b>Direct handles</b>: a value read out of another crosses as a borrowed address, with no slot of its own and no reference count.</li>
+<li><b>Arrays in a fixed layout</b> (step 5): an array is a length and a shared, contiguous buffer of elements, in place of the persistent vector (a tree of 64-element blocks). It is a change to the runtime, so the interpreter, compiled code and the monolith all use it; it is what lets compiled code read an array with plain loads next (section 3.6).</li>
 </ol>
+<p id="c-arrays"><b>How the array operations stay cheap, and how writes stay exclusive.</b> The persistent vector made every operation cheap and every copy share structure. The fixed layout keeps the cheap operations the sort uses and copies where it must.</p>
+<figure>{FIG_ARR}<figcaption>Figure 3. Two arrays sharing one buffer. <code>a</code> sees the first three elements, <code>b</code> all four. A push onto <code>b</code> writes the slot past <code>used</code>, which no array sees yet, in place; a push onto <code>a</code> would overwrite what <code>b</code> sees, so it copies <code>a</code>'s three elements into a new buffer first.</figcaption></figure>
+<ul>
+<li><b>The layout.</b> An array value is <code>(buf, len)</code>, the buffer <code>{{used, cap, data}}</code> in a fixed order: <code>data[0..used]</code> hold elements, and an array sees <code>data[0..len]</code>, with <code>len ≤ used</code>. Elements below <code>used</code> never move, and the buffer never grows where it is: when it is full, the array moves to a new buffer twice the size. So an element's address, and the buffer's, are fixed for the buffer's life.</li>
+<li><b>Reading</b> an element or the length is a bounds check and a load, where the persistent vector walked a tree.</li>
+<li><b>Pushing</b> appends in place when the array ends where the buffer's use ends (<code>len = used</code>) and there is room, even when other arrays share the buffer: the new slot is past what any of them sees. An accumulator in the merge grows this way whether or not the interpreter or another variable still holds the array it came from, which covers what the in-place push analysis (technique 3) did for compiled code, and the interpreter too. Pushing onto an array that someone else already pushed past (<code>len &lt; used</code>) copies it first.</li>
+<li><b>Popping, cloning, and keeping a prefix</b> are a change of length or a reference count: no copy.</li>
+<li><b>Setting an element</b> (of a <code>var</code> array) is in place only when this array is the buffer's only owner; a shared buffer is copied first. Taking out the last element is the same.</li>
+<li><b>What copies:</b> a suffix, a slice, a concatenation, and a push or set as above. In the sort these happen only when an edit reshapes a chunk, not in a repair's merges.</li>
+<li><b>Why writes are exclusive.</b> Two guards, one static and one dynamic. Rust's type system: a write takes the array mutably (<code>&amp;mut self</code>), so no reference into it is live during the write, and buffers are reference-counted without atomics (<code>Rc</code>), which the type system keeps on one thread, so two writes can never race. The reference count: setting or taking out an element first checks that this array is the buffer's only owner (<code>Rc::get_mut</code>), which no type can say, since a copy of an array shares its buffer. The push into a shared buffer is the one write with no exclusive owner; it is safe because it writes only the slot past every array's view and moves nothing, an invariant the code states and tests check, inside a small <code>unsafe</code> core. Compiled code will read the layout directly but leave every write to the runtime, so these guards hold across the boundary.</li>
+</ul>
 """
 def _mono_line():
     """the monolith against today, a size at a time, at the chunk level that pays off soonest today"""
@@ -627,7 +672,7 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <li><b>An MVP.</b> An error inside compiled code ends the run (there is no host to catch it), and bodies are found only if a recording run compiled them; neither happens on this bench.</li>
 </ul>
 {tab_mono()}
-{fig_mono(3)}
+{fig_mono(4)}
 <p><b>Three runs, three runners.</b> The first run of the monolith at every size found it 1.2 to 1.3× faster than today for large repairs; two more runs, on other runners, found it even. The table below puts the three side by side, step 3 against step 3 so that the code is the same; runs 1 and 3 timed the monolith alike (a repair at 100,000 elements, K = 10, took 106 and 109 ms) but today's compiler differently (136 and 108 ms), and run 2's runner was slower at both. So what moved between runners is mostly the native side: how fast Wasm runs beside native code depends on the machine, and a claim about the monolith needs more than one run. The last two columns are what direct handles bought in the latest run: up to 9% in the monolith, where the slot and the reference count they skip run as Wasm, and up to 6% natively, mostly less (section 3.5).</p>
 {tab_mono_runs()}
 {(f"""<p><b>Why linking alone makes a small repair slower.</b> Linking removes one thing and slows another, and a small repair has much more of the second.</p>
@@ -643,7 +688,7 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <ol>
 <li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower; a net loss for small repairs, about even for large ones.</li>
 <li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: a few percent more at every size, and 1.1 to 1.2× for the plain sort.</li>
-<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, today persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (Table 6). Fixed layouts are next; the probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
+<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, today persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (Table 6). Fixed layouts have begun: arrays are in one (technique 8, section 3.3), being timed; compiled code reading them with plain loads comes next. The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
