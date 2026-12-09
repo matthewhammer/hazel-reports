@@ -28,6 +28,13 @@ HZ_FN = set(("each pure bind get set cell run_act run_in peek size floats32 byte
 JS_KW = set(("const let var function return if else for while do break continue new typeof instanceof in of switch case default this null undefined "
              "true false try catch finally throw class extends async await yield delete void").split())
 JS_FN = set("Math Number String Array Object JSON console performance Float32Array Int32Array Uint8Array Map Set Path2D".split())
+# (2026-12-09, ^report(87)'s code page) Fumola and Rust, by a block's data-lang only (never guessed)
+FU_KW = set(("func let if else switch case thunk force do within space prim public type return null true false and or not "
+             "module import var assert debug_show").split())
+FU_FN = set("arrayPushBack arrayConcat arraySlice arraySort arraySplitAt size clockMicros".split())
+RS_KW = set(("fn let mut if else while for in loop match return pub use impl struct enum mod as ref move where self Self "
+             "Some None Ok Err true false").split())
+RS_FN = set("Vec Option Result Ordering Value Value_ peek next push extend split_off with_capacity into_iter".split())
 OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
 
 def tokens(text, lang):
@@ -36,7 +43,7 @@ def tokens(text, lang):
     if lang == "hazel": rules.append(("com", re.compile(r"#[^#\n]*#?")))
     else: rules += [("com", re.compile(r"//[^\n]*")), ("com", re.compile(r"/\*[\s\S]*?\*/"))]
     rules += [("str", re.compile(r'"(\\.|[^"\\\n])*"?')), ("str", re.compile(r"'(\\.|[^'\\\n])*'?" if lang == "js" else r"(?!x)x")),
-              ("str", re.compile(r"`[^`]*`?" if lang == "js" else r"(?!x)x")),
+              ("str", re.compile(r"`[^`]*`?" if lang == "js" else r"`[A-Za-z_]\w*" if lang == "fumola" else r"(?!x)x")),
               ("num", re.compile(r"\d+(\.\d*)?([eE][-+]?\d+)?")), ("w", re.compile(r"[A-Za-z_$][A-Za-z0-9_$']*")),
               ("op", re.compile("|".join(re.escape(o) for o in sorted(OPS, key=len, reverse=True))))]
     out, i, n = [], 0, len(text)
@@ -46,7 +53,7 @@ def tokens(text, lang):
             if m and m.end() > i:
                 w = m.group(0)
                 if k == "w":
-                    kw, fn = (HZ_KW, HZ_FN) if lang == "hazel" else (JS_KW, JS_FN)
+                    kw, fn = {"hazel": (HZ_KW, HZ_FN), "fumola": (FU_KW, FU_FN), "rust": (RS_KW, RS_FN)}.get(lang, (JS_KW, JS_FN))
                     k = "kw" if w in kw else "fn" if w in fn else "ty" if w[0].isupper() else None
                 if k == "num" and i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$"): k = None   # (a digit inside a name, as x1)
                 out.append((k, w)); i = m.end(); break
@@ -56,7 +63,7 @@ def tokens(text, lang):
 
 def lang_of(attrs, text):
     m = re.search(r'data-lang="(\w+)"', attrs)
-    if m: return "js" if m.group(1) in ("js", "javascript") else "hazel"
+    if m: return "js" if m.group(1) in ("js", "javascript") else m.group(1) if m.group(1) in ("fumola", "rust") else "hazel"
     # (a case's arms are => in Hazel too, so => counts for neither)
     hz = len(re.findall(r"#[^#\n]+#|\bin\s*$|\bfun\b|\bthen\b|\bcase\b|\bend\b|\blet \w+ :|[-+*/<>]\.|<-|:=|use Float in|\btype\b \w+ =", text, re.M))
     js = len(re.findall(r"\bconst\b|\bfunction\b|\bvar\b|;\s*$|===|!==|//|\breturn\b|[{}]", text, re.M))
@@ -92,7 +99,7 @@ def add(path):
         for i, part in enumerate(re.split(r"(\n[ \t]*\n)", inner)):
             if i % 2 or not part.strip(): out.append(part); continue
             lang = lang_of(m.group(1), html.unescape(re.sub(r"<[^>]+>", "", part))); langs.add(lang); out.append(colour(part, lang))
-        for l in (langs if not fixed else {lang_of(m.group(1), "")}): n[l] += 1
+        for l in (langs if not fixed else {lang_of(m.group(1), "")}): n[l] = n.get(l, 0) + 1
         return m.group(1) + "".join(out) + m.group(3)
     s = PRE.sub(one, s)
     nf = [0]
@@ -109,9 +116,9 @@ def add(path):
         return TXT.sub(one_t, svg)
     s = SVG.sub(fig, s)
     n["figures"] = nf[0]
-    if n["hazel"] or n["js"] or n["figures"]: s = s.replace("</head>", STYLE + "\n</head>", 1)
+    if any(n.get(l) for l in ("hazel", "js", "fumola", "rust", "figures")): s = s.replace("</head>", STYLE + "\n</head>", 1)
     open(path, "w", encoding="utf-8").write(s)
-    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript, {n['figures']} figures of code")
+    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript, {n.get('fumola', 0)} Fumola, {n.get('rust', 0)} Rust, {n['figures']} figures of code")
 
 if __name__ == "__main__":
     for p in sys.argv[1:]: add(p)
