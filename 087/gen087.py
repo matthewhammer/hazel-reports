@@ -203,7 +203,7 @@ TABLE_LABELS = ["The two questions answered at each size: both sorts from scratc
                 "Report 87's bench compiled to Wasm in mixed mode, against the interpreter, paired: the same program, input and removals run twice in one job, medians over the removals; the compiled plain sort for comparison.",
                 "Fumola compiled to Wasm against the interpreter: a chunked merge sort of 8,192 elements with DCG, the build from scratch and one removal repaired, by chunk size; the same program and answers, one run each.",
                 "Where one compiled repair's time goes (median over 31 removals, one GitHub job): self time in the compiled Wasm; in the host imports it calls (values crossing in and out, arrays, tuples, fields, calls between compiled functions); in forms handed back to the interpreter (the DCG's brackets among them); in the interpreter's primitives (the native chunk sort among them); the rest rounds to zero. Profiling adds the difference between the first two columns, most of it to the imports.",
-                "The changes to the boundary, timed against each other in one job on one GitHub runner (run 48318131198): the interpreter, and the compiled code with none of them (step 0, which keeps two smaller fixes made alongside: cheaper element reads and sizes, and tail positions in switches and blocks), in-place pushes (step 1), also calls by entry and inline patterns (step 2), and also switches on a tuple without building it (step 3), switched by FUMOLA_JIT_STEPS in one build; medians over 30 removals, then over 3 interleaved rounds. Every variant's counts agree with the interpreter's.",
+                "The changes to the boundary, timed against each other in one job on one GitHub runner (run 48379262211): the interpreter, and the compiled code with none of them (step 0, which keeps two smaller fixes made alongside: cheaper element reads and sizes, and tail positions in switches and blocks), in-place pushes (step 1), also calls by entry and inline patterns (step 2), also switches on a tuple without building it (step 3), and also direct handles (step 4), switched by FUMOLA_JIT_STEPS in one build; medians over 30 removals, then over 3 interleaved rounds. Every variant's counts agree with the interpreter's.",
                 "Adapton in Rust with chunked sequences (IODyn, 2017): its first run against native Rust, one update, and the speedup over re-running native; one random insertion, a 2015 laptop.",
                 "The builds and the runs.",
                 "Earlier interpreted runs (Appendix C), every configuration: the DCG and memory a first run with DCG makes, the repair of one removal (median, 90th percentile, worst over the removals), and both sorts from scratch.",
@@ -288,8 +288,9 @@ def parse_steps():
 ST = parse_steps()
 def tab_unbox():
     rows = []
-    last = "steps3" if all("steps3" in v for v in ST.values()) and ST else "steps2"
-    cols = ["steps0", "steps1", "steps2"] + (["steps3"] if last == "steps3" else [])
+    have = [c for c in ["steps0", "steps1", "steps2", "steps3", "steps4"] if ST and all(c in v for v in ST.values())]
+    last = have[-1] if have else "steps2"
+    cols = have
     for (n, k), v in sorted(ST.items()):
         rows.append(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(v["interp"]["r"])}</td>' + "".join(f'<td>{fms(v[c]["r"])}</td>' for c in cols) +
                     f'<td>{v["steps0"]["r"] / v[last]["r"]:.2f}×</td><td>{v["interp"]["r"] / v[last]["r"]:.1f}×</td>'
@@ -397,6 +398,8 @@ if RN:
     CROSSLINE = ", ".join((f"{RN['cross'][n]} edit{'' if RN['cross'][n] == 1 else 's'} at {n:,} elements") if RN["cross"][n] is not None else f"never at {n:,} elements" for n in RS.SIZES) + "; against Rust's sort, " + ("never yet" if all(v is None for v in RN["cross_rust"].values()) else "sometimes")
 else:
     REPWIN = MAXCROSS = CROSSLINE = RUSTABS = WINRANGE = OVERLINE = "…"
+RUSTFIND = (("one repair beats Rust sorting everything from " + f"{RN['rust_first_win']:,}" + " elements up") if RN and RN.get("rust_first_win") else
+            ("not yet: " + (RUSTABS if RUSTABS.startswith("Rust") else RUSTABS[0].lower() + RUSTABS[1:])) if RN else "…")
 FIG_COMP = fig_comp()
 # (section 3.7) the monolithic Wasm, from its own job (data/mono.txt, mono.yml): today's compiler, the runtime as Wasm
 # interpreting, the monolith, the monolith after wasm-opt -O3, interleaved; counts checked against today's
@@ -518,13 +521,13 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>The cost of compiling.</b> 45 to 57 bodies in a run, 65 to 89 ms in all, about 1.5 ms each (translating, wasmtime's compile, instantiating), paid inside the first run.</li>
 </ul>
 <h3 id="c-values">3.2 How do values cross between compiled code and the runtime?</h3>
-<p><b>As 64-bit words. A small natural number is the word itself (tagged odd), so arithmetic and comparisons on it stay in Wasm; unit and the booleans are fixed words; every other value stays in the runtime, reference-counted, and the word is a slot number in a table of the values a run has touched.</b></p>
+<p><b>As 64-bit words. A small natural number is the word itself (tagged odd), so arithmetic and comparisons on it stay in Wasm; unit and the booleans are fixed words; every other value stays in the runtime, reference-counted, and the word is a slot number in a table of the values a run has touched, or, for a value read out of another (step 4), the value's own address, borrowed.</b></p>
 <ul>
-<li><b>So every operation on such a value is a call.</b> Reading an array's element or its size, a tuple's field or an object's, building a tuple, pushing onto an array, testing a pattern against an option: each is a call from Wasm into the runtime (a wasmtime host import), which looks up the slot, does the operation on the runtime's own value, and puts any result that is not a small number into a new slot.</li>
+<li><b>So every operation on such a value is a call.</b> Reading an array's element or its size, a tuple's field or an object's, building a tuple, pushing onto an array, testing a pattern against an option: each is a call from Wasm into the runtime (a wasmtime host import), which looks up the slot, does the operation on the runtime's own value, and puts any result that is not a small number into a new slot (or, since step 4, borrows it).</li>
 <li><b>A number past 2<sup>62</sup></b> takes the runtime's big-integer path, so overflow is never silent.</li>
 </ul>
 <h3 id="c-techniques">3.3 Which techniques cut the crossings?</h3>
-<p><b>Six, each checked against the interpreter; the last four, in three steps, were timed against each other in one job (section 3.5).</b></p>
+<p><b>Seven, each checked against the interpreter; the last five, in four steps, were timed against each other in one job (section 3.5).</b></p>
 <ol>
 <li><b>Self tail calls become loops</b> (<code>return_call</code>), so a merge that recurses once per element runs in constant stack.</li>
 <li><b>Small-number arithmetic inline</b>, with a fallback to the runtime on overflow.</li>
@@ -532,6 +535,7 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>Calls between compiled functions by entry</b>: the argument passed as is, Wasm to Wasm, instead of through the interpreter's environment, a persistent hash map per call.</li>
 <li><b>Patterns tested inline</b>: <code>null</code>, <code>?p</code>, tuples, literals and variables, with a call only to look inside an option or a tuple.</li>
 <li><b>A switch on a tuple, without the tuple</b>: <code>switch (xc, yc)</code> tests its components where they are, so the merge no longer builds a pair twice per element only to take it apart.</li>
+<li><b>Direct handles</b>: a value read out of another crosses as a borrowed address, with no slot of its own and no reference count.</li>
 </ol>
 """
 def _mono_line():
@@ -569,6 +573,15 @@ def _mono_why():
     lo, hi = t * ((1 - w) * 1.46 + w), t * ((1 - w) * 1.63 + w)
     return dict(t=t, m=m, o=o, w=w, rt=t * (1 - w), wc=t * w, lo=lo, hi=hi, save_lo=lo - m, save_hi=hi - m)
 MW = _mono_why()
+def _mono_find():
+    if not MONO: return "…"
+    picks = mono_pick()
+    r = {n: MONO[(n, k)]["native_mixed"]["r"] / MONO[(n, k)]["mono_O3"]["r"] for n, k in picks}
+    fast = sorted(n for n in r if r[n] >= 1); slow = sorted(n for n in r if r[n] < 1)
+    if fast and slow and min(fast) > max(slow):
+        return f"faster than today's compiler from {min(fast):,} elements up ({fx(min(r[n] for n in fast))} to {fx(max(r[n] for n in fast))}, today ÷ monolith), slower below"
+    return f"at {fx(min(r.values()))} to {fx(max(r.values()))} today's speed (today ÷ monolith)"
+MONOFIND = _mono_find()
 COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <p><b>{_mono_line()} Why it turns with size is below: small inputs repair with the DCG's bookkeeping and the runtime's own work, which linking slows; large inputs, at their larger chunks, repair more with compiled code and its calls into the runtime, which linking speeds. The next rung, direct handles and fixed layouts, should help at every size.</b></p>
 <ul>
@@ -590,7 +603,7 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <ol>
 <li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower; a net loss for small repairs, a gain for large ones.</li>
 <li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: a further gain at every size.</li>
-<li><b>Direct handles, then fixed layouts:</b> a tuple or an array crosses as a pointer to the runtime's own value, not a new slot, so reading an element or a field skips the slot and the reference counts; then the hot values laid out so that the read is a plain load (a change to how the runtime represents arrays, today persistent vectors). The probe put that at 2 ns for an element and its field, against 32 through today's calls (section 3.6). Being built next; it is the rung that should lower a repair's a, and with it turn “never”.</li>
+<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, today persistent vectors). Direct handles are built: with today's native runtime they made no measurable difference (section 3.5), and in the monolith they are being timed. Fixed layouts are next; the probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
@@ -612,12 +625,12 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
 <h1>{TITLE}</h1>
 <p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again, notably for its computations over collections (section 6). To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
-<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits; we expect linking the runtime and compiled code into one Wasm to bring that point sooner still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
+<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (3.7); and linking the runtime and the compiled code into one Wasm module makes large repairs faster still.</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
-<li><b>The fastest repair:</b> {"a single chunk at " + " and ".join(f"{n:,}" for n in RN["single"]) + " elements; " if RN["single"] else ""}{", ".join(f"K = {RN['best'][n][0]} at {n:,}" for n in RS.SIZES if n not in RN["single"])} (4.3).</li>
-<li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> not yet: {RUSTABS} (4.4, 4.6).</li>
-<li><b>Where compiled time goes:</b> the runtime's operations on values, which compiled code calls; reading values directly from a fixed layout instead was 15× faster in a probe (3.4, 3.6).</li>
+<li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6).</li>
+<li><b>The monolith</b> (runtime and compiled code in one Wasm module) repairs {MONOFIND} (3.7).</li>
+<li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it; reading a fixed layout directly instead was 15× faster in a probe (3.4, 3.6).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -626,7 +639,7 @@ body = f'''<body><main>
 <li><a href="#compiling">Compilation into Wasm</a>: how a body is compiled; how values cross; the techniques; where the time goes in the first run and in a repair; what each change bought; what would remove the crossings.</li>
 <li><a href="#results">Experimental results</a>: the setup; compiled against interpreted; the best chunk level; against Rust; the DCG's overhead; the crossover; memory.</li>
 <li><a href="#discussion">Discussion</a>: chunking as compilation at one granularity.</li>
-<li><a href="#hazel">What this means for Hazel</a>: why linked lists stand in the way of a DCG, what a level tree with chunks gives, and what carries over.</li>
+<li><a href="#hazel">What this means for Hazel</a>: why linked lists stand in the way of a DCG, what a level tree with chunks gives, and seven design points for a sequence type.</li>
 <li><a href="#related">Related work</a>.</li>
 <li><a href="#future">Future work</a>.</li>
 <li><a href="#conclusion">Conclusion</a>.</li>
@@ -639,8 +652,8 @@ body = f'''<body><main>
 <ul>
 <li><b>Why Hazel.</b> Hazel represents every sequence as a linked list today, and a DCG for Hazel would need sequences that edits disturb only locally. Fumola has both a DCG and such a sequence, the level tree, so this report tests the two together (section 6).</li>
 <li><b>The setting.</b> <a href="../085/">^report(85)</a> made re-sorting under edits stable: a level tree over the input, sticky ancestors so a removal never moves the top of the division, and chunks cut by the elements’ symbols, each sorted by one call to Rust's sort. It counted the work as evaluations in the DCG, which hides how much each evaluation does.</li>
-<li><b>The questions.</b> Measured in milliseconds: is change propagation ever faster than sorting from scratch in the same language? And for a small edit, is the fine-grained graph faster, or the coarse one? The chunk level K sets the grain: a chunk ends at a gap whose level reaches K, so a chunk holds about 2<sup>K</sup> elements; K = 0 is one element a chunk, and a K past every level is a single chunk, where a repair is one Rust sort of everything.</li>
-<li><b>Contributions.</b> (1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process. (2) The continuum measured at 500, 1,000 and 10,000 elements, every chunk level ({RS.CONFIGS} configurations, {RS.REPAIRS:,} repairs). (3) A compiler from Fumola to Wasm that runs inside the interpreter, the techniques that cut its costs, and where its time goes (section 3). (4) One dataset, from one job on one machine, interpreted and compiled to Wasm, asked one question at a time (section 4). (5) What the results mean for collections in Hazel, and for a DCG over them (section 6).</li>
+<li><b>The questions.</b> Measured in milliseconds: is change propagation ever faster than sorting from scratch in the same language? And for a small edit, is a fine-grained DCG faster, or a coarse one? The chunk level K sets the grain: a chunk ends at a gap whose level reaches K, so a chunk holds about 2<sup>K</sup> elements; K = 0 is one element a chunk, and a K past every level is a single chunk, where a repair is one Rust sort of everything.</li>
+<li><b>Contributions.</b> (1) A microsecond clock in Fumola, and a bench that times the build, each repair, and both baselines in one process. (2) The continuum measured at {', '.join(f'{n:,}' for n in RS.SIZES)} elements, every chunk level ({RS.CONFIGS} configurations, {RS.REPAIRS:,} repairs). (3) A compiler from Fumola to Wasm that runs inside the interpreter, the techniques that cut its costs, where its time goes, and the runtime and compiled code linked into one Wasm module (section 3). (4) One dataset, from one job on one machine, interpreted and compiled to Wasm, asked one question at a time (section 4). (5) An output level tree, so that demanding the output is incremental too (section 4.1). (6) What the results mean for collections in Hazel, and for designing its sequence type (section 6).</li>
 </ul>
 
 <h2 id="overview">2. Overview</h2>
@@ -657,14 +670,7 @@ body = f'''<body><main>
 <h3 id="c-phases">3.4 Where does the time go, in the first run and in a repair?</h3>
 <p><b>In both phases the crossings between compiled code and the runtime are the largest share, {PH_CROSS}; the compiled code itself takes {PH_WASM}. What differs is the rest. The first run also pays for compiling ({PH_COMPILE}) and for building the DCG, through the runtime's primitives; a repair pays nothing to compile, and its primitives grow with the chunks: with one chunk, at 10,000 elements, they are {PH_PRIM16} of a repair, mostly Rust re-sorting the chunk, which is the work itself.</b></p>
 {tab_phases()}
-{(f'''<p id="compiled-profile"><b>An earlier, finer profile of a repair, before the boundary changes: the largest share was moving values between Wasm and the runtime, not the DCG. At 10,000 elements and K = 6, the host calls that pass values in and out take {jprof(10000, 6, "import"):.0f}% of a profiled repair, about a quarter once the profiler's own cost is taken out. The compiled code itself takes {jprof(10000, 6, "wasm"):.0f}%, forms handed back to the interpreter {jprof(10000, 6, "deleg"):.0f}%, primitives {jprof(10000, 6, "primcall"):.0f}%, and the DCG's own code about a tenth (the table below).</b></p>
-<ul>
-<li><b>How it was measured.</b> The compiler counts self time at each boundary: entering Wasm, each host import, each hand-over to the interpreter. It cuts the counts wherever the program reads its own clock, so each repair gets its own split. Counting costs two clock reads a boundary, which made a repair 12 ms slower at K = 6 (the table's first two columns), most of it charged to the imports; so the imports' true share is between about a quarter and a half.</li>
-<li><b>Perf agrees on the shape.</b> A perf profile of a 100-removal run, without the counting, grouped by crate: wasmtime's host-call wrappers, with the import code inlined into them, take about 23% of samples; the DCG's own code (<code>fumola_semantics::adapton</code>) about 10% at K = 6 and under 1% with one chunk; the interpreter 6 to 7%. About a third of samples did not resolve to a symbol, most likely the compiled Wasm itself.</li>
-<li><b>What the host calls do.</b> Every small number that leaves Wasm becomes a boxed big integer behind a reference count. Every array is a persistent vector, built one push at a time. Every call goes through wasmtime's host-call wrapper. In perf, freeing and cloning values and persistent-vector rebalancing are the largest named costs after the wrappers themselves.</li>
-<li><b>With one chunk</b>, primitives take {jprof(10000, 16, "primcall"):.0f}%: mostly Rust's sort of the whole chunk, which is the work itself. Handed-back forms fall to {jprof(10000, 16, "deleg"):.0f}%.</li>
-<li><b>Not yet profiled:</b> the finest chunks (K = 0), so the claim that their time is the DCG's own bookkeeping is still an inference. What removes the crossings is section 3.6.</li>
-</ul>
+{(f'''<p id="compiled-profile"><b>An earlier, finer profile of a repair, before the boundary changes, says the same with more detail (the table below).</b> At 10,000 elements and K = 6, the host calls took {jprof(10000, 6, "import"):.0f}% of a profiled repair, the compiled code {jprof(10000, 6, "wasm"):.0f}%, forms handed back {jprof(10000, 6, "deleg"):.0f}%, primitives {jprof(10000, 6, "primcall"):.0f}%. The profiler itself costs two clock reads a boundary, charged mostly to the calls, so their true share is between a quarter and a half; perf, without the profiler, agrees on the shape: wasmtime's host-call wrappers, with the operations inlined into them, about 23% of samples, the DCG's own code about a tenth at K = 6 and under 1% with one chunk. What the calls do: a number past a small one becomes a boxed big integer, an array is a persistent vector built a push at a time, and each result takes a slot; freeing and cloning values and rebalancing vectors are the largest named costs after the wrappers. Not yet profiled: the finest chunks (K = 0).</p>
 {cap(tab_prof(), "prof")}''') if JP else ""}
 <h3 id="c-steps">3.5 What did each change at the boundary buy?</h3>
 {(f'''<p id="unbox-1"><b>The first two changes to the boundary: pushing onto an accumulator in place, then calling compiled functions and matching patterns without the runtime's general machinery. Timed against each other on one runner, together they make a repair at 10,000 elements {stp(10000, 6, "steps0", "steps2"):.2f}× faster at K = 6 and {stp(10000, 16, "steps0", "steps2"):.2f}× with one chunk, and the plain sort {stp(10000, 6, "steps0", "steps2", "p"):.1f}× faster. A repair is now {stp(10000, 6, "interp", "steps2"):.1f}× and {stp(10000, 16, "interp", "steps2"):.0f}× faster than interpreted (the table below).</b></p>
@@ -672,9 +678,10 @@ body = f'''<body><main>
 <li><b>1. In-place pushes.</b> The merges grow their output one push at a time, and each push copied the persistent vector's last block, up to 64 elements, because the compiled code still held the old array. The compiler now checks, for each parameter, that no other compiled variable can hold the same array: every other use only reads it (its size, an element, an argument to another function, a value handed to the interpreter), and the push is in a call of the function itself in tail position. Such a push grows the array in place whenever the runtime holds no other reference to it; otherwise it copies, as before. In the bench, 94 to 99% of these pushes ran in place. On its own this step made one chunk's repair {stp(10000, 16, "steps0", "steps1"):.2f}× faster, and K = 6's {stp(10000, 6, "steps0", "steps1"):.2f}×. Switch cases and a block's last expression also became tail positions, so the merge loops instead of recursing.</li>
 <li><b>2. Calls and patterns.</b> A per-import profile then put calls between compiled functions at 16% of a repair and pattern matching at 7%. Each call built a persistent hash map of the callee's parameters, and the callee read them back by hashing. Now a compiled function with plain parameters takes its argument directly, in its closure's own environment. Patterns of <code>null</code>, <code>?p</code>, tuples, literals and variables are tested inline. After that, calls take 8% and matching almost none. This step made K = 6's repair {stp(10000, 6, "steps1", "steps2"):.2f}× faster and left one chunk's unchanged, as a single chunk's repair makes few calls.</li>
 <li><b>3. A switch on a pair, without the pair.</b> The merge switches on <code>(xc, yc)</code> twice per element, and each switch built the pair (a <code>tuple</code>, two <code>push</code>es and a <code>finish</code>) only to take it apart again (a <code>proj</code> per case). Now the components go to locals and each case tests them where they are: the merge's body went from 7 tuple builds and 16 projections to 5 and 8. It made almost no difference to a repair: {stp(10000, 6, "steps2", "steps3"):.2f}× at K = 6 and {stp(10000, 16, "steps2", "steps3"):.2f}× with one chunk, within what three rounds can tell apart. The build at K = 6 was {stp(10000, 6, "steps2", "steps3", "b"):.2f}× faster. The crossings it removed were real but small beside the rest of a repair.</li>
+<li><b>4. Direct handles.</b> A value read out of another (an array's element, a tuple's field, a record's field, an option's content) now crosses as a borrowed address, not a new slot: no slot, no reference count. Values are cloned only when they leave the run or are stored into another value, and an in-place push only goes through a slot. With today's native runtime it made no difference that three rounds can see: {stp(10000, 6, "steps3", "steps4"):.2f}× at K = 6 and {stp(10000, 16, "steps3", "steps4"):.2f}× with one chunk (step 3 ÷ step 4). Natively, a slot and a reference count are a few nanoseconds; most of a read is the host call and the persistent vector's lookup, which a borrowed address does not remove. In the monolith, where the runtime runs as Wasm, it is being timed (section 3.7).</li>
 <li><b>Measured fairly.</b> The steps are switches in one build, run in one job with the rounds interleaved. Comparing runs from different GitHub runners, even as a speedup over the interpreter, misled: one runner's interpreter was 1.9× slower than another's while its compiled code was about the same, which made the plain sort's speedup over the interpreter appear to rise from 16× to 28× for a change that barely touches it.</li>
 <li><b>Checked.</b> Every removal's counts agree with the interpreter's in every variant. Tests check the emitted code: the bench's merge pushes in place and matches inline, and four ways of naming the array again (a second name, a later argument, a call that is not a tail call, a <code>let</code>) keep the copy.</li>
-<li><b>Next: no conversion at all.</b> Step 3 shows the limit of removing crossings one kind at a time. With one chunk, a repair's remaining imports are mostly reading elements and tuple fields and pushing, each a host call on a reference-counted value. The next design avoids conversion entirely: compile the runtime itself to Wasm and link compiled code to it, so both use one representation in one memory, and compiled code calls the runtime's functions as ordinary Wasm calls (reading nothing directly at first). Section 3.6 measures what that takes. The same aim, for Hazel, is for its interpreter to hold finished values in the plain JavaScript forms hazel-jit's code uses (^ticket(1005)).</li>
+<li><b>Next: no conversion at all.</b> Steps 3 and 4 show the limit of removing costs one kind at a time. With one chunk, a repair's remaining imports are mostly reading elements and tuple fields and pushing, each a host call on a reference-counted value. The next design avoids conversion entirely: compile the runtime itself to Wasm and link compiled code to it, so both use one representation in one memory, and compiled code calls the runtime's functions as ordinary Wasm calls (reading nothing directly at first). Section 3.6 measures what that takes. The same aim, for Hazel, is for its interpreter to hold finished values in the plain JavaScript forms hazel-jit's code uses (^ticket(1005)).</li>
 </ul>
 {cap(tab_unbox(), "unbox")}''') if ST else ""}
 
@@ -698,22 +705,26 @@ body = f'''<body><main>
 <figure>{FIG_HAZEL}<figcaption>Figure {RN.get("fig_next", 7) if RN else 7}. One removal, under a DCG, over the same sixteen elements represented two ways, with made-up levels.</figcaption></figure>
 <h3 id="hazel-lists">6.1 Why Hazel's lists stand in the way</h3>
 <ul>
-<li><b>Every sequence in Hazel is a linked list today.</b> A map, a filter or a fold walks it from its head, one element a step; a sort divides it by length. Matthew and Cyrus have discussed sequence representations and chunking for Hazel several times, with this limit in mind.</li>
+<li><b>Every sequence in Hazel is a linked list today.</b> A map, a filter or a fold walks it from its head, one element a step; a sort divides it by length.</li>
 <li><b>Under a DCG, the pieces a computation can reuse are the calls whose inputs did not change.</b> Over a linked list those calls are suffixes: an edit at position i re-runs every call from the head to i, and a sort that halves by length shifts every split after the edit, so nearly every sub-sort sees different elements (Figure {RN.get("fig_next", 7) if RN else 7}, above). Without a stable division, the work a removal repairs grows linearly with the input (<a href="../085/">^report(85)</a>).</li>
 </ul>
 <h3 id="hazel-tree">6.2 What a level tree with chunks gives instead</h3>
 <ul>
 <li><b>A division that does not move.</b> A level tree divides a sequence by each element's own level, drawn from its name, not by length, so an edit changes only the nodes on its path to the root; sticky ancestors keep even the top of the tree in place (<a href="../085/">^report(85)</a>).</li>
-<li><b>Fewer, larger nodes.</b> Below a chunk level, runs of elements are arrays, sorted or scanned in one step, so the DCG has a node per chunk, not per element. This report measures the trade: one element a chunk loses to sorting again, while with chunks the first run costs {OVERLINE}, and the DCG pays for itself within {MAXCROSS} edits (sections 4.5, 4.6).</li>
-<li><b>A chunk size to choose.</b> The best chunk level depends on the input's size and on how fast the code inside a chunk runs: compiling moves it coarser (section 4.3).</li>
+<li><b>Fewer, larger nodes.</b> Below a chunk level, runs of elements are arrays, sorted or scanned in one step, so the DCG has a node per chunk, not per element. What that costs and buys, and how to choose the chunk size, are in section 6.3.</li>
 </ul>
-<h3 id="hazel-next">6.3 What carries over to Hazel, and what is still open</h3>
-<ul>
-<li><b>A sequence type beside List</b>, on the level tree, with array leaves (^ticket(846), ^ticket(990)). Its operations (map, filter, fold, sort, as Fumola's <code>levelTree</code> has them) would be library code whose recursion makes one named thunk per tree node, so a Hazel program that uses them gets a DCG over its collection computations without writing one.</li>
-<li><b>Chunks are where Hazel's compiler already works.</b> A chunk is an array: the form hazel-jit's compiled code passes to a page with no copy (its segments, <a href="../074/">^report(74)</a>), and the form compiled code can read directly once values have a fixed layout (section 3.6). So the DCG would sit above the chunks and the compiled code inside them, as here.</li>
-<li><b>Open: names.</b> Fumola's level tree needs a name for each element, from which its level comes. In Hazel, names might come from where an element was made, or from the editor's own term ids.</li>
-<li><b>Open: Hazel's values.</b> Hazel's results are expressions, which may contain holes; a DCG for Hazel must decide what a cached result is when its inputs are incomplete. And Hazel's compiled code is JavaScript, not Wasm, so its costs must be measured again there.</li>
-</ul>
+<h3 id="hazel-design">6.3 What these findings suggest for a sequence type in Hazel</h3>
+<p><b>A sequence type for Hazel, designed so that a DCG can keep computations over it current, would follow from each finding here. Seven design points, each with the evidence for it.</b></p>
+<ol>
+<li><b>Divide by names, not by length.</b> A level tree's shape comes from its elements' own names, so an edit moves only the nodes on its path; a division by length moves every split after the edit, and the work a repair does then grows with the input (section 6.1, <a href="../085/">^report(85)</a>). Sticky ancestors keep even the top in place under removals.</li>
+<li><b>Leaves are chunks, not elements.</b> One element a chunk loses to recomputing from scratch: every element is a DCG node, and the bookkeeping costs more than the work it saves (sections 4.3, 5). With a node per chunk, the first run costs {OVERLINE}, and the DCG pays for itself within {MAXCROSS} edits (sections 4.5, 4.6).</li>
+<li><b>The chunk size is a choice, with two good answers.</b> If few edits are expected, coarse chunks pay off soonest: a cheap first run. If many, middle-sized chunks repair fastest: a dearer first run, earned back over the edits (section 4.6; at 10,000 elements, K = {RN["soon"][10000] if RN else "…"} against K = {RN["best"][10000][0] if RN else "…"}). The best size also grows with the input and with the speed of the code inside a chunk (section 4.3). So the type should carry its chunk size as a parameter with a default chosen from its length, not fix it.</li>
+<li><b>Outputs are sequences too, demanded incrementally.</b> A sort, map or filter over a sequence should give a sequence of the same kind, a level tree over its result, so that a consumer demands only what it reads. Ending a computation by walking its whole output makes every repair at least as long as the output, whatever the DCG saves above it (section 4.1).</li>
+<li><b>Operations build their own DCG.</b> Map, filter, fold, sort and merge as library code whose recursion makes one named thunk per tree node, as Fumola's <code>levelTree</code> does: a Hazel program that uses them gets incremental computation over its collections without naming anything itself.</li>
+<li><b>Chunks in the compiled code's own form.</b> A chunk is an array, the form hazel-jit's compiled code already passes to a page without copying (its segments, <a href="../074/">^report(74)</a>). Compiled code should read a chunk directly: reading through calls into a runtime, with a reference count and a slot per element, was 15× slower than direct loads in this report's probe (section 3.6). And an accumulator that only one function holds should grow in place (section 3.3).</li>
+<li><b>Names for elements, and holes.</b> Two questions are open for Hazel. Where an element's name comes from: where it was made, or the editor's own term ids. And what a cached result is when a computation's inputs contain holes. Both need answers before the design is fixed, and the costs above need measuring again in JavaScript, where Hazel's compiled code runs.</li>
+</ol>
+<p>Matthew and Cyrus have discussed sequence representations and chunking for Hazel several times; these points are what the measurements here add to that discussion.</p>
 
 <h2 id="related">7. Related work</h2>
 <ul>
@@ -725,15 +736,15 @@ body = f'''<body><main>
 
 <h2 id="future">8. Future work</h2>
 <ol>
-<li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, and collection operations that build their DCG themselves (section 6; ^ticket(846), ^ticket(990)).</li>
-<li><b>The monolithic Wasm.</b> The runtime compiled to Wasm and linked with the compiled bodies into one module, so compiled code and the DCG's runtime call each other with no boundary, then optimized across what was the boundary (<code>wasm-opt</code>); then fixed layouts for the hot values, which a probe read 15× faster (section 3.6, ^ticket(1005)). A first version is built and timed (section 3.7): as linked, repairs are slower than today, as the probes predicted; the gain needs the fixed layouts next.</li>
+<li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, outputs demanded incrementally, and collection operations that build their DCG themselves (section 6.3; ^ticket(846), ^ticket(990)).</li>
+<li><b>Fixed layouts in the monolith.</b> The runtime's hot values laid out so that compiled code reads them with plain loads (section 3.6's probe: 15× for an element and its field), the rung after direct handles (section 3.7, ^ticket(1005)). It changes how Fumola's runtime represents arrays.</li>
 <li><b>Larger inputs.</b> 20,000 to 200,000 elements, compiled, to find where one repair beats Rust sorting everything (section 4.6's question).</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (<a href="../085/">^report(85)</a> section 4.2), and runs of edits.</li>
 <li><b>The finest chunks, profiled.</b> Where a repair's time goes at K = 0, per evaluation: the DCG's bookkeeping against Fumola's own steps.</li>
 </ol>
 
 <h2 id="conclusion">9. Conclusion</h2>
-<p><b>In Fumola, compiled to Wasm and at the chunk level that suits the input, change propagation pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}, Rust's sort also running as Wasm.</b> The best chunk level depends on the input's size (section 4.3). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); reading a fixed layout directly was 15× faster in a probe, and the next design gives compiled code and the runtime one representation in one Wasm module (section 3.6, ^ticket(1005)). For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, with chunks at the leaves, which the level tree gives (section 6).</p>
+<p><b>In Fumola, compiled to Wasm, with chunks and an output that is demanded incrementally, a DCG pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level).</b> {RUSTABS}, Rust's sort also running as Wasm. The best chunk level depends on the input's size and on how many edits are expected (sections 4.3, 4.6). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); linking the runtime and the compiled code into one Wasm module already makes large repairs faster (section 3.7), and reading a fixed layout directly was 15× faster in a probe (section 3.6). For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, chunks at the leaves, and outputs that are demanded incrementally too, which a level tree gives (section 6).</p>
 
 <h2 id="method-a">A. How this was made</h2>
 <p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about 75 minutes on a GitHub runner):</p>
@@ -748,7 +759,7 @@ ROUNDS=3 COUNT=30 python3 tools/report87-data.py target/release/fumola-mixed 500
 <tr><td class="l">the runtime as Wasm (section 3.6)</td><td class="l">crates/fumola/src/bin/fumola-eval.rs for wasm32-wasip1, tools/runtime-wasm.py, GitHub run 48321321651</td></tr>
 <tr><td class="l">the call and direct-read probes (section 3.6)</td><td class="l">crates/fumola_jit/src/probe_core.rs and probe_flat.rs, crates/fumola_rt_probe, the fumola-link-probe binary, link-probe.yml; GitHub runs 48330227804 and 48346254783</td></tr>
 <tr><td class="l">the code page</td><td class="l">087/gen087_code.py, listings cut by git show at section 4's commit</td></tr>
-<tr><td class="l">unboxing 1, 2 and 3</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs) and 27d3062 (calls by entry, inline patterns), and 81511c8 (a switch on a tuple, unbuilt), timed paired by tools/jit-steps.py, GitHub run 48318131198, data/jit-steps.txt (section 3.5); profiles data/jit-prof-unbox.txt, data/jit-prof-unbox2.txt</td></tr>
+<tr><td class="l">the boundary steps 1 to 4</td><td class="l">exp/1004-wasm at 7c498c7 (in-place pushes; tests/own.rs), 27d3062 (calls by entry, inline patterns), 81511c8 (a switch on a tuple, unbuilt) and 14c84d9 (direct handles), timed paired by tools/jit-steps.py, GitHub run 48379262211, data/jit-steps.txt (section 3.5); profiles data/jit-prof-unbox.txt, data/jit-prof-unbox2.txt</td></tr>
 <tr><td class="l">the compiled profile</td><td class="l">exp/1004-wasm at af5e428: tools/jit-prof.py (self time by boundary, FUMOLA_JIT_PROF=1) and tools/jit-perf.sh (perf, grouped by crate), GitHub run 48193498501; data/jit-prof.txt, data/jit-perf.txt (section 3.4)</td></tr>
 <tr><td class="l">the machine</td><td class="l">GitHub’s ubuntu-latest runners, single-threaded processes</td></tr>
 <tr><td class="l">the data</td><td class="l">087/data/report87-data.jsonl (section 4); this page’s JSON</td></tr>
