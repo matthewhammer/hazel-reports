@@ -435,7 +435,7 @@ def _large_html():
     nv = lambda v: f"{v:,}" if v is not None else "never"
     body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(pl)}</td><td>{fms(b)}</td><td>{fms(rep)}</td><td>{nv(x)}</td><td>{fms(rw)}</td><td>{nv(xr)}</td><td>{m:.1f}</td></tr>'
                    for (n, k, pl, b, rep, rw, xr, x, m) in rows)
-    cap = (f"Larger inputs, at the newest runtime (arrays in a fixed layout, tuples inline, step 6; Adapton/fumola trial/1004-large2), compiled (the hybrid), one GitHub job (run {meta.get('run', '48575123156')}), "
+    cap = (f"Larger inputs, in the hybrid (the native runtime, each compiled body its own Wasm module; not the monolith), at the newest runtime (arrays in a fixed layout, tuples inline, step 6; Adapton/fumola trial/1004-large2), one GitHub job (run {meta.get('run', '48575123156')}), "
            "3 rounds interleaved, medians in ms; each size at a few chunk levels, 100,000 and 200,000 again as anchors. Rust's sort: the runtime's arraySort as Wasm, in the same job. "
            "Crossover: the edits after which the first run with DCG plus a repair per edit costs less than sorting again after every edit, with the plain sort or with Rust's sort; never where a repair costs no less than that sort. Peak memory: the whole process, the most of the three rounds. Every run completed.")
     tab = (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>plain sort, ms</th><th>first run with DCG, ms</th><th>a repair, ms</th>'
@@ -466,7 +466,7 @@ def fig_large(num):
     k_svg, _ = _key([("var(--s2)", False, "plain sort, again after each edit"), ("var(--s3)", False, "with DCG, K = 10: first run, then a repair per edit"),
                      ("var(--s3)", True, "with DCG, K = 18 (one chunk)"), ("var(--s4)", True, "Rust's sort as Wasm, again after each edit")], x=70, y=16)
     return (f'<figure id="figure-large"><svg class="viz" viewBox="0 0 990 380" width="100%" role="img" aria-label="Cumulative time against edits at 300,000, 400,000 and 500,000 elements, at the newest runtime">{k_svg}{"".join(parts)}</svg>'
-            f'<figcaption>Figure {num}. Total time against edits, 300,000 to 500,000 elements, at the newest runtime (the table below; run {meta.get("run", "48575123156")}).</figcaption></figure>')
+            f'<figcaption>Figure {num}. Total time against edits, 300,000 to 500,000 elements, in the hybrid, at the newest runtime (the table below; run {meta.get("run", "48575123156")}).</figcaption></figure>')
 LARGEHTML = _large_html()
 if LARGEHTML:
     # the figure takes the number of 4.7's memory figure, which moves up one, as does every figure after it
