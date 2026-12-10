@@ -420,7 +420,9 @@ def _large():
         pl = st.median(r["plain"] for r in rs) / 1e3; b = st.median(r["build"] for r in rs) / 1e3
         rep = st.median(st.median(r["repair_us"]) for r in rs) / 1e3; rw = st.median(rust[n]); mem = max(r["rss_kb"] for r in rs) / 1e6
         x = None if rep >= pl else int(-(-(b - pl) // (pl - rep)))
-        rows.append((n, k, pl, b, rep, rw, rw / rep, x, mem))
+        # (Matthew, 2026-12-10: "reframe as another crossover") Rust's sort again after every edit as the other line
+        xr = None if rep >= rw else int(-(-(b - rw) // (rw - rep)))
+        rows.append((n, k, pl, b, rep, rw, xr, x, mem))
     return rows, meta
 LARGE = _large()
 def _large_html():
@@ -429,18 +431,19 @@ def _large_html():
     best = {}
     for r in rows:
         if r[0] not in best or r[4] < best[r[0]][4]: best[r[0]] = r
-    turn = [n for n in sorted(best) if best[n][6] >= 1]
-    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(pl)}</td><td>{fms(b)}</td><td>{fms(rep)}</td><td>{fms(rw)}</td><td>{fx(q)}</td><td>{x if x is not None else "never"}</td><td>{m:.1f}</td></tr>'
-                   for (n, k, pl, b, rep, rw, q, x, m) in rows)
+    turn = [n for n in sorted(best) if best[n][6] is not None]
+    nv = lambda v: f"{v:,}" if v is not None else "never"
+    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(pl)}</td><td>{fms(b)}</td><td>{fms(rep)}</td><td>{nv(x)}</td><td>{fms(rw)}</td><td>{nv(xr)}</td><td>{m:.1f}</td></tr>'
+                   for (n, k, pl, b, rep, rw, xr, x, m) in rows)
     cap = (f"Larger inputs, at the newest runtime (arrays in a fixed layout, tuples inline, step 6; Adapton/fumola trial/1004-large2), compiled (the hybrid), one GitHub job (run {meta.get('run', '48575123156')}), "
            "3 rounds interleaved, medians in ms; each size at a few chunk levels, 100,000 and 200,000 again as anchors. Rust's sort: the runtime's arraySort as Wasm, in the same job. "
-           "Edits: after how many the first run with DCG plus a repair per edit costs less than the plain sort after every edit. Peak memory: the whole process, the most of the three rounds. Every run completed.")
+           "Crossover: the edits after which the first run with DCG plus a repair per edit costs less than sorting again after every edit, with the plain sort or with Rust's sort; never where a repair costs no less than that sort. Peak memory: the whole process, the most of the three rounds. Every run completed.")
     tab = (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>plain sort, ms</th><th>first run with DCG, ms</th><th>a repair, ms</th>'
-           f'<th>Rust\'s sort, Wasm, ms</th><th>Rust ÷ repair</th><th>edits until the DCG pays</th><th>peak memory, GB</th></tr></thead><tbody>' + body + '</tbody></table></div>')
+           f'<th>crossover (repair vs plain)</th><th>Rust\'s sort, Wasm, ms</th><th>crossover (repair vs Rust)</th><th>peak memory, GB</th></tr></thead><tbody>' + body + '</tbody></table></div>')
     b5 = best[max(best)]
     lead = (f'<p id="q-larger"><b>Larger inputs: at the newest runtime, “never” turns between 300,000 and 400,000 elements, and 500,000 elements fit in {max(r[8] for r in rows):.1f} GB.</b> '
             f'Section 4\'s commit could not go past 200,000: a run there peaked at 12.5 GB of the runner\'s 16, and 300,000 shut the runner down. At the newest runtime, with arrays in a fixed layout and tuples inline (section 3.5), the same runs at 100,000 and 200,000 peaked at 0.6 and 1.6 GB, where they had taken 4.4 and 12.5: the layouts cut memory as well as time. '
-            f'Rust\'s sort of everything ÷ one repair at the fastest of the levels measured is {fx(best[min(best)][6])} at 100,000 and {fx(best[300000][6])} at 300,000, then {", ".join(fx(best[n][6]) + " at " + f"{n:,}" for n in sorted(best) if n >= 400000)}: from {turn[0]:,} up, one repair costs less than Rust sorting everything. '
+            f'Against Rust\'s sort of everything as Wasm, at the fastest of the levels measured, the crossover is \u201cnever\u201d up to 300,000, where a repair took {fms(best[300000][4])} ms and Rust {fms(best[300000][5])}; it is after {", ".join(f"{best[n][6]:,} edits at {n:,}" for n in sorted(best) if best[n][6] is not None)}: from {turn[0]:,} up, one repair costs less than Rust sorting everything, so the DCG\'s dearer first run is earned back. '
             f'At 500,000 the fastest repair took {fms(b5[4])} ms against a plain sort of {fms(b5[2])} ms, and the DCG paid for itself after {b5[7]} edits at K = {b5[1]}, or after 3 at the coarsest level, whose first run is cheap. '
             'This job ran the newest runtime on another runner, so its numbers are not section 4\'s: Rust\'s sort of the runtime\'s arrays took 99 ms at 100,000 here against 150 there, partly the layouts and partly the runner, which moves the turn later; the anchors at 100,000 and 200,000 show both sides. Only K = 8 and 18 were measured at the anchors, and 8, 10, 12 and 18 above them, so the fastest level between them is not pinned down.</p>')
     return lead + "\n" + "{FIG_LARGE}" + "\n" + tab
