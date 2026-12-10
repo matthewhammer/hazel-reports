@@ -40,7 +40,7 @@ body = f'''<body><main>
 <p class="main-idea"><b>The pitch. In a live environment every edit asks for the result again. Recomputing from scratch is simple and predictable; caching in a DCG reuses the earlier work, but costs extra on the first run (the overhead) and pays it back only after some edits (the crossover). We take one example, demand-driven stable sorting, and push both numbers down, technique by technique, against the most aggressive baseline we have: Rust's own sort, native and as Wasm, in time and in space.</b></p>
 <ul class="findings">
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
-<li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87 Table 21).</li>
+<li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
 <li><b>Still to measure:</b> a balanced division of the work (section 5), comparators of rising cost (section 8), and the best settings for each size and comparator (section 9). They are placeholders below.</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -70,7 +70,7 @@ body = f'''<body><main>
 <p><b>Overhead is the first run with the DCG over the plain run; the crossover is the number of edits after which the first run plus a repair per edit costs less than running again after every edit.</b> A low overhead makes the cache cheap to try; a low crossover makes it pay soon. Both are measured against two baselines: the same sort in Fumola without a DCG, and Rust's sort, which no interpreted language matches from scratch. Each technique below says what it did to both numbers.</p>
 
 <h2 id="ladder">3. The contrast ladder: Rust, plain Fumola, the DCG, in time and space</h2>
-<p><b>From report 87 (Tables 19 and 21): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
+<p><b>From report 87 (section 4.6): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
 {ph("table", "The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory",
     "One table per comparator, sizes as rows, so the reader sees where each rung sits when the work per comparison grows.",
     SWEEP, RUNNING)}
@@ -92,9 +92,7 @@ body = f'''<body><main>
 
 <h2 id="compile">6. Technique: compiling, and linking bodies as they run</h2>
 <p><b>Compiling Fumola to Wasm made a repair 1.04 to 11.9× faster than interpreting (87 section 4.2). Linking each body to the runtime as it is first run keeps the DCG across a program edit: after an edit to a 10,000-element sort's caller, linked ran 4.1× faster than interpreted, and 36× with the dearest comparator (87 section 3.9).</b></p>
-{ph("table", "The monolith against the hybrid at 100,000 to 500,000 elements (87 Table 19, both ways)",
-    "Whether one Wasm module, runtime and bodies linked together, moves the large-input crossovers.",
-    f'<a href="{FUMOLA}48606076852">run 48606076852</a> (trial/1004-large2, mono-large.yml)', "running since 10:35 MST; expected ~13:00 to 14:00")}
+<p><b>The monolith, at 100,000 to 500,000 elements (87 section 4.6, the second large-input table): a repair takes 1.01 to 1.21× the hybrid's, and with Rust's sort running as Wasm inside the same module, one repair beats it from 300,000 elements (K = 10: after 287 edits at 300,000, 137 at 400,000, 141 at 500,000).</b> One module is the form a browser can run; it costs little against the hybrid.</p>
 
 <h2 id="demand">7. Technique: an output demanded as it is read</h2>
 <p><b>When the output is a level tree as well, a reader that looks at part of it forces only that part: a repair then grows much more slowly than the input (87 section 4.6).</b></p>
