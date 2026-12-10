@@ -379,7 +379,7 @@ bB, kB = best(BIG); skB, sB = single(BIG)
 import results as RS  # noqa: E402  (section 4, from one dataset: data/report87-data.jsonl)
 RS.SEC = 4
 fx = RS.fx
-RES, RN = RS.section(5)
+RES, RN = RS.section(6)
 # (Matthew, 2026-12-10: "what can we expect as we do more improvements to the Monolith approach? The overhead may go
 # down for Fumola vs Rust, and DCG vs no DCG?") what the lines do if Fumola's own code gets faster, two ways: a
 # projection from section 4's lines, not a measurement
@@ -918,6 +918,54 @@ COMP_BROWSER = f"""<h3 id="c-browser">3.8 Could the monolith run in a browser?</
 </ol>
 <p><b>A path.</b> First, the monolith in a page as it is, linked ahead of time from a recording run, to measure the browser's ratios against its own interpreter (the table above, in V8). Then bodies compiled in the page as separate modules linked to the runtime, with the fast paths emitted as loads. The DCG and Rust's sort of each chunk run as Wasm in both, as they already do in the monolith.</p>
 """
+# (Matthew, 2026-12-10: "suppose an interactive user is editing the program and re-running with the past program's
+# DCG, but the monolith needs to change, for the new code? --- is that possible?") section 3.9: link each body as it is
+# compiled, so an edit recompiles only what changed (^ticket(1007))
+def fig_dyn():
+    o = []
+    t = lambda x, y, s, bold=False, anchor="start", col="var(--ink)": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}" fill="{col}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
+    box = lambda x, y, w, h, fill="var(--paper)", stroke="var(--ink)", dash=False: f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" fill="{fill}" stroke="{stroke}" stroke-width="1.8"{" stroke-dasharray=\"5 4\"" if dash else ""}/>'
+    good = "color-mix(in srgb, var(--good) 14%, var(--paper))"; soft = "color-mix(in srgb, var(--accent) 10%, var(--paper))"
+    # the runtime: one instance, its memory and its table of bodies
+    o.append(box(10, 30, 330, 250, soft, "var(--accent)")); o.append(t(24, 54, "the runtime: one Wasm instance", True, col="var(--accent)"))
+    o.append(box(30, 70, 290, 80)); o.append(t(44, 94, "memory", True)); o.append(t(44, 114, "values, and the DCG: its nodes and"))
+    o.append(t(44, 132, "cached results, kept across edits"))
+    o.append(box(30, 168, 290, 96)); o.append(t(44, 192, "table of bodies", True))
+    for i, lab in enumerate(["0: g", "1: f", "2: h"]):
+        o.append(box(44 + i * 92, 206, 80, 40, good if i == 1 else "var(--paper)", "var(--good)" if i == 1 else "var(--ink)")); o.append(t(84 + i * 92, 231, lab, anchor="middle"))
+    # the bodies: small modules
+    bx = 430
+    o.append(t(bx, 54, "compiled bodies: one small module each", True))
+    mods = [("g", 70, False, False), ("f, before the edit", 130, True, False), ("f, after the edit", 190, False, True), ("h", 250, False, False)]
+    for name, y, old, new in mods:
+        o.append(box(bx, y, 220, 40, good if new else "var(--paper)", "var(--good)" if new else "var(--muted, var(--ink))" if old else "var(--ink)", dash=old))
+        o.append(t(bx + 14, y + 25, name, new, col="var(--good)" if new else "var(--ink)"))
+    o.append(t(bx + 236, 155, "no longer called", col="var(--muted, var(--ink))"))
+    o.append(t(bx + 236, 215, "compiled after the edit,", col="var(--good)")); o.append(t(bx + 236, 231, "set into slot 1", col="var(--good)"))
+    # imports: each body imports the runtime's memory, table and operations
+    o.append(f'<path d="M{bx} 90 H{345}" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrD)"/>')
+    o.append(t(352, 84, "imports"))
+    o.append(f'<path d="M{bx} 210 C380 210 360 226 {44 + 92 + 82} 226" stroke="var(--good)" stroke-width="2" fill="none" marker-end="url(#arrG)"/>')
+    defs = ('<defs><marker id="arrD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker>'
+            '<marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--good)"/></marker></defs>')
+    return (f'<svg class="fig" viewBox="0 0 900 300" role="img" aria-label="The runtime is one Wasm instance holding the memory, with the values and the DCG, and a table of bodies. '
+            f'Each compiled body is a small module that imports the runtime. After an edit to f, f is compiled again into a new module and set into f\'s slot of the table; the old module is no longer called, and the DCG stays in the runtime\'s memory.">{defs}{"".join(o)}</svg>')
+def _edit_lead():
+    rep = [r[3] for r in BROWSER] if BROWSER else []
+    vs = f"{fx(min(rep))} to {fx(max(rep))}" if rep else "many times"
+    return vs
+COMP_EDIT = f"""<h3 id="c-edit">3.9 What happens to the monolith when the program changes?</h3>
+<p><b>It need not be rebuilt: the bodies can be linked to the runtime one at a time, as they are compiled, so an edit recompiles only the bodies it changed, and the DCG, in the runtime's memory, is kept. This is a design, not yet built or measured (^ticket(1007)).</b> Section 3.7's monolith is linked ahead of time, from a recording run's bodies, into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime. Linking while the program runs is the browser's way (section 3.8), and it also answers editing.</p>
+<figure>{fig_dyn()}<figcaption>Figure 5. Bodies linked as they are compiled, after an edit to f. The runtime is one Wasm instance: its memory holds the values and the DCG, and a table holds the compiled bodies. Each body is a small module that imports the runtime's memory, its table and its operations. The edit compiles f again and sets the new module into f's slot; nothing else is compiled, and nothing in the runtime's memory is lost.</figcaption></figure>
+<p><b>After an edit, the user runs again:</b></p>
+<ol>
+<li><b>Only the changed bodies are compiled,</b> each into a new small module: about 1.5 ms a body in wasmtime (section 3.1); a browser compiles them asynchronously, in a worker or in the background, while the interpreter runs a body until its module is ready.</li>
+<li><b>The new modules are instantiated against the same runtime instance and memory,</b> and their functions go into the shared table, in the slots of the bodies they replace. A call into a body is a call through the table, Wasm to Wasm.</li>
+<li><b>The DCG survives,</b> because it lives in the runtime's memory, not in the bodies. Old bodies are never freed explicitly; they just stop being called.</li>
+</ol>
+<p><b>What it gives up, and what it needs.</b> Linked one at a time, the bodies are not optimized together with the runtime, so <code>wasm-opt</code> cannot inline the runtime's small operations into them; the compiler must emit those fast paths itself, as loads at offsets the runtime publishes. Steps 5 and 6, which that inlining made, bought a few percent (section 3.5), so little is lost. Which DCG nodes an edit invalidates is a separate question: this report's edits change the input, never the program. A node whose cached result came from a body the edit changed must be recomputed; a body's identity, the hash of its compiled text that the monolith already uses to find it, is the key for that.</p>
+<p><b>Against the browser hybrid.</b> In a browser today the alternative is the runtime as Wasm with the edited code interpreted: no compiling, but every step of the edited code interpreted. The interpreter as Wasm repairs {_edit_lead()} slower than the monolith (section 3.8's table), against about 1.5 ms to compile a body. So compiling should win as soon as the edited code runs for more than a few milliseconds; for a quick look at a small change, interpreting may answer first. The measurement to make: an edit to one function, then the time to the first result and to each repair after, linked against interpreted, in node (^ticket(1007)).</p>
+"""
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
 <p><b>One representation of values, used by both sides, so nothing is converted at the boundary, and then no boundary at all. Three measurements say where the gain comes from: not from making the calls cheaper, but from removing the work each operation does. Compiled code reading a fixed layout itself read an element and its field 15× faster than through the hybrid's calls.</b></p>
 <ul>
@@ -948,7 +996,7 @@ body = f'''<body><main>
 <ol class="outline">
 <li><a href="#intro">Introduction</a>: change propagation, chunks, and the questions.</li>
 <li><a href="#overview">Overview</a>: the continuum, one removal at three chunk sizes.</li>
-<li><a href="#compiling">Compilation into Wasm</a>: how a body is compiled; how values cross; the techniques; where the time goes in the first run and in a repair; what each change bought; what would remove the crossings; the monolith, and whether a browser could run it.</li>
+<li><a href="#compiling">Compilation into Wasm</a>: how a body is compiled; how values cross; the techniques; where the time goes in the first run and in a repair; what each change bought; what would remove the crossings; the monolith, whether a browser could run it, and what an edit to the program asks of it.</li>
 <li><a href="#results">Experimental results</a>: the setup; compiled against interpreted; the best chunk level; against Rust; the DCG's overhead; the crossover; memory.</li>
 <li><a href="#discussion">Discussion</a>: chunking as compilation at one granularity.</li>
 <li><a href="#hazel">What this means for Hazel</a>: why linked lists stand in the way of a DCG, what a level tree with chunks gives, and seven design points for a sequence type.</li>
@@ -1009,6 +1057,7 @@ body = f'''<body><main>
 {COMP_NEXT}
 {COMP_MONO}
 {COMP_BROWSER}
+{COMP_EDIT}
 <h2 id="results">4. Experimental results</h2>
 <p><b>One dataset, asked one question at a time. Each subsection states its question, answers it in a sentence, and shows one comparison.</b></p>
 {RES}
