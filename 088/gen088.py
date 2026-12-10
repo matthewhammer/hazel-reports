@@ -75,7 +75,7 @@ body = f'''<body><main>
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
 <li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
 {FIND88}
-<li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
+<li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and the Hazel experiments. They are placeholders below.</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
