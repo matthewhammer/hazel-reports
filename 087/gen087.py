@@ -1132,6 +1132,7 @@ body = f'''<body><main>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
 <li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6); at the newest runtime, which fits 500,000 elements in 3.5 GB, one repair costs less than Rust sorting everything from 400,000 up (4.6).</li>
+<li><b>Not yet balanced:</b> the DCG's merges follow the level tree's shape over the chunks, balanced only in expectation, not the balanced cut; <a href="../088/">^report(88)</a> measures both.</li>
 <li><b>In space,</b> the DCG takes 141 to 264× the memory of Rust sorting a plain vector, mostly for Fumola's values: the input alone takes 59 to 126× (4.6).</li>
 <li><b>The monolith</b> (runtime and compiled code in one Wasm module) {MONOFIND} (3.7). It is the form a browser could run, where Fumola now runs only interpreted, as Wasm: against that, the monolith repairs 8 to 20× faster (3.8).</li>
 <li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it. Arrays in a fixed layout cut it for long arrays (1.2 to 1.3×); compiled code reading such a layout itself was 15× faster in a probe (3.4 to 3.6).</li>
