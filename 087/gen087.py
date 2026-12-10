@@ -103,8 +103,9 @@ def fig_comp():
     o.append(box(500, 30, 270, 250, rust, "var(--warn)")); o.append(t(514, 54, "Fumola's runtime (Rust)", True))
     for i, (a, b) in enumerate([("values", "reference-counted, a slot each"), ("the DCG", "thunks, forces, names, cells"), ("primitives", "Rust's sort of a chunk, …"), ("the interpreter", "forms not compiled")]):
         o.append(box(514, 70 + i * 50, 242, 40, "var(--paper)")); o.append(t(524, 87 + i * 50, a, True)); o.append(t(524, 102 + i * 50, b))
-    arr = lambda y, s, back=False: (f'<path d="M{500 if back else 280} {y} H{280 if back else 500}" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#ah)" fill="none"/>' + t(390, y - 6, s, anchor="middle"))
-    o.append('<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker></defs>')
+    # (arrowheads drawn, not markers: one browser drew a marker far from its line, Matthew 12-10)
+    head = lambda x, y, left: (f'<path d="M{x + 9} {y - 5} L{x} {y} L{x + 9} {y + 5} Z" fill="var(--ink)"/>' if left else f'<path d="M{x - 9} {y - 5} L{x} {y} L{x - 9} {y + 5} Z" fill="var(--ink)"/>')
+    arr = lambda y, s, back=False: (f'<path d="M{500 if back else 280} {y} H{288 if back else 492}" stroke="var(--ink)" stroke-width="1.5" fill="none"/>' + head(280 if back else 500, y, back) + t(390, y - 6, s, anchor="middle"))
     o.append(arr(92, "an element, a field, a size, a push"))
     o.append(arr(142, "thunk, force, a name, a cell"))
     o.append(arr(192, "a call to a primitive"))
@@ -515,7 +516,9 @@ def fig_arr():
     o.append(br(X0, X0 + 3 * W - 8, Y - 46, "a: len = 3", "var(--accent)"))
     o.append(br(X0, X0 + 4 * W - 8, Y - 18, "b: len = 4", "var(--ink)"))
     # push onto b: in place, into slot 4
-    o.append(f'<path d="M{X0 + 4 * W + 28} {Y + 70} V{Y + 40}" stroke="var(--good)" stroke-width="2" marker-end="url(#arrA)"/>')
+    # (an arrowhead drawn, not a marker: one browser drew the marker far off to the right, Matthew 12-10)
+    ax = X0 + 4 * W + 28
+    o.append(f'<path d="M{ax} {Y + 70} V{Y + 46}" stroke="var(--good)" stroke-width="2"/><path d="M{ax - 6} {Y + 48} L{ax} {Y + 38} L{ax + 6} {Y + 48} Z" fill="var(--good)"/>')
     o.append(t(X0 + 4 * W + 28, Y + 86, "push onto b (len = used): writes slot 4 in place;", anchor="middle", col="var(--good)"))
     o.append(t(X0 + 4 * W + 28, Y + 102, "a and b still see what they saw", anchor="middle", col="var(--good)"))
     # push onto a: copies into a new buffer
@@ -526,8 +529,8 @@ def fig_arr():
         o.append(cell(i, Y2, warn, "var(--warn)", ["x0", "x1", "x2", "y"][i]))
     o.append(cell(4, Y2, "var(--paper)", "var(--warn)", "", dash=True)); o.append(cell(5, Y2, "var(--paper)", "var(--warn)", "", dash=True))
     o.append(t(X0 + 6 * W + 4, Y2 + 22, "a new buffer: x0 to x2 copied, then y", col="var(--warn)"))
-    defs = '<defs><marker id="arrA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--good)"/></marker></defs>'
-    return (f'<svg class="fig" viewBox="0 0 760 {Y2 + 52}" role="img" aria-label="A buffer of capacity six holding x0 to x3, used four. Array a sees x0 to x2, array b sees x0 to x3. '
+    defs = ""
+    return (f'<svg class="fig" viewBox="0 0 820 {Y2 + 52}" role="img" aria-label="A buffer of capacity six holding x0 to x3, used four. Array a sees x0 to x2, array b sees x0 to x3. '
             f'A push onto b writes the fifth slot in place. A push onto a cannot, since b sees the fourth slot, so it copies x0 to x2 into a new buffer and adds y.">{defs}{"".join(o)}</svg>')
 FIG_ARR = fig_arr()
 # (section 3.7) the monolithic Wasm, from its own job (data/mono.txt, mono.yml): the hybrid, the runtime as Wasm
@@ -1018,11 +1021,10 @@ def fig_dyn():
     o.append(t(bx + 236, 155, "no longer called", col="var(--muted, var(--ink))"))
     o.append(t(bx + 236, 215, "compiled after the edit,", col="var(--good)")); o.append(t(bx + 236, 231, "set into slot 1", col="var(--good)"))
     # imports: each body imports the runtime's memory, table and operations
-    o.append(f'<path d="M{bx} 90 H{345}" stroke="var(--ink)" stroke-width="1.5" marker-end="url(#arrD)"/>')
+    o.append(f'<path d="M{bx} 90 H{353}" stroke="var(--ink)" stroke-width="1.5"/><path d="M355 84 L345 90 L355 96 Z" fill="var(--ink)"/>')
     o.append(t(352, 84, "imports"))
-    o.append(f'<path d="M{bx} 210 C380 210 360 226 {44 + 92 + 82} 226" stroke="var(--good)" stroke-width="2" fill="none" marker-end="url(#arrG)"/>')
-    defs = ('<defs><marker id="arrD" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--ink)"/></marker>'
-            '<marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="var(--good)"/></marker></defs>')
+    o.append(f'<path d="M{bx} 210 C380 210 360 226 {44 + 92 + 90} 226" stroke="var(--good)" stroke-width="2" fill="none"/><path d="M{44 + 92 + 91} 220 L{44 + 92 + 81} 226 L{44 + 92 + 91} 232 Z" fill="var(--good)"/>')
+    defs = ""
     return (f'<svg class="fig" viewBox="0 0 900 300" role="img" aria-label="The runtime is one Wasm instance holding the memory, with the values and the DCG, and a table of bodies. '
             f'Each compiled body is a small module that imports the runtime. After an edit to f, f is compiled again into a new module and set into f\'s slot of the table; the old module is no longer called, and the DCG stays in the runtime\'s memory.">{defs}{"".join(o)}</svg>')
 def _edit_lead():
