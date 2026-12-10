@@ -1,0 +1,135 @@
+"""^report(88)'s tables from the sweep (rep88.py); each returns "" until its data is in, so the page keeps its placeholder."""
+import html, math
+import rep88 as R
+E = lambda s: html.escape(str(s), quote=True)
+fms = lambda v: "–" if v is None else (f"{v:,.0f}" if v >= 100 else f"{v:,.1f}" if v >= 10 else f"{v:,.2f}")
+fx = lambda v: "–" if v is None else f"{v:,.1f}×"
+nv = lambda v: "never" if v is None else f"{v:,}"
+SWEEP_RUN = "48630770777"
+
+def _wrap(cap, head, rows):
+    L = ' class="l"'
+    th = "".join(f"<th{L if h.startswith('~') else ''}>{h.lstrip('~')}</th>" for h in head)
+    def td(j, c):
+        left = j == 0 and isinstance(c, str) and not c[:1].isdigit()
+        return f"<td{L if left else ''}>{c}</td>"
+    body = "".join("<tr>" + "".join(td(j, c) for j, c in enumerate(r)) + "</tr>" for r in rows)
+    return f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>'
+
+def _so_far():
+    missing = [c for c in R.CMPS if c not in R.CMPS_IN]
+    return "" if not missing else f" Comparators measured so far: {', '.join(R.CMPS_IN)}; still running: {', '.join(missing)}."
+
+def _src():
+    return f"one GitHub job per comparator and shape (run {SWEEP_RUN}), compiled (the hybrid), medians of 30 removals and 3 interleaved rounds."
+
+def _shape_of(cmp):
+    """the shape this report recommends, balanced, if measured"""
+    return "balanced" if R.have(cmp, "balanced") else "tree"
+
+def ladder():
+    if not R.CMPS_IN: return ""
+    rows = []
+    for cmp in R.CMPS_IN:
+        sh = _shape_of(cmp)
+        for n in R.SIZES:
+            k, c = R.best(cmp, sh, n, lambda c: R.cross(c, c["plain"]) if R.cross(c, c["plain"]) is not None else 1e9)
+            if c is None: continue
+            rn, rw = R.rust(cmp, n, "native"), R.rust(cmp, n, "wasm")
+            rows.append([CMPN(cmp), f"{n:,}", fms(rn), fms(rw), fms(c["plain"]), fms(c["build"]), fms(c["repair"]), k, f"{c['rss']:,.0f}",
+                         fx(c["plain"] / rn) if rn else "–", fx(c["repair"] / rn) if rn else "–"])
+    cap = ("The ladder, by comparator and size, in milliseconds: Rust's sort_by, native and as Wasm (wasmtime), with the same comparator; Fumola's plain merge sort; the DCG's first run and one repair, "
+           "at the chunk level that pays soonest against the plain sort, divided by the balanced cut; the process's peak memory, MB. The last two: plain Fumola and a repair over Rust native. " + _src() + _so_far())
+    return _wrap(cap, ["~comparator", "elements", "Rust, native", "Rust, Wasm", "plain Fumola", "DCG first run", "a repair", "K", "peak MB", "plain ÷ Rust", "repair ÷ Rust"], rows)
+
+def CMPN(c): return R.CMP_NAME.get(c, c)
+
+def chunks(cmp="record", n=10000):
+    sh = _shape_of(cmp)
+    ks = R.levels(cmp, sh, n)
+    if not ks: return ""
+    rows = []
+    for k in ks:
+        c = R.cell(cmp, sh, n, k)
+        rows.append([k, c["chunks"] or "–", fms(c["build"]), fx(c["build"] / c["plain"]), fms(c["repair"]), nv(R.cross(c, c["plain"])), nv(R.cross(c, R.rust(cmp, n, "wasm")))])
+    cap = (f"One comparator ({CMPN(cmp)}) at {n:,} elements, by chunk level K (a chunk is about 2^K elements), {sh} division: the first run with the DCG and its overhead over the plain sort "
+           f"({fms(R.cell(cmp, sh, n, ks[0])['plain'])} ms), a repair, and the crossovers against the plain sort and against Rust's sort as Wasm. " + _src())
+    return _wrap(cap, ["K", "chunks", "first run, ms", "overhead", "a repair, ms", "crossover (vs plain)", "crossover (vs Rust, Wasm)"], rows)
+
+def shapes():
+    rows = []
+    cmp = next((c for c in R.CMPS_IN if R.have(c, "tree")), None)
+    if not cmp: return ""
+    for n in R.SIZES:
+        for k in R.levels(cmp, "tree", n):
+            c = R.cell(cmp, "tree", n, k)
+            if not c or not c["leaves"]: continue
+            L = c["leaves"]; left = c["root_left"]
+            small = min(left, L - left)
+            rows.append([f"{n:,}", k, f"{L:,}", c["depth"], f"{math.log2(L):.1f}" if L > 1 else "0", f"{left:,} : {L - left:,}", f"{100 * small / L:.0f}%"])
+    cap = ("The level tree over the chunks that report 87's sort merged along: its leaves (chunks and placeholders), its depth against log2 of the leaves (a balanced tree's), "
+           "and its root split, with the smaller side as a share of the leaves (50% balanced). The same symbols for every comparator, so one comparator's runs suffice. " + _src())
+    return _wrap(cap, ["elements", "K", "leaves", "depth", "log2 leaves", "root split", "smaller side"], rows)
+
+def balance():
+    rows = []
+    for cmp in R.CMPS_IN:
+        if not (R.have(cmp, "tree") and R.have(cmp, "balanced")): continue
+        for n in R.SIZES:
+            for k in R.levels(cmp, "balanced", n):
+                t, b = R.cell(cmp, "tree", n, k), R.cell(cmp, "balanced", n, k)
+                if not (t and b): continue
+                rows.append([CMPN(cmp), f"{n:,}", k, fms(t["build"]), fms(b["build"]), fms(t["repair"]), fms(b["repair"]), fx(t["repair"] / b["repair"]),
+                             nv(R.cross(t, t["plain"])), nv(R.cross(b, b["plain"]))])
+    if not rows: return ""
+    cap = ("The level tree's division against the balanced cut, same comparator, size and K, compiled: the first run, a repair, and the crossover against the plain sort. "
+           "Tree ÷ balanced above 1× means balance helped. " + _src() + _so_far())
+    return _wrap(cap, ["~comparator", "elements", "K", "first run, tree", "first run, balanced", "repair, tree", "repair, balanced", "repair, tree ÷ balanced", "crossover, tree", "crossover, balanced"], rows)
+
+def demand():
+    rows = []
+    for cmp in R.CMPS_IN:
+        sh = _shape_of(cmp)
+        for n in R.SIZES:
+            k, c = R.best(cmp, sh, n, lambda c: c["stream"])
+            if c is None: continue
+            rows.append([CMPN(cmp), f"{n:,}", k, fms(c["stream"]), fms(c["repair"]), fx(c["repair"] / c["stream"])])
+    if not rows: return ""
+    cap = ("A repair forced only to the output tree (what a reader of part of the output waits for) against a repair with every element read, at the level fastest for the first, in ms. " + _src() + _so_far())
+    return _wrap(cap, ["~comparator", "elements", "K", "to the output tree", "every element read", "ratio"], rows)
+
+def axis():
+    rows = []
+    for cmp in R.CMPS_IN:
+        sh = _shape_of(cmp)
+        for n in R.SIZES:
+            rn = R.rust(cmp, n, "native")
+            k, c = R.best(cmp, sh, n, lambda c: c["build"] / c["plain"])
+            if c is None or not rn: continue
+            k2, c2 = R.best(cmp, sh, n, lambda c: R.cross(c, c["plain"]) if R.cross(c, c["plain"]) is not None else 1e9)
+            ns = rn * 1e6 / (n * max(1.0, math.log2(n)))
+            rows.append([CMPN(cmp), f"{n:,}", f"{ns:.1f}", fx(c["build"] / c["plain"]), k, nv(R.cross(c2, c2["plain"])), k2, nv(R.cross(c2, R.rust(cmp, n, "wasm")))])
+    if not rows: return ""
+    cap = ("The comparator's cost against the DCG's two numbers: Rust's time per comparison (sort_by native ÷ n log2 n, ns); the least overhead over the plain sort and its K; the soonest crossover against the plain sort, its K, "
+           "and at that K the crossover against Rust's sort as Wasm. " + _src() + _so_far())
+    return _wrap(cap, ["~comparator", "elements", "Rust ns per comparison", "least overhead", "K", "soonest crossover (vs plain)", "K", "then vs Rust, Wasm"], rows)
+
+def best_table():
+    rows = []
+    for cmp in R.CMPS_IN:
+        for n in R.SIZES:
+            opts = []
+            for sh in R.SHAPES:
+                for k in R.levels(cmp, sh, n):
+                    c = R.cell(cmp, sh, n, k)
+                    if c: opts.append((sh, k, c))
+            if not opts: continue
+            o = min(opts, key=lambda t: t[2]["build"] / t[2]["plain"])
+            x = min(opts, key=lambda t: R.cross(t[2], t[2]["plain"]) if R.cross(t[2], t[2]["plain"]) is not None else 1e9)
+            r = min(opts, key=lambda t: t[2]["repair"])
+            rows.append([CMPN(cmp), f"{n:,}", f"{o[0]}, K = {o[1]}", fx(o[2]["build"] / o[2]["plain"]), f"{x[0]}, K = {x[1]}", nv(R.cross(x[2], x[2]["plain"])),
+                         f"{r[0]}, K = {r[1]}", fms(r[2]["repair"]), nv(R.cross(r[2], R.rust(cmp, n, "wasm")))])
+    if not rows: return ""
+    cap = ("The settings a reader would pick, by comparator and size, compiled, over both divisions and every level measured: the least overhead (first run ÷ plain sort); the soonest crossover against the plain sort; "
+           "the fastest repair, and its crossover against Rust's sort as Wasm. " + _src() + _so_far())
+    return _wrap(cap, ["~comparator", "elements", "least overhead at", "overhead", "soonest crossover at", "edits", "fastest repair at", "a repair, ms", "edits to beat Rust, Wasm"], rows)

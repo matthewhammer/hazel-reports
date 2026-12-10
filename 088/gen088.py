@@ -11,13 +11,14 @@ import html, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, os.path.join(ROOT, "087"))
 from _style import EXTRA, BUBBLE  # noqa: E402
+import tab88 as T  # noqa: E402  (the sweep's tables, "" until their data is in)
 s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
 updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
 E = lambda s: html.escape(str(s), quote=True)
 TITLE = "Caching Earlier Work in Live Programs: Demand-Driven Stable Sorting, Pushed Toward Minimal Overhead"
 import blurbs as BLURBS  # noqa: E402
 DESC = BLURBS.get("088") or TITLE
-SWEEP_RUN = "48623549767"
+SWEEP_RUN = "48630770777"
 FUMOLA = "https://github.com/Adapton/fumola/actions/runs/"
 
 PH_CSS = (".ph { border: 2px dashed var(--muted, #8a929c); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }"
@@ -31,7 +32,7 @@ def ph(kind, what, shows, source, status):
             f'<p class="st">Source: {source}. Status: {status}.</p></div>')
 
 SWEEP = f'the report-88 sweep (<a href="{FUMOLA}{SWEEP_RUN}">run {SWEEP_RUN}</a>: five comparators × the level tree\'s shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust\'s <code>sort_by</code> with the same comparators in the same job)'
-RUNNING = "running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30"
+RUNNING = "running on GitHub since 12:48 MST; nat, record and point expected ~15:00 to 15:30, seq16 and seq128 by ~16:30 to 18:15"
 
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 088 · Fumola and Hazel · 2026-12-10, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="../087/">report 087</a></p>
@@ -71,24 +72,24 @@ body = f'''<body><main>
 
 <h2 id="ladder">3. The contrast ladder: Rust, plain Fumola, the DCG, in time and space</h2>
 <p><b>From report 87 (section 4.6): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
-{ph("table", "The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory",
+{(T.ladder() or ph("table", "The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory",
     "One table per comparator, sizes as rows, so the reader sees where each rung sits when the work per comparison grows.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="chunks">4. Technique: chunks, and the level that pays soonest</h2>
 <p><b>A node per element costs more bookkeeping than the sort itself; a chunk of about 2^K elements, sorted in one step, trades a bigger re-sort on each repair for fewer nodes.</b> Report 87 found the fastest repair at K = 6 to 10 and the soonest crossover at coarser levels, whose first run is cheap (87 sections 4.3 to 4.6).</p>
-{ph("figure", "Overhead and crossover against K, per comparator",
+{(T.chunks() or ph("figure", "Overhead and crossover against K, per comparator",
     "Two small multiples per comparator (overhead; crossover), one line per size: where the soonest-paying level moves when comparisons get dearer.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="balance">5. Technique: a balanced division</h2>
 <p><b>Report 87's DCG merged along the level tree over the chunks, whose shape comes from the symbols' random levels: balanced only in expectation, and in earlier measurements its root split was as lopsided as 2 : n − 2. A merge's work grows with its smaller side, so a lopsided tree inflates the first run and moves the crossover out.</b> The balanced cut (^ticket(990)) divides each run of chunks at the highest gap in its middle third, so each side holds at least a third, and the cut stays put under edits elsewhere. It is now the default for this report's DCG sorts.</p>
-{ph("table", "Each chunk tree's shape: leaves, depth and root split, by size and K",
+{(T.shapes() or ph("table", "Each chunk tree's shape: leaves, depth and root split, by size and K",
     "How lopsided report 87's trees were, measured: the root split as a fraction, and the depth against log2 of the leaves.",
-    SWEEP + " (the shape probe, M.treeShape)", RUNNING)}
-{ph("figure", "Balanced against the level tree: first run, repair, crossover",
+    SWEEP + " (the shape probe, M.treeShape)", RUNNING))}
+{(T.balance() or ph("figure", "Balanced against the level tree: first run, repair, crossover",
     "Paired bars per size and comparator; the claim to test is that balance lowers the first run and the repair alike, most where the tree is most lopsided.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="compile">6. Technique: compiling, and linking bodies as they run</h2>
 <p><b>Compiling Fumola to Wasm made a repair 1.04 to 11.9× faster than interpreting (87 section 4.2). Linking each body to the runtime as it is first run keeps the DCG across a program edit: after an edit to a 10,000-element sort's caller, linked ran 4.1× faster than interpreted, and 36× with the dearest comparator (87 section 3.9).</b></p>
@@ -96,21 +97,21 @@ body = f'''<body><main>
 
 <h2 id="demand">7. Technique: an output demanded as it is read</h2>
 <p><b>When the output is a level tree as well, a reader that looks at part of it forces only that part: a repair then grows much more slowly than the input (87 section 4.6).</b></p>
-{ph("figure", "Repair to the read against repair to the whole output, per comparator",
+{(T.demand() or ph("figure", "Repair to the read against repair to the whole output, per comparator",
     "The two times the sweep already records for every removal (the output tree forced, and every element read), so the reader sees what partial demand saves when comparisons cost more.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="cmp">8. The comparator axis: the dearer the work, the cheaper the cache</h2>
 <p><b>The DCG's bookkeeping is a fixed cost per node; the work it saves is comparisons. So the dearer each comparison, the smaller the overhead looks and the sooner the cache pays.</b> Five comparators, each a real thing to sort by, cheapest to dearest: whole numbers; records (priority, deadline, id) compared field by field; points by distance from a centre; and sequences with a shared prefix of 12 or 124, compared element by element. Each has a caller in <code>mergeSort.fumola</code> at 1,000 and 10,000 elements, and one with an element removed, to run in the browser.</p>
 <p><b>Already measured, 1,000 elements, after an edit to the caller</b> (87 Table 13): interpreted, 355 ms with whole numbers and 10,444 ms with 124-long prefixes; linked, 106 and 290 ms.</p>
-{ph("figure", "Overhead and crossover against the cost of one comparison",
+{(T.axis() or ph("figure", "Overhead and crossover against the cost of one comparison",
     "x: Rust's time per comparison for each comparator (from sort_by); y: overhead, and crossover against Rust and against plain Fumola, at the best level for each.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="best">9. The best settings, by size and comparator</h2>
-{ph("table", "For each size and comparator: the level and shape that minimize overhead, and those that minimize the crossover, with both numbers",
+{(T.best_table() or ph("table", "For each size and comparator: the level and shape that minimize overhead, and those that minimize the crossover, with both numbers",
     "The report's summary table: what a reader would pick, and what it costs and saves against Rust and plain Fumola.",
-    SWEEP, RUNNING)}
+    SWEEP, RUNNING))}
 
 <h2 id="hazel-live">10. For Hazel: live results after an edit</h2>
 <p><b>Hazel already shows live results: every edit re-evaluates the program, and probes and livelits show values in place. Where a program sorts or folds a large list, Hazel re-runs it whole today; a DCG over its evaluation would re-run only what the edit reached.</b> The techniques above map over: chunks are runs of list cells; a stable name per cell is what an edit keeps; the output demanded as read is what a probe or a livelit shows.</p>
