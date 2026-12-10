@@ -1075,7 +1075,7 @@ def _edit_lead():
     vs = f"{fx(min(rep))} to {fx(max(rep))}" if rep else "many times"
     return vs
 # (^ticket(1007), measured) the edit bench: tools/dyn-bench.py, GitHub (data/dyn-bench.jsonl; the run in DYN_RUN)
-DYN_RUN = "48612265405"
+DYN_RUN = "48618413640"
 DYN = [json.loads(l) for l in open(os.path.join(HERE, "data", "dyn-bench.jsonl")) if l.strip()]
 def _dyn_tab():
     rows = []
@@ -1099,12 +1099,13 @@ COMP_EDIT = f"""<h3 id="c-edit">3.9 What happens to the monolith when the progra
 <p><b>It need not be rebuilt: the bodies are linked to the runtime one at a time, as they are first run, so an edit compiles only bodies it has not seen, and the DCG, in the runtime's memory, is kept. Built and measured (^ticket(1007)): after an edit to the chunked sort of 10,000 elements, linked runs {_D10["interp"]["after_edit_ms"] / _D10["dyn"]["after_edit_ms"]:.1f}× faster than interpreting; on the tiny examples the two tie.</b> Section 3.7's monolith is linked ahead of time into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime.</p>
 <figure>{fig_dyn()}<figcaption>Figure 5. Bodies linked as they are compiled, after an edit to f. One runtime instance holds the values and the DCG in its memory and the compiled bodies in a table; the edit compiles f again into a small module and sets it into f's slot.</figcaption></figure>
 <p><b>How it runs.</b> The runtime is built once as Wasm with its operations exported. When it first runs a body, it hands the body's text to the host (node, here; a browser the same way), which assembles it with wabt, instantiates it against the runtime's memory, table and operations, and puts its two functions in the shared table; calls go through the table, Wasm to Wasm. Bodies are found by the hash of their text, so a body seen before is reused, not compiled again. The edit itself is the runtime's own: it sets the edited file's new text, and the session runs the program again with its DCG.</p>
-<p><b>The edits</b> change only a caller in <code>mergeSort.fumola</code>, never the sort: the size by one, or which element is removed. The table:</p>
+<p><b>The edits</b> change only a caller in <code>mergeSort.fumola</code>, never the sort: the size by one, or which element is removed. Rows 6 to 10 sort by comparators of rising cost, written in Fumola (^report(88)). The table:</p>
 {_dyn_tab()}
 <ul>
 <li><b>Tiny inputs (rows 1, 2): a tie after the edit, a loss at first.</b> The first run links 40 to 60 bodies (about 200 ms of node assembling text), more than the run itself; after the edit both take about {_DT["interp"]["after_edit_ms"]:,.0f} ms.</li>
 <li><b>Chunked inputs (rows 3 to 5): linked wins, and more so after the edit.</b> At 10,000 elements, {_D10["interp"]["first_ms"]:,.0f} against {_D10["dyn"]["first_ms"]:,.0f} ms at first, and {_D10["interp"]["after_edit_ms"]:,.0f} against {_D10["dyn"]["after_edit_ms"]:,.0f} ms after the edit, linking 8 bodies in under 25 ms.</li>
-<li><b>Why 8 or 9 bodies, not 1.</b> The edit changes one constant in one body, yet 8 or 9 are linked again; their texts differ from the first run's in something besides that constant. Section 3.9's open question, being diffed now (tools/body-diff.py).</li>
+<li><b>The dearer the comparator, the more linking wins (rows 6 to 10).</b> Interpreted, sorting 1,000 elements again after the edit takes {_dyn("by nat")["interp"]["after_edit_ms"]:,.0f} ms with whole numbers and {_dyn("by seq128")["interp"]["after_edit_ms"]:,.0f} ms with 128-element sequences; linked, {_dyn("by nat")["dyn"]["after_edit_ms"]:,.0f} and {_dyn("by seq128")["dyn"]["after_edit_ms"]:,.0f} ms ({_dyn("by seq128")["interp"]["after_edit_ms"] / _dyn("by seq128")["dyn"]["after_edit_ms"]:.0f}× faster).</li>
+<li><b>Why 8 bodies are linked after the edit, not 1: they are hot for the first time, not changed.</b> Each body linked after the edit, labelled with its source and diffed against the first run's (tools/body-diff.py, the chunked sort of 1,000), comes from a span the first run never linked: the level tree's setup, which runs once per run (<code>setStickyLevel</code>, <code>stickyInput</code>, <code>chunkInput</code>, <code>fromList</code>, <code>mergeStrategy</code> and a result thunk). A body is compiled on its second run, so these compile on the program's second run, edit or not. They cost 15 to 20 ms in all.</li>
 </ul>
 <p><b>What it gives up.</b> Linked one at a time, bodies are not optimized together with the runtime, so <code>wasm-opt</code> cannot inline its small operations into them; the compiler must emit those fast paths itself. Steps 5 and 6, which that inlining made, bought a few percent (section 3.5). Which DCG nodes an edit to a body invalidates is a separate question: here the edits change a caller's constant, which the DCG sees as new input.</p>
 """
