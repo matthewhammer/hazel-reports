@@ -38,8 +38,14 @@ if {'nat', 'record'} <= set(R.CMPS_IN):
     _pn = R.best('nat', 'tree', 100000, lambda c: c['repair'])[1]; _pr = R.best('record', 'tree', 100000, lambda c: c['repair'])[1]
     _rn, _rr = R.rust('nat', 100000, 'native'), R.rust('record', 100000, 'native')
     _xs = [R.cross(c, c['plain']) for cm in R.CMPS_IN for n in R.SIZES if n >= 10000 for c in [R.best(cm, 'tree', n, lambda c: R.cross(c, c['plain']) if R.cross(c, c['plain']) is not None else 1e9)[1]] if c and R.cross(c, c['plain']) is not None]
-    FIND88 = (f"<li><b>The dearer the comparison, the smaller Fumola's gap to Rust:</b> at 100,000 elements a repair costs {_pn['repair'] / _rn:,.0f}× Rust's whole sort with whole numbers and {_pr['repair'] / _rr:,.0f}× with records compared field by field; the plain sort {_pn['plain'] / _rn:,.0f}× and {_pr['plain'] / _rr:,.0f}× (section 8).</li>"
-              f"<li><b>Against sorting again in Fumola, the DCG pays within {min(_xs)} to {max(_xs)} edits from 10,000 elements up,</b> at the level that pays soonest; against Rust\'s sort it never pays up to 100,000 elements (section 9).</li>")
+    def _fast(cm, n=100000):
+        o = [R.cell(cm, sh, n, k) for sh in R.SHAPES for k in R.levels(cm, sh, n)]
+        return min((c for c in o if c), key=lambda c: c["repair"])
+    _SHORT = {"nat": "with whole numbers", "record": "with records", "point": "with points", "seq16": "with sequences, 12-long prefixes", "seq128": "with 124-long prefixes"}
+    _lad = [(cm, _fast(cm)["repair"] / R.rust(cm, 100000, "native")) for cm in R.CMPS_IN]
+    _top = R.CMPS_IN[-1]; _tw = _fast(_top)["repair"] / R.rust(_top, 100000, "wasm")
+    FIND88 = (f"<li><b>The dearer the comparison, the smaller Fumola's gap to Rust:</b> at 100,000 elements the fastest repair costs Rust's whole native sort " + "; ".join((f"{v:,.1f}×" if v < 10 else f"{v:,.0f}×") + " " + _SHORT[c] for c, v in _lad) + f". With the dearest, one repair is within {_tw:.1f}× of Rust sorting everything as Wasm (sections 8 and 9).</li>"
+              f"<li><b>Against sorting again in Fumola, the DCG pays within {min(_xs)} to {max(_xs)} edits from 10,000 elements up,</b> at the level that pays soonest; against Rust\'s sort it never pays up to 100,000 elements, though the dearest comparator comes close (section 9).</li>")
 BAL88 = ""
 if [c for c in R.CMPS_IN if R.have(c, "balanced")]:
     def _ratios(cmp, key):
@@ -49,7 +55,7 @@ if [c for c in R.CMPS_IN if R.have(c, "balanced")]:
                 t, b = R.cell(cmp, "tree", n, k), R.cell(cmp, "balanced", n, k)
                 if t and b: v.append(t[key] / b[key])
         return v
-    _cm = [c for c in R.CMPS_IN if R.have(c, "balanced")]
+    _cm = [c for c in R.CMPS_IN if R.have(c, "balanced") and R.have(c, "tree")]
     _f = {c: _ratios(c, "build") for c in _cm}; _r = {c: _ratios(c, "repair") for c in _cm}
     def _ov(cmp, sh):
         return min(R.cell(cmp, sh, n, k)["build"] / R.cell(cmp, sh, n, k)["plain"] for n in [max(R.SIZES)] for k in R.levels(cmp, sh, n))
@@ -58,7 +64,7 @@ if [c for c in R.CMPS_IN if R.have(c, "balanced")]:
              f'Repairs are mixed: with records, compared field by field, a balanced repair is up to {max(_r["record"]):.2f}× faster; with whole numbers, up to {1 / min(_r["nat"]):.2f}× slower, most at fine levels. '
              'The likely cost: this first version counts the list\'s cells on every repair, a walk over every chunk that a cheap comparison cannot hide; keeping the count in the DCG (one cell per run) would remove it. '
              'So balance is the right default, as the first run is the overhead; its repair needs that one more change before it is the best at every level.</p>')
-RUNNING = "running on GitHub since 12:48 MST; nat, record and point expected ~15:00 to 15:30, seq16 and seq128 by ~16:30 to 18:15"
+RUNNING = "the last job (sequences with a 124-long prefix, level-tree division) still running on GitHub since 12:39 MST"
 
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 088 · Fumola and Hazel · 2026-12-10, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="../087/">report 087</a></p>
@@ -69,7 +75,7 @@ body = f'''<body><main>
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
 <li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
 {FIND88}
-<li><b>Still to measure:</b> the balanced division (section 5; rerunning after a fix), the two dearest comparators (sequences with 12- and 124-long prefixes), and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
+<li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
