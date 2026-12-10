@@ -425,6 +425,35 @@ def _large():
         rows.append((n, k, pl, b, rep, rw, xr, x, mem))
     return rows, meta
 LARGE = _large()
+# (Matthew, 2026-12-10: "measure overhead by time ... and by space"; vanilla Rust is the most aggressive space contrast)
+# peak memory of each way, the whole process, median of 3 rounds (GitHub run 48616782065, tools/rust-mem.py)
+MEM = {}
+for _l in open(os.path.join(HERE, "data", "rust-mem.jsonl")):
+    _r = json.loads(_l)
+    if "what" in _r and _r.get("exit") == 0 and _r.get("rss_kb"):
+        MEM.setdefault((_r["what"], _r["target"], _r["n"]), []).append(_r["rss_kb"] / 1024)
+def mem(what, target, n):
+    v = sorted(MEM.get((what, target, n), []))
+    return v[len(v) // 2] if v else None
+def _mem_ladder(rows):
+    peak = {}
+    for r in rows:
+        peak[r[0]] = max(peak.get(r[0], 0), r[8] * 1024)
+    sizes = sorted(n for n in peak if mem("ordinary", "native", n))
+    cols = [("Rust's sort, native", "ordinary", "native"), ("Rust's sort, Wasm (wasmtime)", "ordinary", "wasm"),
+            ("Fumola: the input only, native", "input", "native"), ("Fumola: the input, Rust's arraySort, native", "arraysort", "native"),
+            ("Fumola: the plain merge sort, hybrid", "plain", "hybrid")]
+    body = ""
+    for n in sizes:
+        rn = mem("ordinary", "native", n)
+        cells = "".join(f"<td>{mem(w, t, n):,.0f}</td>" for _, w, t in cols)
+        body += f"<tr><td>{n:,}</td>{cells}<td>{peak[n]:,.0f}</td><td>{mem('input', 'native', n) / rn:,.0f}×</td><td>{peak[n] / rn:,.0f}×</td></tr>"
+    cap = ("Peak memory of each way to sort, the whole process, MB (/usr/bin/time %M): the medians of 3 rounds, one GitHub job (run 48616782065, tools/rust-mem.py), "
+           "except the DCG's column, the most of Table 19's runs at that size (every chunk level measured, the first run and 30 repairs). Rust's sort: a vector of 64-bit numbers, "
+           "sorted once, no Fumola. The last two columns divide by Rust's native peak.")
+    head = "".join(f"<th>{c}</th>" for c, _, _ in cols)
+    return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th>{head}<th>with DCG, hybrid (Table 19)</th>'
+            f'<th>input only ÷ Rust</th><th>DCG ÷ Rust</th></tr></thead><tbody>{body}</tbody></table></div>', sizes, peak)
 def _large_html():
     if not LARGE: return ""
     rows, meta = LARGE
@@ -446,6 +475,17 @@ def _large_html():
             f'Against Rust\'s sort of everything as Wasm, at the fastest of the levels measured, the crossover is \u201cnever\u201d up to 300,000, where a repair took {fms(best[300000][4])} ms and Rust {fms(best[300000][5])}; it is after {", ".join(f"{best[n][6]:,} edits at {n:,}" for n in sorted(best) if best[n][6] is not None)}: from {turn[0]:,} up, one repair costs less than Rust sorting everything, so the DCG\'s dearer first run is earned back. '
             f'At 500,000 the fastest repair took {fms(b5[4])} ms against a plain sort of {fms(b5[2])} ms, and the DCG paid for itself after {b5[7]} edits at K = {b5[1]}, or after 3 at the coarsest level, whose first run is cheap. '
             'This job ran the newest runtime on another runner, so its numbers are not section 4\'s: Rust\'s sort of the runtime\'s arrays took 99 ms at 100,000 here against 150 there, partly the layouts and partly the runner, which moves the turn later; the anchors at 100,000 and 200,000 show both sides. Only K = 8 and 18 were measured at the anchors, and 8, 10, 12 and 18 above them, so the fastest level between them is not pinned down.</p>')
+    ladder, msz, mpeak = _mem_ladder(rows)
+    if msz:
+        lo, hi = msz[0], msz[-1]
+        r_lo, r_hi = mem("ordinary", "native", lo), mem("ordinary", "native", hi)
+        lead2 = (f'<p id="q-space"><b>Overhead in space: against Rust\'s sort of a plain vector, the DCG takes {mpeak[lo] / r_lo:,.0f} to {max(mpeak[n] / mem("ordinary", "native", n) for n in msz):,.0f}× the memory; '
+                 f'most of that is Fumola holding the input at all, {mem("input", "native", lo) / r_lo:,.0f}× already.</b> '
+                 f'Rust sorting {lo:,} numbers peaks at {r_lo:.1f} MB and {hi:,} at {r_hi:.1f} MB: the vector, its sorted copy, and the program. '
+                 f'Fumola builds the same input as its own values (a symbol and a number per element, each counted and boxed), which takes {mem("input", "native", lo):,.0f} MB at {lo:,} and {mem("input", "native", hi):,.0f} MB at {hi:,}; '
+                 f'sorting it with Rust\'s arraySort or the plain merge sort adds at most {max(max(mem(w, t, n) for w, t in (("arraysort", "native"), ("plain", "hybrid"))) / mem("input", "native", n) - 1 for n in msz) * 100:.0f}% to that, and the DCG at most {max(mpeak[n] / mem("input", "native", n) for n in msz):.1f}× the input alone. '
+                 'So the cost in space is first the representation of values and only then the graph: the same lesson as in time (section 3.6). Peaks are whole processes, and the allocator returns memory late, so a single round varies by up to a third; the table gives medians.</p>')
+        tab = tab + "\n" + lead2 + "\n" + ladder
     return lead + "\n" + "{FIG_LARGE}" + "\n" + tab
 def fig_large(num):
     if not LARGE: return ""
@@ -1034,17 +1074,39 @@ def _edit_lead():
     rep = [r[3] for r in BROWSER] if BROWSER else []
     vs = f"{fx(min(rep))} to {fx(max(rep))}" if rep else "many times"
     return vs
+# (^ticket(1007), measured) the edit bench: tools/dyn-bench.py, GitHub (data/dyn-bench.jsonl; the run in DYN_RUN)
+DYN_RUN = "48612265405"
+DYN = [json.loads(l) for l in open(os.path.join(HERE, "data", "dyn-bench.jsonl")) if l.strip()]
+def _dyn_tab():
+    rows = []
+    for i, d in enumerate(DYN, 1):
+        a, b = d["interp"], d["dyn"]
+        lk = {x["run"]: x for x in b.get("link", [])}
+        e = lk.get("MONO_EDITED", {})
+        f = lk.get("MONO", {})
+        rows.append(f'<tr><td>{i}</td><td class="l">{d["case"]}</td><td>{a["first_ms"]:,.0f}</td><td>{a["after_edit_ms"]:,.0f}</td>'
+                    f'<td>{b["first_ms"]:,.0f}</td><td>{b["after_edit_ms"]:,.0f}</td><td>{a["after_edit_ms"] / b["after_edit_ms"]:.1f}×</td>'
+                    f'<td>{f.get("linked", "")}</td><td>{e.get("linked", "")} ({e.get("link_ms", 0):.0f} ms)</td></tr>')
+    return ('<div class="wrap" data-cap="An edit to the caller, then the program run again in the same session, the DCG kept: interpreted (the browser hybrid: the runtime as Wasm, interpreting the edited code) against linked (each body compiled to its own module and linked to the runtime as it is first run). Milliseconds, the medians of 5 interleaved rounds in node on one GitHub runner (run ' + DYN_RUN + '). Bodies linked: in the first run; after the edit, with the time spent compiling and linking them.">'
+            '<table class="nums"><thead><tr><th>#</th><th class="l">the edit (mergeSort.fumola)</th><th>interpreted, first run</th><th>interpreted, after the edit</th>'
+            '<th>linked, first run</th><th>linked, after the edit</th><th>interpreted ÷ linked, after the edit</th><th>bodies linked, first run</th><th>bodies linked after the edit</th></tr></thead><tbody>'
+            + "".join(rows) + '</tbody></table></div>')
+def _dyn(case_prefix):
+    return next(d for d in DYN if d["case"].startswith(case_prefix))
+_D10 = _dyn("chunked: size 10,000")
+_DT = _dyn("tiny: size")
 COMP_EDIT = f"""<h3 id="c-edit">3.9 What happens to the monolith when the program changes?</h3>
-<p><b>It need not be rebuilt: the bodies can be linked to the runtime one at a time, as they are compiled, so an edit recompiles only the bodies it changed, and the DCG, in the runtime's memory, is kept. This is a design, not yet built or measured (^ticket(1007)).</b> Section 3.7's monolith is linked ahead of time, from a recording run's bodies, into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime. Linking while the program runs is the browser's way (section 3.8), and it also answers editing.</p>
-<figure>{fig_dyn()}<figcaption>Figure 5. Bodies linked as they are compiled, after an edit to f. The runtime is one Wasm instance: its memory holds the values and the DCG, and a table holds the compiled bodies. Each body is a small module that imports the runtime's memory, its table and its operations. The edit compiles f again and sets the new module into f's slot; nothing else is compiled, and nothing in the runtime's memory is lost.</figcaption></figure>
-<p><b>After an edit, the user runs again:</b></p>
-<ol>
-<li><b>Only the changed bodies are compiled,</b> each into a new small module: about 1.5 ms a body in wasmtime (section 3.1); a browser compiles them asynchronously, in a worker or in the background, while the interpreter runs a body until its module is ready.</li>
-<li><b>The new modules are instantiated against the same runtime instance and memory,</b> and their functions go into the shared table, in the slots of the bodies they replace. A call into a body is a call through the table, Wasm to Wasm.</li>
-<li><b>The DCG survives,</b> because it lives in the runtime's memory, not in the bodies. Old bodies are never freed explicitly; they just stop being called.</li>
-</ol>
-<p><b>What it gives up, and what it needs.</b> Linked one at a time, the bodies are not optimized together with the runtime, so <code>wasm-opt</code> cannot inline the runtime's small operations into them; the compiler must emit those fast paths itself, as loads at offsets the runtime publishes. Steps 5 and 6, which that inlining made, bought a few percent (section 3.5), so little is lost. Which DCG nodes an edit invalidates is a separate question: this report's edits change the input, never the program. A node whose cached result came from a body the edit changed must be recomputed; a body's identity, the hash of its compiled text that the monolith already uses to find it, is the key for that.</p>
-<p><b>Against the browser hybrid.</b> In a browser today the alternative is the runtime as Wasm with the edited code interpreted: no compiling, but every step of the edited code interpreted. The interpreter as Wasm repairs {_edit_lead()} slower than the monolith (section 3.8's table), against about 1.5 ms to compile a body. So compiling should win as soon as the edited code runs for more than a few milliseconds; for a quick look at a small change, interpreting may answer first. The measurement to make: an edit to one function, then the time to the first result and to each repair after, linked against interpreted, in node (^ticket(1007)).</p>
+<p><b>It need not be rebuilt: the bodies are linked to the runtime one at a time, as they are first run, so an edit compiles only bodies it has not seen, and the DCG, in the runtime's memory, is kept. Built and measured (^ticket(1007)): after an edit to the chunked sort of 10,000 elements, linked runs {_D10["interp"]["after_edit_ms"] / _D10["dyn"]["after_edit_ms"]:.1f}× faster than interpreting; on the tiny examples the two tie.</b> Section 3.7's monolith is linked ahead of time into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime.</p>
+<figure>{fig_dyn()}<figcaption>Figure 5. Bodies linked as they are compiled, after an edit to f. One runtime instance holds the values and the DCG in its memory and the compiled bodies in a table; the edit compiles f again into a small module and sets it into f's slot.</figcaption></figure>
+<p><b>How it runs.</b> The runtime is built once as Wasm with its operations exported. When it first runs a body, it hands the body's text to the host (node, here; a browser the same way), which assembles it with wabt, instantiates it against the runtime's memory, table and operations, and puts its two functions in the shared table; calls go through the table, Wasm to Wasm. Bodies are found by the hash of their text, so a body seen before is reused, not compiled again. The edit itself is the runtime's own: it sets the edited file's new text, and the session runs the program again with its DCG.</p>
+<p><b>The edits</b> change only a caller in <code>mergeSort.fumola</code>, never the sort: the size by one, or which element is removed. The table:</p>
+{_dyn_tab()}
+<ul>
+<li><b>Tiny inputs (rows 1, 2): a tie after the edit, a loss at first.</b> The first run links 40 to 60 bodies (about 200 ms of node assembling text), more than the run itself; after the edit both take about {_DT["interp"]["after_edit_ms"]:,.0f} ms.</li>
+<li><b>Chunked inputs (rows 3 to 5): linked wins, and more so after the edit.</b> At 10,000 elements, {_D10["interp"]["first_ms"]:,.0f} against {_D10["dyn"]["first_ms"]:,.0f} ms at first, and {_D10["interp"]["after_edit_ms"]:,.0f} against {_D10["dyn"]["after_edit_ms"]:,.0f} ms after the edit, linking 8 bodies in under 25 ms.</li>
+<li><b>Why 8 or 9 bodies, not 1.</b> The edit changes one constant in one body, yet 8 or 9 are linked again; their texts differ from the first run's in something besides that constant. Section 3.9's open question, being diffed now (tools/body-diff.py).</li>
+</ul>
+<p><b>What it gives up.</b> Linked one at a time, bodies are not optimized together with the runtime, so <code>wasm-opt</code> cannot inline its small operations into them; the compiler must emit those fast paths itself. Steps 5 and 6, which that inlining made, bought a few percent (section 3.5). Which DCG nodes an edit to a body invalidates is a separate question: here the edits change a caller's constant, which the DCG sees as new input.</p>
 """
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
 <p><b>One representation of values, used by both sides, so nothing is converted at the boundary, and then no boundary at all. Three measurements say where the gain comes from: not from making the calls cheaper, but from removing the work each operation does. Compiled code reading a fixed layout itself read an element and its field 15× faster than through the hybrid's calls.</b></p>
@@ -1069,6 +1131,7 @@ body = f'''<body><main>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
 <li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6); at the newest runtime, which fits 500,000 elements in 3.5 GB, one repair costs less than Rust sorting everything from 400,000 up (4.6).</li>
+<li><b>In space,</b> the DCG takes 141 to 264× the memory of Rust sorting a plain vector, mostly for Fumola's values: the input alone takes 59 to 126× (4.6).</li>
 <li><b>The monolith</b> (runtime and compiled code in one Wasm module) {MONOFIND} (3.7). It is the form a browser could run, where Fumola now runs only interpreted, as Wasm: against that, the monolith repairs 8 to 20× faster (3.8).</li>
 <li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it. Arrays in a fixed layout cut it for long arrays (1.2 to 1.3×); compiled code reading such a layout itself was 15× faster in a probe (3.4 to 3.6).</li>
 </ul>

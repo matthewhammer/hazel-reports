@@ -36,6 +36,10 @@
 "t": "Against sorting again in Fumola, a repair is 2.46× to 6.04× faster (plain sort ÷ repair, 4.6); against Rust's sort, also as Wasm, one repair at the fastest chunk level costs no more than Rust sorting everything from 100,000 elements up (Rust from scratch ÷ repair 1.00× at 100,000, 1.27× at 200,000): there, “never” turns (4.6); at the newest runtime, which fits 500,000 elements in 3.5 GB, one repair costs less than Rust sorting everything from 400,000 up (4.6)."
 },
 {
+"id": "ea8bbda3-8e3f-4b5e-a2db-b8bec3caecfc",
+"t": "In space, the DCG takes 141 to 264× the memory of Rust sorting a plain vector, mostly for Fumola's values: the input alone takes 59 to 126× (4.6)."
+},
+{
 "id": "6fe3389b-93f3-40b4-aa8e-8e2102b3be72",
 "t": "The monolith (runtime and compiled code in one Wasm module) repairs about as fast as the hybrid from 20,000 elements up at chunk level 10 or coarser (0.91× to 1.09×), slower at K = 6, where a repair is mostly the DCG's bookkeeping (0.63× to 0.81×), and slower for small inputs (3.7)."
 },
@@ -4440,20 +4444,16 @@
 "t": "The DCG and Rust's sort of each chunk run as Wasm in both, as they already do in the monolith."
 },
 {
-"id": "de36b921-b94a-48e2-a7d4-9ada715de1e6",
-"t": "It need not be rebuilt: the bodies can be linked to the runtime one at a time, as they are compiled, so an edit recompiles only the bodies it changed, and the DCG, in the runtime's memory, is kept."
+"id": "d16bc76c-0643-4ded-ba0d-51a4b33e69e5",
+"t": "It need not be rebuilt: the bodies are linked to the runtime one at a time, as they are first run, so an edit compiles only bodies it has not seen, and the DCG, in the runtime's memory, is kept."
 },
 {
-"id": "ee71617f-d997-4df8-9195-132db46297f7",
-"t": "This is a design, not yet built or measured (^ticket(1007))."
+"id": "e72675d4-2f85-4f7c-b37b-e9ad4c02b7b7",
+"t": "Built and measured (^ticket(1007)): after an edit to the chunked sort of 10,000 elements, linked runs 4.5× faster than interpreting; on the tiny examples the two tie."
 },
 {
-"id": "52e462fb-063f-4aef-af9e-ef1e3af0b12c",
-"t": "Section 3.7's monolith is linked ahead of time, from a recording run's bodies, into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime."
-},
-{
-"id": "ea16b630-62f5-4e0e-8767-1277dcea9ac5",
-"t": "Linking while the program runs is the browser's way (section 3.8), and it also answers editing."
+"id": "27d77932-3573-4a0c-b35b-a45a4b19ab12",
+"t": "Section 3.7's monolith is linked ahead of time into one 5 to 6 MB module; linking again after every edit would recompile the whole runtime."
 },
 {
 "id": "73212314-ff9d-4280-b79c-1863e4d1e019",
@@ -4464,80 +4464,308 @@
 "t": "Bodies linked as they are compiled, after an edit to f."
 },
 {
-"id": "dd576f2f-da1b-45e4-8797-be7c79a6b2a6",
-"t": "The runtime is one Wasm instance: its memory holds the values and the DCG, and a table holds the compiled bodies."
+"id": "e17076af-4ed9-4ecf-9754-174d1ef06c5c",
+"t": "One runtime instance holds the values and the DCG in its memory and the compiled bodies in a table; the edit compiles f again into a small module and sets it into f's slot."
 },
 {
-"id": "d8bc85ec-88b9-4a87-affd-df23a650f520",
-"t": "Each body is a small module that imports the runtime's memory, its table and its operations."
+"id": "9d6ccf5f-f20b-4b27-875b-2a59a0b16d6d",
+"t": "How it runs."
 },
 {
-"id": "1ab5facf-ed50-4043-a47c-8965324f2c95",
-"t": "The edit compiles f again and sets the new module into f's slot; nothing else is compiled, and nothing in the runtime's memory is lost."
+"id": "a66a1107-e65c-4479-86ce-29210aeadada",
+"t": "The runtime is built once as Wasm with its operations exported."
 },
 {
-"id": "800f4822-851f-4027-8d23-fe6bc491688a",
-"t": "After an edit, the user runs again:"
+"id": "5a7e0fe5-7622-4685-9b09-5304f0108d59",
+"t": "When it first runs a body, it hands the body's text to the host (node, here; a browser the same way), which assembles it with wabt, instantiates it against the runtime's memory, table and operations, and puts its two functions in the shared table; calls go through the table, Wasm to Wasm."
 },
 {
-"id": "d96f7a99-c9f2-4607-8f77-7c7f0a6025b0",
-"t": "Only the changed bodies are compiled, each into a new small module: about 1.5 ms a body in wasmtime (section 3.1); a browser compiles them asynchronously, in a worker or in the background, while the interpreter runs a body until its module is ready."
+"id": "74384bf3-2653-4f5e-95b8-3e36677e3df4",
+"t": "Bodies are found by the hash of their text, so a body seen before is reused, not compiled again."
 },
 {
-"id": "7eb0f41c-8016-441e-8fce-49582d373811",
-"t": "The new modules are instantiated against the same runtime instance and memory, and their functions go into the shared table, in the slots of the bodies they replace."
+"id": "f39e8cff-d0c1-4395-9032-3334a1b938a2",
+"t": "The edit itself is the runtime's own: it sets the edited file's new text, and the session runs the program again with its DCG."
 },
 {
-"id": "d08a58bf-2341-4cd8-b438-b7e96c30a376",
-"t": "A call into a body is a call through the table, Wasm to Wasm."
+"id": "39f15df3-4c13-46ed-a6e7-d900379465db",
+"t": "The edits change only a caller in mergeSort.fumola, never the sort: the size by one, or which element is removed."
 },
 {
-"id": "9575ba62-01fb-4170-abaa-305d8380a001",
-"t": "The DCG survives, because it lives in the runtime's memory, not in the bodies."
+"id": "073cab9a-04c1-4f49-9126-f99d6f0de2e4",
+"t": "The table:"
 },
 {
-"id": "c20634b8-ba8f-4b1a-bf85-b51f74194de3",
-"t": "Old bodies are never freed explicitly; they just stop being called."
+"id": "8dd35fd3-49b4-4e9f-9595-9a2b748f4bd0",
+"t": "Table 13."
 },
 {
-"id": "d344564b-38b6-4cda-b874-339e4f3039c0",
-"t": "What it gives up, and what it needs."
+"id": "dcc050c3-2f43-4c0d-9ed9-13064f59b15c",
+"t": "An edit to the caller, then the program run again in the same session, the DCG kept: interpreted (the browser hybrid: the runtime as Wasm, interpreting the edited code) against linked (each body compiled to its own module and linked to the runtime as it is first run)."
 },
 {
-"id": "fa7cc11c-a2c8-408c-b571-6c2555c5130f",
-"t": "Linked one at a time, the bodies are not optimized together with the runtime, so wasm-opt cannot inline the runtime's small operations into them; the compiler must emit those fast paths itself, as loads at offsets the runtime publishes."
+"id": "01a8707f-3943-469e-b868-e95d7be6e736",
+"t": "Milliseconds, the medians of 5 interleaved rounds in node on one GitHub runner (run 48612265405)."
 },
 {
-"id": "efffb3b1-08cb-4ebd-bb3d-53045b11c3a9",
-"t": "Steps 5 and 6, which that inlining made, bought a few percent (section 3.5), so little is lost."
+"id": "422f63c8-8afb-4885-a50d-67256e8ac9e3",
+"t": "Bodies linked: in the first run; after the edit, with the time spent compiling and linking them."
 },
 {
-"id": "5b6c6569-ce6d-494d-93ff-192a4e187a80",
-"t": "Which DCG nodes an edit invalidates is a separate question: this report's edits change the input, never the program."
+"id": "279668a6-6360-4051-9f45-7becf39f287c",
+"t": "the edit (mergeSort.fumola)"
 },
 {
-"id": "99e2433b-0cac-45ba-b1ef-d08b8b21c05d",
-"t": "A node whose cached result came from a body the edit changed must be recomputed; a body's identity, the hash of its compiled text that the monolith already uses to find it, is the key for that."
+"id": "0471a52e-a511-447a-b815-709bc8f12607",
+"t": "interpreted, first run"
 },
 {
-"id": "adea157b-70f7-463a-bea3-b480543c739f",
-"t": "Against the browser hybrid."
+"id": "667e49bd-5ad7-4ed8-a6eb-c2736dd08a98",
+"t": "interpreted, after the edit"
 },
 {
-"id": "d0b1e0c8-d6d0-4111-9664-6bfc5bbbc1f8",
-"t": "In a browser today the alternative is the runtime as Wasm with the edited code interpreted: no compiling, but every step of the edited code interpreted."
+"id": "1a012033-4e20-4edb-9127-fe6684a30c27",
+"t": "linked, first run"
 },
 {
-"id": "e29e6bb1-d0b2-4d18-b309-c16f18cb53ee",
-"t": "The interpreter as Wasm repairs 8.13× to 19.7× slower than the monolith (section 3.8's table), against about 1.5 ms to compile a body."
+"id": "83449bc7-eabe-4ca9-857b-d78e1dc08373",
+"t": "linked, after the edit"
 },
 {
-"id": "f22c0967-f6fe-4e59-933e-b02822081045",
-"t": "So compiling should win as soon as the edited code runs for more than a few milliseconds; for a quick look at a small change, interpreting may answer first."
+"id": "773c9ec8-8b85-410a-b9bc-447dd62980b9",
+"t": "interpreted ÷ linked, after the edit"
 },
 {
-"id": "404ff4a5-13d1-4255-8791-d9c735068659",
-"t": "The measurement to make: an edit to one function, then the time to the first result and to each repair after, linked against interpreted, in node (^ticket(1007))."
+"id": "e60ca5dd-2986-4e04-ada3-706bac129deb",
+"t": "bodies linked, first run"
+},
+{
+"id": "f0ae5d8b-1e55-43ae-8869-be2a60fc8fcb",
+"t": "bodies linked after the edit"
+},
+{
+"id": "72d64f24-9b2b-48ca-beb1-d655b4934a74",
+"t": "1"
+},
+{
+"id": "9f9cb1ac-fab3-44b4-893f-a3bb9853d342",
+"t": "tiny: size 23 to 24"
+},
+{
+"id": "63981c02-8f6c-4a8b-b518-11061776f6eb",
+"t": "740"
+},
+{
+"id": "64e32e59-eec7-4d71-bdbc-d6a115d09375",
+"t": "625"
+},
+{
+"id": "e155cf8c-bafb-400a-aa6e-da4f12d4e9a5",
+"t": "952"
+},
+{
+"id": "d488272f-def4-40d4-823e-c4e084c65a0f",
+"t": "641"
+},
+{
+"id": "776c7bba-6b8b-4ad8-ad67-a498683fe9fb",
+"t": "1.0×"
+},
+{
+"id": "973f844e-f381-416c-9a7b-ba77885bed54",
+"t": "43"
+},
+{
+"id": "235ef419-f1bc-4e9f-a99d-e343602ab52a",
+"t": "9 (20 ms)"
+},
+{
+"id": "90754a52-17aa-4b79-a46e-3ba09ba20e49",
+"t": "2"
+},
+{
+"id": "fa439c5c-796f-4e4e-8315-2d4dce354cb0",
+"t": "tiny: removed cell 13 to 14"
+},
+{
+"id": "ec8b4c74-f471-482f-94d0-0f4fcbd4a67b",
+"t": "828"
+},
+{
+"id": "ef98e131-0517-41d1-8fa8-5f579e46ec9a",
+"t": "674"
+},
+{
+"id": "e73e7820-36b0-4f37-bbb0-eb464e98637c",
+"t": "1,084"
+},
+{
+"id": "648c1a7b-ca79-4f4f-a2f1-b92355856aeb",
+"t": "673"
+},
+{
+"id": "7627092d-5e23-4544-82b6-1c535588781d",
+"t": "1.0×"
+},
+{
+"id": "1ca73948-3764-463f-b259-27e2881eac06",
+"t": "59"
+},
+{
+"id": "da4d0a32-8c8d-435c-812b-33505bb33603",
+"t": "2 (5 ms)"
+},
+{
+"id": "843748a2-c257-45da-b8e2-4377165a4346",
+"t": "3"
+},
+{
+"id": "625829db-db23-4aec-b65a-040902ae8489",
+"t": "chunked: size 1,000 to 1,001, K = 6"
+},
+{
+"id": "cd0d28f8-bc41-4542-8953-18f8fa89ec1f",
+"t": "395"
+},
+{
+"id": "08722002-2078-470a-9cc9-ab0383364814",
+"t": "353"
+},
+{
+"id": "a0690185-5525-420e-ab13-9b0981dbf68d",
+"t": "314"
+},
+{
+"id": "5577a635-7687-42a9-a8a2-0d0f4e748ccd",
+"t": "135"
+},
+{
+"id": "1f522546-a1dd-4d7c-86e3-945311cf4655",
+"t": "2.6×"
+},
+{
+"id": "2bbfd549-e44f-4926-9e22-f91760f54bdd",
+"t": "31"
+},
+{
+"id": "55d5c024-2d73-4ba6-bd77-6594ccde76f5",
+"t": "8 (24 ms)"
+},
+{
+"id": "7df83063-83a2-4934-af3a-23ea8cdf11fc",
+"t": "4"
+},
+{
+"id": "78897372-3448-43e7-a140-62e4db602deb",
+"t": "chunked: size 10,000 to 10,001, K = 9"
+},
+{
+"id": "6c2a46e0-d6ae-455b-a00f-4117b0b7b827",
+"t": "2,759"
+},
+{
+"id": "68f15c32-b042-4b05-a437-8ac9e2aef90a",
+"t": "2,409"
+},
+{
+"id": "bb8d5eb2-5532-4215-b14c-2874ca553cf6",
+"t": "893"
+},
+{
+"id": "c31ba347-9209-4b74-8a49-a0e1449ddadc",
+"t": "534"
+},
+{
+"id": "0b801f1e-32b8-48f9-b415-06bef4ac6d0c",
+"t": "4.5×"
+},
+{
+"id": "98fff34d-7b11-4833-a329-89d047e9ffb2",
+"t": "33"
+},
+{
+"id": "deb349c3-a216-4891-9a8f-2db50cb2c110",
+"t": "8 (17 ms)"
+},
+{
+"id": "ccf4578e-51b3-44d2-bb60-df3d1ea00abc",
+"t": "5"
+},
+{
+"id": "c1b7e77c-fdfd-4f6f-a5b8-1ac70c5242c4",
+"t": "chunked: removed element 4,321 to 4,322 of 10,000, K = 9"
+},
+{
+"id": "665e198b-7a7e-4b1c-90b6-d2f811865290",
+"t": "2,798"
+},
+{
+"id": "1add173f-1d2c-425f-a1b3-4a81f22fc66b",
+"t": "1,443"
+},
+{
+"id": "834e72cc-57aa-4a65-b1f6-f30ccfa6d9c6",
+"t": "865"
+},
+{
+"id": "96f15cb5-a171-416f-9b0e-15ac5d824e4b",
+"t": "445"
+},
+{
+"id": "6fa622b5-1d1d-4ee7-a77f-dfa4413714de",
+"t": "3.2×"
+},
+{
+"id": "b7941ff0-be4a-454a-9d29-143073c0bc77",
+"t": "38"
+},
+{
+"id": "59a29081-dbdc-4021-ad89-b01bb6f2d47b",
+"t": "8 (17 ms)"
+},
+{
+"id": "8ddd251c-05e2-4caa-a3ba-afd3c37b90ea",
+"t": "Tiny inputs (rows 1, 2): a tie after the edit, a loss at first."
+},
+{
+"id": "1f862326-7f95-4e5b-8e06-05d1d80882dd",
+"t": "The first run links 40 to 60 bodies (about 200 ms of node assembling text), more than the run itself; after the edit both take about 625 ms."
+},
+{
+"id": "26c806cd-b842-47f6-8922-8d7ce858cd00",
+"t": "Chunked inputs (rows 3 to 5): linked wins, and more so after the edit."
+},
+{
+"id": "87f2c094-bc9d-470e-b39f-516c078ddf05",
+"t": "At 10,000 elements, 2,759 against 893 ms at first, and 2,409 against 534 ms after the edit, linking 8 bodies in under 25 ms."
+},
+{
+"id": "30c6e249-c5d0-4df8-a6ff-70ec54c6583e",
+"t": "Why 8 or 9 bodies, not 1."
+},
+{
+"id": "ed9c61fd-8a8e-4759-8dd6-d5cb029c11cf",
+"t": "The edit changes one constant in one body, yet 8 or 9 are linked again; their texts differ from the first run's in something besides that constant."
+},
+{
+"id": "02405643-e67e-4eb9-8931-9bc23a05dce0",
+"t": "Section 3.9's open question, being diffed now (tools/body-diff.py)."
+},
+{
+"id": "2559852e-8d5d-4b92-ac35-8644844d7519",
+"t": "What it gives up."
+},
+{
+"id": "46dd1329-de12-43b3-9786-8b09c60c2449",
+"t": "Linked one at a time, bodies are not optimized together with the runtime, so wasm-opt cannot inline its small operations into them; the compiler must emit those fast paths itself."
+},
+{
+"id": "01da2ecc-2cbe-48c6-993d-6f4f40b15aaa",
+"t": "Steps 5 and 6, which that inlining made, bought a few percent (section 3.5)."
+},
+{
+"id": "813e2595-b236-4750-93db-958f4b0bc902",
+"t": "Which DCG nodes an edit to a body invalidates is a separate question: here the edits change a caller's constant, which the DCG sees as new input."
 },
 {
 "id": "3d4d67d7-19d3-45ae-a7ad-c5e736127dec",
@@ -4636,8 +4864,8 @@
 "t": "112 configurations (39 of them interpreted and compiled), 14,043 repairs: every removal's DCG counts (cache misses, re-evaluations, elements re-sorted, elements merged) are the same interpreted and compiled, and none of the outputs is wrong."
 },
 {
-"id": "8dd35fd3-49b4-4e9f-9595-9a2b748f4bd0",
-"t": "Table 13."
+"id": "913d8896-2757-4123-9674-b70ce7373ce6",
+"t": "Table 14."
 },
 {
 "id": "7a506617-e1ff-4385-9ab2-bd82733a7227",
@@ -4988,8 +5216,8 @@
 "t": "From GitHub run 48364570178, Adapton/fumola 775413e995."
 },
 {
-"id": "913d8896-2757-4123-9674-b70ce7373ce6",
-"t": "Table 14."
+"id": "5b930138-f6bb-4687-8eaa-3c02d25d8466",
+"t": "Table 15."
 },
 {
 "id": "ef3d1a8a-cc48-429b-a6c3-5cbb7d5d3330",
@@ -5088,8 +5316,8 @@
 "t": "From GitHub run 48364570178, Adapton/fumola 775413e995."
 },
 {
-"id": "5b930138-f6bb-4687-8eaa-3c02d25d8466",
-"t": "Table 15."
+"id": "35d85fd3-802b-4eec-baf5-30f1e925273f",
+"t": "Table 16."
 },
 {
 "id": "49c8d259-ef03-472e-96e3-f8d768a5a727",
@@ -5132,7 +5360,7 @@
 "t": "1.09"
 },
 {
-"id": "72d64f24-9b2b-48ca-beb1-d655b4934a74",
+"id": "30e14fd4-0f10-4ff7-9280-8c0da404ff07",
 "t": "1"
 },
 {
@@ -5156,7 +5384,7 @@
 "t": "1.95"
 },
 {
-"id": "30e14fd4-0f10-4ff7-9280-8c0da404ff07",
+"id": "39da04e3-8623-4384-8930-984f6a8ac2ec",
 "t": "1"
 },
 {
@@ -5180,7 +5408,7 @@
 "t": "26.3"
 },
 {
-"id": "39da04e3-8623-4384-8930-984f6a8ac2ec",
+"id": "5b36ed02-80d6-4377-bdcf-b49d06a1a86a",
 "t": "1"
 },
 {
@@ -5344,8 +5572,8 @@
 "t": "Both are from scratch, without DCG."
 },
 {
-"id": "35d85fd3-802b-4eec-baf5-30f1e925273f",
-"t": "Table 16."
+"id": "5ccc8ca6-69fb-493a-8c7c-c0c85ce0620d",
+"t": "Table 17."
 },
 {
 "id": "615f8b58-21a3-4425-8df4-8d765c056731",
@@ -5544,8 +5772,8 @@
 "t": "From GitHub run 48364570178, Adapton/fumola 775413e995."
 },
 {
-"id": "5ccc8ca6-69fb-493a-8c7c-c0c85ce0620d",
-"t": "Table 17."
+"id": "0a3edac0-9221-4aea-8b91-ca8286acade1",
+"t": "Table 18."
 },
 {
 "id": "ec651e96-d4f0-4f33-b031-840b565b6348",
@@ -5784,8 +6012,8 @@
 "t": "From GitHub run 48364570178, Adapton/fumola 775413e995."
 },
 {
-"id": "0a3edac0-9221-4aea-8b91-ca8286acade1",
-"t": "Table 18."
+"id": "38a80b41-5e09-48ff-b9cb-d4a61ddd5cfa",
+"t": "Table 19."
 },
 {
 "id": "7c4eb650-52cc-4c8f-a320-aee9ecd32782",
@@ -5860,7 +6088,7 @@
 "t": "6.61"
 },
 {
-"id": "90754a52-17aa-4b79-a46e-3ba09ba20e49",
+"id": "7f768296-0455-4d8e-a7d0-44333d9b406c",
 "t": "2"
 },
 {
@@ -5892,7 +6120,7 @@
 "t": "8.80"
 },
 {
-"id": "7f768296-0455-4d8e-a7d0-44333d9b406c",
+"id": "8de15216-e753-4a42-95ea-9fc8aaa9901f",
 "t": "2"
 },
 {
@@ -5924,7 +6152,7 @@
 "t": "64.7"
 },
 {
-"id": "8de15216-e753-4a42-95ea-9fc8aaa9901f",
+"id": "93ac4474-6782-400e-8ab1-6d3b79572791",
 "t": "2"
 },
 {
@@ -5956,7 +6184,7 @@
 "t": "131"
 },
 {
-"id": "93ac4474-6782-400e-8ab1-6d3b79572791",
+"id": "6db892e2-3d24-4a04-b288-00baf966e415",
 "t": "2"
 },
 {
@@ -6008,7 +6236,7 @@
 "t": "pays off soonest"
 },
 {
-"id": "a0690185-5525-420e-ab13-9b0981dbf68d",
+"id": "7aeb42b1-1ed4-4f69-8547-65f4fff4db54",
 "t": "314"
 },
 {
@@ -6020,7 +6248,7 @@
 "t": "197"
 },
 {
-"id": "6db892e2-3d24-4a04-b288-00baf966e415",
+"id": "b6d083a5-1bc6-450b-8f61-4df3d055bb09",
 "t": "2"
 },
 {
@@ -6084,7 +6312,7 @@
 "t": "267"
 },
 {
-"id": "b6d083a5-1bc6-450b-8f61-4df3d055bb09",
+"id": "fbf5110a-0b81-4fa8-8993-80bfd410fedc",
 "t": "2"
 },
 {
@@ -6148,7 +6376,7 @@
 "t": "341"
 },
 {
-"id": "fbf5110a-0b81-4fa8-8993-80bfd410fedc",
+"id": "d3ec0298-6290-41e0-a31e-d0bd8811fffc",
 "t": "2"
 },
 {
@@ -6212,7 +6440,7 @@
 "t": "691"
 },
 {
-"id": "d3ec0298-6290-41e0-a31e-d0bd8811fffc",
+"id": "0c67de25-a858-46a8-89ee-a9f64740f3bf",
 "t": "2"
 },
 {
@@ -6276,7 +6504,7 @@
 "t": "1,424"
 },
 {
-"id": "0c67de25-a858-46a8-89ee-a9f64740f3bf",
+"id": "fcbbd107-fcba-4e60-aea6-9a9da07f79e5",
 "t": "2"
 },
 {
@@ -6384,8 +6612,8 @@
 "t": "Total time against edits, 300,000 to 500,000 elements, in the hybrid, at the newest runtime (the table below; run 48575123156)."
 },
 {
-"id": "38a80b41-5e09-48ff-b9cb-d4a61ddd5cfa",
-"t": "Table 19."
+"id": "162aa589-9ff3-48cf-8b8b-299c334ee61a",
+"t": "Table 20."
 },
 {
 "id": "f1d7c967-3d1d-4088-96f1-0c77d58f87b3",
@@ -6500,7 +6728,7 @@
 "t": "271"
 },
 {
-"id": "fcbbd107-fcba-4e60-aea6-9a9da07f79e5",
+"id": "0424d6b3-13c3-4b3c-b4f3-3e8807730587",
 "t": "2"
 },
 {
@@ -6572,7 +6800,7 @@
 "t": "626"
 },
 {
-"id": "843748a2-c257-45da-b8e2-4377165a4346",
+"id": "dd2c432a-395c-4223-a652-ca7b9c229b37",
 "t": "3"
 },
 {
@@ -6716,7 +6944,7 @@
 "t": "1,000"
 },
 {
-"id": "dd2c432a-395c-4223-a652-ca7b9c229b37",
+"id": "2acf513a-ace0-46d0-98d9-76b483fa0aea",
 "t": "3"
 },
 {
@@ -6860,7 +7088,7 @@
 "t": "1,421"
 },
 {
-"id": "2acf513a-ace0-46d0-98d9-76b483fa0aea",
+"id": "8cb70d53-868e-46aa-9763-70e53f0d4a72",
 "t": "3"
 },
 {
@@ -7004,7 +7232,7 @@
 "t": "1,869"
 },
 {
-"id": "8cb70d53-868e-46aa-9763-70e53f0d4a72",
+"id": "a449d63e-3e28-475c-8247-d59452312965",
 "t": "3"
 },
 {
@@ -7018,6 +7246,258 @@
 {
 "id": "27d943d7-b5dc-4afd-9d1b-63c8f09caf1d",
 "t": "2.1"
+},
+{
+"id": "0d795ef3-36c9-4e44-9216-5a305c420157",
+"t": "Overhead in space: against Rust's sort of a plain vector, the DCG takes 141 to 264× the memory; most of that is Fumola holding the input at all, 59× already."
+},
+{
+"id": "fa9f9ee8-eb4e-4854-845c-3d6806dde196",
+"t": "Rust sorting 100,000 numbers peaks at 4.5 MB and 500,000 at 13.6 MB: the vector, its sorted copy, and the program."
+},
+{
+"id": "f40dbf50-4704-4ce2-860c-45f0e987cdb8",
+"t": "Fumola builds the same input as its own values (a symbol and a number per element, each counted and boxed), which takes 265 MB at 100,000 and 1,714 MB at 500,000; sorting it with Rust's arraySort or the plain merge sort adds at most 38% to that, and the DCG at most 3.2× the input alone."
+},
+{
+"id": "e7e798ce-a2e7-41f4-b09f-61c6045587b7",
+"t": "So the cost in space is first the representation of values and only then the graph: the same lesson as in time (section 3.6)."
+},
+{
+"id": "810e4e66-55b0-4054-9c70-aec223c06baa",
+"t": "Peaks are whole processes, and the allocator returns memory late, so a single round varies by up to a third; the table gives medians."
+},
+{
+"id": "a5b8557f-705a-4542-9118-7557e7dfbe88",
+"t": "Table 21."
+},
+{
+"id": "62a23e5c-42a6-4a27-9cc5-74768e54a8df",
+"t": "Peak memory of each way to sort, the whole process, MB (/usr/bin/time %M): the medians of 3 rounds, one GitHub job (run 48616782065, tools/rust-mem.py), except the DCG's column, the most of Table 19's runs at that size (every chunk level measured, the first run and 30 repairs)."
+},
+{
+"id": "353483e0-cec3-4ca4-a26c-e92b8db25678",
+"t": "Rust's sort: a vector of 64-bit numbers, sorted once, no Fumola."
+},
+{
+"id": "5b11239d-6384-4b48-ba49-a9e27147bd18",
+"t": "The last two columns divide by Rust's native peak."
+},
+{
+"id": "5800feee-76c9-457d-a43c-01959e5a9719",
+"t": "elements"
+},
+{
+"id": "dc9ac6d1-ede3-4857-8a48-7af11dba62ef",
+"t": "Rust's sort, native"
+},
+{
+"id": "6e1e7bd1-a843-48fd-a384-e1beaf6610e4",
+"t": "Rust's sort, Wasm (wasmtime)"
+},
+{
+"id": "4b61b36b-7717-4fe9-a3e5-050bccf010ed",
+"t": "Fumola: the input only, native"
+},
+{
+"id": "04a45919-02a3-479c-9354-c521210fb450",
+"t": "Fumola: the input, Rust's arraySort, native"
+},
+{
+"id": "51aed928-18d5-4564-a1fe-e2ec7195c888",
+"t": "Fumola: the plain merge sort, hybrid"
+},
+{
+"id": "1d39ea0d-b23e-4448-8f5e-4319bf697f81",
+"t": "with DCG, hybrid (Table 19)"
+},
+{
+"id": "18008db2-eb0d-4388-b626-d032f95169e5",
+"t": "input only ÷ Rust"
+},
+{
+"id": "382fd3bb-afe7-4554-84a9-b993d5c90f89",
+"t": "DCG ÷ Rust"
+},
+{
+"id": "a53a46d4-d936-4af7-89b8-8e0b604ee093",
+"t": "100,000"
+},
+{
+"id": "63ab8d44-a91a-4502-b835-576199a6e76f",
+"t": "4"
+},
+{
+"id": "3d80fad7-30f6-4a50-bcbc-29c26e966455",
+"t": "23"
+},
+{
+"id": "e21491f7-ab7c-475d-8c0b-950fa9d52d41",
+"t": "265"
+},
+{
+"id": "600fbe2e-67ee-45d8-9214-217c132ccbeb",
+"t": "365"
+},
+{
+"id": "5c1be1aa-a30b-4dad-a696-99f12b719073",
+"t": "345"
+},
+{
+"id": "04b10106-fca2-4370-ad44-174d8e456f62",
+"t": "632"
+},
+{
+"id": "04214613-2c12-467b-a75d-53ec9f4a28c0",
+"t": "59×"
+},
+{
+"id": "dbc13699-2ff5-4fb2-a705-27e941709a82",
+"t": "141×"
+},
+{
+"id": "decb3f76-7573-4882-9e68-b38e9f45ba06",
+"t": "200,000"
+},
+{
+"id": "e22a78f9-465d-4fb6-8004-190ce30cb67d",
+"t": "7"
+},
+{
+"id": "cda44d7d-de1a-4a37-9a9a-96bdf1c91d7a",
+"t": "25"
+},
+{
+"id": "2de25681-1de0-49bb-af49-d0c1f55c4e62",
+"t": "501"
+},
+{
+"id": "d8f02e48-dd06-41f3-9030-21cb45df9eaf",
+"t": "503"
+},
+{
+"id": "c9771953-765d-458c-b6da-354ca808f0dc",
+"t": "682"
+},
+{
+"id": "3cbad508-aa72-427a-85fb-ff6eb2482f1c",
+"t": "1,589"
+},
+{
+"id": "b9e74636-d371-47db-af6a-18e672baa8db",
+"t": "74×"
+},
+{
+"id": "919b6e32-3ddd-4dcc-9ca2-006461815219",
+"t": "236×"
+},
+{
+"id": "15d4f13a-9411-4664-b862-8d7575cb96f6",
+"t": "300,000"
+},
+{
+"id": "7fbd812a-a8f1-4522-98fd-8730dfcc73e4",
+"t": "9"
+},
+{
+"id": "4f626e74-27f7-41d7-a5eb-30135742d2ea",
+"t": "27"
+},
+{
+"id": "12657243-f1d2-4115-a9aa-34db5d8c038b",
+"t": "1,041"
+},
+{
+"id": "6c053b71-fd49-427b-92b8-591b89b16c8d",
+"t": "1,041"
+},
+{
+"id": "7cc82cd1-5357-4510-bdc8-4ae6927d5dd8",
+"t": "1,032"
+},
+{
+"id": "9799e509-9ade-42bc-b2cd-28a9a561a8c3",
+"t": "2,253"
+},
+{
+"id": "80b7d735-9234-4f4d-b58f-952cca661e36",
+"t": "115×"
+},
+{
+"id": "bc2405a2-5dda-4b9a-9ca3-da5a8968957a",
+"t": "249×"
+},
+{
+"id": "ebc78fa6-0e01-468b-9e67-a78a6c168939",
+"t": "400,000"
+},
+{
+"id": "5c186e80-b943-4130-86e2-e8b0db3aae08",
+"t": "11"
+},
+{
+"id": "97ca84d9-b782-422c-9012-d9c9259365a0",
+"t": "29"
+},
+{
+"id": "2ab07379-408f-486b-bcee-7fbc25c9605a",
+"t": "1,378"
+},
+{
+"id": "681f2b84-fa93-4339-a5f4-074e53b06342",
+"t": "1,442"
+},
+{
+"id": "76e031a4-78ee-475e-b623-069e22f1b917",
+"t": "1,375"
+},
+{
+"id": "6bf99ff0-4269-48f1-9502-d583f25e2506",
+"t": "2,892"
+},
+{
+"id": "21e310cb-58c8-49e9-ab68-152239b95cb1",
+"t": "121×"
+},
+{
+"id": "17f2ec57-2339-4f59-8847-aace6e1a72b1",
+"t": "255×"
+},
+{
+"id": "040548f6-e846-4c1f-b921-dbbfdbdf9126",
+"t": "500,000"
+},
+{
+"id": "aa49254c-08d7-4c03-a909-0d1cbf6dca71",
+"t": "14"
+},
+{
+"id": "46960b6b-5d19-4e18-9b2a-1c3eeb30056b",
+"t": "32"
+},
+{
+"id": "16bbcba7-0f30-4bce-a655-cfbb32b959f3",
+"t": "1,714"
+},
+{
+"id": "6c0e1e30-8138-470b-ab20-cc677d703272",
+"t": "1,799"
+},
+{
+"id": "4465917c-1217-4bcb-afac-4f21ae20fff4",
+"t": "1,718"
+},
+{
+"id": "92763c34-1605-406b-ba15-d423cf30150b",
+"t": "3,591"
+},
+{
+"id": "b475a3e8-9669-402d-9692-a4ae12a77db8",
+"t": "126×"
+},
+{
+"id": "3e90f2f5-3851-4bc9-b33b-2e242a73f18a",
+"t": "264×"
 },
 {
 "id": "935f24a0-4260-486e-880c-a5ea90aed45b",
@@ -7120,8 +7600,8 @@
 "t": "The algorithm is the same; the difference is the language's cost per step, which compiling Fumola to Wasm has begun to cut (section 4.2)."
 },
 {
-"id": "162aa589-9ff3-48cf-8b8b-299c334ee61a",
-"t": "Table 20."
+"id": "bf007e7c-3ad8-401b-9503-95e6de717711",
+"t": "Table 22."
 },
 {
 "id": "c445be47-0d47-43ed-8f98-0d979e0b91bc",
@@ -7500,8 +7980,8 @@
 "t": "The code measured is on its own page."
 },
 {
-"id": "a5b8557f-705a-4542-9118-7557e7dfbe88",
-"t": "Table 21."
+"id": "543db2e3-2573-4d81-bc9a-c791bdee8019",
+"t": "Table 23."
 },
 {
 "id": "792c7bbc-3027-4583-a744-e84312669f94",
