@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caching Earlier Work in Live Programs: Demand-Driven Stable Sorting, Pushed Toward Minimal Overhead</title>
+<meta name="description" content="How to reuse earlier work when a live program&#x27;s edit reaches a costly sort: report 87&#x27;s DCG, pushed technique by technique toward minimal overhead and a minimal crossover, against Rust&#x27;s sort in time and space; then what it means for Hazel. Work in progress, with the missing experiments marked.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+  .wrap { overflow-x: auto; max-width: 100%; }   /* (a wide table scrolls in its box, not the page, on a phone) */
+  .viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #9b59d0; --s6: #d1457f; --s7: #6b7f2a; --s8: #5f6b7a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; } }
+  :root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; }
+  .viz .grid { stroke: var(--line); stroke-width: 1; }
+  .viz text { fill: var(--muted); font-size: 11px; }
+  .viz text.lbl { fill: var(--ink); }
+  .viz { cursor: crosshair; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  tr.edge td { color: var(--muted); font-style: italic; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+.ph { border: 2px dashed var(--muted, #8a929c); border-radius: 8px; padding: 10px 14px; margin: 14px 0; } .ph .tag { font: 700 11px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #b07d00; } .ph .st { font-size: 13px; color: var(--muted, #5b6470); } .ph p { margin: 6px 0; } @media (prefers-color-scheme: dark) { .ph .tag { color: #e0b341; } }</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>88<b>)</b></code> · Fumola and Hazel · 2026-12-10, revised 2026-12-10 12:06 MST · <span class="wip">work in progress</span> · after <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Caching Earlier Work in Live Programs: Demand-Driven Stable Sorting, Pushed Toward Minimal Overhead</h1>
+<p class="sub"><a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a> measured a demanded computation graph (DCG) for one program, a merge sort, in Fumola. This report makes the case to a reader building a live programming environment: when an edit reaches a costly combinatoric computation, here is how to reuse the earlier work, like a spreadsheet but for any program, and what each technique buys (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-1008"><code class="ref"><b>^ticket(</b>1008<b>)</b></code></a>; after <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>).</p>
+<p class="main-idea"><b>The pitch. In a live environment every edit asks for the result again. Recomputing from scratch is simple and predictable; caching in a DCG reuses the earlier work, but costs extra on the first run (the overhead) and pays it back only after some edits (the crossover). We take one example, demand-driven stable sorting, and push both numbers down, technique by technique, against the most aggressive baseline we have: Rust's own sort, native and as Wasm, in time and in space.</b></p>
+<ul class="findings">
+<li><b>From <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
+<li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87 Table 21).</li>
+<li><b>Still to measure:</b> a balanced division of the work (section 5), comparators of rising cost (section 8), and the best settings for each size and comparator (section 9). They are placeholders below.</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline">
+<li><a href="#pitch">The problem: live results over combinatoric work</a></li>
+<li><a href="#goals">Two goals: minimal overhead, minimal crossover</a></li>
+<li><a href="#ladder">The contrast ladder: Rust, plain Fumola, the DCG, in time and space</a></li>
+<li><a href="#chunks">Technique: chunks, and the level that pays soonest</a></li>
+<li><a href="#balance">Technique: a balanced division</a></li>
+<li><a href="#compile">Technique: compiling, and linking bodies as they run</a></li>
+<li><a href="#demand">Technique: an output demanded as it is read</a></li>
+<li><a href="#cmp">The comparator axis: the dearer the work, the cheaper the cache</a></li>
+<li><a href="#best">The best settings, by size and comparator</a></li>
+<li><a href="#hazel-live">For Hazel: live results after an edit</a></li>
+<li><a href="#hazel-jit">For Hazel: hazel-jit, and linking as it runs</a></li>
+<li><a href="#hazel-names">For Hazel: names, balance and space</a></li>
+</ol>
+
+<h2 id="pitch">1. The problem: live results over combinatoric work<a class="anchor" href="#pitch" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="pitch" title="copy this section's address">copy link</button></h2>
+<p><b>A live environment re-runs the program on every edit. When the program sorts, searches or joins a large collection, re-running from scratch costs the whole computation per keystroke; a spreadsheet avoids that for formulas over cells, but not for a sort inside a function.</b> A DCG generalizes the spreadsheet: it records each computation's inputs and result as named nodes, and after an edit re-runs only the nodes the edit reached. Sorting is a hard case for it: one changed element can move anywhere in the output, so naive caching saves little.</p>
+<p><b>Stable sorting, demanded.</b> The example is <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>'s merge sort: stable (on ties, each merge takes the earlier element), divided into chunks, each chunk's sort and each merge a named node, and its output a stream that the reader demands, so a repair does only the work the read needs.</p>
+<div class="ph"><div class="tag">placeholder · check</div><p><b>Stability, checked, not only sortedness</b></p><p>Every run checks its output sorted and of the right size; this adds the check that ties keep their input order, by comparing each output to the plain stable sort's, element for element, on comparators with ties (the point comparator has many).</p><p class="st">Source: tools/cmp-sweep.py, a one-line addition, then a smoke run per comparator. Status: planned; not yet in the sweep.</p></div>
+
+<h2 id="goals">2. Two goals: minimal overhead, minimal crossover<a class="anchor" href="#goals" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="goals" title="copy this section's address">copy link</button></h2>
+<p><b>Overhead is the first run with the DCG over the plain run; the crossover is the number of edits after which the first run plus a repair per edit costs less than running again after every edit.</b> A low overhead makes the cache cheap to try; a low crossover makes it pay soon. Both are measured against two baselines: the same sort in Fumola without a DCG, and Rust's sort, which no interpreted language matches from scratch. Each technique below says what it did to both numbers.</p>
+
+<h2 id="ladder">3. The contrast ladder: Rust, plain Fumola, the DCG, in time and space<a class="anchor" href="#ladder" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="ladder" title="copy this section's address">copy link</button></h2>
+<p><b>From <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a> (Tables 19 and 21): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
+<div class="ph"><div class="tag">placeholder · table</div><p><b>The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory</b></p><p>One table per comparator, sizes as rows, so the reader sees where each rung sits when the work per comparison grows.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="chunks">4. Technique: chunks, and the level that pays soonest<a class="anchor" href="#chunks" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="chunks" title="copy this section's address">copy link</button></h2>
+<p><b>A node per element costs more bookkeeping than the sort itself; a chunk of about 2^K elements, sorted in one step, trades a bigger re-sort on each repair for fewer nodes.</b> <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a> found the fastest repair at K = 6 to 10 and the soonest crossover at coarser levels, whose first run is cheap (87 sections 4.3 to 4.6).</p>
+<div class="ph"><div class="tag">placeholder · figure</div><p><b>Overhead and crossover against K, per comparator</b></p><p>Two small multiples per comparator (overhead; crossover), one line per size: where the soonest-paying level moves when comparisons get dearer.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="balance">5. Technique: a balanced division<a class="anchor" href="#balance" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="balance" title="copy this section's address">copy link</button></h2>
+<p><b><a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>'s DCG merged along the level tree over the chunks, whose shape comes from the symbols' random levels: balanced only in expectation, and in earlier measurements its root split was as lopsided as 2 : n − 2. A merge's work grows with its smaller side, so a lopsided tree inflates the first run and moves the crossover out.</b> The balanced cut (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-990"><code class="ref"><b>^ticket(</b>990<b>)</b></code></a>) divides each run of chunks at the highest gap in its middle third, so each side holds at least a third, and the cut stays put under edits elsewhere. It is now the default for this report's DCG sorts.</p>
+<div class="ph"><div class="tag">placeholder · table</div><p><b>Each chunk tree's shape: leaves, depth and root split, by size and K</b></p><p>How lopsided <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>'s trees were, measured: the root split as a fraction, and the depth against log2 of the leaves.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job) (the shape probe, M.treeShape). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+<div class="ph"><div class="tag">placeholder · figure</div><p><b>Balanced against the level tree: first run, repair, crossover</b></p><p>Paired bars per size and comparator; the claim to test is that balance lowers the first run and the repair alike, most where the tree is most lopsided.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="compile">6. Technique: compiling, and linking bodies as they run<a class="anchor" href="#compile" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="compile" title="copy this section's address">copy link</button></h2>
+<p><b>Compiling Fumola to Wasm made a repair 1.04 to 11.9× faster than interpreting (87 section 4.2). Linking each body to the runtime as it is first run keeps the DCG across a program edit: after an edit to a 10,000-element sort's caller, linked ran 4.1× faster than interpreted, and 36× with the dearest comparator (87 section 3.9).</b></p>
+<div class="ph"><div class="tag">placeholder · table</div><p><b>The monolith against the hybrid at 100,000 to 500,000 elements (87 Table 19, both ways)</b></p><p>Whether one Wasm module, runtime and bodies linked together, moves the large-input crossovers.</p><p class="st">Source: <a href="https://github.com/Adapton/fumola/actions/runs/48606076852">run 48606076852</a> (trial/1004-large2, mono-large.yml). Status: running since 10:35 MST; expected ~13:00 to 14:00.</p></div>
+
+<h2 id="demand">7. Technique: an output demanded as it is read<a class="anchor" href="#demand" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="demand" title="copy this section's address">copy link</button></h2>
+<p><b>When the output is a level tree as well, a reader that looks at part of it forces only that part: a repair then grows much more slowly than the input (87 section 4.6).</b></p>
+<div class="ph"><div class="tag">placeholder · figure</div><p><b>Repair to the read against repair to the whole output, per comparator</b></p><p>The two times the sweep already records for every removal (the output tree forced, and every element read), so the reader sees what partial demand saves when comparisons cost more.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="cmp">8. The comparator axis: the dearer the work, the cheaper the cache<a class="anchor" href="#cmp" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="cmp" title="copy this section's address">copy link</button></h2>
+<p><b>The DCG's bookkeeping is a fixed cost per node; the work it saves is comparisons. So the dearer each comparison, the smaller the overhead looks and the sooner the cache pays.</b> Five comparators, each a real thing to sort by, cheapest to dearest: whole numbers; records (priority, deadline, id) compared field by field; points by distance from a centre; and sequences with a shared prefix of 12 or 124, compared element by element. Each has a caller in <code>mergeSort.fumola</code> at 1,000 and 10,000 elements, and one with an element removed, to run in the browser.</p>
+<p><b>Already measured, 1,000 elements, after an edit to the caller</b> (87 Table 13): interpreted, 355 ms with whole numbers and 10,444 ms with 124-long prefixes; linked, 106 and 290 ms.</p>
+<div class="ph"><div class="tag">placeholder · figure</div><p><b>Overhead and crossover against the cost of one comparison</b></p><p>x: Rust's time per comparison for each comparator (from sort_by); y: overhead, and crossover against Rust and against plain Fumola, at the best level for each.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="best">9. The best settings, by size and comparator<a class="anchor" href="#best" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="best" title="copy this section's address">copy link</button></h2>
+<div class="ph"><div class="tag">placeholder · table</div><p><b>For each size and comparator: the level and shape that minimize overhead, and those that minimize the crossover, with both numbers</b></p><p>The report's summary table: what a reader would pick, and what it costs and saves against Rust and plain Fumola.</p><p class="st">Source: the report-88 sweep (<a href="https://github.com/Adapton/fumola/actions/runs/48623549767">run 48623549767</a>: five comparators × the level tree's shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust's <code>sort_by</code> with the same comparators in the same job). Status: running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30.</p></div>
+
+<h2 id="hazel-live">10. For Hazel: live results after an edit<a class="anchor" href="#hazel-live" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="hazel-live" title="copy this section's address">copy link</button></h2>
+<p><b>Hazel already shows live results: every edit re-evaluates the program, and probes and livelits show values in place. Where a program sorts or folds a large list, Hazel re-runs it whole today; a DCG over its evaluation would re-run only what the edit reached.</b> The techniques above map over: chunks are runs of list cells; a stable name per cell is what an edit keeps; the output demanded as read is what a probe or a livelit shows.</p>
+<div class="ph"><div class="tag">placeholder · experiment</div><p><b>A sort in a Hazel program, edited, re-evaluated from scratch against a cached run</b></p><p>The cost Hazel pays now per edit for a sort of 1,000 to 10,000 elements, and what <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a>'s numbers predict a DCG would save; the first Hazel data point for this report.</p><p class="st">Source: a Hazel test program on the cells-and-actions branch, timed in node on GitHub. Status: planned; not yet designed in detail.</p></div>
+
+<h2 id="hazel-jit">11. For Hazel: hazel-jit, and linking as it runs<a class="anchor" href="#hazel-jit" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="hazel-jit" title="copy this section's address">copy link</button></h2>
+<p><b>Section 6's linking is hazel-jit's model already: each Hazel function compiles to a JavaScript function the browser links as it runs, so an edit recompiles only what changed. What Fumola adds is a runtime whose DCG survives the edit.</b></p>
+<div class="ph"><div class="tag">placeholder · discussion</div><p><b>What a DCG in hazel-jit's runtime would need: names for cached calls, a place in the JS heap, and invalidation keyed by a body's hash</b></p><p>A design sketch, with the costs measured above as the budget it must meet.</p><p class="st">Source: this report. Status: planned.</p></div>
+
+<h2 id="hazel-names">12. For Hazel: names, balance and space<a class="anchor" href="#hazel-names" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="hazel-names" title="copy this section's address">copy link</button></h2>
+<p><b>Stable names are the DCG's currency: Fumola's symbols name list cells, and the balanced cut is chosen by them. Hazel's terms carry ids that survive edits, a natural source of names. In space, <a href="../087/"><code class="ref"><b>^report(</b>87<b>)</b></code></a> found Fumola's values, not the graph, the larger cost; hazel-jit's values are already plain JavaScript ones.</b></p>
+<div class="ph"><div class="tag">placeholder · experiment</div><p><b>Peak memory of a cached Hazel run against Hazel from scratch and plain JS</b></p><p>The space side of the ladder for Hazel, measured on the same program as section 10.</p><p class="st">Source: the section 10 program, with heap snapshots in node. Status: planned.</p></div>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/088/data"><code>088/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"blcfkn":["54a68958-e41c-4cf5-87c0-164cfa210017"],"17rtovj":["9a14f9c9-158e-4f6c-aec1-70f6422667e4"],"bw5frw":["be423e7f-2718-4153-a4b9-227b1319428a"],"12p0jb0":["8d0268d6-0547-41e9-adc2-6bae89dbd1b3"],"1gz07fk":["f76d3b2d-29a3-44f8-9f02-50ad148eb323"],"t8xflu":["ee661a16-2235-4202-825b-67885ee38a9c"],"1xcb238":["56017e31-bf61-4776-b24a-1e8b4d717f33"],"ly1gya":["f4ece0ae-c082-4770-a91e-927bcb329a03"],"1wbwdgz":["b0d87e19-0f37-4b3c-b61a-237980ff9b6e"],"f01ux2":["0371cff5-aff2-4d1c-b803-30486b2354cb"],"1ce84va":["99ccd0c6-500e-473d-8a9c-5eaa36db389f"],"1yfhaxr":["3af50eaf-1aaf-4df9-8d04-dbadfd301cea"],"1fmzq4":["039a8cc1-a64c-4402-8f6e-7d2586d56634"],"gte6lu":["bb2ae47b-5bf5-4ea4-b363-94bd329ee268"],"qnlpyt":["85f7ba08-748f-4ece-ad32-54c5e0049316"],"175e6ab":["b998ca76-aa4a-4e45-929a-7b34194ee164"],"1rjk5rc":["7deae45d-b326-4bc8-9fdf-ee9ab1ff905b"],"qqpwaj":["b76cef4d-2128-4f93-bb28-b8e65026c81f"],"10j90pe":["6125a610-27bd-4192-9446-5bad85b84102"],"1esiug3":["92f486f4-43e1-4e82-a323-dfb570dcda70"],"1gbwcq6":["b3a2ef32-e322-4b1e-ad78-b33b11f6e07c"],"1eckcqf":["8f10bd33-2d48-4062-8e1d-00b11426b3fe"],"1xzzjky":["f7b59f8e-c1c3-4751-8a40-6b6c6fee6696"],"1oycaci":["2b52bd4b-b076-4ffb-bdb0-814d3e64d94f"],"1q9zbpx":["dcc923d5-dc7f-4593-b1ad-5217a959f5f8"],"1d5xb6w":["1a6bc5aa-0331-41af-901f-f17b4c532910"],"15xv9tu":["015af4d6-a751-4979-b260-8d7afebbd486"],"1knyixy":["58653571-a29d-4f83-a205-5b6a75e8d24a"],"1r1hyxi":["ae6bc831-e3fa-4a35-b850-2fdeca82c11d"],"13rq9wu":["14e01469-2010-42b8-99af-b1105a0913a0"],"ke3f9t":["f3cb8eb4-3761-4b61-bec5-4873aadcffe6"],"1p75ew3":["b4cd5df3-81a8-47fd-9758-b5d2d197543e"],"hjt872":["c6e0ce7a-b0b5-4df3-a43f-09bfb0635f27"],"uuixbe":["d05479d7-2d03-4680-9803-bd4d02d118ea"],"1d4kb3a":["24f30aff-393a-4ff2-956b-0128d429940c"],"bmv6sp":["b1e7304d-6ec4-49d2-9af8-b5e8bbc25498"],"1jvz8gx":["b364d934-602c-4615-82ac-c5b495f507d2"],"1oqq8ne":["87bc84b4-69d2-4ca0-a679-17397c33d214"],"15bdvif":["744f4730-7e79-479d-b3f6-586dfad1ca16"],"b2oa2s":["f6388f7b-be89-49d4-bc9e-1f1a25732cf4"],"wlwat1":["a78e7f1a-b77c-47e7-a4e2-5a4928f5fe13","f23d9675-fd76-47d2-8c7b-379ce282ac4d","a7099bac-fef1-40ea-98c8-aca2aec0eb9c","3487a495-da97-4ae1-80a1-3d3a1b0f7971","e2ebbc85-a079-4f2f-9ab7-1a2dffc4fcc0","135dbcd2-3515-4262-9861-bf42f645fe49"],"1696nwg":["24761a20-8581-46d6-8982-d24c859047cd","d271ff91-38fc-452a-84f7-20fd5dcf956a","37bc8cfc-7545-487f-ab2f-8e71becb25e6","01462a3e-77f2-4bb8-9fa5-f148be13af3a","80aa48b7-53f8-4714-b963-0ea5b3476c88","fd0be7ed-59cc-44e6-bcf7-1864d696fe09","de0f3aac-1214-425a-81a1-97d58a32453b"],"1dcjxrd":["26ff8e03-769a-4104-8a9f-c4f91e5695f3"],"1me6zvp":["e0bf10a4-373a-448e-a9db-4aa650a1b614"],"1fc0an1":["202b63ed-a65f-484d-b86d-126df5348a02"],"1y2ou2e":["5fae13b9-5e0a-47f9-bd59-981dc32d16fb"],"vb1vkb":["3144676c-54a8-4fe5-bff4-ef362ac25a06"],"1iaqlxw":["bf4b3d97-0fe1-4019-a6ea-71ffa7eb6fef"],"1t4hj04":["b141e695-6f49-4acc-b14d-43843955d4a5"],"17tm6gg":["ae124edb-d640-44aa-b7b2-b15664d22f88"],"z0yhxz":["9e693c33-e3e2-4f46-a726-47b398f41132"],"15nmy9i":["aaeabd51-4220-4c2b-b1a7-c60d63ffaaf8"],"fz565f":["a0854c87-7616-4a6e-9417-ab6c081a2807"],"hzprc6":["95d1323c-da1a-4609-ab3c-14e807d9e229"],"hfrwa5":["b705b8ae-c846-4042-91f0-350b3f2c63f9"],"1j3ymum":["d96b78f0-c5e4-4eae-bb5d-d0bab860b735"],"l9c0wk":["ff047762-7de6-4d10-a1cd-b5b09ae0f896"],"197rrmc":["35a57ca0-56d2-4bd6-ace0-2db18b630b10"],"1tccbmn":["745970c7-5099-466e-9f84-cc51987e6dac"],"1a05ys6":["19096c72-57a9-496a-a3fe-6b0a55c732c4"],"1pys6kx":["9ce591ee-3f99-4d99-83f2-c5846e478a1e"],"gisgrl":["8f0185fc-7a4a-4fd6-ab1b-9a494486af17"],"1m2xs1z":["b4c14071-306d-48ae-8b76-2f9177397f6a"],"cn5r5z":["c55d2342-2a7c-4e24-b13a-562fb0f94312"],"f19e3z":["28bf0925-37ac-4e33-a6b8-70f6ba731b47"],"dvamks":["2db5892c-1343-4c71-b2f7-08d3f9bdf0db"],"1afw1q4":["85b11557-6d2f-4315-93cc-33a0c7ebefb5"],"7pd8fo":["71ae3761-fa5b-4c49-88e0-58041730baba"],"168eao9":["135841d3-4c0e-4116-8570-690fad7383e2"],"1vvf5fx":["c6409ec2-1913-4588-86ac-c303a9c33a7b"],"1xpre4q":["1be62f4e-768d-4abe-86b1-abea07ee701e"],"1odjxh3":["514354e0-c84f-44f0-9da2-fa3f5d9f794b"],"g6f62r":["0561cba4-7cd8-44d8-b2d8-c3f168343981"],"1vwdk9t":["b19c885b-5e45-4c1b-a98a-02cf5660a2c7"],"qwrx83":["1e6233f4-1b8c-4df9-9741-fadb7c51894b"],"tjqjov":["e106a14b-2904-466c-8a68-49a0fa2c8139"],"44f852":["535cff74-2738-4c90-b84d-abe8e89597a8"],"afke5q":["c6399b7b-3f41-4b17-a155-dabd450e560e"],"1p5ru7y":["3866d715-b53d-4c14-8db5-fc7bbe7ed6f0"],"zq6kz6":["3632086c-c1c4-4e0a-921e-c7a51fea37a1"],"25ws4s":["cb19fe42-9c32-430d-832e-708585b100a8"],"zc4rc4":["50eed30d-acea-4fc2-99a8-152b21313f83"],"1andlsl":["f0bf16e6-ab2f-424c-8501-f50222ab64e6"],"ta90zi":["63fc9710-37d8-4a72-838b-c9bf8b6a9b86"],"199v221":["7161010f-ebe1-4173-a3fd-ec7612f0abbe","f08e7e60-d089-4eb0-b8f4-b2505b826103"],"9r3dy2":["06155ea5-49e7-411f-97c5-48d9951571c3"],"1x22nvv":["88708542-693b-4ccb-a52a-db1a57929c38"],"uah16k":["5f806ceb-e631-4a5a-b446-d90e33e619d1"],"4g7wjh":["e519b3e2-8397-43fb-b220-8aab330229db"],"bnesz4":["cc39d9d7-cccf-4d54-a1b2-5415635a1042"],"4udl03":["8ca77643-a685-4220-9704-ee9a9c41c460"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 88,
+ "title": "Caching Earlier Work in Live Programs: Demand-Driven Stable Sorting, Pushed Toward Minimal Overhead",
+ "blurb": "How to reuse earlier work when a live program's edit reaches a costly sort: report 87's DCG, pushed technique by technique toward minimal overhead and a minimal crossover, against Rust's sort in time and space; then what it means for Hazel. Work in progress, with the missing experiments marked.",
+ "builds": {
+  "fumola": "Adapton/fumola exp/1004-dynlink, release, GitHub ubuntu-latest"
+ },
+ "measures": {
+  "overhead": "the first run with the DCG ÷ the plain run",
+  "crossover": "edits until the first run plus a repair per edit costs less than running again per edit"
+ },
+ "runs": "work in progress: report 87's data, and the report-88 sweep when it lands",
+ "files": [
+  "data/meta.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/088/data"
+}
+</script>
+<!-- report-data: end -->
+</body>

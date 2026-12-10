@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""^report(88), ^ticket(1008): caching earlier work in a live programming environment, with demand-driven stable sorting
+as the example in depth. Matthew, 2026-12-10: "a kind of data-oriented sales pitch to the reader: If you have a live
+editing environment for programs, with live results, and complex combinatoric algorithms come up --- how are you going to
+cache and re-use the earlier work, like a spreadsheet but generalized?" Two goals for every technique: minimal overhead and
+a minimal crossover. Built on ^report(87)'s data and the report-88 sweep (Adapton/fumola report88-sweep.yml); a few
+sections turn to Hazel. Work in progress: every experiment not yet in is a placeholder box saying what it will measure,
+which job makes it, and its status (Matthew, 2026-12-10: "insert place-holders for the missing experiments, so I can see
+what you are planning in the document"). Technical content only."""
+import html, json, os, re, subprocess, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(ROOT, "tools")); sys.path.insert(0, os.path.join(ROOT, "087"))
+from _style import EXTRA, BUBBLE  # noqa: E402
+s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
+updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
+E = lambda s: html.escape(str(s), quote=True)
+TITLE = "Caching Earlier Work in Live Programs: Demand-Driven Stable Sorting, Pushed Toward Minimal Overhead"
+import blurbs as BLURBS  # noqa: E402
+DESC = BLURBS.get("088") or TITLE
+SWEEP_RUN = "48623549767"
+FUMOLA = "https://github.com/Adapton/fumola/actions/runs/"
+
+PH_CSS = (".ph { border: 2px dashed var(--muted, #8a929c); border-radius: 8px; padding: 10px 14px; margin: 14px 0; }"
+          " .ph .tag { font: 700 11px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #b07d00; }"
+          " .ph .st { font-size: 13px; color: var(--muted, #5b6470); } .ph p { margin: 6px 0; }"
+          " @media (prefers-color-scheme: dark) { .ph .tag { color: #e0b341; } }")
+
+def ph(kind, what, shows, source, status):
+    """A placeholder for an experiment not yet in: what it measures, what it will show, which job, where it stands."""
+    return (f'<div class="ph"><div class="tag">placeholder · {kind}</div><p><b>{what}</b></p><p>{shows}</p>'
+            f'<p class="st">Source: {source}. Status: {status}.</p></div>')
+
+SWEEP = f'the report-88 sweep (<a href="{FUMOLA}{SWEEP_RUN}">run {SWEEP_RUN}</a>: five comparators × the level tree\'s shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust\'s <code>sort_by</code> with the same comparators in the same job)'
+RUNNING = "running on GitHub since 12:00 MST; the cheap comparators expected ~14:00, seq16 and seq128 by ~16:30"
+
+body = f'''<body><main>
+<p class="series"><a href="../">Hazel reports</a> · report 088 · Fumola and Hazel · 2026-12-10, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="../087/">report 087</a></p>
+<h1>{TITLE}</h1>
+<p class="sub">Report 87 measured a demanded computation graph (DCG) for one program, a merge sort, in Fumola. This report makes the case to a reader building a live programming environment: when an edit reaches a costly combinatoric computation, here is how to reuse the earlier work, like a spreadsheet but for any program, and what each technique buys (^ticket(1008); after ^report(87)).</p>
+<p class="main-idea"><b>The pitch. In a live environment every edit asks for the result again. Recomputing from scratch is simple and predictable; caching in a DCG reuses the earlier work, but costs extra on the first run (the overhead) and pays it back only after some edits (the crossover). We take one example, demand-driven stable sorting, and push both numbers down, technique by technique, against the most aggressive baseline we have: Rust's own sort, native and as Wasm, in time and in space.</b></p>
+<ul class="findings">
+<li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
+<li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87 Table 21).</li>
+<li><b>Still to measure:</b> a balanced division of the work (section 5), comparators of rising cost (section 8), and the best settings for each size and comparator (section 9). They are placeholders below.</li>
+</ul>
+<h2 id="outline">Outline</h2>
+<ol class="outline">
+<li><a href="#pitch">The problem: live results over combinatoric work</a></li>
+<li><a href="#goals">Two goals: minimal overhead, minimal crossover</a></li>
+<li><a href="#ladder">The contrast ladder: Rust, plain Fumola, the DCG, in time and space</a></li>
+<li><a href="#chunks">Technique: chunks, and the level that pays soonest</a></li>
+<li><a href="#balance">Technique: a balanced division</a></li>
+<li><a href="#compile">Technique: compiling, and linking bodies as they run</a></li>
+<li><a href="#demand">Technique: an output demanded as it is read</a></li>
+<li><a href="#cmp">The comparator axis: the dearer the work, the cheaper the cache</a></li>
+<li><a href="#best">The best settings, by size and comparator</a></li>
+<li><a href="#hazel-live">For Hazel: live results after an edit</a></li>
+<li><a href="#hazel-jit">For Hazel: hazel-jit, and linking as it runs</a></li>
+<li><a href="#hazel-names">For Hazel: names, balance and space</a></li>
+</ol>
+
+<h2 id="pitch">1. The problem: live results over combinatoric work</h2>
+<p><b>A live environment re-runs the program on every edit. When the program sorts, searches or joins a large collection, re-running from scratch costs the whole computation per keystroke; a spreadsheet avoids that for formulas over cells, but not for a sort inside a function.</b> A DCG generalizes the spreadsheet: it records each computation's inputs and result as named nodes, and after an edit re-runs only the nodes the edit reached. Sorting is a hard case for it: one changed element can move anywhere in the output, so naive caching saves little.</p>
+<p><b>Stable sorting, demanded.</b> The example is report 87's merge sort: stable (on ties, each merge takes the earlier element), divided into chunks, each chunk's sort and each merge a named node, and its output a stream that the reader demands, so a repair does only the work the read needs.</p>
+{ph("check", "Stability, checked, not only sortedness",
+    "Every run checks its output sorted and of the right size; this adds the check that ties keep their input order, by comparing each output to the plain stable sort's, element for element, on comparators with ties (the point comparator has many).",
+    "tools/cmp-sweep.py, a one-line addition, then a smoke run per comparator", "planned; not yet in the sweep")}
+
+<h2 id="goals">2. Two goals: minimal overhead, minimal crossover</h2>
+<p><b>Overhead is the first run with the DCG over the plain run; the crossover is the number of edits after which the first run plus a repair per edit costs less than running again after every edit.</b> A low overhead makes the cache cheap to try; a low crossover makes it pay soon. Both are measured against two baselines: the same sort in Fumola without a DCG, and Rust's sort, which no interpreted language matches from scratch. Each technique below says what it did to both numbers.</p>
+
+<h2 id="ladder">3. The contrast ladder: Rust, plain Fumola, the DCG, in time and space</h2>
+<p><b>From report 87 (Tables 19 and 21): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
+{ph("table", "The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory",
+    "One table per comparator, sizes as rows, so the reader sees where each rung sits when the work per comparison grows.",
+    SWEEP, RUNNING)}
+
+<h2 id="chunks">4. Technique: chunks, and the level that pays soonest</h2>
+<p><b>A node per element costs more bookkeeping than the sort itself; a chunk of about 2^K elements, sorted in one step, trades a bigger re-sort on each repair for fewer nodes.</b> Report 87 found the fastest repair at K = 6 to 10 and the soonest crossover at coarser levels, whose first run is cheap (87 sections 4.3 to 4.6).</p>
+{ph("figure", "Overhead and crossover against K, per comparator",
+    "Two small multiples per comparator (overhead; crossover), one line per size: where the soonest-paying level moves when comparisons get dearer.",
+    SWEEP, RUNNING)}
+
+<h2 id="balance">5. Technique: a balanced division</h2>
+<p><b>Report 87's DCG merged along the level tree over the chunks, whose shape comes from the symbols' random levels: balanced only in expectation, and in earlier measurements its root split was as lopsided as 2 : n − 2. A merge's work grows with its smaller side, so a lopsided tree inflates the first run and moves the crossover out.</b> The balanced cut (^ticket(990)) divides each run of chunks at the highest gap in its middle third, so each side holds at least a third, and the cut stays put under edits elsewhere. It is now the default for this report's DCG sorts.</p>
+{ph("table", "Each chunk tree's shape: leaves, depth and root split, by size and K",
+    "How lopsided report 87's trees were, measured: the root split as a fraction, and the depth against log2 of the leaves.",
+    SWEEP + " (the shape probe, M.treeShape)", RUNNING)}
+{ph("figure", "Balanced against the level tree: first run, repair, crossover",
+    "Paired bars per size and comparator; the claim to test is that balance lowers the first run and the repair alike, most where the tree is most lopsided.",
+    SWEEP, RUNNING)}
+
+<h2 id="compile">6. Technique: compiling, and linking bodies as they run</h2>
+<p><b>Compiling Fumola to Wasm made a repair 1.04 to 11.9× faster than interpreting (87 section 4.2). Linking each body to the runtime as it is first run keeps the DCG across a program edit: after an edit to a 10,000-element sort's caller, linked ran 4.1× faster than interpreted, and 36× with the dearest comparator (87 section 3.9).</b></p>
+{ph("table", "The monolith against the hybrid at 100,000 to 500,000 elements (87 Table 19, both ways)",
+    "Whether one Wasm module, runtime and bodies linked together, moves the large-input crossovers.",
+    f'<a href="{FUMOLA}48606076852">run 48606076852</a> (trial/1004-large2, mono-large.yml)', "running since 10:35 MST; expected ~13:00 to 14:00")}
+
+<h2 id="demand">7. Technique: an output demanded as it is read</h2>
+<p><b>When the output is a level tree as well, a reader that looks at part of it forces only that part: a repair then grows much more slowly than the input (87 section 4.6).</b></p>
+{ph("figure", "Repair to the read against repair to the whole output, per comparator",
+    "The two times the sweep already records for every removal (the output tree forced, and every element read), so the reader sees what partial demand saves when comparisons cost more.",
+    SWEEP, RUNNING)}
+
+<h2 id="cmp">8. The comparator axis: the dearer the work, the cheaper the cache</h2>
+<p><b>The DCG's bookkeeping is a fixed cost per node; the work it saves is comparisons. So the dearer each comparison, the smaller the overhead looks and the sooner the cache pays.</b> Five comparators, each a real thing to sort by, cheapest to dearest: whole numbers; records (priority, deadline, id) compared field by field; points by distance from a centre; and sequences with a shared prefix of 12 or 124, compared element by element. Each has a caller in <code>mergeSort.fumola</code> at 1,000 and 10,000 elements, and one with an element removed, to run in the browser.</p>
+<p><b>Already measured, 1,000 elements, after an edit to the caller</b> (87 Table 13): interpreted, 355 ms with whole numbers and 10,444 ms with 124-long prefixes; linked, 106 and 290 ms.</p>
+{ph("figure", "Overhead and crossover against the cost of one comparison",
+    "x: Rust's time per comparison for each comparator (from sort_by); y: overhead, and crossover against Rust and against plain Fumola, at the best level for each.",
+    SWEEP, RUNNING)}
+
+<h2 id="best">9. The best settings, by size and comparator</h2>
+{ph("table", "For each size and comparator: the level and shape that minimize overhead, and those that minimize the crossover, with both numbers",
+    "The report's summary table: what a reader would pick, and what it costs and saves against Rust and plain Fumola.",
+    SWEEP, RUNNING)}
+
+<h2 id="hazel-live">10. For Hazel: live results after an edit</h2>
+<p><b>Hazel already shows live results: every edit re-evaluates the program, and probes and livelits show values in place. Where a program sorts or folds a large list, Hazel re-runs it whole today; a DCG over its evaluation would re-run only what the edit reached.</b> The techniques above map over: chunks are runs of list cells; a stable name per cell is what an edit keeps; the output demanded as read is what a probe or a livelit shows.</p>
+{ph("experiment", "A sort in a Hazel program, edited, re-evaluated from scratch against a cached run",
+    "The cost Hazel pays now per edit for a sort of 1,000 to 10,000 elements, and what report 87's numbers predict a DCG would save; the first Hazel data point for this report.",
+    "a Hazel test program on the cells-and-actions branch, timed in node on GitHub", "planned; not yet designed in detail")}
+
+<h2 id="hazel-jit">11. For Hazel: hazel-jit, and linking as it runs</h2>
+<p><b>Section 6's linking is hazel-jit's model already: each Hazel function compiles to a JavaScript function the browser links as it runs, so an edit recompiles only what changed. What Fumola adds is a runtime whose DCG survives the edit.</b></p>
+{ph("discussion", "What a DCG in hazel-jit's runtime would need: names for cached calls, a place in the JS heap, and invalidation keyed by a body's hash",
+    "A design sketch, with the costs measured above as the budget it must meet.",
+    "this report", "planned")}
+
+<h2 id="hazel-names">12. For Hazel: names, balance and space</h2>
+<p><b>Stable names are the DCG's currency: Fumola's symbols name list cells, and the balanced cut is chosen by them. Hazel's terms carry ids that survive edits, a natural source of names. In space, report 87 found Fumola's values, not the graph, the larger cost; hazel-jit's values are already plain JavaScript ones.</b></p>
+{ph("experiment", "Peak memory of a cached Hazel run against Hazel from scratch and plain JS",
+    "The space side of the ladder for Hazel, measured on the same program as section 10.",
+    "the section 10 program, with heap snapshots in node", "planned")}
+</main></body>'''
+
+head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(DESC)}\">\n<style>" + CSS + EXTRA + PH_CSS + "</style>\n</head>\n")
+open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.replace("</main></body>", "</main>" + BUBBLE + "</body>"))
+os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
+json.dump({"title": TITLE, "blurb": DESC,
+           "builds": {"fumola": "Adapton/fumola exp/1004-dynlink, release, GitHub ubuntu-latest"},
+           "measures": {"overhead": "the first run with the DCG ÷ the plain run", "crossover": "edits until the first run plus a repair per edit costs less than running again per edit"},
+           "runs": "work in progress: report 87's data, and the report-88 sweep when it lands",
+           "files": ["gen088.py"]},
+          open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+print("wrote 088/index.html;", updated)
