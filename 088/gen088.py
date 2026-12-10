@@ -69,7 +69,7 @@ body = f'''<body><main>
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
 <li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
 {FIND88}
-<li><b>Still to measure:</b> the balanced division (section 5; rerunning after a fix), the two dearest comparators (sequences with 12- and 124-long prefixes), the stability check, and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
+<li><b>Still to measure:</b> the balanced division (section 5; rerunning after a fix), the two dearest comparators (sequences with 12- and 124-long prefixes), and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -90,9 +90,7 @@ body = f'''<body><main>
 <h2 id="pitch">1. The problem: live results over combinatoric work</h2>
 <p><b>A live environment re-runs the program on every edit. When the program sorts, searches or joins a large collection, re-running from scratch costs the whole computation per keystroke; a spreadsheet avoids that for formulas over cells, but not for a sort inside a function.</b> A DCG generalizes the spreadsheet: it records each computation's inputs and result as named nodes, and after an edit re-runs only the nodes the edit reached. Sorting is a hard case for it: one changed element can move anywhere in the output, so naive caching saves little.</p>
 <p><b>Stable sorting, demanded.</b> The example is report 87's merge sort: stable (on ties, each merge takes the earlier element), divided into chunks, each chunk's sort and each merge a named node, and its output a stream that the reader demands, so a repair does only the work the read needs.</p>
-{ph("check", "Stability, checked, not only sortedness",
-    "Every run checks its output sorted and of the right size; this adds the check that ties keep their input order, by comparing each output to the plain stable sort's, element for element, on comparators with ties (the point comparator has many).",
-    "tools/cmp-sweep.py, a one-line addition, then a smoke run per comparator", "planned; not yet in the sweep")}
+<p><b>Checked: stable, element for element.</b> For every comparator and both divisions (the level tree and the balanced cut), interpreted and compiled, at 2,000 elements (K = 3 and 6) and 10,000 (K = 6), the chunked sort&#x27;s output equals the plain merge sort&#x27;s, element by element: 50 of 50 runs. Both are stable, so ties keep their input order; the points comparator has many ties (equal distances) (<a href="https://github.com/Adapton/fumola/actions/runs/48649827591">run 48649827591</a>, stability.yml).</p>
 
 <h2 id="goals">2. Two goals: minimal overhead, minimal crossover</h2>
 <p><b>Overhead is the first run with the DCG over the plain run; the crossover is the number of edits after which the first run plus a repair per edit costs less than running again after every edit.</b> A low overhead makes the cache cheap to try; a low crossover makes it pay soon. Both are measured against two baselines: the same sort in Fumola without a DCG, and Rust's sort, which no interpreted language matches from scratch. Each technique below says what it did to both numbers.</p>
