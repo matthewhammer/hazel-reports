@@ -32,6 +32,14 @@ def ph(kind, what, shows, source, status):
             f'<p class="st">Source: {source}. Status: {status}.</p></div>')
 
 SWEEP = f'the report-88 sweep (<a href="{FUMOLA}{SWEEP_RUN}">run {SWEEP_RUN}</a>: five comparators × the level tree\'s shape and the balanced cut × 2,000 to 100,000 elements × chunk levels, 30 removals each, 3 rounds; Rust\'s <code>sort_by</code> with the same comparators in the same job)'
+import rep88 as R  # noqa: E402
+FIND88 = ''
+if {'nat', 'record'} <= set(R.CMPS_IN):
+    _pn = R.best('nat', 'tree', 100000, lambda c: c['repair'])[1]; _pr = R.best('record', 'tree', 100000, lambda c: c['repair'])[1]
+    _rn, _rr = R.rust('nat', 100000, 'native'), R.rust('record', 100000, 'native')
+    _xs = [R.cross(c, c['plain']) for cm in R.CMPS_IN for n in R.SIZES if n >= 10000 for c in [R.best(cm, 'tree', n, lambda c: R.cross(c, c['plain']) if R.cross(c, c['plain']) is not None else 1e9)[1]] if c and R.cross(c, c['plain']) is not None]
+    FIND88 = (f"<li><b>The dearer the comparison, the smaller Fumola's gap to Rust:</b> at 100,000 elements a repair costs {_pn['repair'] / _rn:,.0f}× Rust's whole sort with whole numbers and {_pr['repair'] / _rr:,.0f}× with records compared field by field; the plain sort {_pn['plain'] / _rn:,.0f}× and {_pr['plain'] / _rr:,.0f}× (section 8).</li>"
+              f"<li><b>Against sorting again in Fumola, the DCG pays within {min(_xs)} to {max(_xs)} edits from 10,000 elements up,</b> at the level that pays soonest; against Rust\'s sort it never pays up to 100,000 elements (section 9).</li>")
 RUNNING = "running on GitHub since 12:48 MST; nat, record and point expected ~15:00 to 15:30, seq16 and seq128 by ~16:30 to 18:15"
 
 body = f'''<body><main>
@@ -42,7 +50,8 @@ body = f'''<body><main>
 <ul class="findings">
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
 <li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
-<li><b>Still to measure:</b> a balanced division of the work (section 5), comparators of rising cost (section 8), and the best settings for each size and comparator (section 9). They are placeholders below.</li>
+{FIND88}
+<li><b>Still to measure:</b> the balanced division (section 5; rerunning after a fix), the two dearest comparators (sequences with 12- and 124-long prefixes), the stability check, and the Hazel experiments. They are placeholders below, or tables marked with what is still running.</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -84,6 +93,7 @@ body = f'''<body><main>
 
 <h2 id="balance">5. Technique: a balanced division</h2>
 <p><b>Report 87's DCG merged along the level tree over the chunks, whose shape comes from the symbols' random levels: balanced only in expectation, and in earlier measurements its root split was as lopsided as 2 : n − 2. A merge's work grows with its smaller side, so a lopsided tree inflates the first run and moves the crossover out.</b> The balanced cut (^ticket(990)) divides each run of chunks at the highest gap in its middle third, so each side holds at least a third, and the cut stays put under edits elsewhere. It is now the default for this report's DCG sorts.</p>
+<p><b>Measured: report 87\'s trees are lopsided but not pathological.</b> With sticky levels, the smaller side of the root holds 21 to 39% of the leaves (50% is balanced), and the depth runs about twice log2 of the leaves. The balanced cut bounds the smaller side at a third and the depth at about 1.7 log2 of the leaves; whether that pays is the next table\'s question.</p>
 {(T.shapes() or ph("table", "Each chunk tree's shape: leaves, depth and root split, by size and K",
     "How lopsided report 87's trees were, measured: the root split as a fraction, and the depth against log2 of the leaves.",
     SWEEP + " (the shape probe, M.treeShape)", RUNNING))}
