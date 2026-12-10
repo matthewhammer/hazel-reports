@@ -454,6 +454,40 @@ def _mem_ladder(rows):
     head = "".join(f"<th>{c}</th>" for c, _, _ in cols)
     return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th>{head}<th>with DCG, hybrid (Table 19)</th>'
             f'<th>input only ÷ Rust</th><th>DCG ÷ Rust</th></tr></thead><tbody>{body}</tbody></table></div>', sizes, peak)
+# (Matthew, 2026-12-10: "re-do Table 19 with mono in place of hybrid, and have both in the report") the monolith at the
+# same sizes, GitHub run 48606076852 (trial/1004-large2, mono-large.yml): data/mono-large.txt, medians of 3 rounds
+def _mono_large():
+    rows = []
+    for line in open(os.path.join(HERE, "data", "mono-large.txt")):
+        m = re.match(r"n=(\d+) K=(\d+) .*?native_s6 repair=([\d.]+) .*?build=([\d.]+) native=([\d.]+) rss_mb=(\d+) mono_O3_s6 repair=([\d.]+) stream=[\d.]+ plain=([\d.]+) build=([\d.]+) native=([\d.]+) rss_mb=(\d+)", line)
+        if not m: continue
+        n, k = int(m[1]), int(m[2])
+        h_rep, h_build = float(m[3]), float(m[4])
+        rep, plain, build, rust, rss = float(m[7]), float(m[8]), float(m[9]), float(m[10]), int(m[11])
+        cross = lambda base: math.ceil((build - base) / (base - rep)) if base > rep else None
+        rows.append((n, k, plain, build, rep, cross(plain), rust, cross(rust), rss / 1024, h_rep))
+    return rows
+def _mono_large_html():
+    rows = _mono_large()
+    if not rows: return ""
+    nv = lambda v: f"{v:,}" if v is not None else "never"
+    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(pl)}</td><td>{fms(b)}</td><td>{fms(rep)}</td><td>{nv(x)}</td><td>{fms(rw)}</td><td>{nv(xr)}</td><td>{m:.1f}</td><td>{rep / hr:.2f}×</td></tr>'
+                   for (n, k, pl, b, rep, x, rw, xr, m, hr) in rows)
+    cap = ("Table 19 again, in the monolith (the runtime and the compiled bodies linked into one Wasm module by wasm-merge and wasm-opt -O3, run by wasmtime), at the same runtime (step 6), "
+           "one GitHub job (run 48606076852), 3 rounds interleaved with the hybrid, medians in ms; K = 10 or 8, and 18. Rust's sort: the runtime's arraySort inside the same module, as Wasm. "
+           "Crossovers as in Table 19. The last column: the monolith's repair over the hybrid's in the same job. Every count agrees with the hybrid's; no output wrong.")
+    return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>plain sort, ms</th><th>first run with DCG, ms</th><th>a repair, ms</th>'
+            f'<th>crossover (repair vs plain)</th><th>Rust\'s sort, Wasm, ms</th><th>crossover (repair vs Rust)</th><th>peak memory, GB</th><th>repair, monolith ÷ hybrid</th></tr></thead><tbody>' + body + '</tbody></table></div>')
+def _mono_lead():
+    rows = _mono_large()
+    if not rows: return ""
+    by = {(r[0], r[1]): r for r in rows}
+    r5 = by.get((500000, 10)); r4 = by.get((400000, 10)); r3 = by.get((300000, 10))
+    ratios = [r[4] / r[9] for r in rows]
+    nv = lambda v: f"{v:,} edits" if v is not None else "never"
+    return (f'<p id="q-larger-mono"><b>In the monolith, the same picture, a little slower: a repair takes {min(ratios):.2f} to {max(ratios):.2f}× the hybrid\'s, and with Rust\'s sort as Wasm inside the same module, one repair beats it from {min(r[0] for r in rows if r[7] is not None):,} elements, against 400,000 in the hybrid.</b> '
+            f'At K = 10 the crossover against Rust\'s sort is {nv(r3[7])} at 300,000, {nv(r4[7])} at 400,000 and {nv(r5[7])} at 500,000; against the plain sort, {r5[5]:,} edits at 500,000. '
+            'Rust\'s sort here runs inside the monolith, as Wasm, so it is slower than the hybrid\'s native one, which brings the turn closer. The two ways differ in what crosses a boundary, not in the DCG\'s work: the counts agree.</p>')
 def _large_html():
     if not LARGE: return ""
     rows, meta = LARGE
@@ -485,7 +519,7 @@ def _large_html():
                  f'Fumola builds the same input as its own values (a symbol and a number per element, each counted and boxed), which takes {mem("input", "native", lo):,.0f} MB at {lo:,} and {mem("input", "native", hi):,.0f} MB at {hi:,}; '
                  f'sorting it with Rust\'s arraySort or the plain merge sort adds at most {max(max(mem(w, t, n) for w, t in (("arraysort", "native"), ("plain", "hybrid"))) / mem("input", "native", n) - 1 for n in msz) * 100:.0f}% to that, and the DCG at most {max(mpeak[n] / mem("input", "native", n) for n in msz):.1f}× the input alone. '
                  'So the cost in space is first the representation of values and only then the graph: the same lesson as in time (section 3.6). Peaks are whole processes, and the allocator returns memory late, so a single round varies by up to a third; the table gives medians.</p>')
-        tab = tab + "\n" + lead2 + "\n" + ladder
+        tab = tab + "\n" + _mono_lead() + "\n" + _mono_large_html() + "\n" + lead2 + "\n" + ladder
     return lead + "\n" + "{FIG_LARGE}" + "\n" + tab
 def fig_large(num):
     if not LARGE: return ""
