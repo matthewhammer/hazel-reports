@@ -48,3 +48,17 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
 def fnum(y, full=False):
     if y == int(y): return f"{int(y):,}"
     return f"{y:,.0f}" if y >= 10 or full else (f"{y:.1f}" if y >= 1 else f"{y:.2f}")
+def key(items, x=70, y=14, width=880):
+    """A key for a figure's lines (Matthew, 2026-12-10: "add a key, with the style and the description"): items are
+    (color, dash, text); each shows a short stretch of its line, with a point, then its text. Returns (svg, height)."""
+    out, cx, cy = [], x, y
+    for color, dash, text in items:
+        w = 58 + 7.2 * len(text)
+        if cx + w > x + width and cx > x:
+            cx, cy = x, cy + 22
+        d = ' stroke-dasharray="6 4"' if dash else ""
+        out.append(f'<line x1="{cx}" y1="{cy}" x2="{cx + 34}" y2="{cy}" stroke="{color}" stroke-width="2"{d}/>'
+                   f'<circle cx="{cx + 17}" cy="{cy}" r="3.2" fill="{color}"/>'
+                   f'<text class="lbl" x="{cx + 42}" y="{cy + 4}">{E(text)}</text>')
+        cx += w + 18
+    return "".join(out), cy - y + 22

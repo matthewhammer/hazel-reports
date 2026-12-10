@@ -4,7 +4,7 @@ the plot or table"; every ratio said in words (which time over which); the graph
 cumulatively as in the 2017 Adapton talk. `section(fig0, tab_caption)` returns the HTML and the numbers the abstract
 and the rest of the report quote."""
 import html, json, math, os, statistics
-from _panel import panel, fnum
+from _panel import panel, fnum, key
 
 E = lambda s: html.escape(str(s), quote=True)
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -236,6 +236,9 @@ def section(fig0):
 
     # ---- 3.6 crossover, cumulative: the level that repairs fastest, and the level that pays off soonest
     panels, rows, N["cross"], N["cross_rust"], N["soon"] = [], [], {}, {}, {}
+    # (Matthew, 2026-12-10: "label each plotted line ... add a key, with the style and the description")
+    KEY46, _ = key([(COL["plain"], False, "plain sort, again after each edit"), (COL["graph"], False, "with DCG at the level that pays off soonest"),
+                    (COL["interp"], True, "with DCG at the level that repairs fastest, where it differs"), (COL["rust"], True, "Rust's sort as Wasm, again after each edit")], x=70, y=16)
     def cr(n, k):
         return crossover(val(n, k, "first"), val(n, k, "repair"), at_size(n, "plain"))
     for i, n in enumerate(SIZES):
@@ -252,7 +255,7 @@ def section(fig0):
         if kf != ks_:
             ser.append({"name": f"with DCG, K = {kf} (fastest repair)", "color": COL["interp"], "dash": True, "pts": [(e, val(n, kf, "first") + e * val(n, kf, "repair")) for e in xs], "label": f"with DCG, K = {kf}"})
         ser.append({"name": "Rust's sort as Wasm, again each edit", "color": COL["rust"], "dash": True, "pts": [(e, (e + 1) * rust) for e in xs], "label": "Rust"})
-        panels.append(panel(70 + (i % 3) * 310, 40 + (i // 3) * 300, 200, 220, f"{n:,} elements", ser, xs[::2] if len(xs) > 6 else xs, lambda y, full=False: fnum(y, full) + (" ms" if full else ""),
+        panels.append(panel(70 + (i % 3) * 310, 80 + (i // 3) * 300, 200, 220, f"{n:,} elements", ser, xs[::2] if len(xs) > 6 else xs, lambda y, full=False: fnum(y, full) + (" ms" if full else ""),
                             ylog=False, ylab="total ms", xlog=False, xlab="edits"))
         for (k, why) in ([(ks_, "pays off soonest")] + ([(kf, "repairs fastest")] if kf != ks_ else [])) if kf != ks_ else [(kf, "both")]:
             m, mr = cr(n, k), crossover(val(n, k, "first"), val(n, k, "repair"), rust)
@@ -298,7 +301,7 @@ def section(fig0):
     _rng = lambda xs: ("no number of" if any(x is None for x in xs) else (f"{min(xs)}" if min(xs) == max(xs) else f"{min(xs)} to {max(xs)}"))
     out.append(f'''<h3 id="q-crossover">{SEC}.6 With the best settings, after how many edits has the DCG paid for itself, and from what size does one repair beat Rust's sort?</h3>
 <p><b>Compiled, at the chunk level that pays off soonest, {(f"after {list(N['cross'].values())[0]} edit{'' if list(N['cross'].values())[0] == 1 else 's'} at every size, " + "from " + f"{min(SIZES):,}" + " to " + f"{max(SIZES):,}" + " elements") if len(set(N['cross'].values())) == 1 and None not in N['cross'].values() else ("after " + ", ".join((f"{N['cross'][n]} edit{'' if N['cross'][n] == 1 else 's'} at {n:,} elements (K = {N['soon'][n]})") if N['cross'][n] is not None else f"never at {n:,} elements" for n in SIZES))}, the first run plus the repairs has cost less in total than sorting from scratch after every edit. {(f"The level that repairs fastest is not always the one that pays off soonest: from {min(diff):,} elements up, K = " + _kl([N['best'][n][0] for n in diff]) + f" repairs fastest, but its first run costs more, so it pays off only after " + _rng([cr(n, N['best'][n][0]) for n in diff]) + " edits.") if diff else ""} {RUSTLINE}</b></p>
-{fig(svg(990, 320 + 300 * ((len(SIZES) - 1) // 3), "".join(panels), "Cumulative time against edits"), f"Total time in ms against the number of edits, compiled: each line is y = ax + b. Sorting from scratch: a = b = one plain sort (one at the start, one after each edit). With DCG: b = its first run, a = one repair. Where the lines cross, the DCG has paid for itself. The level that pays off soonest, solid; the level that repairs fastest, dashed, where it differs; Rust's sort as Wasm, dashed, for reference. After the 2017 Adapton talk's plots. From {E(BUILD)}.")}
+{fig(svg(990, 360 + 300 * ((len(SIZES) - 1) // 3), KEY46 + "".join(panels), "Cumulative time against edits"), f"Total time against edits, compiled; where the lines cross, the DCG has paid for itself. After the 2017 Adapton talk's plots. From {E(BUILD)}.")}
 {table("The crossover, compiled: the chunk level that pays off soonest, and the one that repairs fastest where it differs. Each edit column counts the edits after which the total with DCG (its first run, then a repair per edit) is less than sorting from scratch at the start and after every edit. “Never” means one repair with DCG already costs more than one sort from scratch; in parentheses, the time a repair would have to beat (that sort's time from scratch) and the ratio of that sort from scratch ÷ one repair with DCG (for Rust: Rust from scratch ÷ repair with DCG), under 1× when the repair is slower. Rust's sort is the runtime's arraySort compiled to Wasm, as compiled Fumola is (section " + str(SEC) + ".1).", ["elements", "level", "chosen as", "first run with DCG, ms", "a repair with DCG, ms", "plain sort, ms", "edits until with DCG costs less than the plain sort", "… than Rust's sort, as Wasm"], rows)}
 <p>Each line is y = ax + b over x edits: sorting from scratch, a = b = one sort; with DCG, a = one repair and b = the first run. The crossover is where they meet, x = (b with DCG − b from scratch) ÷ (a from scratch − a with DCG), rounded up; “never” where a with DCG ≥ a from scratch, so the lines do not meet.</p>
 {RRFIG_ARGS() if len(rrpts) >= 2 else ""}''')

@@ -455,12 +455,14 @@ def fig_large(num):
         ser = [{"name": "plain sort, again each edit", "color": "var(--s2)", "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"}]
         for k, dash in ((10, False), (18, True)):
             _, b, rep, _ = by[(n, k)]
-            ser.append({"name": f"with DCG, K = {k}: first run + repairs", "color": "var(--s3)", "dash": dash, "pts": [(e, b + e * rep) for e in xs], "label": f"DCG, K = {k}" if not dash else None})
+            ser.append({"name": f"with DCG, K = {k}: first run + repairs", "color": "var(--s3)", "dash": dash, "pts": [(e, b + e * rep) for e in xs], "label": f"DCG, K = {k}"})
         ser.append({"name": "Rust's sort as Wasm, again each edit", "color": "var(--s4)", "dash": True, "pts": [(e, (e + 1) * rw) for e in xs], "label": "Rust"})
-        parts.append(_p(70 + i * 310, 40, 200, 220, f"{n:,} elements", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
-    return (f'<figure id="figure-large"><svg class="viz" viewBox="0 0 990 340" width="100%" role="img" aria-label="Cumulative time against edits at 300,000, 400,000 and 500,000 elements, at the newest runtime">{"".join(parts)}</svg>'
-            f'<figcaption>Figure {num}. The crossover plots of section 4.6 extended to 300,000, 400,000 and 500,000 elements, at the newest runtime (the table below): total ms against edits, each line y = ax + b. '
-            f'The plain sort again after each edit (orange); with DCG at K = 10 (green, solid) and at K = 18, the coarsest measured (green, dashed); Rust\'s sort as Wasm (dashed). One GitHub job (run {meta.get("run", "48575123156")}).</figcaption></figure>')
+        parts.append(_p(70 + i * 310, 80, 200, 220, f"{n:,} elements", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
+    from _panel import key as _key
+    k_svg, _ = _key([("var(--s2)", False, "plain sort, again after each edit"), ("var(--s3)", False, "with DCG, K = 10: first run, then a repair per edit"),
+                     ("var(--s3)", True, "with DCG, K = 18 (one chunk)"), ("var(--s4)", True, "Rust's sort as Wasm, again after each edit")], x=70, y=16)
+    return (f'<figure id="figure-large"><svg class="viz" viewBox="0 0 990 380" width="100%" role="img" aria-label="Cumulative time against edits at 300,000, 400,000 and 500,000 elements, at the newest runtime">{k_svg}{"".join(parts)}</svg>'
+            f'<figcaption>Figure {num}. Total time against edits, 300,000 to 500,000 elements, at the newest runtime (the table below; run {meta.get("run", "48575123156")}).</figcaption></figure>')
 LARGEHTML = _large_html()
 if LARGEHTML:
     # the figure takes the number of 4.7's memory figure, which moves up one, as does every figure after it
@@ -761,13 +763,16 @@ def fig_mono(num):
         v = MONO[(n, k)]; t, o = v["native_mixed"], v["mono_O3"]
         span = max(10, 2 * max(_cross(t) or 0, _cross(o) or 0)); xs = list(range(0, span + 1, max(1, span // 10)))
         ser = [{"name": "plain sort, hybrid", "color": "var(--s2)", "pts": [(e, (e + 1) * t["p"]) for e in xs], "label": "plain, hybrid"},
-               {"name": "plain sort, monolith + wasm-opt", "color": "var(--s2)", "dash": True, "pts": [(e, (e + 1) * o["p"]) for e in xs], "label": None},
+               {"name": "plain sort, monolith + wasm-opt", "color": "var(--s2)", "dash": True, "pts": [(e, (e + 1) * o["p"]) for e in xs], "label": "plain, monolith"},
                {"name": f"with DCG, K = {k}, hybrid", "color": "var(--s3)", "pts": [(e, t["b"] + e * t["r"]) for e in xs], "label": "DCG, hybrid"},
-               {"name": f"with DCG, K = {k}, monolith + wasm-opt", "color": "var(--s3)", "dash": True, "pts": [(e, o["b"] + e * o["r"]) for e in xs], "label": None}]
-        parts.append(_p(70 + (i % 3) * 310, 40 + (i // 3) * 300, 200, 220, f"{n:,} elements, K = {k}", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
+               {"name": f"with DCG, K = {k}, monolith + wasm-opt", "color": "var(--s3)", "dash": True, "pts": [(e, o["b"] + e * o["r"]) for e in xs], "label": "DCG, monolith"}]
+        parts.append(_p(70 + (i % 3) * 310, 80 + (i // 3) * 300, 200, 220, f"{n:,} elements, K = {k}", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
     rows = (len(mono_pick()) + 2) // 3
-    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 990 {40 + rows * 300}" width="100%" role="img" aria-label="Cumulative time against edits, the hybrid against the monolith">{"".join(parts)}</svg>'
-            f'<figcaption>Figure {num}. The crossover plots of section 4.6, the hybrid (solid) against the monolithic Wasm after wasm-opt (dashed), for the plain sort (orange) and with DCG (green); total ms against edits. One GitHub job (run {MONO_INFO.get("run", "")}).</figcaption></figure>')
+    from _panel import key as _key
+    k_svg, _ = _key([("var(--s2)", False, "plain sort, the hybrid"), ("var(--s2)", True, "plain sort, the monolith (+ wasm-opt)"),
+                     ("var(--s3)", False, "with DCG, the hybrid"), ("var(--s3)", True, "with DCG, the monolith (+ wasm-opt)")], x=70, y=16)
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 990 {80 + rows * 300}" width="100%" role="img" aria-label="Cumulative time against edits, the hybrid against the monolith">{k_svg}{"".join(parts)}</svg>'
+            f'<figcaption>Figure {num}. Total time against edits, the hybrid against the monolith (run {MONO_INFO.get("run", "")}).</figcaption></figure>')
 def fig_hazel():
     o = []
     t = lambda x, y, s, bold=False, anchor="start", col="var(--ink)": f'<text class="small" x="{x}" y="{y}" text-anchor="{anchor}" fill="{col}"{" font-weight=\"600\"" if bold else ""}>{E(s)}</text>'
