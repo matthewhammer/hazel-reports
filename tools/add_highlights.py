@@ -58,6 +58,8 @@ BLOCK = B + r'''
   #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
   .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
   .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
   .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
   #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
   #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
