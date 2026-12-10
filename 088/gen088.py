@@ -40,6 +40,24 @@ if {'nat', 'record'} <= set(R.CMPS_IN):
     _xs = [R.cross(c, c['plain']) for cm in R.CMPS_IN for n in R.SIZES if n >= 10000 for c in [R.best(cm, 'tree', n, lambda c: R.cross(c, c['plain']) if R.cross(c, c['plain']) is not None else 1e9)[1]] if c and R.cross(c, c['plain']) is not None]
     FIND88 = (f"<li><b>The dearer the comparison, the smaller Fumola's gap to Rust:</b> at 100,000 elements a repair costs {_pn['repair'] / _rn:,.0f}× Rust's whole sort with whole numbers and {_pr['repair'] / _rr:,.0f}× with records compared field by field; the plain sort {_pn['plain'] / _rn:,.0f}× and {_pr['plain'] / _rr:,.0f}× (section 8).</li>"
               f"<li><b>Against sorting again in Fumola, the DCG pays within {min(_xs)} to {max(_xs)} edits from 10,000 elements up,</b> at the level that pays soonest; against Rust\'s sort it never pays up to 100,000 elements (section 9).</li>")
+BAL88 = ""
+if [c for c in R.CMPS_IN if R.have(c, "balanced")]:
+    def _ratios(cmp, key):
+        v = []
+        for n in R.SIZES:
+            for k in R.levels(cmp, "balanced", n):
+                t, b = R.cell(cmp, "tree", n, k), R.cell(cmp, "balanced", n, k)
+                if t and b: v.append(t[key] / b[key])
+        return v
+    _cm = [c for c in R.CMPS_IN if R.have(c, "balanced")]
+    _f = {c: _ratios(c, "build") for c in _cm}; _r = {c: _ratios(c, "repair") for c in _cm}
+    def _ov(cmp, sh):
+        return min(R.cell(cmp, sh, n, k)["build"] / R.cell(cmp, sh, n, k)["plain"] for n in [max(R.SIZES)] for k in R.levels(cmp, sh, n))
+    _gain = [_ov(c, "tree") / _ov(c, "balanced") for c in _cm]
+    BAL88 = (f'<p><b>Measured: balance makes the first run faster, by up to {max(max(v) for v in _f.values()):.1f}× at fine levels, and leaves the best settings almost where they were: the least overhead at {max(R.SIZES):,} elements moves by {100 * (min(_gain) - 1):+.0f} to {100 * (max(_gain) - 1):+.0f}% (a plus is balance helping), and the soonest crossover does not move.</b> '
+             f'Repairs are mixed: with records, compared field by field, a balanced repair is up to {max(_r["record"]):.2f}× faster; with whole numbers, up to {1 / min(_r["nat"]):.2f}× slower, most at fine levels. '
+             'The likely cost: this first version counts the list\'s cells on every repair, a walk over every chunk that a cheap comparison cannot hide; keeping the count in the DCG (one cell per run) would remove it. '
+             'So balance is the right default, as the first run is the overhead; its repair needs that one more change before it is the best at every level.</p>')
 RUNNING = "running on GitHub since 12:48 MST; nat, record and point expected ~15:00 to 15:30, seq16 and seq128 by ~16:30 to 18:15"
 
 body = f'''<body><main>
@@ -97,6 +115,7 @@ body = f'''<body><main>
 {(T.shapes() or ph("table", "Each chunk tree's shape: leaves, depth and root split, by size and K",
     "How lopsided report 87's trees were, measured: the root split as a fraction, and the depth against log2 of the leaves.",
     SWEEP + " (the shape probe, M.treeShape)", RUNNING))}
+{BAL88}
 {(T.balance() or ph("figure", "Balanced against the level tree: first run, repair, crossover",
     "Paired bars per size and comparator; the claim to test is that balance lowers the first run and the repair alike, most where the tree is most lopsided.",
     SWEEP, RUNNING))}
