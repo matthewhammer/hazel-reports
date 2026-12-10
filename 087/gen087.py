@@ -542,23 +542,25 @@ def _lay_inplace():
     xs = [int(b) / int(a) for a, b in re.findall(r"apush (\d+) in_place (\d+)", open(p).read())] if os.path.exists(p) else []
     return (min(xs), max(xs)) if xs else None
 LAY_INPLACE = _lay_inplace()
-def lay(n, k, a, b, f="r"):
-    v = LAY.get((n, k), {})
+def lay(n, k, a, b, f="r", L=None):
+    v = (LAY if L is None else L).get((n, k), {})
     return v[a][f] / v[b][f] if a in v and b in v else None
-def lay_range(a, b, f="r", pred=lambda n, k: True):
-    xs = [lay(n, k, a, b, f) for (n, k) in LAY if pred(n, k) and lay(n, k, a, b, f)]
+def lay_range(a, b, f="r", pred=lambda n, k: True, L=None):
+    L = LAY if L is None else L
+    xs = [lay(n, k, a, b, f, L) for (n, k) in L if pred(n, k) and lay(n, k, a, b, f, L)]
     return (min(xs), max(xs)) if xs else (1, 1)
-def tab_layout():
-    if not LAY: return ""
+def tab_layout(L=None, I=None, what=None):
+    L = LAY if L is None else L; I = LAY_INFO if I is None else I
+    if not L: return ""
     def c(x): return f"{x:.2f}×" if x else "–"
-    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{c(lay(n, k, "native_old", "native_mixed"))}</td><td>{c(lay(n, k, "native_old", "native_mixed", "p"))}</td>'
-                   f'<td>{c(lay(n, k, "mono_O3_old", "mono_O3"))}</td><td>{c(lay(n, k, "mono_O3_old", "mono_O3", "p"))}</td>'
-                   f'<td>{c(lay(n, k, "interp_old", "interp"))}</td><td>{c(lay(n, k, "native_mixed", "native_s5"))}</td><td>{c(lay(n, k, "mono_O3", "mono_O3_s5"))}</td></tr>'
-                   for (n, k) in sorted(LAY))
-    cap = (f"Arrays in a fixed layout against the persistent vector: the commit before the change ÷ the commit with it (above 1×, the fixed layout is faster), both built and timed in one GitHub job "
-           f"(run {LAY_INFO.get('run', '')}, {LAY_INFO.get('cpu', '')}), 3 rounds interleaved, medians. A repair ends at the output tree's root, forced again. "
+    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{c(lay(n, k, "native_old", "native_mixed", "r", L))}</td><td>{c(lay(n, k, "native_old", "native_mixed", "p", L))}</td>'
+                   f'<td>{c(lay(n, k, "mono_O3_old", "mono_O3", "r", L))}</td><td>{c(lay(n, k, "mono_O3_old", "mono_O3", "p", L))}</td>'
+                   f'<td>{c(lay(n, k, "interp_old", "interp", "r", L))}</td><td>{c(lay(n, k, "native_mixed", "native_s5", "r", L))}</td><td>{c(lay(n, k, "mono_O3", "mono_O3_s5", "r", L))}</td></tr>'
+                   for (n, k) in sorted(L))
+    cap = (f"{what or 'Arrays in a fixed layout against the persistent vector'}: the commit before the change ÷ the commit with it (above 1×, the change is faster), both built and timed in one GitHub job "
+           f"(run {I.get('run', '')}, {I.get('cpu', '')}), 3 rounds interleaved, medians. A repair ends at the output tree's root, forced again. "
            "Today: the native runtime, each body its own Wasm module; the monolith: after wasm-opt -O3; both at step 4. The interpreter only to 10,000 elements. "
-           "The last two columns: step 4 ÷ step 5 (the fast path to read an element and a size), both with the fixed layout. Two chunk levels at most sizes, one with small chunks and one with large. Every count agrees.")
+           "The last two columns: step 4 ÷ step 5 (the fast path to read an element and a size), both with the change. Two chunk levels at most sizes, one with small chunks and one with large. Every count agrees.")
     return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>a repair, today</th><th>plain sort, today</th>'
             '<th>a repair, monolith</th><th>plain sort, monolith</th><th>a repair, interpreted</th><th>step 5, today</th><th>step 5, monolith</th></tr></thead><tbody>' + body + '</tbody></table></div>')
 def _lay_text():
@@ -580,6 +582,19 @@ def _lay_text():
             f'<li id="layout-6"><b>6. A fast path to read an element and a size</b> (step 5, with the fixed layout). In the monolith, where <code>wasm-opt</code> inlines it into the compiled bodies, a repair is {r2(s5m)} faster (step 4 ÷ step 5); natively it is a host call still, and the difference is within the noise ({r2(s5n)}). '
             'Reads are now a small part of a repair: the fast path saves the slot, the reference count and the error machinery, but compiled code still finds the array through its handle and calls for every push.</li>')
 LAYTEXT = _lay_text()
+LAYT, LAYT_INFO = parse_mono("layout-tuples.txt")
+def _layt_text():
+    if not LAYT: return ""
+    big = lambda n, k: n >= 10000
+    r2 = lambda a: f"{a[0]:.2f} to {a[1]:.2f}×"
+    pn = lay_range("native_old", "native_mixed", "p", big, LAYT); pm = lay_range("mono_O3_old", "mono_O3", "p", big, LAYT)
+    rm = lay_range("mono_O3_old", "mono_O3", "r", big, LAYT); rn = lay_range("native_old", "native_mixed", "r", big, LAYT)
+    it = lay_range("interp_old", "interp", "r", L=LAYT)
+    return (f'<li id="layout-7"><b>7. Tuples in the same layout: slower.</b> A tuple\'s fields as the same length and buffer, timed against arrays alone (the second table below). '
+            f'From 10,000 elements up the plain sort ran {r2(pn)} as fast with today\'s compiler and {r2(pm)} in the monolith (the commit before ÷ the commit with it; below 1×, slower), a repair {r2(rn)} and {r2(rm)}, the interpreter {r2(it)}. '
+            'Our reading: a tuple is small and short-lived, built once and read a field or two at a time, so what it costs is its allocation, not its reads. The persistent vector keeps a few elements inline, with no allocation of its own; the fixed layout allocates twice, the buffer\'s header and its elements, and the merge builds a pair per element. '
+            'So tuples stay persistent vectors for now (the change is kept on its branch, exp/1004-tuples); what would suit them is one allocation holding the fields, a layout of its own.</li>')
+LAYTTEXT = _layt_text()
 def _cross(v):
     """edits until first run + repairs costs no more than a plain sort each time (section 4.6's crossover), or None"""
     f, r, p = v["b"], v["r"], v["p"]
@@ -858,12 +873,14 @@ body = f'''<body><main>
 <li><b>3. A switch on a pair, without the pair.</b> The merge switches on <code>(xc, yc)</code> twice per element, and each switch built the pair (a <code>tuple</code>, two <code>push</code>es and a <code>finish</code>) only to take it apart again (a <code>proj</code> per case). Now the components go to locals and each case tests them where they are: the merge's body went from 7 tuple builds and 16 projections to 5 and 8. It made almost no difference to a repair: {stp(10000, 6, "steps2", "steps3"):.2f}× at K = 6 and {stp(10000, 16, "steps2", "steps3"):.2f}× with one chunk, within what three rounds can tell apart. The build at K = 6 was {stp(10000, 6, "steps2", "steps3", "b"):.2f}× faster. The crossings it removed were real but small beside the rest of a repair.</li>
 <li><b>4. Direct handles.</b> A value read out of another (an array's element, a tuple's field, a record's field, an option's content) now crosses as a borrowed address, not a new slot: no slot, no reference count. Values are cloned only when they leave the run or are stored into another value, and an in-place push only goes through a slot. With today's native runtime it made no difference that three rounds can see: {stp(10000, 6, "steps3", "steps4"):.2f}× at K = 6 and {stp(10000, 16, "steps3", "steps4"):.2f}× with one chunk (step 3 ÷ step 4). Natively, a slot and a reference count are a few nanoseconds; most of a read is the host call and the persistent vector's lookup, which a borrowed address does not remove. In the monolith, where the runtime runs as Wasm and a slot and a reference count cost more, it bought up to 9% (section 3.7).</li>
 {LAYTEXT}
+{LAYTTEXT}
 <li><b>Measured fairly.</b> The steps are switches in one build, run in one job with the rounds interleaved. Comparing runs from different GitHub runners, even as a speedup over the interpreter, misled: one runner's interpreter was 1.9× slower than another's while its compiled code was about the same, which made the plain sort's speedup over the interpreter appear to rise from 16× to 28× for a change that barely touches it.</li>
 <li><b>Checked.</b> Every removal's counts agree with the interpreter's in every variant. Tests check the emitted code: the bench's merge pushes in place and matches inline, and four ways of naming the array again (a second name, a later argument, a call that is not a tail call, a <code>let</code>) keep the copy.</li>
 <li><b>Next: no conversion at all.</b> Steps 3 and 4 show the limit of removing costs one kind at a time. With one chunk, a repair's remaining imports are mostly reading elements and tuple fields and pushing, each a host call on a reference-counted value. The next design avoids conversion entirely: compile the runtime itself to Wasm and link compiled code to it, so both use one representation in one memory, and compiled code calls the runtime's functions as ordinary Wasm calls (reading nothing directly at first). Section 3.6 measures what that takes. The same aim, for Hazel, is for its interpreter to hold finished values in the plain JavaScript forms hazel-jit's code uses (^ticket(1005)).</li>
 </ul>
 {cap(tab_unbox(), "unbox")}
-{tab_layout()}''') if ST else ""}
+{tab_layout()}
+{tab_layout(LAYT, LAYT_INFO, 'Tuples in the same layout, against arrays alone')}''') if ST else ""}
 
 {COMP_NEXT}
 {COMP_MONO}
@@ -917,7 +934,7 @@ body = f'''<body><main>
 <h2 id="future">8. Future work</h2>
 <ol>
 <li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, outputs demanded incrementally, and collection operations that build their DCG themselves (section 6.3; ^ticket(846), ^ticket(990)).</li>
-<li><b>Fixed layouts in the monolith.</b> The runtime's hot values laid out so that compiled code reads them with plain loads (section 3.6's probe: 15× for an element and its field), the rung after direct handles (section 3.7, ^ticket(1005)). Arrays are laid out so already (section 3.5); what remains is compiled code reading that layout with loads of its own, with no handle and no call between, and then tuples, which are still persistent vectors and which the merge reads twice per element.</li>
+<li><b>Fixed layouts in the monolith.</b> The runtime's hot values laid out so that compiled code reads them with plain loads (section 3.6's probe: 15× for an element and its field), the rung after direct handles (section 3.7, ^ticket(1005)). Arrays are laid out so already (section 3.5); what remains is compiled code reading that layout with loads of its own, with no handle and no call between, and then tuples, which are still persistent vectors and which the merge reads twice per element: arrays' layout made them slower, as it allocates twice for a small tuple (section 3.5), so they need one allocation holding their fields.</li>
 <li><b>Larger inputs still.</b> Past 200,000 elements, where section 4.6's trend says a repair should pull further ahead of Rust sorting everything; and the monolith there, with fixed layouts.</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (<a href="../085/">^report(85)</a> section 4.2), and runs of edits.</li>
 <li><b>The finest chunks, profiled.</b> Where a repair's time goes at K = 0, per evaluation: the DCG's bookkeeping against Fumola's own steps.</li>
