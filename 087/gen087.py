@@ -401,6 +401,76 @@ def _proj():
             f'Even if the plain sort became 1.3\u00d7 faster while repairs and first runs stayed where they are, the DCG would still pay off within {max(wv) if wv else "\u2026"} edits at the level that pays off soonest. '
             f'The DCG\'s overhead (first run \u00f7 plain sort, section 4.5) would rise in that case; it falls only if the DCG\'s own bookkeeping gets faster too, which is the runtime\'s work, not the compiler\'s.</p>')
 PROJ = _proj()
+# (Matthew, 2026-12-10: "can we gather numbers to extend the cross-over plots into 300k, 400k, 500k? Is that feasible,
+# for some values of K?") one job at the newest runtime (arrays flat, tuples inline, step 6), 100,000 and 200,000 again
+# as anchors; at section 4's commit a run at 200,000 peaked at 12.5 GB and 300,000 took the runner down (run 48569123685)
+def _large():
+    import statistics as st, collections
+    p = os.path.join(HERE, "data", "large2.jsonl")
+    if not os.path.exists(p): return None
+    runs, rust, meta = collections.defaultdict(list), collections.defaultdict(list), {}
+    for l in open(p):
+        d = json.loads(l)
+        if "meta" in d: meta = d["meta"]
+        elif "K" in d and d.get("ok"): runs[(d["n"], d["K"])].append(d)
+        elif d.get("rust") == "arraySort" and d.get("target") == "wasm": rust[d["n"]].append(d["ms"])
+    rows = []
+    for (n, k), rs in sorted(runs.items()):
+        pl = st.median(r["plain"] for r in rs) / 1e3; b = st.median(r["build"] for r in rs) / 1e3
+        rep = st.median(st.median(r["repair_us"]) for r in rs) / 1e3; rw = st.median(rust[n]); mem = max(r["rss_kb"] for r in rs) / 1e6
+        x = None if rep >= pl else int(-(-(b - pl) // (pl - rep)))
+        rows.append((n, k, pl, b, rep, rw, rw / rep, x, mem))
+    return rows, meta
+LARGE = _large()
+def _large_html():
+    if not LARGE: return ""
+    rows, meta = LARGE
+    best = {}
+    for r in rows:
+        if r[0] not in best or r[4] < best[r[0]][4]: best[r[0]] = r
+    turn = [n for n in sorted(best) if best[n][6] >= 1]
+    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{fms(pl)}</td><td>{fms(b)}</td><td>{fms(rep)}</td><td>{fms(rw)}</td><td>{fx(q)}</td><td>{x if x is not None else "never"}</td><td>{m:.1f}</td></tr>'
+                   for (n, k, pl, b, rep, rw, q, x, m) in rows)
+    cap = (f"Larger inputs, at the newest runtime (arrays in a fixed layout, tuples inline, step 6; Adapton/fumola trial/1004-large2), compiled (the hybrid), one GitHub job (run {meta.get('run', '48575123156')}), "
+           "3 rounds interleaved, medians in ms; each size at a few chunk levels, 100,000 and 200,000 again as anchors. Rust's sort: the runtime's arraySort as Wasm, in the same job. "
+           "Edits: after how many the first run with DCG plus a repair per edit costs less than the plain sort after every edit. Peak memory: the whole process, the most of the three rounds. Every run completed.")
+    tab = (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>plain sort, ms</th><th>first run with DCG, ms</th><th>a repair, ms</th>'
+           f'<th>Rust\'s sort, Wasm, ms</th><th>Rust ÷ repair</th><th>edits until the DCG pays</th><th>peak memory, GB</th></tr></thead><tbody>' + body + '</tbody></table></div>')
+    b5 = best[max(best)]
+    lead = (f'<p id="q-larger"><b>Larger inputs: at the newest runtime, “never” turns between 300,000 and 400,000 elements, and 500,000 elements fit in {max(r[8] for r in rows):.1f} GB.</b> '
+            f'Section 4\'s commit could not go past 200,000: a run there peaked at 12.5 GB of the runner\'s 16, and 300,000 shut the runner down. At the newest runtime, with arrays in a fixed layout and tuples inline (section 3.5), the same runs at 100,000 and 200,000 peaked at 0.6 and 1.6 GB, where they had taken 4.4 and 12.5: the layouts cut memory as well as time. '
+            f'Rust\'s sort of everything ÷ one repair at the fastest of the levels measured is {fx(best[min(best)][6])} at 100,000 and {fx(best[300000][6])} at 300,000, then {", ".join(fx(best[n][6]) + " at " + f"{n:,}" for n in sorted(best) if n >= 400000)}: from {turn[0]:,} up, one repair costs less than Rust sorting everything. '
+            f'At 500,000 the fastest repair took {fms(b5[4])} ms against a plain sort of {fms(b5[2])} ms, and the DCG paid for itself after {b5[7]} edits at K = {b5[1]}, or after 3 at the coarsest level, whose first run is cheap. '
+            'This job ran the newest runtime on another runner, so its numbers are not section 4\'s: Rust\'s sort of the runtime\'s arrays took 99 ms at 100,000 here against 150 there, partly the layouts and partly the runner, which moves the turn later; the anchors at 100,000 and 200,000 show both sides. Only K = 8 and 18 were measured at the anchors, and 8, 10, 12 and 18 above them, so the fastest level between them is not pinned down.</p>')
+    return lead + "\n" + "{FIG_LARGE}" + "\n" + tab
+def fig_large(num):
+    if not LARGE: return ""
+    from _panel import panel as _p
+    rows, meta = LARGE
+    by = {(n, k): (pl, b, rep, rw) for (n, k, pl, b, rep, rw, q, x, m) in rows}
+    parts = []
+    for i, n in enumerate([300000, 400000, 500000]):
+        pl, rw = by[(n, 10)][0], by[(n, 10)][3]
+        span = 30; xs = list(range(0, span + 1, 3))
+        ser = [{"name": "plain sort, again each edit", "color": "var(--s2)", "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"}]
+        for k, dash in ((10, False), (18, True)):
+            _, b, rep, _ = by[(n, k)]
+            ser.append({"name": f"with DCG, K = {k}: first run + repairs", "color": "var(--s3)", "dash": dash, "pts": [(e, b + e * rep) for e in xs], "label": f"DCG, K = {k}" if not dash else None})
+        ser.append({"name": "Rust's sort as Wasm, again each edit", "color": "var(--s4)", "dash": True, "pts": [(e, (e + 1) * rw) for e in xs], "label": "Rust"})
+        parts.append(_p(70 + i * 310, 40, 200, 220, f"{n:,} elements", ser, xs[::2], lambda y, full=False: fnum(y, full) + (" ms" if full else ""), ylog=False, ylab="total ms", xlog=False, xlab="edits"))
+    return (f'<figure id="figure-large"><svg class="viz" viewBox="0 0 990 340" width="100%" role="img" aria-label="Cumulative time against edits at 300,000, 400,000 and 500,000 elements, at the newest runtime">{"".join(parts)}</svg>'
+            f'<figcaption>Figure {num}. The crossover plots of section 4.6 extended to 300,000, 400,000 and 500,000 elements, at the newest runtime (the table below): total ms against edits, each line y = ax + b. '
+            f'The plain sort again after each edit (orange); with DCG at K = 10 (green, solid) and at K = 18, the coarsest measured (green, dashed); Rust\'s sort as Wasm (dashed). One GitHub job (run {meta.get("run", "48575123156")}).</figcaption></figure>')
+LARGEHTML = _large_html()
+if LARGEHTML:
+    # the figure takes the number of 4.7's memory figure, which moves up one, as does every figure after it
+    _m = re.search(r'Figure (\d+)\. Peak resident memory', RES)
+    _n = int(_m.group(1)) if _m else RN.get("fig_next", 12)
+    if _m: RES = RES.replace(f"Figure {_n}. Peak resident memory", f"Figure {_n + 1}. Peak resident memory", 1)
+    RN["fig_next"] = RN.get("fig_next", _n + 1) + 1
+    LARGEHTML = LARGEHTML.replace("{FIG_LARGE}", fig_large(_n))
+    _a = '<h3 id="q-memory">'
+    RES = RES.replace(_a, LARGEHTML + "\n" + _a, 1) if _a in RES else RES + LARGEHTML
 if PROJ:
     _a = '<h3 id="q-memory">'
     RES = RES.replace(_a, PROJ + "\n" + _a, 1) if _a in RES else RES + PROJ
@@ -988,7 +1058,7 @@ body = f'''<body><main>
 <p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (4.6); linking the runtime and the compiled code into one Wasm module about breaks even, while laying arrays out flat made the plain sort and one chunk's repair 1.2 to 1.3× faster (3.5, 3.7).</b> Rust's sort, a plain merge sort in Fumola and the same sort with DCG were timed on the same input in one job.</p>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
-<li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6).</li>
+<li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6); at the newest runtime, which fits 500,000 elements in 3.5 GB, one repair costs less than Rust sorting everything from 400,000 up (4.6).</li>
 <li><b>The monolith</b> (runtime and compiled code in one Wasm module) {MONOFIND} (3.7). It is the form a browser could run, where Fumola now runs only interpreted, as Wasm: against that, the monolith repairs 8 to 20× faster (3.8).</li>
 <li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it. Arrays in a fixed layout cut it for long arrays (1.2 to 1.3×); compiled code reading such a layout itself was 15× faster in a probe (3.4 to 3.6).</li>
 </ul>
