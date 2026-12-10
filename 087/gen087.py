@@ -476,6 +476,42 @@ def mono_runs():
         rows[n] = dict(runs=r, k4=k, s4=v["native_mixed"]["r"] / v["mono_O3"]["r"], d=v["mono_O3_s3"]["r"] / v["mono_O3"]["r"], dn=v["native_s3"]["r"] / v["native_mixed"]["r"])
     return rows
 MR = mono_runs() if MONO and all(M for (M, _), a, b in MONO_RUNS) else {}
+# run 4: the monolith job again, on the commit with arrays in a fixed layout, steps 3, 4 and 5 side by side
+M4, M4_INFO = parse_mono("mono-run4.txt")
+def m4_rows():
+    rows = {}
+    for n in sorted({n for (n, k) in M4}):
+        k = _fastk(M4, "native_s5", n); v = M4[(n, k)]
+        rows[n] = dict(k=k, t4=v["native_mixed"]["r"] / v["mono_O3"]["r"], t5=v["native_s5"]["r"] / v["mono_O3_s5"]["r"],
+                       m=v["mono_O3"]["r"] / v["mono_O3_s5"]["r"], nt=v["native_mixed"]["r"] / v["native_s5"]["r"], p=v["native_s5"]["p"] / v["mono_O3_s5"]["p"])
+    return rows
+M4R = m4_rows() if M4 else {}
+def m4_range(pred=lambda n, k: True, key="mono_O3", key5="mono_O3_s5"):
+    xs = [v[key]["r"] / v[key5]["r"] for (n, k), v in M4.items() if pred(n, k) and key in v and key5 in v]
+    return (min(xs), max(xs)) if xs else (1, 1)
+def tab_mono_s5():
+    if not M4R: return ""
+    body = "".join(f'<tr><td>{n:,}</td><td>{v["k"]}</td><td>{fx(v["t4"])}</td><td>{fx(v["t5"])}</td><td>{fx(v["m"])}</td><td>{fx(v["nt"])}</td><td>{fx(v["p"])}</td></tr>' for n, v in M4R.items())
+    cap = (f"The monolith job again, on the commit with arrays in a fixed layout (run {M4_INFO.get('run', '')}, {M4_INFO.get('cpu', '')}), 3 rounds interleaved, medians; "
+           "each size at the chunk level whose repair is fastest today, at step 5. Today ÷ the optimized monolith, at step 4 and at step 5 (above 1×, the monolith is faster); "
+           "then step 4 ÷ step 5, what the fast path to read an element and a size bought, in the monolith and natively; and the plain sort, today ÷ the monolith, at step 5. Every count agrees.")
+    return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>today ÷ monolith, step 4</th><th>today ÷ monolith, step 5</th>'
+            '<th>step 5, monolith</th><th>step 5, today</th><th>plain sort, today ÷ monolith</th></tr></thead><tbody>' + body + '</tbody></table></div>')
+def _m4_text():
+    if not M4R: return ""
+    one = lambda n, k: 2 ** k >= n
+    s5m = m4_range(); s5o = m4_range(one); s5n = m4_range(key="native_mixed", key5="native_s5")
+    big = [v["t5"] for n, v in M4R.items() if n >= 20000]; small = [v["t5"] for n, v in M4R.items() if n <= 10000]
+    agree = all(v.get("agree") for v in M4.values())
+    t5 = lambda pred: [v["native_s5"]["r"] / v["mono_O3_s5"]["r"] for (n, k), v in M4.items() if pred(n, k)]
+    t5c = (min(t5(lambda n, k: n >= 20000 and k >= 10)), max(t5(lambda n, k: n >= 20000 and k >= 10)))
+    t5f = (min(t5(lambda n, k: n >= 20000 and k == 6)), max(t5(lambda n, k: n >= 20000 and k == 6)))
+    return (f'<p id="mono-s5"><b>Step 5, with arrays in a fixed layout (run 4, the table below).</b> The same job, on the commit with the new layout, timing steps 3, 4 and 5 side by side. '
+            f'The fast path to read an element and a size, which <code>wasm-opt</code> inlines into the bodies, made the monolith\'s repair {fx(s5m[0])} to {fx(s5m[1])} faster (step 4 ÷ step 5), most with one chunk ({fx(s5o[0])} to {fx(s5o[1])}), where a repair reads every element; '
+            f'natively, where it is still a host call, {fx(s5n[0])} to {fx(s5n[1])}, within the noise. '
+            f'With it, the chunk level decides: from 20,000 elements up, a repair at K = 10 or coarser is {fx(t5c[0])} to {fx(t5c[1])} today\'s speed, about even or a little faster, while at K = 6, where a repair is mostly the DCG\'s bookkeeping, which runs as Wasm, it is {fx(t5f[0])} to {fx(t5f[1])}; on this runner K = 6 was today\'s fastest level at 20,000 and 30,000, the coarser levels elsewhere (the table). Small inputs are still slower ({fx(min(small))} to {fx(max(small))}); the plain sort is faster at every size. '
+            f'{"Every count agrees. " if agree else ""}Reading is no longer what holds the monolith back: what remains is the handle compiled code goes through to reach an array, a call for every push, and tuples, still persistent vectors.</p>')
+M4TEXT = _m4_text()
 def tab_mono_runs():
     if not MR: return ""
     ids = [i.get("run", "?") for (_, i), a, b in MONO_RUNS]
@@ -721,6 +757,8 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 {fig_mono(4)}
 <p><b>Three runs, three runners.</b> The first run of the monolith at every size found it 1.2 to 1.3× faster than today for large repairs; two more runs, on other runners, found it even. The table below puts the three side by side, step 3 against step 3 so that the code is the same; runs 1 and 3 timed the monolith alike (a repair at 100,000 elements, K = 10, took 106 and 109 ms) but today's compiler differently (136 and 108 ms), and run 2's runner was slower at both. So what moved between runners is mostly the native side: how fast Wasm runs beside native code depends on the machine, and a claim about the monolith needs more than one run. The last two columns are what direct handles bought in the latest run: up to 9% in the monolith, where the slot and the reference count they skip run as Wasm, and up to 6% natively, mostly less (section 3.5).</p>
 {tab_mono_runs()}
+{M4TEXT}
+{tab_mono_s5()}
 {(f"""<p><b>Why linking alone makes a small repair slower.</b> Linking removes one thing and slows another, and a small repair has much more of the second.</p>
 <ul>
 <li><b>What linking removes:</b> the transition into the runtime, wasmtime's host-call wrapper. The probe measured it at 2 to 4 ns a call (section 3.6).</li>
@@ -734,7 +772,7 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <ol>
 <li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower; a net loss for small repairs, about even for large ones.</li>
 <li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: a few percent more at every size, and 1.1 to 1.2× for the plain sort.</li>
-<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, until now persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (the table of three runs above). Fixed layouts have begun: arrays are in one (technique 8, section 3.3), and a repair with one chunk, and the plain sort, are 1.2 to 1.3× faster for it, with today's compiler and in the monolith alike; a repair at a middle level is unchanged (section 3.5). Compiled code reading an array with plain loads, with no handle between, comes next. The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
+<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, until now persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (the table of three runs above). Fixed layouts have begun: arrays are in one (technique 8, section 3.3), and a repair with one chunk, and the plain sort, are 1.2 to 1.3× faster for it, with today's compiler and in the monolith alike; a repair at a middle level is unchanged (section 3.5). A fast path to read an element, inlined into the monolith's bodies, bought up to 12% more there (step 5, run 4 above). Compiled code reading an array with plain loads, with no handle between, comes next. The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
