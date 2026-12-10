@@ -489,6 +489,52 @@ def tab_mono_runs():
 def _mr(key, lo=30000):
     xs = [v["runs"][key][1] if isinstance(key, int) else v[key] for n, v in MR.items() if n >= lo and (not isinstance(key, int) or v["runs"][key])]
     return (min(xs), max(xs)) if xs else (1, 1)
+# ^ticket(1005) rung 3 step 2: arrays in a fixed layout (fumola 89c9a0c) against the persistent vector (0625061), both
+# built in one job, rounds interleaved; the new side also at step 5 (a fast path to read an element and a size)
+LAY, LAY_INFO = parse_mono("layout.txt")
+def _lay_inplace():
+    p = os.path.join(HERE, "data", "layout.txt")
+    xs = [int(b) / int(a) for a, b in re.findall(r"apush (\d+) in_place (\d+)", open(p).read())] if os.path.exists(p) else []
+    return (min(xs), max(xs)) if xs else None
+LAY_INPLACE = _lay_inplace()
+def lay(n, k, a, b, f="r"):
+    v = LAY.get((n, k), {})
+    return v[a][f] / v[b][f] if a in v and b in v else None
+def lay_range(a, b, f="r", pred=lambda n, k: True):
+    xs = [lay(n, k, a, b, f) for (n, k) in LAY if pred(n, k) and lay(n, k, a, b, f)]
+    return (min(xs), max(xs)) if xs else (1, 1)
+def tab_layout():
+    if not LAY: return ""
+    def c(x): return f"{x:.2f}×" if x else "–"
+    body = "".join(f'<tr><td>{n:,}</td><td>{k}</td><td>{c(lay(n, k, "native_old", "native_mixed"))}</td><td>{c(lay(n, k, "native_old", "native_mixed", "p"))}</td>'
+                   f'<td>{c(lay(n, k, "mono_O3_old", "mono_O3"))}</td><td>{c(lay(n, k, "mono_O3_old", "mono_O3", "p"))}</td>'
+                   f'<td>{c(lay(n, k, "interp_old", "interp"))}</td><td>{c(lay(n, k, "native_mixed", "native_s5"))}</td><td>{c(lay(n, k, "mono_O3", "mono_O3_s5"))}</td></tr>'
+                   for (n, k) in sorted(LAY))
+    cap = (f"Arrays in a fixed layout against the persistent vector: the commit before the change ÷ the commit with it (above 1×, the fixed layout is faster), both built and timed in one GitHub job "
+           f"(run {LAY_INFO.get('run', '')}, {LAY_INFO.get('cpu', '')}), 3 rounds interleaved, medians. A repair ends at the output tree's root, forced again. "
+           "Today: the native runtime, each body its own Wasm module; the monolith: after wasm-opt -O3; both at step 4. The interpreter only to 10,000 elements. "
+           "The last two columns: step 4 ÷ step 5 (the fast path to read an element and a size), both with the fixed layout. Two chunk levels at most sizes, one with small chunks and one with large. Every count agrees.")
+    return (f'<div class="wrap" data-cap="{E(cap)}"><table class="nums"><thead><tr><th>elements</th><th>K</th><th>a repair, today</th><th>plain sort, today</th>'
+            '<th>a repair, monolith</th><th>plain sort, monolith</th><th>a repair, interpreted</th><th>step 5, today</th><th>step 5, monolith</th></tr></thead><tbody>' + body + '</tbody></table></div>')
+def _lay_text():
+    if not LAY: return ""
+    one = lambda n, k: 2 ** k >= n          # no gap reaches K: one chunk, the whole input one array
+    big = lambda n, k: n >= 10000
+    rn1 = lay_range("native_old", "native_mixed", "r", one); rm1 = lay_range("mono_O3_old", "mono_O3", "r", one)
+    rnm = lay_range("native_old", "native_mixed", "r", lambda n, k: not one(n, k)); rmm = lay_range("mono_O3_old", "mono_O3", "r", lambda n, k: not one(n, k))
+    pn = lay_range("native_old", "native_mixed", "p", big); pm = lay_range("mono_O3_old", "mono_O3", "p", big)
+    it = lay_range("interp_old", "interp", "r"); s5n = lay_range("native_mixed", "native_s5"); s5m = lay_range("mono_O3", "mono_O3_s5")
+    ip = LAY_INPLACE or (0, 0)
+    r2 = lambda a: f"{a[0]:.2f} to {a[1]:.2f}×"
+    return (f'<li id="layout-5"><b>5. Arrays in a fixed layout</b> (technique 8, a change to the runtime; the commit before it and the commit with it, built and timed in one job, the table below). '
+            f'With one chunk, where the whole input is one array, a repair is {r2(rn1)} faster with today\'s compiler and {r2(rm1)} in the monolith; the plain sort, from 10,000 elements up, {r2(pn)} and {r2(pm)}. '
+            f'With middle-sized chunks a repair is unchanged ({r2((min(rnm[0], rmm[0]), max(rnm[1], rmm[1])))}), and so is the interpreter ({r2(it)}). '
+            f'Our reading: the fixed layout makes a read a load and a push an append, where the persistent vector walked or copied a block, so it pays where a run is mostly reading and pushing long arrays: the plain sort, and one chunk\'s pass over every element. '
+            f'A repair at a middle level re-sorts one small chunk and repairs the merges on its path; its time is the DCG\'s bookkeeping and the calls, which the layout does not touch, and the interpreter\'s is its own steps. '
+            f'{100 * ip[0]:.0f} to {100 * ip[1]:.0f}% of the pushes the compiled merges made appended in place.</li>'
+            f'<li id="layout-6"><b>6. A fast path to read an element and a size</b> (step 5, with the fixed layout). In the monolith, where <code>wasm-opt</code> inlines it into the compiled bodies, a repair is {r2(s5m)} faster (step 4 ÷ step 5); natively it is a host call still, and the difference is within the noise ({r2(s5n)}). '
+            'Reads are now a small part of a repair: the fast path saves the slot, the reference count and the error machinery, but compiled code still finds the array through its handle and calls for every push.</li>')
+LAYTEXT = _lay_text()
 def _cross(v):
     """edits until first run + repairs costs no more than a plain sort each time (section 4.6's crossover), or None"""
     f, r, p = v["b"], v["r"], v["p"]
@@ -594,7 +640,7 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>A number past 2<sup>62</sup></b> takes the runtime's big-integer path, so overflow is never silent.</li>
 </ul>
 <h3 id="c-techniques">3.3 Which techniques cut the crossings?</h3>
-<p><b>Eight, each checked against the interpreter. The third to the seventh, in four steps, were timed against each other in one job (section 3.5); the eighth, a new layout for arrays, is being timed against the old one.</b></p>
+<p><b>Eight, each checked against the interpreter. The third to the seventh, in four steps, were timed against each other in one job (section 3.5); the eighth, a new layout for arrays, against the commit before it, in another (section 3.5, items 5 and 6).</b></p>
 <ol>
 <li><b>Self tail calls become loops</b> (<code>return_call</code>), so a merge that recurses once per element runs in constant stack.</li>
 <li><b>Small-number arithmetic inline</b>, with a fallback to the runtime on overflow.</li>
@@ -603,13 +649,13 @@ COMP_HEAD = f"""<h2 id="compiling">3. Compilation into Wasm</h2>
 <li><b>Patterns tested inline</b>: <code>null</code>, <code>?p</code>, tuples, literals and variables, with a call only to look inside an option or a tuple.</li>
 <li><b>A switch on a tuple, without the tuple</b>: <code>switch (xc, yc)</code> tests its components where they are, so the merge no longer builds a pair twice per element only to take it apart.</li>
 <li><b>Direct handles</b>: a value read out of another crosses as a borrowed address, with no slot of its own and no reference count.</li>
-<li><b>Arrays in a fixed layout</b> (step 5): an array is a length and a shared, contiguous buffer of elements, in place of the persistent vector (a tree of 64-element blocks). It is a change to the runtime, so the interpreter, compiled code and the monolith all use it; it is what lets compiled code read an array with plain loads next (section 3.6).</li>
+<li><b>Arrays in a fixed layout</b> (a change to the runtime, timed against the commit before it; then step 5, a fast path to read it): an array is a length and a shared, contiguous buffer of elements, in place of the persistent vector (a tree of 64-element blocks). It is a change to the runtime, so the interpreter, compiled code and the monolith all use it; it is what lets compiled code read an array with plain loads next (section 3.6).</li>
 </ol>
 <p id="c-arrays"><b>How the array operations stay cheap, and how writes stay exclusive.</b> The persistent vector made every operation cheap and every copy share structure. The fixed layout keeps the cheap operations the sort uses and copies where it must.</p>
 <figure>{FIG_ARR}<figcaption>Figure 3. Two arrays sharing one buffer. <code>a</code> sees the first three elements, <code>b</code> all four. A push onto <code>b</code> writes the slot past <code>used</code>, which no array sees yet, in place; a push onto <code>a</code> would overwrite what <code>b</code> sees, so it copies <code>a</code>'s three elements into a new buffer first.</figcaption></figure>
 <ul>
 <li><b>The layout.</b> An array value is <code>(buf, len)</code>, the buffer <code>{{used, cap, data}}</code> in a fixed order: <code>data[0..used]</code> hold elements, and an array sees <code>data[0..len]</code>, with <code>len ≤ used</code>. Elements below <code>used</code> never move, and the buffer never grows where it is: when it is full, the array moves to a new buffer twice the size. So an element's address, and the buffer's, are fixed for the buffer's life.</li>
-<li><b>Reading</b> an element or the length is a bounds check and a load, where the persistent vector walked a tree.</li>
+<li><b>Reading</b> an element or the length is a bounds check and a load, where the persistent vector walked a tree. Compiled code reaches it through a fast path (step 5): no slot for the result, no reference count, no error machinery, a word built straight from the element; anything unusual (an index that is not a small number, out of bounds, not an array) takes the general path, kept out of line. In the monolith the fast path is small enough for <code>wasm-opt</code> to inline into each compiled body, so a read there is a few loads once the array is found through its handle, rather than a call.</li>
 <li><b>Pushing</b> appends in place when the array ends where the buffer's use ends (<code>len = used</code>) and there is room, even when other arrays share the buffer: the new slot is past what any of them sees. An accumulator in the merge grows this way whether or not the interpreter or another variable still holds the array it came from, which covers what the in-place push analysis (technique 3) did for compiled code, and the interpreter too. Pushing onto an array that someone else already pushed past (<code>len &lt; used</code>) copies it first.</li>
 <li><b>Popping, cloning, and keeping a prefix</b> are a change of length or a reference count: no copy.</li>
 <li><b>Setting an element</b> (of a <code>var</code> array) is in place only when this array is the buffer's only owner; a shared buffer is copied first. Taking out the last element is the same.</li>
@@ -658,12 +704,12 @@ def _monolead():
     a, b = _mr(1), _mr(2); c = _mr(0); d = _mr("s4")
     return (f"Small repairs lose ({fx(min(small)) if f'{min(small):.2f}' == f'{max(small):.2f}' else fx(min(small)) + ' to ' + fx(max(small))} today's speed at 500 and 1,000 elements, the latest run). From 30,000 elements up, two of three runs, on different runners, found the monolith even with today ({fx(min(a[0], b[0]))} to {fx(max(a[1], b[1]))}, step 3 against step 3), and the first found it {fx(c[0])} to {fx(c[1])} faster. "
             f"Direct handles (step 4) help more in the monolith than natively, since a slot and a reference count cost more in Wasm: with them, the latest run puts the monolith {fx(d[0])} to {fx(d[1])} faster from 30,000 up. The plain sort, which has no DCG, is faster in every run. "
-            "The large gain the probe promises (15× for a read, section 3.6) needs the next rung, fixed layouts.")
+            "Arrays in a fixed layout, the start of the next rung, made the plain sort and a repair with one chunk 1.2 to 1.3× faster on both sides, and a repair at a middle level no faster (section 3.5); the large gain the probe promises (15× for a read, section 3.6) needs compiled code to read the layout itself.")
 MONOLEAD = _monolead()
 def _mono_find():
     if not MR: return "…"
     d = _mr("s4"); a, b = _mr(1), _mr(2)
-    return f"about as fast as today's compiler: linked alone, {fx(min(a[0], b[0]))} to {fx(max(a[1], b[1]))} from 30,000 elements up in two of three runs; with direct handles, {fx(d[0])} to {fx(d[1])}; slower for small inputs"
+    return f"about as fast as today's compiler from 30,000 elements up ({fx(min(a[0], b[0], d[0]))} to {fx(max(a[1], b[1], d[1]))}), slower for small inputs"
 MONOFIND = _mono_find()
 COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <p><b>Linking alone about breaks even: it removes the transitions into the runtime and makes the runtime itself, now Wasm, 1.5× slower. {MONOLEAD}</b></p>
@@ -683,12 +729,12 @@ COMP_MONO = (f"""<h3 id="c-mono">3.7 What did the monolith buy?</h3>
 <li><b>Why large repairs fare better than small ones (our reading, not yet profiled).</b> At larger inputs the best chunk level is larger, and a repair re-merges larger chunks: more of its time is compiled code and its calls into the runtime, which linking makes direct, and less is the DCG's bookkeeping, which linking slows. The two about cancel.</li>
 <li><b>Why the plain sort gains instead.</b> It has no DCG, and little runtime work per call: it reads small numbers, which cross as plain words, and pushes them. Its time is mostly compiled code and transitions, so removing the transitions, and letting <code>wasm-opt</code> inline the small operations, makes it faster.</li>
 </ul>
-<p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change. Linking alone makes a small repair's a larger and leaves a large repair's about where it was, so it does not yet move the turn (section 4.6 has where it falls); fixed layouts are what should lower a. It is also the foundation of the next rung: with everything in one module, compiled code can reach the runtime's values directly.</p>
+<p><b>What this means for “never”.</b> In the terms of section 4.6, each way of keeping the output current is a line y = ax + b over x edits. Against Rust's sort, the line with DCG always starts higher (its b, the first run, is larger), so it meets Rust's line only if its slope a, one repair, is smaller than Rust's, one whole sort. Rust's sort as Wasm does not change. Linking alone makes a small repair's a larger and leaves a large repair's about where it was, so it does not yet move the turn (section 4.6 has where it falls). Arrays in a fixed layout lowered a with one chunk, by 1.2 to 1.3×, and left it at middle levels (section 3.5); compiled code reading the layout itself is what should lower it at every level. It is also the foundation of the next rung: with everything in one module, compiled code can reach the runtime's values directly.</p>
 <p><b>The ladder, and where we are.</b> Today, compiled bodies are separate Wasm modules, and each operation on a value is a host call into the native runtime (measured in section 4). Then:</p>
 <ol>
 <li><b>Linked:</b> the runtime and every body in one Wasm module; each operation a direct call. Measured here: transitions gone, the runtime 1.5× slower; a net loss for small repairs, about even for large ones.</li>
 <li><b>Linked and optimized:</b> <code>wasm-opt -O3</code> across the old boundary, inlining what is small. Measured here: a few percent more at every size, and 1.1 to 1.2× for the plain sort.</li>
-<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, today persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (Table 6). Fixed layouts have begun: arrays are in one (technique 8, section 3.3), being timed; compiled code reading them with plain loads comes next. The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
+<li><b>Direct handles, then fixed layouts:</b> a value read out of another crosses as a pointer to the runtime's own value, not a new slot, skipping the slot and the reference counts; then the hot values laid out so that a read is a plain load (a change to how the runtime represents arrays, until now persistent vectors). Direct handles are built: with today's native runtime they bought a few percent at most (section 3.5), in the monolith up to 9% (the table of three runs above). Fixed layouts have begun: arrays are in one (technique 8, section 3.3), and a repair with one chunk, and the plain sort, are 1.2 to 1.3× faster for it, with today's compiler and in the monolith alike; a repair at a middle level is unchanged (section 3.5). Compiled code reading an array with plain loads, with no handle between, comes next. The probe put a read at 2 ns for an element and its field, against 32 through today's calls (section 3.6). It is the rung that should lower a repair's a at every size.</li>
 </ol>""") if MW else ""}
 """ if MONO else "")
 COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?</h3>
@@ -709,13 +755,13 @@ COMP_NEXT = f"""<h3 id="c-next">3.6 What would remove the crossings altogether?<
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 087 · Fumola · 2026-12-08, revised {updated} MST · <span class="wip">work in progress</span> · after report 086</p>
 <h1>{TITLE}</h1>
-<p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again, notably for its computations over collections (section 6). To learn the details before building one for Hazel, we measure an existing one in a language close to Hazel in how it runs and how it is designed: Fumola, with Adapton's DCG, interpreted and now compiled to Wasm. What we learn here will soon carry over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
-<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (4.6); linking the runtime and the compiled code into one Wasm module so far about breaks even, and the larger gain a probe promises needs a fixed layout for values (3.6, 3.7).</b> We timed Rust's sort, a plain merge sort in Fumola, and the same sort with DCG, on the same input, at every chunk size, in one job on one machine.</p>
+<p class="sub">Hazel may benefit from a demanded computation graph (DCG), which records a run so that after an edit only what the edit reaches runs again, notably for its computations over collections (section 6). Before building one for Hazel, we measure one in a language close to Hazel: Fumola, with Adapton's DCG, interpreted and compiled to Wasm. What we learn carries over to Hazel (^ticket(1003), ^ticket(1004), ^ticket(1005); after <a href="../085/">^report(85)</a>; <a href="code.html">the code measured</a>).</p>
+<p class="main-idea"><b>The first results are encouraging. With chunking and compiled code, building the DCG costs only {OVERLINE}, and it pays for itself within {MAXCROSS} edits. Making the output a level tree as well lets it be demanded incrementally, so a repair grows much more slowly than the input (4.6); linking the runtime and the compiled code into one Wasm module about breaks even, while laying arrays out flat made the plain sort and one chunk's repair 1.2 to 1.3× faster (3.5, 3.7).</b> Rust's sort, a plain merge sort in Fumola and the same sort with DCG, timed on the same input in one job.</p>
 <ul class="findings">
 <li><b>Compiling helps everywhere:</b> a repair {fx(RN["rep_lo"])} to {fx(RN["rep_hi"])} faster than interpreted (4.2).</li>
 <li><b>Against sorting again in Fumola,</b> a repair is {WINRANGE} faster (plain sort ÷ repair, 4.6); <b>against Rust's sort, also as Wasm,</b> {RUSTFIND} (4.6).</li>
 <li><b>The monolith</b> (runtime and compiled code in one Wasm module) repairs {MONOFIND} (3.7).</li>
-<li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it; reading a fixed layout directly instead was 15× faster in a probe (3.4, 3.6).</li>
+<li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it. Arrays in a fixed layout cut it for long arrays (1.2 to 1.3×); compiled code reading such a layout itself was 15× faster in a probe (3.4 to 3.6).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -748,7 +794,7 @@ body = f'''<body><main>
 <ul>
 <li><b>The finest chunks</b> have the most reuse and the most overhead: a DCG node per element, each repaired step a step of Fumola plus the DCG's bookkeeping.</li>
 <li><b>Middle-sized chunks</b> do the bulk of the sorting in Rust and keep a small DCG above it; a removal re-sorts one chunk and repairs the merges on its path.</li>
-<li><b>One chunk</b> is Rust's sort of everything again, but Fumola still moves every element into and out of it, so its cost grows with the whole input. Compiling makes that pass cheaper per element; linking the runtime and compiled code alone did not make it cheaper (section 3.7), and reading values in a fixed layout directly should (section 3.6); it does not make it shorter, so one chunk approaches Rust's sort plus a fast scan, not a repair that touches a path.</li>
+<li><b>One chunk</b> is Rust's sort of everything again, but Fumola still moves every element into and out of it, so its cost grows with the whole input. Compiling makes that pass cheaper per element; linking the runtime and compiled code alone did not make it cheaper (section 3.7), and laying arrays out flat did, by 1.2 to 1.3× (section 3.5); it does not make it shorter, so one chunk approaches Rust's sort plus a fast scan, not a repair that touches a path.</li>
 </ul>
 
 {COMP_HEAD}
@@ -764,11 +810,13 @@ body = f'''<body><main>
 <li><b>2. Calls and patterns.</b> A per-import profile then put calls between compiled functions at 16% of a repair and pattern matching at 7%. Each call built a persistent hash map of the callee's parameters, and the callee read them back by hashing. Now a compiled function with plain parameters takes its argument directly, in its closure's own environment. Patterns of <code>null</code>, <code>?p</code>, tuples, literals and variables are tested inline. After that, calls take 8% and matching almost none. This step made K = 6's repair {stp(10000, 6, "steps1", "steps2"):.2f}× faster and left one chunk's unchanged, as a single chunk's repair makes few calls.</li>
 <li><b>3. A switch on a pair, without the pair.</b> The merge switches on <code>(xc, yc)</code> twice per element, and each switch built the pair (a <code>tuple</code>, two <code>push</code>es and a <code>finish</code>) only to take it apart again (a <code>proj</code> per case). Now the components go to locals and each case tests them where they are: the merge's body went from 7 tuple builds and 16 projections to 5 and 8. It made almost no difference to a repair: {stp(10000, 6, "steps2", "steps3"):.2f}× at K = 6 and {stp(10000, 16, "steps2", "steps3"):.2f}× with one chunk, within what three rounds can tell apart. The build at K = 6 was {stp(10000, 6, "steps2", "steps3", "b"):.2f}× faster. The crossings it removed were real but small beside the rest of a repair.</li>
 <li><b>4. Direct handles.</b> A value read out of another (an array's element, a tuple's field, a record's field, an option's content) now crosses as a borrowed address, not a new slot: no slot, no reference count. Values are cloned only when they leave the run or are stored into another value, and an in-place push only goes through a slot. With today's native runtime it made no difference that three rounds can see: {stp(10000, 6, "steps3", "steps4"):.2f}× at K = 6 and {stp(10000, 16, "steps3", "steps4"):.2f}× with one chunk (step 3 ÷ step 4). Natively, a slot and a reference count are a few nanoseconds; most of a read is the host call and the persistent vector's lookup, which a borrowed address does not remove. In the monolith, where the runtime runs as Wasm and a slot and a reference count cost more, it bought up to 9% (section 3.7).</li>
+{LAYTEXT}
 <li><b>Measured fairly.</b> The steps are switches in one build, run in one job with the rounds interleaved. Comparing runs from different GitHub runners, even as a speedup over the interpreter, misled: one runner's interpreter was 1.9× slower than another's while its compiled code was about the same, which made the plain sort's speedup over the interpreter appear to rise from 16× to 28× for a change that barely touches it.</li>
 <li><b>Checked.</b> Every removal's counts agree with the interpreter's in every variant. Tests check the emitted code: the bench's merge pushes in place and matches inline, and four ways of naming the array again (a second name, a later argument, a call that is not a tail call, a <code>let</code>) keep the copy.</li>
 <li><b>Next: no conversion at all.</b> Steps 3 and 4 show the limit of removing costs one kind at a time. With one chunk, a repair's remaining imports are mostly reading elements and tuple fields and pushing, each a host call on a reference-counted value. The next design avoids conversion entirely: compile the runtime itself to Wasm and link compiled code to it, so both use one representation in one memory, and compiled code calls the runtime's functions as ordinary Wasm calls (reading nothing directly at first). Section 3.6 measures what that takes. The same aim, for Hazel, is for its interpreter to hold finished values in the plain JavaScript forms hazel-jit's code uses (^ticket(1005)).</li>
 </ul>
-{cap(tab_unbox(), "unbox")}''') if ST else ""}
+{cap(tab_unbox(), "unbox")}
+{tab_layout()}''') if ST else ""}
 
 {COMP_NEXT}
 {COMP_MONO}
@@ -806,7 +854,7 @@ body = f'''<body><main>
 <li><b>The chunk size is a choice, with two good answers.</b> If few edits are expected, coarse chunks pay off soonest: a cheap first run. If many, middle-sized chunks repair fastest: a dearer first run, earned back over the edits (section 4.6; at {max(RS.SIZES):,} elements, K = {RN["soon"][max(RS.SIZES)] if RN else "…"} against K = {RN["best"][max(RS.SIZES)][0] if RN else "…"}). The best size also grows with the input and with the speed of the code inside a chunk (section 4.3). So the type should carry its chunk size as a parameter with a default chosen from its length, not fix it.</li>
 <li><b>Outputs are sequences too, demanded incrementally.</b> A sort, map or filter over a sequence should give a sequence of the same kind, a level tree over its result, so that a consumer demands only what it reads. Ending a computation by walking its whole output makes every repair at least as long as the output, whatever the DCG saves above it (section 4.1).</li>
 <li><b>Operations build their own DCG.</b> Map, filter, fold, sort and merge as library code whose recursion makes one named thunk per tree node, as Fumola's <code>levelTree</code> does: a Hazel program that uses them gets incremental computation over its collections without naming anything itself.</li>
-<li><b>Chunks in the compiled code's own form.</b> A chunk is an array, the form hazel-jit's compiled code already passes to a page without copying (its segments, <a href="../074/">^report(74)</a>). Compiled code should read a chunk directly: reading through calls into a runtime, with a reference count and a slot per element, was 15× slower than direct loads in this report's probe (section 3.6). Removing the boundary without changing the representation was not enough: linking Fumola's runtime and its compiled code into one Wasm module about broke even (section 3.7). For Hazel, that puts the weight on the interpreter and compiled code sharing one representation of values, not on making calls between them cheaper. And an accumulator that only one function holds should grow in place (section 3.3).</li>
+<li><b>Chunks in the compiled code's own form.</b> A chunk is an array, the form hazel-jit's compiled code already passes to a page without copying (its segments, <a href="../074/">^report(74)</a>). Compiled code should read a chunk directly: reading through calls into a runtime, with a reference count and a slot per element, was 15× slower than direct loads in this report's probe (section 3.6). Removing the boundary without changing the representation was not enough: linking Fumola's runtime and its compiled code into one Wasm module about broke even (section 3.7). Changing the representation was: Fumola's arrays laid out flat, shared by its interpreter and compiled code, made the passes over long arrays 1.2 to 1.3× faster with no change to the compiler (section 3.5). For Hazel, that puts the weight on the interpreter and compiled code sharing one representation of values, not on making calls between them cheaper. And an accumulator that only one function holds should grow in place (section 3.3).</li>
 <li><b>Names for elements, and holes.</b> Two questions are open for Hazel. Where an element's name comes from: where it was made, or the editor's own term ids. And what a cached result is when a computation's inputs contain holes. Both need answers before the design is fixed, and the costs above need measuring again in JavaScript, where Hazel's compiled code runs.</li>
 </ol>
 <p>Matthew and Cyrus have discussed sequence representations and chunking for Hazel several times; these points are what the measurements here add to that discussion.</p>
@@ -822,14 +870,14 @@ body = f'''<body><main>
 <h2 id="future">8. Future work</h2>
 <ol>
 <li><b>Sequences for Hazel.</b> A sequence type on the level tree, with array leaves, outputs demanded incrementally, and collection operations that build their DCG themselves (section 6.3; ^ticket(846), ^ticket(990)).</li>
-<li><b>Fixed layouts in the monolith.</b> The runtime's hot values laid out so that compiled code reads them with plain loads (section 3.6's probe: 15× for an element and its field), the rung after direct handles (section 3.7, ^ticket(1005)). It changes how Fumola's runtime represents arrays.</li>
+<li><b>Fixed layouts in the monolith.</b> The runtime's hot values laid out so that compiled code reads them with plain loads (section 3.6's probe: 15× for an element and its field), the rung after direct handles (section 3.7, ^ticket(1005)). Arrays are laid out so already (section 3.5); what remains is compiled code reading that layout with loads of its own, with no handle and no call between, and then tuples, which are still persistent vectors and which the merge reads twice per element.</li>
 <li><b>Larger inputs still.</b> Past 200,000 elements, where section 4.6's trend says a repair should pull further ahead of Rust sorting everything; and the monolith there, with fixed layouts.</li>
 <li><b>Other edits.</b> Insertions, including of a sticky element (<a href="../085/">^report(85)</a> section 4.2), and runs of edits.</li>
 <li><b>The finest chunks, profiled.</b> Where a repair's time goes at K = 0, per evaluation: the DCG's bookkeeping against Fumola's own steps.</li>
 </ol>
 
 <h2 id="conclusion">9. Conclusion</h2>
-<p><b>In Fumola, compiled to Wasm, with chunks and an output that is demanded incrementally, a DCG pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}: a repair pays for the edit's path, a sort for the whole input.</b> The best chunk level depends on the input's size and on how many edits are expected (sections 4.3, 4.6). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); linking the runtime and the compiled code into one Wasm module about breaks even, as the runtime runs slower as Wasm than natively (section 3.7), while reading a fixed layout directly was 15× faster in a probe (section 3.6): the next gain is in the representation, not the boundary. For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, chunks at the leaves, and outputs that are demanded incrementally too, which a level tree gives (section 6).</p>
+<p><b>In Fumola, compiled to Wasm, with chunks and an output that is demanded incrementally, a DCG pays for itself within {MAXCROSS} edits, and a repair is {WINRANGE} faster than sorting again in Fumola (one plain sort ÷ one repair, at each size's fastest level). {RUSTABS}: a repair pays for the edit's path, a sort for the whole input.</b> The best chunk level depends on the input's size and on how many edits are expected (sections 4.3, 4.6). What remains is mostly the runtime's work on the values compiled code hands it (section 3.4); linking the runtime and the compiled code into one Wasm module about breaks even, as the runtime runs slower as Wasm than natively (section 3.7), while laying arrays out flat made a repair with one chunk 1.2 to 1.3× faster (section 3.5), and compiled code reading such a layout itself was 15× faster in a probe (section 3.6): the gains are in the representation, not the boundary. For Hazel, the lesson is about collections: a DCG over them needs a division that edits do not move, chunks at the leaves, and outputs that are demanded incrementally too, which a level tree gives (section 6).</p>
 
 <h2 id="method-a">A. How this was made</h2>
 <p><b>To run section 4 again.</b> Everything in sections 4.1 to 4.7 is one job: <code>.github/workflows/report87-data.yml</code> in Adapton/fumola, or by hand (about three hours on a GitHub runner):</p>
