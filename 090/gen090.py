@@ -132,11 +132,13 @@ EXTRA = """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body)
+import base64
+TB = base64.b64encode(open(os.path.join(HERE, 'img', 'thumb-still.png'), 'rb').read()).decode()
 thumb = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><style>.bg{fill:#fff}.t{font:700 15px system-ui,sans-serif;fill:#1f2328}.m{font:10px system-ui,sans-serif;fill:#5b6470}'
          '@media (prefers-color-scheme: dark){.bg{fill:#16181d}.t{fill:#e8e6e3}.m{fill:#a2a9b3}}</style><rect class="bg" width="320" height="200"/>'
          '<text class="t" x="16" y="30">Foreign nodes</text><text class="m" x="16" y="48">data beside the program, read by plain Hazel</text>'
-         '<image href="still-00500.png" x="170" y="60" width="130" height="130"/></svg>\n')
-open(os.path.join(HERE, "img", "thumb.svg"), "w").write(thumb)
+         f'<image href="data:image/png;base64,{TB}" x="170" y="60" width="130" height="130"/></svg>\n')
+for _n in ("thumb.svg", "thumb-light.svg", "thumb-dark.svg"): open(os.path.join(HERE, "img", _n), "w").write(thumb)
 json.dump({"title": TITLE, "blurb": BLURB, "builds": {"trial/994-pinball-livelit": PR}, "files": ["gen090.py"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 090/index.html;", updated)
