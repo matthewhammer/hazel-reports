@@ -7,8 +7,8 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-11 08:45 MST"
-AS_OF = "2026-12-11 08:30 MST (git and gh on hazelgrove/hazel, npm, Gnome world's latest release, read then)"
+UPDATED = "2026-12-11 08:44 MST"
+AS_OF = "2026-12-11 08:10 MST (git and gh on hazelgrove/hazel, npm, Gnome world's latest release, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 
 # ---------------------------------------------------------------- 1. hazel-jit
@@ -142,6 +142,24 @@ coll_index = {
     "meeting": "Worth pursuing on the livelits branch, beside aside?",
 }
 
+coll_probes = {
+    "id": "coll-probes", "title": "Probes in Hazel and post-execution queries to a DCG in Fumola: one trace, two uses", "asked": "Matthew (12-11 ~08:50: the relationship, as public ideas, since probes are on dev)", "ticket": None,
+    "status": "a framing for discussion; no experiment yet",
+    "tone": "accent", "as_of": "2026-12-11 08:55 MST (probes as on dev, not checked out; Fumola from reports 85 to 88)",
+    "body": (
+        "<p><b>Both keep a trace of a run and answer questions about it afterwards: probes ask what a term's value was in each call that reached it; a DCG's post-execution queries ask for a node's value, and after an edit the DCG repairs the answer instead of running again. Both name the trace's parts by names that survive an edit. So the techniques Fumola uses to keep a sequence's trace small and stable carry over to probes.</b></p><ul>"
+        "<li><b>Probes on dev:</b> the evaluator emits a stream of events (a span opens and closes around each probed term, and a call event records the frame and its argument); samples are a fold over that stream. A sample is named by a hash of its term's id and its call stack, so it stays the same sample across edits, much as Managed Time keys executions. The dynamic focus is a path in the call tree. Each keystroke runs the program again; unchanged top-level definitions are not evaluated again. Probing a whole program costs 1.3 to 4.5× the run (an anonymous OOPSLA 2027 submission, on its study's programs of up to about 300 lines). Under deep recursion the per-sample work on the call stack grows with depth, and samples are not yet bounded.</li>"
+        f"<li><b>A DCG in Fumola</b> ({RL(85)}, {RL(87)}, {RL(88)}): the trace is a graph of named thunks; a query after the run forces a node, and an edit repairs only what the edit reached. The names are symbols the program gives (a list cell's), so a node's name survives an edit elsewhere.</li>"
+        "</ul><p><b>What carries over, technique by technique:</b></p><ul>"
+        "<li><b>Chunks.</b> <code>map</code> and <code>fold</code> run one frame deeper per element, so a list of n elements gives call stacks n deep and n samples each hashing its whole stack: about n² work. A DCG names a chunk of 2<sup>K</sup> elements, not each element; probes could key, and keep, samples per chunk, and show one chunk's samples at a time.</li>"
+        "<li><b>Sticky ancestors.</b> In Fumola an edit near the root of a sort's division renamed everything under it, until sticky levels kept the ancestors' names fixed. In probes, inserting an element at the front of a list moves every later call one frame deeper, so every sample's id changes and its display settings and the focus have to fall back to evaluation steps. Naming a frame by the list cell it works on, not by its depth, would keep those ids, as sticky ancestors do.</li>"
+        "<li><b>Balance.</b> A list's recursion is a call tree that is a path n long; divided by a balanced cut it is log n deep. Call-stack keys and the focus bar would shrink to log n, and \"the samples of this term under this call\" becomes a range query in a balanced tree.</li>"
+        f"<li><b>Demand.</b> A probe shows the samples on screen and in focus; a DCG computes only what is demanded ({RL(88)}, section 7). A trace kept as a DCG could make a probe a post-execution query, forced only when shown.</li>"
+        "<li><b>Repair, not rerun.</b> Probes rerun the program on every keystroke, reusing only unchanged top-level definitions. A DCG would reuse below that grain, and the samples would be read from the repaired trace.</li>"
+        "</ul>"),
+    "meeting": "Should probes' trace and a DCG share one representation in Hazel (samples as queries to a repaired trace)? A first measurement: probes on a list recursion of 1,000 to 10,000 elements on dev, the sample-id cost against depth, before and after naming frames by list cell.",
+}
+
 A = {
     "report": 89,
     "meeting": "2026-12-11",
@@ -157,7 +175,7 @@ A = {
         "<b>hazeljs:</b> npm at 0.0.16; the branch has everything since; 0.0.17 waits on the API's review.",
         "<b>Gnome world:</b> every game category 100% Hazel (0.0.476); 81% of all code, counting the glue.",
         "<b>Games:</b> Pinball and Gnome Dig as livelits in slides, at ~57 fps aside, robots playing.",
-        "<b>Collections:</b> canonical sequences and maps; traces vs structures; hazel-jit from scratch beats a Fumola DCG repair at 10k.",
+        "<b>Collections:</b> canonical sequences and maps; traces vs structures; probes and DCG queries share a trace, so chunks, balance and sticky ancestors carry over.",
     ],
     "sections": [
         {"id": "jit", "title": "1. hazel-jit: features, PRs, and aside", "intro": "New since 12-02, the language PR under it, and keeping a livelit's state aside.",
@@ -170,12 +188,12 @@ A = {
         {"id": "livelit-games", "title": "4. Pinball and Gnome Dig in Hazel's slides", "intro": "Two games as livelits, 100% Hazel, in the notebook.",
          "items": [games], "next": ["Demo, then decide where #3010 goes."]},
         {"id": "coll", "title": "5. Collections in Hazel", "intro": "Canonical sequences and maps; trace maintenance over program change streams against data-structure maintenance over edit and query streams.",
-         "items": [coll_maintain, coll_cross, coll_index], "next": ["Choose the order: a DCG in hazel-jit, or canonical Seq and Map."]},
+         "items": [coll_maintain, coll_cross, coll_probes, coll_index], "next": ["Choose the order: a DCG in hazel-jit, or canonical Seq and Map."]},
     ],
     "if_time": [],
     "method": [
         "Started 2026-12-11 from Matthew's list, in his order. Public from its first draft, as agendas are. <b>Sentence highlights:</b> click any sentence to mark it pre discussion; again, post discussion; again, not highlighted.",
-        "Every number names its source: git and gh on hazelgrove/hazel (2026-12-11 08:30), <code>npm view hazeljs time</code>, Gnome world's world/hazel-share.json at its latest release (the dashboard's table), or a report in this series. Borrowed figures link back to their report and number.",
+        "Every number names its source: git and gh on hazelgrove/hazel (2026-12-11 08:10), <code>npm view hazeljs time</code>, Gnome world's world/hazel-share.json at its latest release (the dashboard's table), or a report in this series. Borrowed figures link back to their report and number.",
         "<b>Each item has a <i>copy item</i> chip:</b> it copies the item's number, its id, its title and its link.",
     ],
     "decided": [],
