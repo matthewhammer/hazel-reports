@@ -7,7 +7,7 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-11 08:44 MST"
+UPDATED = "2026-12-11 08:49 MST"
 AS_OF = "2026-12-11 08:10 MST (git and gh on hazelgrove/hazel, npm, Gnome world's latest release, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 
@@ -56,6 +56,25 @@ jit_aside = {
         "<li><b>Checkpoints</b> write the snapshot back to the text at a period the program asks for, so the program's queries (Pinball's history table) see it; a zone click redraws the table in 92 ms, not 775.</li>"
         f"<li><b>Reviewed critically</b> ({T(1001)}): four bugs found and fixed.</li></ul>"),
     "meeting": "Is <i>aside</i> a direction for livelits in general (state too big or too fast for the text), or a game-only device? What should the text hold: a snapshot, a key only, or a log?",
+}
+
+aside_data = {
+    "id": "aside-data", "title": "Aside and large or remote data: a reference and a sample in the text, the data beside it", "asked": "Matthew (12-11 ~09:00: cross-reference aside with large and remote data sets in Hazel, a feature request)", "ticket": None,
+    "status": "a framing for discussion; aside is measured (^report(86)), remote data is not built",
+    "tone": "accent2", "as_of": "2026-12-11 09:05 MST",
+    "body": (
+        "<p><b>The feature request: data too large to write into a program, often remote and changing, used in Hazel with live feedback. Keeping it in the AST as a literal is the simple answer, and aside shows its cost: with ~106,000 numbers in the text, Gnome Dig drew one frame in 17 s; kept aside, 57 fps. Aside's form already has the shape remote data needs: the text holds a key and a small snapshot of the right type, and the data itself lives beside the AST.</b></p>"
+        "<table class=\"nums\"><thead><tr><th class=\"l\">what large or remote data needs</th><th class=\"l\">all data in the AST</th><th class=\"l\">aside, as built for the games</th><th class=\"l\">what remote data would add</th></tr></thead><tbody>"
+        "<tr><td class=\"l\">a name for the data</td><td class=\"l\">the literal itself</td><td class=\"l\">a key in the text: <code>aside(key, snapshot)</code></td><td class=\"l\">the key as a reference: a URL and a content hash, so a result names the version it saw</td></tr>"
+        "<tr><td class=\"l\">types and live feedback without the whole</td><td class=\"l\">checked against all of it</td><td class=\"l\">the snapshot is a value of the model's type; the program is checked with it</td><td class=\"l\">a small sample of the same type, so probes and views stay quick while the whole is fetched</td></tr>"
+        "<tr><td class=\"l\">when the program sees new data</td><td class=\"l\">every change rewrites the text</td><td class=\"l\">checkpoints, at the staleness the program asks for (<code>score(2.)</code>: no older than 2 s)</td><td class=\"l\">a policy for change: polling or a subscription, each new version a checkpoint</td></tr>"
+        "<tr><td class=\"l\">queries without moving the data</td><td class=\"l\">the program's own code over the literal</td><td class=\"l\">designed: an index beside the model answers sort, range, sums (86, section 3)</td><td class=\"l\">the same queries pushed to the source: select columns, filter rows, aggregate</td></tr>"
+        "<tr><td class=\"l\">effects stay out of the program</td><td class=\"l\">none needed</td><td class=\"l\">the editor fills the store; the program stays pure</td><td class=\"l\">the fetch staged as an action (hazel-jit's actions and <code>call</code>), run by the host</td></tr>"
+        "<tr><td class=\"l\">a cache, and reload</td><td class=\"l\">saved with the text</td><td class=\"l\">open: the store lives for a session</td><td class=\"l\">a cache by content hash, kept across sessions</td></tr>"
+        "<tr><td class=\"l\">reaching compiled code</td><td class=\"l\">elaborated as a literal</td><td class=\"l\">given to the compiled run as a parameter</td><td class=\"l\">a host array crosses as a segment with no copy (hazel-jit's lists, ^report(71))</td></tr>"
+        "</tbody></table>"
+        "<ul><li><b>And the trace:</b> when the remote data changes, a DCG would repair the analysis instead of running it again (item 5, one trace two uses); a chunked, canonical sequence over the rows makes that repair cost the change, not the data's size (^report(88)).</li></ul>"),
+    "meeting": "Is aside the mechanism for large and remote data in Hazel (a reference and a sample in the text, the data in a store)? What should the key be: a URL, a content hash, or both?",
 }
 
 # ---------------------------------------------------------------- 2. hazeljs
@@ -171,7 +190,7 @@ A = {
     "sub": (f"The topics Matthew brings to Cyrus on Friday 2026-12-11, covering the nine days since the last agenda ({RL(81)}, Wednesday 12-02): hazel-jit and its PRs, the npm package, Gnome world at 100% of its game in Hazel, Pinball and Gnome Dig as livelits, and collections. "
             "Each item has data and, where there is one, a live demo; figures are borrowed from this week's reports. <b>A work in progress</b>, made in the two hours before the meeting."),
     "short": [
-        "<b>hazel-jit:</b> host builtins, strict boundary, review fixes; the stack #2873 → #2859 → #2857 all green; aside runs games at frame rate.",
+        "<b>hazel-jit:</b> host builtins, strict boundary, review fixes; the stack #2873 → #2859 → #2857 all green; aside runs games at frame rate, and has the shape large, remote data needs.",
         "<b>hazeljs:</b> npm at 0.0.16; the branch has everything since; 0.0.17 waits on the API's review.",
         "<b>Gnome world:</b> every game category 100% Hazel (0.0.476); 81% of all code, counting the glue.",
         "<b>Games:</b> Pinball and Gnome Dig as livelits in slides, at ~57 fps aside, robots playing.",
@@ -179,7 +198,7 @@ A = {
     ],
     "sections": [
         {"id": "jit", "title": "1. hazel-jit: features, PRs, and aside", "intro": "New since 12-02, the language PR under it, and keeping a livelit's state aside.",
-         "items": [jit_features, jit_cells, jit_aside],
+         "items": [jit_features, jit_cells, jit_aside, aside_data],
          "next": ["A reviewer for #2873; then #2859 retargets to dev.", "Aside: decide its scope (games, or livelits in general)."]},
         {"id": "pkg", "title": "2. hazeljs", "intro": "The package, and what of the branch is not yet on npm.",
          "items": [npm], "next": ["0.0.17 on Matthew's word."]},
