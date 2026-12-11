@@ -151,7 +151,7 @@ const table = {
 //   Seq.sumBy(xs, k)      the maintained sum for k: O(1)"""
 
 body = f'''<body><main>
-<p class="series"><a href="../">Hazel reports</a> · report 086 · livelits · 2026-12-07, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="{R85}">report 085</a></p>
+<p class="series"><a href="../">Hazel reports</a> · report 086 · livelits · 2026-12-07, revised {updated} MST · <span class="wip">final draft</span> · after <a href="{R85}">report 085</a></p>
 <h1>{TITLE}</h1>
 <p class="sub">Matthew, 2026-12-07, reading ^report(85): how livelits “could also take advantage of database-style aux data that isn’t in the AST, or the Hazel’s evaluation, per se” (^ticket(993)); then pinball and Gnome Dig, built that way (^ticket(994), ^ticket(998)).</p>
 <p class="main-idea"><b>Abstract.</b> Can a livelit keep its state, and indexes over it, beside the program rather than in its text? The challenge is that a livelit’s state today is a value in the AST, so every action rewrites the text and the program is checked and run again, at a cost that grows with the state. <b>Kept aside, in a store the text names, a game’s state updates at compiled speed and the program reaches it by asking, at a granularity it chooses: Gnome Dig plays at 57.1 fps with its state aside, and takes 17 s a frame with every tick committed to the text.</b></p>
@@ -233,6 +233,8 @@ body = f'''<body><main>
 <ul>
 <li><b>Rules and glue, both Hazel.</b> Each game’s rules from hazeljs-examples are the livelit’s members; what the page’s JavaScript did around them is written in Hazel too. Pinball draws as SVG; Dig as a list of canvas calls on one <code>&lt;hazel-canvas&gt;</code>, the gnome by Gnome world’s own Hazel drawing, made pure.</li>
 <li><b>Dig’s roots</b> are drawn into a back and a front layer, kept in the model and made again only when the ground’s signature changes, which is on a dig.</li>
+<li><b>Robots</b> (^ticket(1002), commit 53ab2bf542): Dig’s own robot (<code>Dig.robot</code>, already Hazel) and pinball’s look-ahead robot, ported from hazeljs-examples’ JavaScript to Hazel in the livelit, play when a button under the game or the R key turns them on.</li>
+<li><b>Steps by the clock.</b> Each frame took one game step (1/60 s), so a 165 Hz screen ran the games 2.75 times fast (Alexander, on Slack). Gnome Dig now takes as many steps as the wall clock says are due, at most 4 a frame (63c800f325). The same change left pinball’s slide on its loading screen, so pinball still takes a step a frame (section 7).</li>
 </ul>
 <h3 id="costs">4.5 Costs found and fixed</h3>
 <ol>
@@ -243,6 +245,16 @@ body = f'''<body><main>
 <li><b>Dig’s root layers were made every tick</b>, 28.1 fps, because the ground’s signature weighed the boulders’ order, which Dig’s step reverses: summed in any order, 57.1 fps.</li>
 <li><b>The command palette re-bound every hotkey</b> each frame, about 2.5 ms: now only when its entries change.</li>
 <li><b>Compiled code had no script name</b>, so the browser’s profiler could not see it: each compiled program is now <code>hazel-jit-N.js</code>.</li>
+</ol>
+
+<h3 id="review">4.6 A critical review</h3>
+<p><b>A review of the store found five bugs, each fixed and tested (^ticket(1001), commit 161defbbac).</b></p>
+<ol>
+<li><b>An edit to an aside slide compiled it again</b>: hazel-jit had no case for <code>aside(key, snapshot)</code>, so reusing the last run failed and every answer was dropped. It compiles as its snapshot now, and the error names the term’s form instead of printing it (106,000 numbers for Gnome Dig).</li>
+<li><b>A run that kept failing wrote the text at every tick</b>, because the program written by our own commit counted as a new program. The editor now waits out its own commits.</li>
+<li><b>The shape member’s cache held one definition</b> and thrashed between two aside uses (pinball’s and the history table’s). It is kept per key.</li>
+<li><b>A livelit nested in a model’s splice</b> reset the record of the last splice; it is now set after the model compiles.</li>
+<li><b>A JavaScript state did not convert back</b> with compiled views off; it does.</li>
 </ol>
 
 <h2 id="experiments">5. Experiments</h2>
@@ -275,7 +287,8 @@ body = f'''<body><main>
 <li><b>The hash check.</b> Edit the model as text and by undo: how often the diff is small enough to replay, and what a rebuild costs.</li>
 <li><b>A Seq backed by an index</b>, in hazel-jit’s runtime: sort, range and sum read the index when the value has one.</li>
 <li><b>Undo by persistent roots</b>, for an index and for a game.</li>
-<li><b>Loose ends.</b> The interpreted view path’s 400 to 900 ms; the transient ticks’ long frames; the games’ auto-play bots, for measurements without a player (^ticket(1002)).</li>
+<li><b>Loose ends.</b> The interpreted view path’s 400 to 900 ms; the transient ticks’ long frames; pinball by the clock, whose slide stopped loading (bisected on 3e4bc734a1); measurements driven by the robots instead of a player’s hand.</li>
+<li><b>The text after a session.</b> Reload, undo and the keys (which key a copied slide gets) are open in the design (<code>docs/livelits-aside.md</code>): today the text holds the first snapshot until a checkpoint writes it.</li>
 <li><b>Hazel’s livelits branches</b> (#2597, #2635): which livelits can carry an index, and where the runtime would keep it.</li>
 </ol>
 
@@ -284,6 +297,7 @@ body = f'''<body><main>
 
 <h2 id="method">A. How this was made</h2>
 <ul>
+<li><b>The design</b> is written up for the team in <a href="https://github.com/hazelgrove/hazel/blob/trial/994-pinball-livelit/docs/livelits-aside.md"><code>docs/livelits-aside.md</code></a> on the branch: the form, the store, queries and checkpoints, splices, shape, the counters and switches, and what stays open.</li>
 <li><b>The games</b>: PR #3010’s branch, <code>trial/994-pinball-livelit</code>. Table 2 is from a local build in the laptop’s browser pane, hidden, so frames were driven by a timer (<code>?frames=timer</code>, index.html’s <code>hazelFrames</code>): for each configuration, 8 s of loading, a launch held 1.2 s, then 10 s measured; the aside rows on 0d21c1de81, the AST rows on 7a82a97c02. Table 1’s Dig rows on 291f0688b8 and, with roots, de5dcfe333. Update and view times per tick are the aside store’s counters (<code>hazelLivelitAside</code>); long frames were traced with the editor’s timeline (<code>hazelBenchMarks</code>). Data: <code>086/data/pinball-matrix.json</code>.</li>
 <li><b>Section 3 is a design</b>, not a measurement; its numbers are ^report(85)’s, measured in Fumola (085/data/sweep-990.txt, treap-990.txt). The code listing is a sketch of an API, not code that runs.</li>
 <li><b>The figures</b> are diagrams drawn by <code>086/gen086.py</code>, and Figures 1 and 3 screenshots. Figure 1’s are the canvas alone, each taken in two parts in the browser pane at 1:1 and joined (<code>086/img/gnome-dig-aside.png</code>, <code>gnome-dig-dug.png</code>, the second at commit 53ab2bf542).</li>
