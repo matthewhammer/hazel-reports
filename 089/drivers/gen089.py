@@ -244,7 +244,7 @@ if (location.hash) {{ const t = document.getElementById(location.hash.slice(1));
 """
 # (borrowed figures keep their own reports' styles, nested under .borrowed so they reach nothing else; :root's colours become the wrapper's)
 _bcss = "\n".join(figs089.css_from(n).replace(":root", "&") for n in figs089.SOURCES)
-page = page.replace("</style>", "</style>\n<style>.borrowed{" + _bcss + "}\n.borrowed svg{max-width:100%;height:auto}\n.share-wrap table{width:auto}\na.demo{display:inline-block;padding:2px 10px;border:1px solid var(--accent);border-radius:12px;text-decoration:none;font-weight:600}</style>", 1)
+page = page.replace("</style>", "</style>\n<style>.borrowed svg,.borrowed img{max-width:100% !important;width:100% !important;height:auto !important}\n.share-wrap{overflow-x:auto;max-width:100%}\n.share-wrap table{width:auto}</style>\n<style>.borrowed{" + _bcss + "}\n\na.demo{display:inline-block;padding:2px 10px;border:1px solid var(--accent);border-radius:12px;text-decoration:none;font-weight:600}</style>", 1)
 open("089/index.html", "w").write(unlink_unpublished(page))
 
 # the series card's thumbnail: the meeting's date, and one bar per item in its status colour (then
