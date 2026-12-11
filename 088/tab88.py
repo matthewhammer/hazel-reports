@@ -175,3 +175,47 @@ def fig_cross(num, sizes=(10000, 100000)):
            "Hover a point for its numbers. " + _src())
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 1000 {96 + row * 300}" width="100%" role="img" aria-label="Total time against edits, per comparator and size">{k_svg}{"".join(parts)}</svg>'
             f'<figcaption>{E(cap)}</figcaption></figure>')
+
+# ---- Hazel (sections 10 and 12): hazeljs-examples node/sort88.mjs, GitHub run 48798702921, data/sort88/
+HZ_RUN = "48798702921"
+def _hz():
+    import json, os
+    d = os.path.join(R.HERE, "data", "sort88")
+    T, M = {}, {}
+    if not os.path.exists(os.path.join(d, "time.jsonl")): return T, M
+    for l in open(os.path.join(d, "time.jsonl")):
+        r = json.loads(l)
+        if "way" in r: T[(r["way"], r["cmp"], r["n"])] = r
+    for l in open(os.path.join(d, "mem.jsonl")):
+        if l.startswith("{"):
+            r = json.loads(l); M[(r["mem"], r["cmp"], r["n"])] = r
+    return T, M
+HZT, HZM = _hz()
+HZ_CMP = {"nat": "nat", "rec": "record", "pt": "point"}
+def hazel_time():
+    if not HZT: return ""
+    rows = []
+    for n in sorted({k[2] for k in HZT}):
+        for c in ("nat", "rec", "pt"):
+            i, j, s = HZT.get(("interp", c, n)), HZT.get(("jit", c, n)), HZT.get(("js", c, n))
+            if not (i and j and s): continue
+            fc = R.cell(HZ_CMP[c], _shape_of(HZ_CMP[c]), n, R.best(HZ_CMP[c], _shape_of(HZ_CMP[c]), n, lambda x: x["repair"])[0]) if n in R.SIZES else None
+            fp = fc["plain"] if fc else None
+            rows.append([CMPN(HZ_CMP[c]), f"{n:,}", fms(i["sort_ms"]), fms(j["sort_ms"]), fms(s["sort_ms"]), fx(i["sort_ms"] / j["sort_ms"]), fx(j["sort_ms"] / s["sort_ms"]),
+                         fms(fp), fms(fc["repair"]) if fc else "–"])
+    cap = (f"Report 88's stable merge sort written in Hazel (top down, cut by count), per edit from scratch, ms: the sort's own time (the call with the sort, less the call that only makes the edited input). "
+           f"hazeljs interpreting it; hazel-jit's compiled code; plain JavaScript's own Array.prototype.sort (stable) with the same comparator. Then Fumola from this report's sweep at the same size: the plain merge sort and the DCG's fastest repair, compiled. "
+           f"One GitHub job (run {HZ_RUN}, hazeljs-examples node/sort88.mjs, AMD EPYC 7763), medians of 5 calls interpreted and 36 to 1,510 otherwise, a different element removed each call; all three ways return the same checksum on every row.")
+    return _wrap(cap, ["~comparator", "elements", "hazeljs, interpreted", "hazel-jit", "plain JS", "interpreted ÷ hazel-jit", "hazel-jit ÷ JS", "Fumola, plain", "Fumola, a DCG repair"], rows)
+def hazel_mem():
+    if not HZM: return ""
+    rows = []
+    for n in sorted({k[2] for k in HZM}):
+        for c in ("nat", "rec", "pt"):
+            g = lambda w: HZM.get((w, c, n))
+            if not all(g(w) for w in ("js", "jit", "interp")): continue
+            mb = lambda w: g(w)["rss_added_kb"] / 1024
+            rows.append([CMPN(HZ_CMP[c]), f"{n:,}", f"{g('js')['rss_before_kb'] / 1024:,.0f}", f"{g('jit')['rss_before_kb'] / 1024:,.0f}", f"{mb('js'):,.1f}", f"{mb('jit'):,.1f}", f"{mb('interp'):,.0f}"])
+    cap = (f"Peak memory, MB, of a fresh node process per way (process.resourceUsage().maxRSS): after loading and building (JS loads no Hazel; hazel-jit's column includes hazeljs and the compile), and what three sorts added to the peak after that. "
+           f"hazel-jit's sorts often stay under the peak its own build reached, so its column is a floor. Same job (run {HZ_RUN}).")
+    return _wrap(cap, ["~comparator", "elements", "after loading, JS", "after building, hazel-jit", "sorting added, JS", "sorting added, hazel-jit", "sorting added, interpreted"], rows)

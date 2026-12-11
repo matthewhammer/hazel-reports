@@ -66,6 +66,35 @@ if [c for c in R.CMPS_IN if R.have(c, "balanced")]:
              'So balance is the right default, as the first run is the overhead; its repair needs that one more change before it is the best at every level.</p>')
 RUNNING = "the last job (sequences with a 124-long prefix, level-tree division) still running on GitHub since 12:39 MST"
 
+# ---- sections 10 to 12, from the Hazel run (tab88.HZT, HZM)
+def _hzn(w, c, n=10000): return T.HZT[(w, c, n)]["sort_ms"]
+_C3 = ("nat", "rec", "pt")
+if T.HZT:
+    _jit = [_hzn("jit", c) for c in _C3]; _js = [_hzn("js", c) for c in _C3]; _in = [_hzn("interp", c) for c in _C3]
+    _rep = [R.cell(T.HZ_CMP[c], T._shape_of(T.HZ_CMP[c]), 10000, R.best(T.HZ_CMP[c], T._shape_of(T.HZ_CMP[c]), 10000, lambda x: x["repair"])[0])["repair"] for c in _C3]
+    _r2 = [a / b for a, b in zip(_rep, _jit)]
+    HZ10 = (f'<p><b>Measured: hazel-jit sorts 10,000 elements again in {min(_jit):.1f} to {max(_jit):.1f} ms, {min(j / s for j, s in zip(_jit, _js)):.1f} to {max(j / s for j, s in zip(_jit, _js)):.1f}× JavaScript\'s own sort, and {min(_r2):.1f} to {max(_r2):.1f}× faster than a repair of the same sort by Fumola\'s DCG. '
+            f'Interpreted, Hazel takes {min(_in) / 1e3:.0f} to {max(_in) / 1e3:.0f} s, about {min(i / j for i, j in zip(_in, _jit)):,.0f} to {max(i / j for i, j in zip(_in, _jit)):,.0f}× hazel-jit.</b> '
+            'So for Hazel the order of work is plain: compile first. At this size hazel-jit sorting again after every edit already fits in a frame (16.7 ms), and a DCG built on Fumola\'s current costs would be slower than not caching at all. '
+            'A DCG pays in Hazel where the work after an edit is far dearer than this sort compiled: larger inputs, dearer comparisons (section 8\'s axis: the dearer the comparison, the smaller the DCG\'s overhead), or whole programs, and in the interpreter, where any reuse saves seconds. '
+            'Its overhead has to be measured against hazel-jit, not against the interpreter; that is the budget section 11 sets.</p>')
+    _mi = [T.HZM[("interp", c, 10000)]["rss_added_kb"] / 1024 for c in _C3]; _mj = [T.HZM[("jit", c, 10000)]["rss_added_kb"] / 1024 for c in _C3]
+    HZ12 = (f'<p><b>Measured: in space, hazel-jit is already near JavaScript: three sorts of 10,000 elements add at most {max(_mj):.1f} MB to its peak, where the interpreter adds {min(_mi):,.0f} to {max(_mi):,.0f} MB.</b> '
+            'Report 87 found that most of Fumola\'s gap to Rust in space is its values, not its graph (section 3); hazel-jit\'s values are JavaScript\'s own (its lists are cells and segments over arrays, ^report(71)), so a DCG in hazel-jit would add the graph\'s nodes alone. '
+            'That cost is what a Hazel DCG would be judged by: at a node per chunk, not per element, 10,000 elements at K = 6 is about 160 chunks, a few hundred nodes. '
+            'Hazel\'s term ids, kept across edits, are the natural names for those nodes, and the balanced cut (section 5) chooses by names, so it carries over.</p>')
+else:
+    HZ10 = HZ12 = ""
+HZ11 = ('<p><b>What a DCG in hazel-jit would need, and the budget from sections 3 to 10: names for cached calls, a store for them in the JavaScript heap, and invalidation by a body\'s hash; and a repair cheaper than hazel-jit sorting again, which is milliseconds, not Fumola\'s hundreds.</b></p>'
+        '<ul>'
+        '<li><b>Names.</b> Fumola names a cached call by a symbol the program gives (a list cell\'s, a cut\'s), so an edit elsewhere leaves the name, and the call\'s result, where it was. In Hazel the stable ids of the syntax are the source: a list literal\'s cells, a livelit\'s model, a probe. Runtime lists need names the program carries, as Fumola\'s do; a name from the call\'s arguments (memoizing by value) does not survive an edit that shifts every later cell.</li>'
+        '<li><b>A store.</b> One JavaScript object per cached call: its name, its result, the calls it read, the calls that read it, and a dirty bit; hazel-jit already shares one memo across compiled programs on a page (<code>$hazelJitMemo</code>). Section 12 puts its cost against JavaScript, not against the interpreter.</li>'
+        '<li><b>Invalidation.</b> Two kinds of edit. An edit to data (a slider, a livelit\'s model, a list cell) writes one input and dirties what read it, as Fumola\'s repairs do. An edit to code recompiles the changed bodies only (section 6: linking as it runs; hazel-jit keys bodies by hash), and drops the cached calls those bodies made.</li>'
+        '<li><b>Demand.</b> A probe or a livelit shows part of a value: forcing only what is shown is section 7\'s output demanded as read, which saved 1.0 to 1.3× in Fumola, more where less is shown.</li>'
+        '<li><b>The budget.</b> Fumola\'s DCG costs 1.1 to 2.5× a first run (sections 2 and 8) and pays within 1 to 6 edits against Fumola. Against hazel-jit both numbers must hold against a sort a few times faster than Fumola\'s plain one (section 10): the graph\'s bookkeeping, not the comparisons, is what must get cheaper, as report 87 found for the monolith.</li>'
+        '</ul>')
+
+HZFIND = (f'hazel-jit sorts 10,000 elements again in {min(_jit):.1f} to {max(_jit):.1f} ms, within {max(j / s for j, s in zip(_jit, _js)):.1f}× of JavaScript and faster than a Fumola DCG repair; the interpreter takes {min(_in) / 1e3:.0f} to {max(_in) / 1e3:.0f} s. A DCG in Hazel has hazel-jit to beat (sections 10 to 12).') if T.HZT else ''
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 088 · Fumola and Hazel · 2026-12-10, revised {updated} MST · <span class="wip">work in progress</span> · after <a href="../087/">report 087</a></p>
 <h1>{TITLE}</h1>
@@ -75,7 +104,8 @@ body = f'''<body><main>
 <li><b>From report 87, already measured:</b> with chunks, compiled code and an output demanded as read, the DCG pays for itself within 2 edits, and from 400,000 one repair costs less than Rust sorting everything as Wasm (87 section 4.6).</li>
 <li><b>In space</b> the DCG takes 141 to 264× Rust's peak memory; Fumola's values alone take 59 to 126× (87, the space table in section 4.6).</li>
 {FIND88}
-<li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and the Hazel experiments. They are placeholders below.</li>
+<li><b>For Hazel, compile first:</b> {HZFIND}</li>
+<li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and a DCG inside hazel-jit itself (section 11 sketches it).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
@@ -149,21 +179,17 @@ body = f'''<body><main>
 
 <h2 id="hazel-live">10. For Hazel: live results after an edit</h2>
 <p><b>Hazel already shows live results: every edit re-evaluates the program, and probes and livelits show values in place. Where a program sorts or folds a large list, Hazel re-runs it whole today; a DCG over its evaluation would re-run only what the edit reached.</b> The techniques above map over: chunks are runs of list cells; a stable name per cell is what an edit keeps; the output demanded as read is what a probe or a livelit shows.</p>
-{ph("experiment", "A sort in a Hazel program, edited, re-evaluated from scratch against a cached run",
-    "The cost Hazel pays now per edit for a sort of 1,000 to 10,000 elements, and what report 87's numbers predict a DCG would save; the first Hazel data point for this report.",
-    "a Hazel test program on the cells-and-actions branch, timed in node on GitHub", "planned; not yet designed in detail")}
+{HZ10}
+{T.hazel_time()}
 
 <h2 id="hazel-jit">11. For Hazel: hazel-jit, and linking as it runs</h2>
 <p><b>Section 6's linking is hazel-jit's model already: each Hazel function compiles to a JavaScript function the browser links as it runs, so an edit recompiles only what changed. What Fumola adds is a runtime whose DCG survives the edit.</b></p>
-{ph("discussion", "What a DCG in hazel-jit's runtime would need: names for cached calls, a place in the JS heap, and invalidation keyed by a body's hash",
-    "A design sketch, with the costs measured above as the budget it must meet.",
-    "this report", "planned")}
+{HZ11}
 
 <h2 id="hazel-names">12. For Hazel: names, balance and space</h2>
 <p><b>Stable names are the DCG's currency: Fumola's symbols name list cells, and the balanced cut is chosen by them. Hazel's terms carry ids that survive edits, a natural source of names. In space, report 87 found Fumola's values, not the graph, the larger cost; hazel-jit's values are already plain JavaScript ones.</b></p>
-{ph("experiment", "Peak memory of a cached Hazel run against Hazel from scratch and plain JS",
-    "The space side of the ladder for Hazel, measured on the same program as section 10.",
-    "the section 10 program, with heap snapshots in node", "planned")}
+{HZ12}
+{T.hazel_mem()}
 </main></body>'''
 
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
