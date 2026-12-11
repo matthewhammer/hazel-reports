@@ -55,7 +55,7 @@ body = f'''<body><main>
 <li><b>Renamed:</b> <code>foreign(key, snapshot)</code>, with <code>aside(…)</code> still read (section 1).</li>
 <li><b>One slide</b> shows the form, the store, a query and a checkpoint (section 2).</li>
 <li><b>📜 make history</b> plays to finish games, not to win; the table filled, refreshed every 2 s (section 3).</li>
-<li><b>Each checkpoint</b> took about 180 ms with the history growing, not 2 to 7 ms: a hitch to fix (section 5).</li>
+<li><b>Each checkpoint</b> takes 1.3 to 3.2 ms while the history grows, measured one by one (section 6).</li>
 <li><b>The video</b> is 60 fps from the page’s own frames (section 4).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -117,7 +117,7 @@ body = f'''<body><main>
 
 <h2 id="open">6. Open</h2>
 <ol>
-<li><b>The checkpoint hitch:</b> about 180 ms each with the history growing (1,448 ms over 8 checkpoints), against 2 to 7 ms with an empty one: every 2 s a frame is lost. ^ticket(1014) continues with it.</li>
+<li><b>No checkpoint hitch, corrected:</b> a first run’s counters gave 1,448 ms over 8 checkpoints, about 180 ms each on average; measured one checkpoint at a time in a second run, 7 checkpoints during 📜 make history took 1.3 to 3.2 ms each, within report 86’s 2 to 7 ms. The first run’s total most likely held one cold compile of the slide (not confirmed).</li>
 <li><b>The store’s start:</b> from the livelit’s <code>init</code>, not from the use’s snapshot; should a foreign node start from its snapshot?</li>
 <li><b>Pinball by the clock:</b> it still takes a step a frame, so a 165 Hz screen runs it fast; its clock-paced slide did not load (bisected on 3e4bc734a1).</li>
 <li><b>Sharing scores:</b> the history lives for the page’s session; the Hazel world tree is where it should go.</li>
