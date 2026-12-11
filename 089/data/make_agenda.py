@@ -7,7 +7,7 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-11 10:45 MST"
+UPDATED = "2026-12-11 10:51 MST"
 AS_OF = "2026-12-11 08:10 MST (git and gh on hazelgrove/hazel, npm, Gnome world's latest release, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 
@@ -189,6 +189,10 @@ DECIDED = [
     "<b>Aside is renamed Foreign</b> (Cyrus), as in foreign data: one idea for a livelit's fast state and for large or remote data.",
     "<b>The review stack:</b> focus on the open PRs in Cyrus's review stack; a PR not quite ready is a draft, not open. now drafts: #2859, #2873, #2828; the rest stay open, the performance PRs among them.",
     "<b>Next: the Foreign node.</b> A minimal slide explaining how to use it, including how its queries work (checkpoints at the staleness the program asks for).",
+    "<b>Foreign data are Hazel values</b>: lists, tuples, numbers, strings. For now the database is such a value.",
+    "<b>Queries are ordinary Hazel</b>: projecting a tuple's labeled field or component, a list's position (an array under hazel-jit, for speed), and the standard List library's functions (Andrew's #2687, assumed available to recognize in a program).",
+    "<b>Later:</b> when the data is held by another database or machine, those same operations are translated into that system's language (for example Spark's).",
+    "<b>Done after the meeting (12-11):</b> aside renamed foreign on trial/994-foreign (both names read; the game slides say foreign), and the slide <i>Livelits / Foreign: Data Beside the Program</i>; bit operations with Motoko's syntax minted as ^ticket(1013).",
 ]
 
 A = {
