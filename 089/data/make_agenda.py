@@ -7,7 +7,7 @@ import json, os
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-11 08:49 MST"
+UPDATED = "2026-12-11 10:45 MST"
 AS_OF = "2026-12-11 08:10 MST (git and gh on hazelgrove/hazel, npm, Gnome world's latest release, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 
@@ -179,6 +179,18 @@ coll_probes = {
     "meeting": "Should probes' trace and a DCG share one representation in Hazel (samples as queries to a repaired trace)? A first measurement: probes on a list recursion of 1,000 to 10,000 elements on dev, the sample-id cost against depth, before and after naming frames by list cell.",
 }
 
+# ---------------------------------------------------------------- after the meeting (Matthew's notes, 2026-12-11)
+jit_aside["decided"] = "Cyrus: rename <i>aside</i> to <b>Foreign</b>, as in foreign data: a foreign node holds a reference and a snapshot in the text, the data beside it. Focus on it next, starting with a minimal slide on how to use it, queries included."
+aside_data["decided"] = "Foreign is the name for both: the games' state kept beside the AST, and large or remote data by reference. The next step is the minimal slide (item 1.3)."
+jit_cells["decided"] = "Focus on the open PRs in Cyrus's review stack; a PR not quite ready becomes a draft. Moved to draft on 12-11, on Matthew's word: hazel-jit (#2859), cells and actions (#2873), SInt 64 bits (#2828); hazeljs (#2857) was one already. Every other open PR stays open, the earlier performance PRs among them (#2673, #2681, #2697, #2793)."
+jit_features["decided"] = "Discussed; hazel-jit's PR is a draft until it is ready for Cyrus's stack."
+DECIDED = [
+    "We discussed most of the items.",
+    "<b>Aside is renamed Foreign</b> (Cyrus), as in foreign data: one idea for a livelit's fast state and for large or remote data.",
+    "<b>The review stack:</b> focus on the open PRs in Cyrus's review stack; a PR not quite ready is a draft, not open. now drafts: #2859, #2873, #2828; the rest stay open, the performance PRs among them.",
+    "<b>Next: the Foreign node.</b> A minimal slide explaining how to use it, including how its queries work (checkpoints at the staleness the program asks for).",
+]
+
 A = {
     "report": 89,
     "meeting": "2026-12-11",
@@ -188,7 +200,7 @@ A = {
     "page_title": "Agenda for December 11",
     "title": "Agenda: Matthew and Cyrus, Friday 2026-12-11",
     "sub": (f"The topics Matthew brings to Cyrus on Friday 2026-12-11, covering the nine days since the last agenda ({RL(81)}, Wednesday 12-02): hazel-jit and its PRs, the npm package, Gnome world at 100% of its game in Hazel, Pinball and Gnome Dig as livelits, and collections. "
-            "Each item has data and, where there is one, a live demo; figures are borrowed from this week's reports. <b>A work in progress</b>, made in the two hours before the meeting."),
+            "Each item has data and, where there is one, a live demo; figures are borrowed from this week's reports. Made in the two hours before the meeting; the notes from it are at the end and under each item."),
     "short": [
         "<b>hazel-jit:</b> host builtins, strict boundary, review fixes; the stack #2873 → #2859 → #2857 all green; aside runs games at frame rate, and has the shape large, remote data needs.",
         "<b>hazeljs:</b> npm at 0.0.16; the branch has everything since; 0.0.17 waits on the API's review.",
@@ -215,7 +227,7 @@ A = {
         "Every number names its source: git and gh on hazelgrove/hazel (2026-12-11 08:10), <code>npm view hazeljs time</code>, Gnome world's world/hazel-share.json at its latest release (the dashboard's table), or a report in this series. Borrowed figures link back to their report and number.",
         "<b>Each item has a <i>copy item</i> chip:</b> it copies the item's number, its id, its title and its link.",
     ],
-    "decided": [],
+    "decided": DECIDED,
 }
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agenda.json")
 json.dump(A, open(out, "w"), ensure_ascii=False, indent=1)
