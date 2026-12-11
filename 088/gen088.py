@@ -100,9 +100,10 @@ body = f'''<body><main>
 
 <h2 id="goals">2. Two goals: minimal overhead, minimal crossover</h2>
 <p><b>Overhead is the first run with the DCG over the plain run; the crossover is the number of edits after which the first run plus a repair per edit costs less than running again after every edit.</b> A low overhead makes the cache cheap to try; a low crossover makes it pay soon. Both are measured against two baselines: the same sort in Fumola without a DCG, and Rust's sort, which no interpreted language matches from scratch. Each technique below says what it did to both numbers.</p>
+{T.fig_cross(1)}
 
 <h2 id="ladder">3. The contrast ladder: Rust, plain Fumola, the DCG, in time and space</h2>
-<p><b>From report 87 (section 4.6): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; the DCG's first run more, and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
+<p><b>From report 87 (section 4.6): at 500,000 elements Rust sorts a vector in 12.6 ms and 13.6 MB; Fumola's plain merge sort takes 2,567 ms and 1.7 GB; with the DCG at chunk level K = 10 (chunks of about 1,024 elements), the first run takes 26.6 s and a repair 475 ms.</b> Most of the gap in space is not the graph but Fumola's values: holding the input at all costs 59 to 126× Rust's peak.</p>
 {(T.ladder() or ph("table", "The ladder for each comparator: Rust native and Wasm, plain Fumola, the DCG's first run and a repair, peak memory",
     "One table per comparator, sizes as rows, so the reader sees where each rung sits when the work per comparison grows.",
     SWEEP, RUNNING))}

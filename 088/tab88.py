@@ -133,3 +133,45 @@ def best_table():
     cap = ("The settings a reader would pick, by comparator and size, compiled, over both divisions and every level measured: the least overhead (first run ÷ plain sort); the soonest crossover against the plain sort; "
            "the fastest repair, and its crossover against Rust's sort as Wasm. " + _src() + _so_far())
     return _wrap(cap, ["~comparator", "elements", "least overhead at", "overhead", "soonest crossover at", "edits", "fastest repair at", "a repair, ms", "edits to beat Rust, Wasm"], rows)
+
+SHORT = {"nat": "whole numbers", "record": "records", "point": "points", "seq16": "12-long prefixes", "seq128": "124-long prefixes"}
+def _secs(y, full=False):
+    s = y / 1e3
+    t = f"{s:,.0f}" if s >= 10 or s == 0 else f"{s:,.1f}" if s >= 1 else f"{s:,.2f}"
+    return t + (" s" if full else "")
+
+def fig_cross(num, sizes=(10000, 100000)):
+    """Matthew, 2026-12-11: the crossover plots are the best way to convey this. Total time against edits, one panel per
+    comparator and size: sorting again after each edit (plain Fumola; Rust native; Rust as Wasm) against the DCG's first run
+    plus a repair per edit, at the level that pays soonest against plain Fumola, and at the level with the fastest repair."""
+    from _panel import panel as _p, key as _key
+    parts, row = [], 0
+    for n in sizes:
+        col = 0
+        for cmp in R.CMPS_IN:
+            sh = _shape_of(cmp)
+            ks, cs = R.best(cmp, sh, n, lambda c: R.cross(c, c["plain"]) if R.cross(c, c["plain"]) is not None else 1e9)
+            kf, cf = R.best(cmp, sh, n, lambda c: c["repair"])
+            if cs is None: continue
+            rn, rw = R.rust(cmp, n, "native"), R.rust(cmp, n, "wasm")
+            x = R.cross(cs, cs["plain"]) or 0
+            span = min(40, max(10, 2 * x)); step = max(1, span // 10)
+            xs = list(range(0, span + 1, step))
+            ser = [{"name": "plain Fumola, again each edit", "color": "var(--s2)", "pts": [(e, (e + 1) * cs["plain"]) for e in xs]},
+                   {"name": f"DCG, K = {ks} (pays soonest)", "color": "var(--s3)", "pts": [(e, cs["build"] + e * cs["repair"]) for e in xs]}]
+            if kf != ks:
+                ser.append({"name": f"DCG, K = {kf} (fastest repair)", "color": "var(--s3)", "dash": True, "pts": [(e, cf["build"] + e * cf["repair"]) for e in xs]})
+            if rw: ser.append({"name": "Rust as Wasm, again each edit", "color": "var(--s1)", "dash": True, "pts": [(e, (e + 1) * rw) for e in xs]})
+            if rn: ser.append({"name": "Rust native, again each edit", "color": "var(--s1)", "pts": [(e, (e + 1) * rn) for e in xs]})
+            parts.append(_p(62 + col * 188, 96 + row * 300, 140, 190, f"{n:,}: {SHORT[cmp]}", ser, xs[::2], _secs, ylog=False, ylab="total time", xlog=False, xlab="edits"))
+            col += 1
+        row += 1
+    if not parts: return ""
+    k_svg, _ = _key([("var(--s2)", False, "plain Fumola, sorted again after each edit"), ("var(--s3)", False, "with DCG, the level that pays soonest"),
+                     ("var(--s3)", True, "with DCG, the level with the fastest repair"), ("var(--s1)", True, "Rust's sort_by as Wasm, again each edit"),
+                     ("var(--s1)", False, "Rust's sort_by native, again each edit")], x=62, y=16)
+    cap = (f"Figure {num}. Total time against edits, by comparator (columns) and size (rows), compiled (the hybrid), {_shape_of('nat')} division where measured: "
+           "a line that sorts again after every edit rises by its whole sort per edit; the DCG's starts at its first run and rises by one repair per edit. Where the DCG's line crosses plain Fumola's is the crossover (section 2). "
+           "Hover a point for its numbers. " + _src())
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 1000 {96 + row * 300}" width="100%" role="img" aria-label="Total time against edits, per comparator and size">{k_svg}{"".join(parts)}</svg>'
+            f'<figcaption>{E(cap)}</figcaption></figure>')
