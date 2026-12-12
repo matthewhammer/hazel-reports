@@ -294,8 +294,8 @@ if os.path.exists(_mf):
             r = json.loads(l)
             if r.get("ok") and not r.get("wrong"): MROWS.append(r)
 MKS = sorted({r["K"] for r in MROWS})
-def mcell(k):
-    rs = [r for r in MROWS if r["K"] == k]
+def mcell(k, rows_=None):
+    rs = [r for r in (MROWS if rows_ is None else rows_) if r["K"] == k]
     if not rs: return None
     c = {"rounds": len(rs), "plain": st.median(r["plain"] for r in rs) / 1e3, "pmin": st.median(r["pmin"] for r in rs) / 1e3,
          "build": st.median(r["build"] for r in rs) / 1e3, "repair": st.median(st.median(r["stream_us"][1:]) for r in rs) / 1e3,
@@ -385,6 +385,36 @@ def arm_name(a):
     if a[0] == "plain": return "array plain sort, again each edit"
     if a[0] == "least": return f"DCG minimum element by reduceUp, K = {a[1]}"
     return "DCG sort, demand " + (ARM_DEMAND.get(a[0]) or a[0].replace("sort d=", "d = ")) + f", K = {a[1]}"
+# ---- (section 2.8) the minimum element and memory at 100,000 elements, beside 50,000
+MC100 = {k: mcell(k, MROWS100) for k in sorted({r["K"] for r in MROWS100})}
+MEM100 = []
+if os.path.exists(os.path.join(D100, "report92-mem.jsonl")):
+    for l in open(os.path.join(D100, "report92-mem.jsonl")):
+        if '"arm"' in l:
+            r = json.loads(l)
+            if r.get("ok"): MEM100.append(r)
+def mem_grow(mem, a):
+    rs = [r for r in mem if (r["arm"], r["K"]) == a]
+    if not rs: return None
+    m = min(len(r["edits"]) for r in rs)
+    return max(0.0, (st.median(r["edits"][m - 1][2] for r in rs) - st.median(r["edits"][0][2] for r in rs)) / 1024 / (m - 1))
+def tab_min100(num):
+    body = []
+    for k, c in MC100.items():
+        c5 = MC.get(k)
+        body.append([f"<b>{k}</b>", f"{c['chunks']:,}", ms(c["build"]), f"{c['build'] / c['ptmin']:.2f}" if c.get("ptmin") else "—", ms(c["repair"]), f"<b>{cr(c['cross_scan'])}</b>",
+                     f"{c5['build'] / c5['ptmin']:.2f}" if c5 and c5.get("ptmin") else "—", ms(c5["repair"]) if c5 else "—", cr(c5["cross_scan"]) if c5 else "—"])
+    pm = st.median(c["pmin"] for c in MC100.values()) if MC100 else None
+    return table(["K", "chunks", "first run with a DCG", "÷ plain tree reduction", "repair, median", "crossover vs plain scan", "50,000: ÷ plain tree reduction", "50,000: repair", "50,000: crossover vs plain scan"], body,
+                 f"The minimum element by reduceUp at 100,000 elements, compiled, beside section 2.5’s 50,000; the plain scan here takes {ms(pm)}.", num)
+def tab_mem100(num):
+    body = []
+    for a in [a for a in ARMS]:
+        g5, g10 = mem_grow(MEM, a), mem_grow(MEM100, a)
+        if g10 is None: continue
+        body.append([E(arm_name(a)), f"{g5:.2f}" if g5 is not None else "—", f"<b>{g10:.2f}</b>"])
+    return table(["arm", "50,000: MB an edit", "100,000: MB an edit"], body,
+                 "Resident memory’s growth over 100 kept removals, MB an edit (the last edit’s resident memory less the first’s, ÷ 99), medians of 2 rounds, at 50,000 elements (section 2.6) and 100,000.", num)
 def fig_mem(num):
     if not MEM: return "<p><b>Being measured.</b></p>"
     mb = lambda r, e: (e[2] if e else r["rss0"]) / 1024
@@ -574,6 +604,9 @@ body = f'''<body><main>
 {fig_cross(KS100[-1], 7, cells=C100, n=100000, run=RUN100, why="the soonest crossover at 100,000, table 6", tnum=8) if len(KS100) > 1 else ""}
 {tab_k(KS100[-1], 8, cells=C100, n=100000, fnum=7) if len(KS100) > 1 else ""}
 {T("n100k3")}
+{tab_min100(9) if MROWS100 else ""}
+{tab_mem100(10) if MEM100 else ""}
+{T("n100k4")}
 <h3 id="summary">2.9 Summary: patterns and confounding factors</h3>
 {T("summary")}
 {fig_repair(8)}
