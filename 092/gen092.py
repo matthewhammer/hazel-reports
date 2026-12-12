@@ -116,7 +116,7 @@ def fig_cross(k, num):
     ser = [{"name": "plain Fumola, sorted again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * plain) for e in xs], "label": "plain"}]
     for d, c in cs.items():
         ser.append({"name": f"DCG, demand {dlabel(d)}", "color": dcolor(d), "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"d = {dlabel(d)}",
-                    "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * plain, "the plain sort") for e in xs}})
+                    "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * plain, "the plain sort, in total over the edits") for e in xs}})
     k_svg, kh = key([(PLAIN, True, "plain Fumola merge sort, from scratch after each edit")] + [(dcolor(d), False, f"DCG, demand {dlabel(d)}") for d in cs], x=80, y=14, width=800)
     top = 14 + kh + 40
     svg = panel(80, top, 700, 400, f"K = {k}, {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
@@ -196,11 +196,11 @@ def fig_min(num):
     ser = [{"name": "plain sort, again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"},
            {"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
            {"name": f"DCG least by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
-            "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * pl, "the plain sort") + "; " + versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan") for e in xs}}]
+            "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * pl, "the plain sort") + "; " + versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan") + ", in total over the edits" for e in xs}}]
     for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
         s1 = C.get((kk, 1))
         if s1: ser.append({"name": f"DCG sort, d = 1, K = {kk}", "color": col, "pts": [(e, s1["build"] + e * s1["repair"]) for e in xs], "label": f"sort d = 1, K = {kk}",
-                           "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the plain sort") for e in xs}})
+                           "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the plain sort, in total over the edits") for e in xs}})
     k_svg, kh = key([(s["color"], s.get("dash", False), s["name"]) for s in ser], x=80, y=14, width=800)
     top = 14 + kh + 40
     svg = panel(80, top, 700, 400, f"The least of {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
@@ -212,7 +212,7 @@ def fig_min(num):
     ser2 = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs2], "label": "plain scan"}]
     for kk in MKS:
         cc = MC[kk]; ser2.append({"name": f"reduceUp, K = {kk}", "color": cols.get(kk, "#16a34a"), "pts": [(e, cc["build"] + e * cc["repair"]) for e in xs2], "label": f"K = {kk}",
-                                  "notes": {e: versus(cc["build"] + e * cc["repair"], (e + 1) * cc["pmin"], "the plain scan") for e in xs2}})
+                                  "notes": {e: versus(cc["build"] + e * cc["repair"], (e + 1) * cc["pmin"], "the plain scan, in total over the edits") for e in xs2}})
     k2, kh2 = key([(x["color"], x.get("dash", False), x["name"]) for x in ser2], x=80, y=14, width=800)
     top2 = 14 + kh2 + 40
     svg2 = panel(80, top2, 700, 400, "The least by reduceUp, against a plain scan", ser2, xs2, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
