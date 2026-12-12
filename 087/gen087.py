@@ -1171,6 +1171,7 @@ body = f'''<body><main>
 <li><b>The monolith</b> (runtime and compiled code in one Wasm module) {MONOFIND} (3.7). It is the form a browser could run, where Fumola now runs only interpreted, as Wasm: against that, the monolith repairs 8 to 20× faster (3.8).</li>
 <li><b>Where compiled time goes:</b> the runtime's work on the values compiled code hands it. Arrays in a fixed layout cut it for long arrays (1.2 to 1.3×); compiled code reading such a layout itself was 15× faster in a probe (3.4 to 3.6).</li>
 </ul>
+<p class="note-forward" style="border-left: 4px solid #9b59d0; padding: 0.5em 0.9em; margin: 1em 0; background: color-mix(in srgb, #9b59d0 8%, transparent)"><b>A note added 2026-12-12 (<a href="../093/">report 93</a>):</b> the comparisons with Rust’s sort in this report set two languages side by side, not a DCG against its own program. A DCG’s benefit is a ratio within one language, the same program with the graph against it without; report 93 writes report 92’s program in Fumola and in Rust (over <code>adapton_rs</code>, building the same trees) and measures each against its own plain runs, where the two behave alike.</p>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#intro">Introduction</a>: change propagation, chunks, and the questions.</li>

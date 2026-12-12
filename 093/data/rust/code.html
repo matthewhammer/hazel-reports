@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report 92 in Rust: the code measured</title>
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+  .wrap { overflow-x: auto; max-width: 100%; }   /* (a wide table scrolls in its box, not the page, on a phone) */
+  .viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #9b59d0; --s6: #d1457f; --s7: #6b7f2a; --s8: #5f6b7a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; } }
+  :root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; }
+  .viz .grid { stroke: var(--line); stroke-width: 1; }
+  .viz text { fill: var(--muted); font-size: 11px; }
+  .viz text.lbl { fill: var(--ink); }
+  .viz { cursor: crosshair; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  tr.edge td { color: var(--muted); font-style: italic; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+  .listing { margin: 1.6em 0; }
+  .listing .lt { margin: 0 0 0.4em; }
+  .seg { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 0 1rem; border-left: 4px solid transparent; padding-left: 8px; }
+  .seg pre.code { margin: 0; padding: 2px 0; white-space: pre; }
+  .seg aside { font-size: 0.86em; color: var(--ink); padding: 2px 0 8px; border-top: 1px solid var(--line); }
+  .seg aside:empty { border-top: none; }
+  .seg.same { border-left-color: #8a96a3; } .seg.new { border-left-color: #1baf7a; } .seg.changed { border-left-color: #eda100; } .seg.timed { border-left-color: #2a78d6; }
+  .chip { display: inline-block; font-size: 0.85em; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); }
+  .chip.same { border-color: #8a96a3; } .chip.new { border-color: #1baf7a; } .chip.changed { border-color: #eda100; } .chip.timed { border-color: #2a78d6; }
+  a.ln { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .legend span { margin-right: 0.8em; }
+  @media (max-width: 860px) { .seg { grid-template-columns: minmax(0, 1fr); } .seg aside { border-top: none; padding-bottom: 10px; } }
+
+  .seg.new92 { border-left-color: #9b59d0; } .chip.new92 { border-color: #9b59d0; }
+  .seg.api { border-left-color: #0f766e; } .chip.api { border-color: #0f766e; }
+</style>
+</head>
+<body><main>
+<p><a href="./">← This machine’s figures</a> · <a href="https://matthewhammer.org/hazel/reports/092/">Hazel report 92</a></p>
+<h1>Report 92 in Rust: the code measured</h1>
+<p class="sub">The Rust that <code>tools/report92/run.py</code> measured, at <a href="https://github.com/Adapton/adapton-rs/tree/445cffc13748f83e174b00a8b7ca778a2bc22476"><code>445cffc137</code></a>, each piece beside its Fumola original.</p>
+<p class="legend">In the margin: <span><span class="chip api">adapton_rs’s API</span></span><span><span class="chip same">as in Fumola</span></span><span><span class="chip new92">new in report 92</span></span><span><span class="chip timed">the clock</span></span></p>
+<div class="listing" id="api"><p class="lt"><b>The API: thunk, force, memo</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L383-L411"><code>src/lib.rs</code>, lines 383–411</a></p><div class="seg api"><pre class="code" data-lang="rust">pub fn thunk&lt;A: Data, T: Data&gt;(name: Symbol, f: fn(&amp;A) -&gt; T, args: A) -&gt; Thunk&lt;T&gt; {
+    let id = with(|e| {
+        let id = e.resolve(&amp;name);
+        let node = ThunkNode { body: Rc::new(FnBody { f, args }), space: e.space.clone(), result: None, trace: Rc::new(vec![]) };
+        e.put(&amp;id, Node::Thunk(node));
+        id
+    });
+    stat(|s| s.puts += 1);
+    Thunk { name: id, _t: PhantomData }
+}
+
+/// Force a thunk (Fumola: `force t`): its result, computed now, repaired, or reused, and the force recorded as an edge.</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L383-L394" title="lines 383 to 394 on GitHub">383–394</a> <span class="chip api">adapton_rs’s API</span> <b>A thunk is a function and its arguments</b> (Fumola: <code>name := thunk { body }</code>). Rust closures cannot be compared, and a put must compare the thunk it puts with the one under the name; a function pointer compares by address, and the arguments, like a closure’s environment, by <code>Eq</code>.</aside></div><div class="seg api"><pre class="code" data-lang="rust">pub fn force&lt;T: Data&gt;(t: &amp;Thunk&lt;T&gt;) -&gt; T {
+    let eid = with(|e| e.new_edge(t.name.clone(), Action::Force(None)));
+    let v = compute(&amp;t.name);
+    with(|e| {
+        if let Some(edge) = e.edges.get_mut(&amp;eid) {
+            edge.action = Action::Force(Some(v.clone()));
+            edge.signaled = false;
+        }
+    });
+    stat(|s| s.forces += 1);
+    downcast(&amp;v, &quot;thunk&quot;, &amp;t.name)
+}
+
+/// Put a thunk and force it (Fumola: `force (name := thunk { body })`), the common case of a named, memoized call.</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L395-L408" title="lines 395 to 408 on GitHub">395–408</a> <span class="chip api">adapton_rs’s API</span> <b>force</b> (Fumola: <code>force t</code>): an edge from the current thunk (or the top level) to this one, the result computed, repaired or reused, and recorded on the edge for the next repair to compare.</aside></div><div class="seg api"><pre class="code" data-lang="rust">pub fn memo&lt;A: Data, T: Data&gt;(name: Symbol, f: fn(&amp;A) -&gt; T, args: A) -&gt; T {
+    force(&amp;thunk(name, f, args))
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L409-L411" title="lines 409 to 411 on GitHub">409–411</a> <span class="chip api">adapton_rs’s API</span> <code>memo</code> is Fumola’s <code>force (name := thunk { body })</code>, the form nearly every recursive step of the level tree takes.</aside></div></div><div class="listing" id="engine"><p class="lt"><b>The engine: force, repair, evaluate</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L519-L604"><code>src/lib.rs</code>, lines 519–604</a></p><div class="seg "><pre class="code" data-lang="rust">fn compute(id: &amp;Symbol) -&gt; Val {
+    let state = with(|e| match e.nodes.get(id) {
+        Some(Node::Thunk(t)) =&gt; match &amp;t.result {
+            Some(r) =&gt; State::Cached(r.clone(), t.trace.clone()),
+            None =&gt; State::Fresh,
+        },
+        Some(Node::Cell(_)) =&gt; panic!(&quot;adapton_rs: force of `{}`, a cell; get it&quot;, id),
+        None =&gt; panic!(&quot;adapton_rs: force of `{}`, which no thunk is named&quot;, id),
+    });
+    match state {
+        State::Cached(result, trace) =&gt; {
+            if clean(&amp;trace) {
+                stat(|s| s.reuses += 1);
+                result
+            } else {
+                stat(|s| s.reevaluations += 1);
+                evaluate(id)
+            }
+        }
+        State::Fresh =&gt; {
+            stat(|s| s.misses += 1);
+            evaluate(id)
+        }
+    }
+}
+
+/// Algorithm 1&#x27;s walk of a trace: true if every edge still holds (each marked one checked, in order, and realigned)</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L519-L545" title="lines 519 to 545 on GitHub">519–545</a> A force: a cached result is repaired, and reused if every input still holds; no result, or an input changed, and the body runs.</aside></div><div class="seg "><pre class="code" data-lang="rust">fn clean(trace: &amp;[EdgeId]) -&gt; bool {
+    for id in trace {
+        let edge = match with(|e| e.edges.get(id).cloned()) {
+            Some(edge) =&gt; edge,
+            None =&gt; return false,
+        };
+        if !edge.signaled {
+            continue;
+        }
+        let holds = match &amp;edge.action {
+            Action::Get(seen) =&gt; with(|e| match e.nodes.get(&amp;edge.target) {
+                Some(Node::Cell(now)) =&gt; now.eq_dyn(&amp;**seen),
+                _ =&gt; false,
+            }),
+            Action::Force(Some(seen)) =&gt; {
+                let exists = with(|e| matches!(e.nodes.get(&amp;edge.target), Some(Node::Thunk(_))));
+                exists &amp;&amp; compute(&amp;edge.target).eq_dyn(&amp;**seen)
+            }
+            Action::Force(None) =&gt; false,
+        };
+        if !holds {
+            return false;
+        }
+        with(|e| {
+            if let Some(edge) = e.edges.get_mut(id) {
+                edge.signaled = false;
+            }
+        });
+    }
+    true
+}
+</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L546-L577" title="lines 546 to 577 on GitHub">546–577</a> <b>Algorithm 1’s walk of a trace</b>, as Fumola’s <code>repair</code>: unmarked edges are clean; a marked read compares the cell now with what was seen; a marked force repairs its target first, then compares results. The first edge that fails stops the walk.</aside></div><div class="seg "><pre class="code" data-lang="rust">fn evaluate(id: &amp;Symbol) -&gt; Val {
+    let body = with(|e| {
+        let t = match e.nodes.get(id) {
+            Some(Node::Thunk(t)) =&gt; t.clone(),
+            _ =&gt; unreachable!(),
+        };
+        if e.stack.iter().any(|f| &amp;f.node == id) {
+            panic!(&quot;adapton_rs: `{}` forces itself&quot;, id);
+        }
+        for old in t.trace.iter() {
+            e.remove_edge(*old);
+        }
+        let saved_space = std::mem::replace(&amp;mut e.space, t.space.clone());
+        e.stack.push(Frame { node: id.clone(), trace: vec![], saved_space });
+        t.body
+    });
+    let v = body.run();
+    with(|e| {
+        let frame = e.stack.pop().expect(&quot;adapton_rs: the stack&quot;);
+        e.space = frame.saved_space;
+        if let Some(Node::Thunk(t)) = e.nodes.get_mut(id) {
+            t.result = Some(v.clone());
+            t.trace = Rc::new(frame.trace);
+        }
+    });
+    v
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/lib.rs#L578-L604" title="lines 578 to 604 on GitHub">578–604</a> Running a body: the old trace leaves the graph first (Fumola’s performance-mode fix), the body runs in the space the thunk was made in, and the new trace and result are kept.</aside></div></div><div class="listing" id="demand"><p class="lt"><b>The demand, and its level</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L397-L450"><code>src/level_tree.rs</code>, lines 397–450</a></p><div class="seg new92"><pre class="code" data-lang="rust">/// How much of the sorted output a program asks for (Fumola: `Demand`), said as what it means.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Demand {
+    /// the first chunk alone
+    One,
+    /// all of it
+    All,
+    /// about this fraction of the chunks
+    Fraction(f64),
+    /// about this many chunks
+    Count(u64),
+}
+
+/// The whole level a demand stops above (Fumola: `demandLevel`): about `2^(L - k + 1)` chunks come before the first
+/// above level L, so a count or a fraction (of `total` chunks) takes the L that makes that about the number asked for,
+/// rounded up to a power of two. `None` for [`Demand::One`] and [`Demand::All`], which need no level.</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L397-L412" title="lines 397 to 412 on GitHub">397–412</a> <span class="chip new92">new in report 92</span> <b>The demand, said as what it means</b> (Fumola: <code>Demand</code>), Rust data: <code>One</code>, <code>All</code>, <code>Fraction</code>, <code>Count</code>.</aside></div><div class="seg new92"><pre class="code" data-lang="rust">pub fn demand_level(d: Demand, total: u64, k: u64) -&gt; Option&lt;u64&gt; {
+    let bound_for = |m: u64| {
+        let m = m.max(1);
+        let mut j = 0u64;
+        let mut p = 1u64;
+        while p &lt; m {
+            p *= 2;
+            j += 1;
+        }
+        (k + j).saturating_sub(1)
+    };
+    match d {
+        Demand::One | Demand::All =&gt; None,
+        Demand::Count(m) =&gt; Some(bound_for(m)),
+        Demand::Fraction(f) =&gt; Some(bound_for((f * total as f64).floor() as u64)),
+    }
+}
+
+/// The level tree over what a demand asks for (Fumola: `chunkStreamTreeDemand`): the first chunk alone, the whole
+/// stream, or the stream up to its first chunk above the demand&#x27;s level. Where it stops depends only on the chunks&#x27;
+/// own symbols, so no step carries a count an edit could change.</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L413-L433" title="lines 413 to 433 on GitHub">413–433</a> <span class="chip new92">new in report 92</span> The level a count or fraction stops above, rounded up to a power of two (Fumola: <code>demandLevel</code>).</aside></div><div class="seg new92"><pre class="code" data-lang="rust">pub fn chunk_stream_tree_demand&lt;X: Data&gt;(c: &amp;ChunkList&lt;X&gt;, d: Demand, total: u64, k: u64) -&gt; Option&lt;Tree&lt;OutChunk&lt;X&gt;&gt;&gt; {
+    match d {
+        Demand::One =&gt; c.as_ref().map(|cl| out_leaf(&amp;cl.name, &amp;cl.chunk)),
+        _ =&gt; match demand_level(d, total, k) {
+            None =&gt; chunk_stream_tree(c),
+            Some(l) =&gt; chunk_stream_tree_up_to_level(c, (l + 1) * LEVEL_UNIT - 1),
+        },
+    }
+}
+
+/// The level tree over a sorted chunk stream up to its first chunk (after the first) whose symbol&#x27;s level, raw, is
+/// above `l` (Fumola: `chunkStreamTreeUpToLevel`).
+pub fn chunk_stream_tree_up_to_level&lt;X: Data&gt;(c: &amp;ChunkList&lt;X&gt;, l: u64) -&gt; Option&lt;Tree&lt;OutChunk&lt;X&gt;&gt;&gt; {
+    let cell0 = c.as_ref()?;
+    let (tree, _) = chunk_tree_rec(&amp;(force(&amp;cell0.next), out_leaf(&amp;cell0.name, &amp;cell0.chunk), Some(l)));
+    Some(tree)
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L434-L450" title="lines 434 to 450 on GitHub">434–450</a> <span class="chip new92">new in report 92</span> <b>The canonical stop</b>: the first chunk alone, the whole stream, or the stream up to its first chunk above level L, in <code>symbolLevel</code>’s units, 262,144 to a whole level (Fumola: <code>chunkStreamTreeDemand</code>, <code>chunkStreamTreeUpToLevel</code>).</aside></div></div><div class="listing" id="whole-tree"><p class="lt"><b>The output as a level tree</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L379-L395"><code>src/level_tree.rs</code>, lines 379–395</a></p><div class="seg same"><pre class="code" data-lang="rust">fn chunk_tree_rec&lt;X: Data&gt;(args: &amp;(ChunkList&lt;X&gt;, Tree&lt;OutChunk&lt;X&gt;&gt;, Option&lt;u64&gt;)) -&gt; (Tree&lt;OutChunk&lt;X&gt;&gt;, ChunkList&lt;X&gt;) {
+    let (c, left, parent) = args;
+    match c {
+        None =&gt; (left.clone(), None),
+        Some(cl) =&gt; {
+            let level = cl.name.level();
+            if level_lte(level, *parent) {
+                let right_left = out_leaf(&amp;cl.name, &amp;cl.chunk);
+                let (right, next) = memo(cl.name.tag(&quot;orec1&quot;), chunk_tree_rec::&lt;X&gt;, (force(&amp;cl.next), right_left, Some(level)));
+                let left2 = cell(cl.name.tag(&quot;obinary&quot;), LevelTree::Binary { symbol: cl.name.clone(), level, left: left.clone(), right });
+                memo(cl.name.tag(&quot;orec2&quot;), chunk_tree_rec::&lt;X&gt;, (next, left2, *parent))
+            } else {
+                (left.clone(), c.clone())
+            }
+        }
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L379-L395" title="lines 379 to 395 on GitHub">379–395</a> <span class="chip same">as in Fumola</span> The whole stream’s own recursion (Fumola: <code>chunkTreeRec</code>): a chunk above the parent’s level ends a step; its thunks <code>orec1</code> and <code>orec2</code> are named by the chunk’s symbol and carry no count, so a repair reruns only the steps near the edit.</aside></div></div><div class="listing" id="sort"><p class="lt"><b>The sort over chunks, balanced</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L324-L364"><code>src/level_tree.rs</code>, lines 324–364</a></p><div class="seg same"><pre class="code" data-lang="rust">fn balanced_cut&lt;X: Data&gt;(next: &amp;Cell&lt;List&lt;X&gt;&gt;, first: &amp;Symbol, n: usize) -&gt; (usize, List&lt;X&gt;, Symbol) {
+    let t = n / 3;
+    let lo = if t &lt; 1 { 1 } else { t };
+    let hi = if t &lt; 1 { n - 1 } else { n - t };
+    let mut best: Option&lt;(usize, List&lt;X&gt;, Symbol, u64)&gt; = None;
+    let mut cur = get(next);
+    let mut i = 1;
+    while i &lt;= hi {
+        let d = match &amp;cur {
+            None =&gt; break,
+            Some(d) =&gt; d.clone(),
+        };
+        if i &gt;= lo {
+            let l = d.symbol.level();
+            if best.as_ref().map_or(true, |b| l &gt;= b.3) {
+                best = Some((i, cur.clone(), d.symbol.clone(), l));
+            }
+        }
+        if i + 1 &gt; hi {
+            break;
+        }
+        cur = get(&amp;d.next);
+        i += 1;
+    }
+    match best {
+        Some((b, c, s, _)) =&gt; (b, c, s),
+        None =&gt; (lo, get(next), first.clone()),
+    }
+}
+#[allow(clippy::type_complexity)]</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L324-L353" title="lines 324 to 353 on GitHub">324–353</a> <span class="chip same">as in Fumola</span> <b>The balanced cut</b> (Fumola: <code>balancedCut</code>, <code>cutScan</code>): the highest level in the run’s middle third, ties to the later; a loop here where Fumola recurs, the same cells read.</aside></div><div class="seg same"><pre class="code" data-lang="rust">fn balanced_chunk_run&lt;X: Data&gt;(args: &amp;(List&lt;InChunk&lt;X&gt;&gt;, usize, u64, Le&lt;X&gt;, Thunk&lt;ChunkList&lt;X&gt;&gt;)) -&gt; ChunkList&lt;X&gt; {
+    let (xs, n, k, le, nil) = args;
+    let c = xs.as_ref()?;
+    if *n &lt;= 1 {
+        return if c.element.is_empty() { None } else { leaf_sorted_by(&amp;c.symbol, &amp;c.element, nil, *le) };
+    }
+    let (best, best_cell, cut) = balanced_cut(&amp;c.next, &amp;c.symbol, *n);
+    let left = memo(cut.tag(&quot;CL&quot;), balanced_chunk_run::&lt;X&gt;, (xs.clone(), best, *k, *le, nil.clone()));
+    let right = memo(cut.tag(&quot;CR&quot;), balanced_chunk_run::&lt;X&gt;, (best_cell, *n - best, *k, *le, nil.clone()));
+    within_space(&amp;sym!(cmerge).call(&amp;cut), || chunk_merge_by(&amp;(left, 0, right, 0, *k, nil.clone(), *le)))
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L354-L364" title="lines 354 to 364 on GitHub">354–364</a> <span class="chip same">as in Fumola</span> <b>The run</b> (Fumola: <code>balancedChunkRun</code>): each side a thunk named by the cut (<code>CL</code>, <code>CR</code>), the merge within the cut’s space.</aside></div></div><div class="listing" id="merge"><p class="lt"><b>The lazy merge, a chunk at a time</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L253-L298"><code>src/level_tree.rs</code>, lines 253–298</a></p><div class="seg same"><pre class="code" data-lang="rust">fn chunk_merge_by&lt;X: Data&gt;(args: &amp;(ChunkList&lt;X&gt;, usize, ChunkList&lt;X&gt;, usize, u64, Thunk&lt;ChunkList&lt;X&gt;&gt;, Le&lt;X&gt;)) -&gt; ChunkList&lt;X&gt; {
+    let (xc0, i0, yc0, j0, k, nil, le) = args;
+    let (mut xc, mut i, mut yc, mut j) = (xc0.clone(), *i0, yc0.clone(), *j0);
+    let mut acc: Vec&lt;(X, Symbol)&gt; = Vec::new();
+    loop {
+        let take_x = match (&amp;xc, &amp;yc) {
+            (None, None) =&gt; {
+                if acc.is_empty() {
+                    return None;
+                }
+                counters::add(&quot;chunkMerged&quot;, acc.len() as u64);
+                let name = acc[0].1.clone();
+                return Some(ChunkCell { chunk: Rc::new(acc), name, next: nil.clone() });
+            }
+            (Some(_), None) =&gt; true,
+            (None, Some(_)) =&gt; false,
+            (Some(x), Some(y)) =&gt; le(&amp;x.chunk[i].0, &amp;y.chunk[j].0),
+        };
+        let e = if take_x { xc.as_ref().unwrap().chunk[i].clone() } else { yc.as_ref().unwrap().chunk[j].clone() };
+        if !acc.is_empty() &amp;&amp; chunk_boundary(&amp;e.1, *k) {
+            counters::add(&quot;chunkMerged&quot;, acc.len() as u64);
+            let next = thunk(e.1.clone(), chunk_merge_by::&lt;X&gt;, (xc, i, yc, j, *k, nil.clone(), *le));
+            let name = acc[0].1.clone();
+            return Some(ChunkCell { chunk: Rc::new(acc), name, next });
+        }
+        acc.push(e);
+        // (Fumola&#x27;s chunkAdvance: the next element of a chunk, or the next cell, forced)
+        if take_x {
+            let c = xc.as_ref().unwrap();
+            if i + 1 &lt; c.chunk.len() {
+                i += 1;
+            } else {
+                xc = force(&amp;c.next);
+                i = 0;
+            }
+        } else {
+            let c = yc.as_ref().unwrap();
+            if j + 1 &lt; c.chunk.len() {
+                j += 1;
+            } else {
+                yc = force(&amp;c.next);
+                j = 0;
+            }
+        }
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L253-L298" title="lines 253 to 298 on GitHub">253–298</a> <span class="chip same">as in Fumola</span> <b>The lazy merge</b> (Fumola: <code>chunkMergeBy</code>): a loop where Fumola recurs. When the next element starts a chunk, the chunk so far goes out and the rest of the merge becomes a thunk named by that element’s symbol, run only when something forces it.</aside></div></div><div class="listing" id="reduce-up"><p class="lt"><b>reduceUp</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L122-L138"><code>src/level_tree.rs</code>, lines 122–138</a></p><div class="seg same"><pre class="code" data-lang="rust">pub fn reduce_up&lt;X: Data, Y: Data&gt;(t: &amp;LevelTree&lt;X&gt;, empty: &amp;Y, element: fn(&amp;Symbol, &amp;X) -&gt; Y, binary: fn(&amp;Symbol, &amp;Y, &amp;Y) -&gt; Y) -&gt; Y {
+    match t {
+        LevelTree::Empty =&gt; empty.clone(),
+        LevelTree::Element { symbol, element: x } =&gt; element(symbol, x),
+        LevelTree::Binary { symbol, .. } =&gt; memo(symbol.clone(), reduce_up_gap::&lt;X, Y&gt;, (t.clone(), empty.clone(), element, binary)),
+    }
+}
+#[allow(clippy::type_complexity)]
+fn reduce_up_gap&lt;X: Data, Y: Data&gt;(args: &amp;(LevelTree&lt;X&gt;, Y, fn(&amp;Symbol, &amp;X) -&gt; Y, fn(&amp;Symbol, &amp;Y, &amp;Y) -&gt; Y)) -&gt; Y {
+    let (t, empty, element, binary) = args;
+    match t {
+        LevelTree::Binary { symbol, left, right, .. } =&gt; {
+            binary(symbol, &amp;reduce_up(&amp;get(left), empty, *element, *binary), &amp;reduce_up(&amp;get(right), empty, *element, *binary))
+        }
+        _ =&gt; unreachable!(),
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/level_tree.rs#L122-L138" title="lines 122 to 138 on GitHub">122–138</a> <span class="chip same">as in Fumola</span> <b>reduceUp</b>, the minimum element’s reduction: each gap a thunk named by its symbol, its arguments the gap and the two functions (function pointers, compared by address).</aside></div></div><div class="listing" id="bench"><p class="lt"><b>The bench: the first run with a DCG</b> · <a href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/bin/report92.rs#L219-L239"><code>src/bin/report92.rs</code>, lines 219–239</a></p><div class="seg timed"><pre class="code" data-lang="rust">// the first run with a DCG
+let tb = Instant::now();
+let chunks = lt::chunk_input(&amp;lt::sticky_input(&amp;st.raw), st.k);
+let total = chunks.len() as u64;
+let dlevel = lt::demand_level(parse_demand(if min { &quot;one&quot; } else { demand }), total, k).unwrap_or(0);
+let head = within_space(&amp;sym!(inputList), || cell(sym!(inputHead), list::from_iter(chunks)));
+let tree = thunk(sym!(LevelTreeFromList), tree_body, head.clone());
+let sorted = within_space(&amp;sym!(mergeSort), || lt::balanced_chunk_sort_by(&amp;head, k, nat_le));
+let min_t = thunk(sym!(MinTree), |t: &amp;Thunk&lt;Option&lt;lt::Tree&lt;InChunk&lt;u64&gt;&gt;&gt;&gt;| force(t).map(|t| min_body(&amp;t)).flatten(), tree.clone());
+let out_tree = thunk(sym!(OutTree), out_tree_body, (sorted.clone(), demand.to_string(), total, k));
+let (delems, mut ok) = if min {
+    let m = force(&amp;min_t);
+    (1, m == Some(pm) &amp;&amp; ptm == Some(pm))
+} else {
+    let t0 = force(&amp;out_tree);
+    let _ = us(tb);
+    let out0 = lt::chunk_tree_vals(&amp;t0);
+    let ok0 = !out0.is_empty() &amp;&amp; out0[..] == plain_sorted[..out0.len()] &amp;&amp; pts == plain_sorted;
+    (out0.len(), ok0)
+};
+let build = us(tb);</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/445cffc13748f83e174b00a8b7ca778a2bc22476/src/bin/report92.rs#L219-L239" title="lines 219 to 239 on GitHub">219–239</a> <span class="chip timed">the clock</span> <b>The first run with a DCG</b>, as report 92’s Fumola bench times it: the input chunked, the list, the sort, the demanded tree forced; then checked against the array plain sort.</aside></div></div>
+<p class="note">Made by <code>tools/report92/code.py</code>; each listing cut with <code>git show</code> at the commit above.</p>
+</main></body></html>

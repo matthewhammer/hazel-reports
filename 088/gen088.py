@@ -107,6 +107,7 @@ body = f'''<body><main>
 <li><b>For Hazel, compile first:</b> {HZFIND}</li>
 <li><b>Still to measure:</b> {"the dearest comparator&#x27;s level-tree division (sequences with a 124-long prefix, still running), " if not R.have("seq128", "tree") else ""}a balanced repair without the per-repair walks, and a DCG inside hazel-jit itself (section 11 sketches it).</li>
 </ul>
+<p class="note-forward" style="border-left: 4px solid #9b59d0; padding: 0.5em 0.9em; margin: 1em 0; background: color-mix(in srgb, #9b59d0 8%, transparent)"><b>A note added 2026-12-12 (<a href="../093/">report 93</a>):</b> the comparisons with Rust’s sort in this report set two languages side by side, not a DCG against its own program. A DCG’s benefit is a ratio within one language, the same program with the graph against it without; report 93 writes report 92’s program in Fumola and in Rust (over <code>adapton_rs</code>, building the same trees) and measures each against its own plain runs, where the two behave alike.</p>
 <h2 id="outline">Outline</h2>
 <ol class="outline">
 <li><a href="#pitch">The problem: live results over combinatoric work</a></li>
