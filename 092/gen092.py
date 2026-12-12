@@ -158,7 +158,7 @@ def fig_repair(num):
            f"{N:,} elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale. Hover a point for its numbers.")
     return f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 400" width="100%" role="img" aria-label="Repair time against demand">{svg}</svg><figcaption>{E(cap)}</figcaption></figure>'
 
-# ---- (Matthew, 2026-12-12) the least element by reduceUp over the same level tree, beside the sort at d = 1: data/report92-min.jsonl
+# ---- (Matthew, 2026-12-12) the minimum element by reduceUp over the same level tree, beside the sort at d = 1: data/report92-min.jsonl
 MROWS = []
 _mf = os.path.join(HERE, "data", "report92-min.jsonl")
 if os.path.exists(_mf):
@@ -195,15 +195,15 @@ def tab_min(num):
     prm_txt = f", and the plain tree reduction, reduceUp with no thunks ({ms(st.median(prm))})" if prm else ""
     return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain scan", "crossover vs plain tree reduction",
                   "sort d = 1: first run", "sort d = 1: repair", "sort d = 1: crossover"], body,
-                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against the plain ways to find the least from scratch on the same input: a plain scan ({ms(pm)}){prm_txt}; and beside it the DCG sort demanding one element (d = 1), the only demand it answers. "
+                 f"The minimum element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against the plain ways to find the minimum element from scratch on the same input: a plain scan ({ms(pm)}){prm_txt}; and beside it the DCG sort demanding one element (d = 1), the only demand it answers. "
                  "The last three columns repeat the sort’s numbers at d = 1 (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself.", num)
 def fig_min(num):
     if not MC: return ""
     k = min(MC, key=lambda k: MC[k]["repair"]); c = MC[k]
     xs = list(range(0, 11)); pl = c["plain"]; pm = c["pmin"]
-    ser = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
+    ser = [{"name": "plain scan for the minimum element, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
            ] + ([{"name": "plain tree reduction (reduceUp, no thunks), again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs], "label": "plain tree"}] if c.get("ptmin") else []) + [
-           {"name": f"DCG least by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
+           {"name": f"DCG minimum element by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
             "notes": {e: "; ".join(x for x in [versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan"), versus(c["build"] + e * c["repair"], (e + 1) * c["ptmin"], "the plain tree reduction") if c.get("ptmin") else None, versus((c["build"] + e * c["repair"]) / c["plain"], (C[(8, 1)]["build"] + e * C[(8, 1)]["repair"]) / C[(8, 1)]["plain"], "the DCG sort at d = 1, K = 8 (as ratios to each run's plain sort)") if C.get((8, 1)) else None] if x) + ", " + over(e) for e in xs}}]
     for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
         s1 = C.get((kk, 1))
@@ -211,23 +211,23 @@ def fig_min(num):
                            "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the plain sort, " + over(e)) for e in xs}})
     k_svg, kh = key([(s["color"], s.get("dash", False), s["name"]) for s in ser], x=80, y=14, width=800)
     top = 14 + kh + 40
-    svg = panel(80, top, 700, 400, f"The least of {N:,} elements (time on a log scale)", ser, xs, secs, ylog=True, ylab="total time", xlog=False, xlab="edits (removals)")
-    cap = (f"Figure {num}. Total time against edits for the least element, {N:,} elements, compiled: the plain ways to find the least, starting again after every edit (dashed), "
-           f"the DCG’s least by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12, the one demand the least answers. Time on a log scale, so the lines near the bottom stay apart. Hover a point for its numbers.")
+    svg = panel(80, top, 700, 400, f"The minimum of {N:,} elements (time on a log scale)", ser, xs, secs, ylog=True, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap = (f"Figure {num}. Total time against edits for the minimum element, {N:,} elements, compiled: the plain ways to find the minimum element, starting again after every edit (dashed), "
+           f"the DCG’s minimum element by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12, the one demand the minimum element answers. Time on a log scale, so the lines near the bottom stay apart. Hover a point for its numbers.")
     # the second panel: reduceUp at each K against the plain scan alone, over more edits, where its crossover is
     xs2 = list(range(0, 25, 2))
     cols = {4: RAMP[0], 6: RAMP[1], 8: RAMP[3], 10: "#16a34a", 12: RAMP[5]}
-    ser2 = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs2], "label": "plain scan"}]
+    ser2 = [{"name": "plain scan for the minimum element, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs2], "label": "plain scan"}]
     if c.get("ptmin"): ser2.append({"name": "plain tree reduction (reduceUp, no thunks), again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs2], "label": "plain tree"})
     for kk in MKS:
         cc = MC[kk]; ser2.append({"name": f"reduceUp, K = {kk}", "color": cols.get(kk, "#16a34a"), "pts": [(e, cc["build"] + e * cc["repair"]) for e in xs2], "label": f"K = {kk}",
                                   "notes": {e: versus(cc["build"] + e * cc["repair"], (e + 1) * cc["pmin"], "the plain scan") + ((("; " + versus(cc["build"] + e * cc["repair"], (e + 1) * cc["ptmin"], "the plain tree reduction")) if cc.get("ptmin") else "") + ", " + over(e)) for e in xs2}})
     k2, kh2 = key([(x["color"], x.get("dash", False), x["name"]) for x in ser2], x=80, y=14, width=800)
     top2 = 14 + kh2 + 40
-    svg2 = panel(80, top2, 700, 400, "The least by reduceUp, against a plain scan", ser2, xs2, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
-    cap2 = ("Below: the same, the DCG’s least by reduceUp at each K against the plain ways to find the least alone (the scan, and where measured the plain tree reduction), over 24 edits: a scan takes about 29 ms, so the first run takes about eleven edits to win back at K = 8 or 10; at K = 4 a repair costs more than a scan, and it never does.")
-    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="The least element: reduceUp against the sort at d = 1">'
-            f'{k_svg}{svg}</svg><svg class="viz" viewBox="0 0 960 {top2 + 460}" width="100%" role="img" aria-label="The least by reduceUp against a plain scan">{k2}{svg2}</svg>'
+    svg2 = panel(80, top2, 700, 400, "The minimum element by reduceUp, against a plain scan", ser2, xs2, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap2 = ("Below: the same, the DCG’s minimum element by reduceUp at each K against the plain ways to find the minimum element alone (the scan, and where measured the plain tree reduction), over 24 edits: a scan takes about 29 ms, so the first run takes about eleven edits to win back at K = 8 or 10; at K = 4 a repair costs more than a scan, and it never does.")
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="The minimum element: reduceUp against the sort at d = 1">'
+            f'{k_svg}{svg}</svg><svg class="viz" viewBox="0 0 960 {top2 + 460}" width="100%" role="img" aria-label="The minimum element by reduceUp against a plain scan">{k2}{svg2}</svg>'
             f'<figcaption>{E(cap)} {E(cap2)}</figcaption></figure>')
 
 # ---- (Matthew, 2026-12-12) memory over a series of kept edits: data/report92-mem.jsonl (tools/mem-sweep.py), each approach its
@@ -252,7 +252,7 @@ def arm_series(a, f):
     for i in range(n): out.append((i + 1, st.median(f(r, r["edits"][i]) for r in rs)))
     return out
 ARM_COL = {("plain", 8): PLAIN, ("sort d=1", 8): RAMP[1], ("sort d=12500", 8): RAMP[3], ("sort d=all", 8): RAMP[5], ("sort d=all", 12): "#7c3aed", ("least", 8): "#16a34a"}
-def arm_name(a): return ("plain Fumola sort, again each edit" if a[0] == "plain" else ("DCG least by reduceUp" if a[0] == "least" else "DCG " + a[0].replace("sort d=", "sort, demand ")) + f", K = {a[1]}")
+def arm_name(a): return ("plain Fumola sort, again each edit" if a[0] == "plain" else ("DCG minimum element by reduceUp" if a[0] == "least" else "DCG " + a[0].replace("sort d=", "sort, demand ")) + f", K = {a[1]}")
 def fig_mem(num):
     if not MEM: return "<p><b>Being measured.</b></p>"
     mb = lambda r, e: (e[2] if e else r["rss0"]) / 1024
@@ -264,7 +264,7 @@ def fig_mem(num):
         for i in range(n): tot += st.median(r["edits"][i][0] for r in rs) / 1e3; out.append((i + 1, tot))
         return out
     plain_mb = dict(arm_series(("plain", 8), mb)); plain_t = dict(cumt(("plain", 8))) if ("plain", 8) in ARMS else {}
-    # (Matthew, 2026-12-12) the least compares only with the sort at d = 1, the one demand it answers; the sorts with the plain sort
+    # (Matthew, 2026-12-12) the minimum element compares only with the sort at d = 1, the one demand it answers; the sorts with the plain sort
     d1_mb = dict(arm_series(("sort d=1", 8), mb)) if ("sort d=1", 8) in ARMS else {}; d1_t = dict(cumt(("sort d=1", 8))) if ("sort d=1", 8) in ARMS else {}
     def note(v, base, x, unit, who="the plain sort"):
         b = base.get(x); return versus(v, b, who + unit + (", after the first run alone" if x == 0 else f", after the {x} edit" + ("" if x == 1 else "s"))) if b else None
@@ -307,7 +307,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The least element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The minimum element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 </ol>
 <h2 id="intro">1. Introduction</h2>
@@ -326,7 +326,7 @@ body = f'''<body><main>
 {T("k12")}
 {fig_cross(KS[-1], 3) if len(KS) > 1 else ""}
 {tab_k(KS[-1], 3) if len(KS) > 1 else ""}
-<h3 id="least">2.4 The least element by reduceUp, against the sort at d = 1</h3>
+<h3 id="least">2.4 The minimum element by reduceUp, against the sort at d = 1</h3>
 {T("least")}
 {fig_min(4)}
 {tab_min(4)}

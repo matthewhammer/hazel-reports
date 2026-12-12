@@ -99,29 +99,29 @@ L.append(listing(SWP, swp, sd0, sd1, "python", [
     (sd0, sd1, "new92", "The generator’s demand mode: <code>DEMAND=d</code> swaps the output tree for the prefix tree and turns off every walk of the whole output."),
 ], "The bench generator’s demand switch"))
 
-# ---- section 2.4: the least element (MIN=1), and the plain ways to find it
+# ---- section 2.4: the minimum element (MIN=1), and the plain ways to find it
 mn0 = at(MINP, r"func scanMin\("); mn1 = at(MINP, r"let minOf2 = ")
 pm0 = at(MINP, r"func plainMin\("); pm1 = at(MINP, r"let tq1 = clock")
 tm0 = at(MINP, r"// \(Matthew, 2026-12-12: \"plain min"); tm1 = at(MINP, r"let tt1 = clock")
 mb0 = at(MINP, r"let tb0 = clock"); mo = at(MINP, r"let outTree_ = "); mb1 = at(MINP, r"let tb1 = clock")
 ru0, ru1 = block(lt, r"public func reduceUp<X,Y>\(")
 L.append(generated(MINP, pm0, tm1, [
-    (pm0, pm0, "", "<b>The plain scan</b>: one pass left to right over an array, the least so far carried along. A fair way to find the least once, but an array is not incremental: nothing of it carries over to the next edit."),
+    (pm0, pm0, "", "<b>The plain scan</b>: one pass left to right over an array, the minimum so far carried along. A fair way to find the minimum element once, but an array is not incremental: nothing of it carries over to the next edit."),
     (pm0 + 1, pm1, "timed", "Timed alone, from scratch: the “plain scan” of section 2.4."),
     (tm0, at(MINP, r"func plainReduce\(") - 1, "new92", "<b>The plain tree reduction</b> (Matthew: “we should use reduceUp over a levelTree”): the same chunks, a <b>pure level tree</b> over them (<code>pureLevelTree</code>’s type, no cells) built by <code>fromList</code>’s rule, a chunk’s symbol’s level against its parent’s."),
-    (at(MINP, r"func plainReduce\("), tm1 - 3, "new92", "Reduced bottom-up by plain recursion, <code>reduceUp</code>’s program with <b>no thunks</b>: a leaf’s least by <code>chunkMin</code>, a node’s by <code>minOf2</code>, the same two functions the DCG uses."),
+    (at(MINP, r"func plainReduce\("), tm1 - 3, "new92", "Reduced bottom-up by plain recursion, <code>reduceUp</code>’s program with <b>no thunks</b>: a leaf’s minimum by <code>chunkMin</code>, a node’s by <code>minOf2</code>, the same two functions the DCG uses."),
     (tm1 - 2, tm1, "timed", "Timed alone, from scratch: chunking, the pure tree and its reduction; checked equal to the scan’s answer."),
-], "The plain ways to find the least (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+], "The plain ways to find the minimum element (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
 L.append(generated(MINP, mn0, mn1, [
-    (mn0, mn0 + 3, "new92", "A leaf chunk’s least, by a scan of the chunk (its (symbol, element) pairs)."),
-    (mn1 - 1, mn1 - 1, "new92", "<code>chunkMin</code>: the least of a leaf, for <code>reduceUp</code>."),
-    (mn1, mn1, "new92", "<code>minOf2</code>: a node’s least, the lesser of its two sides (the left on a tie)."),
-], "The least by reduceUp: a leaf’s, and a node’s (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+    (mn0, mn0 + 3, "new92", "A leaf chunk’s minimum, by a scan of the chunk (its (symbol, element) pairs)."),
+    (mn1 - 1, mn1 - 1, "new92", "<code>chunkMin</code>: the minimum of a leaf, for <code>reduceUp</code>."),
+    (mn1, mn1, "new92", "<code>minOf2</code>: a node’s minimum, the lesser of its two sides (the left on a tie)."),
+], "The minimum element by reduceUp: a leaf’s, and a node’s (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
 L.append(generated(MINP, mb0, mb1, [
     (mb0, mo - 1, "timed", "The first run starts as the sort’s does: the input cut into chunks, a list, the level tree over it (the tree the sort divides)."),
-    (mo, mo, "new92", "<b>The least as the output</b>: <code>reduceUp</code> over that same tree, in the named thunk <code>OutTree</code>; the sort is defined but never forced."),
+    (mo, mo, "new92", "<b>The minimum element as the output</b>: <code>reduceUp</code> over that same tree, in the named thunk <code>OutTree</code>; the sort is defined but never forced."),
     (mo + 1, mb1, "timed", "The first run ends when that thunk is forced; each repair forces it again after a removal."),
-], "The least’s first run (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+], "The minimum element’s first run (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
 L.append(listing(LT, lt, ru0, ru1, "fumola", [
     (ru0, ru1, "same", "<b>reduceUp</b>, the level tree’s own reduction, unchanged: a leaf by <code>element</code>, a node by <code>binary</code> of its two sides, each node a thunk named by its symbol, so after an edit only the nodes over it run again."),
 ], "reduceUp, from levelTree.fumola"))
@@ -155,7 +155,7 @@ body = f"""<body><main>
 <p><a href="./">← Report 92</a></p>
 <h1>{TITLE}</h1>
 <p class="sub">The Fumola code report 92 times, at <a href="https://github.com/Adapton/fumola/tree/{COMMIT}"><code>{COMMIT[:10]}</code></a> (branch exp/1017-demand; the demand sweep ran at 991f92e4ba with the same code for it), with notes in the margin for this report. Made as <a href="../087/code.html">report 87’s code page</a> is.</p>
-<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs. Then (section 2.4) the least element found directly by <code>reduceUp</code> over the same tree, against three plain baselines: the sort, a <b>scan</b> (one pass over the array) and a <b>recursion</b> over halves with no thunks; and (section 2.5) every approach over a series of edits, each kept, with its memory.</p>
+<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs. Then (section 2.4) the minimum element found directly by <code>reduceUp</code> over the same tree, against three plain baselines: the sort, a <b>scan</b> (one pass over the array) and a <b>recursion</b> over halves with no thunks; and (section 2.5) every approach over a series of edits, each kept, with its memory.</p>
 <p class="legend">In the margin: <span><span class="chip same">as in the plain sort</span></span><span><span class="chip new92">new in this report</span></span><span><span class="chip timed">the clock</span></span></p>
 {"".join(L)}
 <p class="note">Made by <code>092/gen092_code.py</code>, with report 87’s listing code; each listing from levelTree.fumola and the generator is cut with <code>git show</code> at the commit above, and the bench program is the generator’s output, <a href="data/bench-k12-d12500.fumola">kept here</a>.</p>
