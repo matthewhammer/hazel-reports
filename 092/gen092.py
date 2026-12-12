@@ -176,6 +176,10 @@ def mcell(k):
          "nodes": st.median(r["nodes"] for r in rs), "chunks": rs[0]["chunks"]}
     c["cross_sort"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
     c["cross_scan"] = (c["build"] - c["pmin"]) / (c["pmin"] - c["repair"]) if c["pmin"] > c["repair"] else None
+    # (Matthew, 2026-12-12) the plain min by direct recursion over halves, no thunks, where measured
+    pt = [r["ptmin"] for r in rs if "ptmin" in r]
+    c["ptmin"] = st.median(pt) / 1e3 if pt else None
+    c["cross_rec"] = ((c["build"] - c["ptmin"]) / (c["ptmin"] - c["repair"]) if c["ptmin"] > c["repair"] else None) if c["ptmin"] else None
     return c
 MC = {k: mcell(k) for k in MKS}
 def tab_min(num):
@@ -184,11 +188,14 @@ def tab_min(num):
     for k in MKS:
         c = MC[k]; s1 = C.get((k, 1))
         body.append([f"<b>{k}</b>", f"{c['chunks']}", ms(c["build"]), ms(c["repair"]), ms(c["root"]), f"{c['evals']:,.0f}", f"<b>{cr(c['cross_sort'])}</b>", f"<b>{cr(c['cross_scan'])}</b>",
+                     f"<b>{cr(c['cross_rec'])}</b>" if c.get("ptmin") else "—",
                      ms(s1["build"]) if s1 else "—", ms(s1["repair"]) if s1 else "—", cr(s1["cross"]) if s1 else "—"])
     pl = st.median(c["plain"] for c in MC.values()); pm = st.median(c["pmin"] for c in MC.values())
-    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain sort", "crossover vs plain scan",
+    prm = [c["ptmin"] for c in MC.values() if c.get("ptmin")]
+    prm_txt = f", and the plain tree reduction, reduceUp with no thunks ({ms(st.median(prm))})" if prm else ""
+    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain sort", "crossover vs plain scan", "crossover vs plain tree reduction",
                   "sort d = 1: first run", "sort d = 1: repair", "sort d = 1: crossover"], body,
-                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against two plain baselines from scratch on the same input: Fumola’s merge sort ({ms(pl)}) and a plain scan for the least ({ms(pm)}). "
+                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against plain baselines from scratch on the same input: Fumola’s merge sort ({ms(pl)}), a plain scan for the least ({ms(pm)}){prm_txt}. "
                  "The last three columns repeat the sort’s numbers at d = 1 (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself.", num)
 def fig_min(num):
     if not MC: return ""
@@ -196,6 +203,7 @@ def fig_min(num):
     xs = list(range(0, 11)); pl = c["plain"]; pm = c["pmin"]
     ser = [{"name": "plain sort, again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"},
            {"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
+           ] + ([{"name": "plain tree reduction (reduceUp, no thunks), again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs], "label": "plain tree"}] if c.get("ptmin") else []) + [
            {"name": f"DCG least by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
             "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * pl, "the plain sort") + "; " + versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan") + ", " + over(e) for e in xs}}]
     for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
@@ -211,16 +219,75 @@ def fig_min(num):
     xs2 = list(range(0, 25, 2))
     cols = {4: RAMP[0], 6: RAMP[1], 8: RAMP[3], 10: "#16a34a", 12: RAMP[5]}
     ser2 = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs2], "label": "plain scan"}]
+    if c.get("ptmin"): ser2.append({"name": "plain tree reduction (reduceUp, no thunks), again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs2], "label": "plain tree"})
     for kk in MKS:
         cc = MC[kk]; ser2.append({"name": f"reduceUp, K = {kk}", "color": cols.get(kk, "#16a34a"), "pts": [(e, cc["build"] + e * cc["repair"]) for e in xs2], "label": f"K = {kk}",
-                                  "notes": {e: versus(cc["build"] + e * cc["repair"], (e + 1) * cc["pmin"], "the plain scan, " + over(e)) for e in xs2}})
+                                  "notes": {e: versus(cc["build"] + e * cc["repair"], (e + 1) * cc["pmin"], "the plain scan") + ((("; " + versus(cc["build"] + e * cc["repair"], (e + 1) * cc["ptmin"], "the plain tree reduction")) if cc.get("ptmin") else "") + ", " + over(e)) for e in xs2}})
     k2, kh2 = key([(x["color"], x.get("dash", False), x["name"]) for x in ser2], x=80, y=14, width=800)
     top2 = 14 + kh2 + 40
     svg2 = panel(80, top2, 700, 400, "The least by reduceUp, against a plain scan", ser2, xs2, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
-    cap2 = ("Below: the same, the DCG’s least by reduceUp at each K against a plain scan alone, over 24 edits: a scan takes about 29 ms, so the first run takes about eleven edits to win back at K = 8 or 10; at K = 4 a repair costs more than a scan, and it never does.")
+    cap2 = ("Below: the same, the DCG’s least by reduceUp at each K against the plain ways to find the least alone (the scan, and where measured the plain tree reduction), over 24 edits: a scan takes about 29 ms, so the first run takes about eleven edits to win back at K = 8 or 10; at K = 4 a repair costs more than a scan, and it never does.")
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="The least element: reduceUp against the sort at d = 1">'
             f'{k_svg}{svg}</svg><svg class="viz" viewBox="0 0 960 {top2 + 460}" width="100%" role="img" aria-label="The least by reduceUp against a plain scan">{k2}{svg2}</svg>'
             f'<figcaption>{E(cap)} {E(cap2)}</figcaption></figure>')
+
+# ---- (Matthew, 2026-12-12) memory over a series of kept edits: data/report92-mem.jsonl (tools/mem-sweep.py), each approach its
+# own process, each removal kept (no scratch): per edit the time, the graph's nodes and the resident memory
+MEM = []
+_mm = os.path.join(HERE, "data", "report92-mem.jsonl")
+if os.path.exists(_mm):
+    for l in open(_mm):
+        if '"arm"' in l:
+            r = json.loads(l)
+            if r.get("ok"): MEM.append(r)
+ARMS = []
+for r in MEM:
+    a = (r["arm"], r["K"])
+    if a not in ARMS: ARMS.append(a)
+def arm_series(a, f):
+    """the arm's per-edit values (edit 0: after the first run), the median over its rounds"""
+    rs = [r for r in MEM if (r["arm"], r["K"]) == a]
+    if not rs: return []
+    n = min(len(r["edits"]) for r in rs)
+    out = [(0, st.median(f(r, None) for r in rs))]
+    for i in range(n): out.append((i + 1, st.median(f(r, r["edits"][i]) for r in rs)))
+    return out
+ARM_COL = {("plain", 8): PLAIN, ("sort d=1", 8): RAMP[1], ("sort d=12500", 8): RAMP[3], ("sort d=all", 8): RAMP[5], ("sort d=all", 12): "#7c3aed", ("least", 8): "#16a34a"}
+def arm_name(a): return ("plain Fumola sort, again each edit" if a[0] == "plain" else ("DCG least by reduceUp" if a[0] == "least" else "DCG " + a[0].replace("sort d=", "sort, demand ")) + f", K = {a[1]}")
+def fig_mem(num):
+    if not MEM: return "<p><b>Being measured.</b></p>"
+    mb = lambda r, e: (e[2] if e else r["rss0"]) / 1024
+    nodes = lambda r, e: (e[1] if e else r.get("nodes", 0)) if r["arm"] != "plain" else 0
+    def cumt(a):
+        rs = [r for r in MEM if (r["arm"], r["K"]) == a]; n = min(len(r["edits"]) for r in rs)
+        first = st.median((r["plain"] if r["arm"] == "plain" else r["build"]) for r in rs) / 1e3
+        out, tot = [(0, first)], first
+        for i in range(n): tot += st.median(r["edits"][i][0] for r in rs) / 1e3; out.append((i + 1, tot))
+        return out
+    plain_mb = dict(arm_series(("plain", 8), mb)); plain_t = dict(cumt(("plain", 8))) if ("plain", 8) in ARMS else {}
+    def note(v, base, x, unit):
+        b = base.get(x); return versus(v, b, "the plain sort" + unit + (", after the first run alone" if x == 0 else f", after the {x} edit" + ("" if x == 1 else "s"))) if b else None
+    parts, y0, keys = [], 14, []
+    k_svg, kh = key([(ARM_COL.get(a, "#888"), a[0] == "plain", arm_name(a)) for a in ARMS], x=80, y=14, width=800)
+    top = 14 + kh + 40
+    every = lambda pts: [p for p in pts if p[0] % 10 == 0 or p[0] == 1]
+    ser_m = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "dash": a[0] == "plain", "pts": every(arm_series(a, mb)),
+              "notes": {x: note(v, plain_mb, x, "'s memory") for x, v in every(arm_series(a, mb))} if a[0] != "plain" else {}} for a in ARMS]
+    xs = [p[0] for p in ser_m[0]["pts"]]
+    p1 = panel(80, top, 700, 360, "Resident memory after each edit", ser_m, xs, lambda y, f=False: f"{y:,.0f} MB", ylog=False, ylab="resident memory", xlog=False, xlab="edits (removals, each kept)")
+    ser_t = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "dash": a[0] == "plain", "pts": every(cumt(a)),
+              "notes": {x: note(v, plain_t, x, ", in total") for x, v in every(cumt(a))} if a[0] != "plain" else {}} for a in ARMS]
+    top2 = top + 460
+    p2 = panel(80, top2, 700, 360, "Total time over the edits, each kept", ser_t, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals, each kept)")
+    ser_n = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "pts": every(arm_series(a, nodes))} for a in ARMS if a[0] != "plain"]
+    top3 = top2 + 460
+    p3 = panel(80, top3, 700, 300, "The graph's nodes after each edit", ser_n, xs, lambda y, f=False: f"{y:,.0f}", ylog=False, ylab="nodes", xlog=False, xlab="edits (removals, each kept)")
+    rounds = st.median(r["round"] for r in MEM) * 2 + 1
+    cap = (f"Figure {num}. Each approach over a series of {len(xs) and max(xs)} removals, each kept (no scratch: each repair starts from the last), {N:,} elements, compiled, each approach its own process "
+           "(tools/mem-sweep.py). Top: the process’s resident memory after the first run (0) and after each edit. Middle: the total time so far, the first run and every edit. "
+           "Bottom: the graph’s nodes. The plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result. Hover a point for its numbers, and a DCG point for its overhead or savings against the plain sort at the same edit.")
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top3 + 400}" width="100%" role="img" aria-label="Memory, total time and graph nodes over a series of kept edits">'
+            f'{k_svg}{p1}{p2}{p3}</svg><figcaption>{E(cap)}</figcaption></figure>')
 
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -236,7 +303,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The least element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The least element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 </ol>
 <h2 id="intro">1. Introduction</h2>
@@ -260,9 +327,13 @@ body = f'''<body><main>
 {fig_min(4)}
 {tab_min(4)}
 {T("least2")}
-<h3 id="summary">2.5 Summary: patterns and confounding factors</h3>
+<h3 id="memory">2.5 Memory over a series of kept edits</h3>
+{T("memory")}
+{fig_mem(5)}
+{T("memory2")}
+<h3 id="summary">2.6 Summary: patterns and confounding factors</h3>
 {T("summary")}
-{fig_repair(5)}
+{fig_repair(6)}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
 {T("conclusion")}
 {table(["", ""], [["data", f'<a href="{FUM}/actions/runs/{RUN}">Adapton/fumola run {RUN}</a>, <code>demand-sweep.yml</code>'], ["code", f'<a href="{FUM}/commit/{SHA}"><code>{SHA[:10]}</code></a> on <a href="{FUM}/tree/exp/1017-demand"><code>exp/1017-demand</code></a>'], ["runner", E(META.get("runner", "GitHub ubuntu-latest"))], ["runs that failed", str(len(bad))]], "Where the numbers come from.", 1)}
@@ -305,7 +376,7 @@ for _n in ("thumb.svg", "thumb-light.svg", "thumb-dark.svg"): open(os.path.join(
 json.dump({"title": TITLE, "blurb": BLURB, "builds": {"fumola": f"Adapton/fumola {SHA[:10]} (exp/1017-demand), release, compiled (FUMOLA_JIT=1), GitHub ubuntu-latest"},
            "measures": {"first run": "the chunked sort with DCG, ending at the demanded tree forced", "repair": "one removal, then the demanded tree forced again",
                         "plain": "Fumola's merge sort from scratch, the whole input", "crossover": "edits until first run + repairs < plain per edit"},
-           "runs": f"Adapton/fumola run {RUN}", "files": ["gen092.py", "data/runs.json", "data/text.json", "report92-min.jsonl"] + [os.path.basename(f) for f in glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))]},
+           "runs": f"Adapton/fumola run {RUN}", "files": ["gen092.py", "data/runs.json", "data/text.json", "report92-min.jsonl", "report92-mem.jsonl"] + [os.path.basename(f) for f in glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 json.dump({f"{k}/{d}": C[(k, d)] for k in KS for d in DS if C.get((k, d))}, open(os.path.join(HERE, "data", "cells.json"), "w"), indent=1)
 print("wrote 092/index.html;", updated, "cells", len([1 for v in C.values() if v]), "bad runs", len(bad))

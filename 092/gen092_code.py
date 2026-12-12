@@ -7,7 +7,7 @@ New in this report, and marked so: the level tree built from the lazy sorted str
 that is what ran; levelTree.fumola is cut by `git show` at the commit."""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
-os.environ["CODE_COMMIT"] = "991f92e4ba9cd24c16c12b0401481d50f07e184e"
+os.environ["CODE_COMMIT"] = "bc025f383fdc32f21da86697d4dc2535c61abbc0"
 _src87 = open(os.path.join(ROOT, "087", "gen087_code.py")).read()
 _g = {"__file__": os.path.join(ROOT, "087", "gen087_code.py"), "__name__": "gen087_code_lib"}
 exec(compile(_src87[: _src87.index("# ---- the sources, at the commit")], "087/gen087_code.py", "exec"), _g)
@@ -18,14 +18,20 @@ LT, SWP = "fumola/collections/levelTree.fumola", "tools/cmp-sweep.py"
 lt, swp = src(LT), src(SWP)
 BENCH = open(os.path.join(HERE, "data", "bench-k12-d12500.fumola")).read().split("\n")
 GEN = "data/bench-k12-d12500.fumola"
+MINP = open(os.path.join(HERE, "data", "bench-min-k8.fumola")).read().split("\n")
+MEMD = open(os.path.join(HERE, "data", "bench-mem-k8-d12500.fumola")).read().split("\n")
+MEMP = open(os.path.join(HERE, "data", "bench-mem-plain.fumola")).read().split("\n")
+VP = "crates/fumola_semantics/src/lib/vm_prim.rs"
+vp = src(VP)
+def at(lines, pat, start=0): return find(lines, pat, start) + 1
 
-def generated(lines, a, b, segs, title):
-    """a listing of the generated bench program: its line numbers are the generated file's, so not links to GitHub"""
-    h = listing(GEN, lines, a, b, "fumola", segs, title)
+def generated(lines, a, b, segs, title, file="data/bench-k12-d12500.fumola", how="with <code>DEMAND=12500</code>, K = 12"):
+    """a listing of a generated bench program: its line numbers are the generated file's, so not links to GitHub"""
+    h = listing(file, lines, a, b, "fumola", segs, title)
     h = re.sub(r'<a class="ln" href="[^"]*"( title="[^"]*")?>', '<span class="ln">', h)
     h = re.sub(r'(<span class="ln">[^<]*)</a>', r"\1</span>", h)
-    h = re.sub(r'<a href="[^"]*"><code>data/bench-k12-d12500\.fumola</code>, lines (\d+)–(\d+)</a>',
-               r'<a href="data/bench-k12-d12500.fumola"><code>the bench program</code>, lines \1–\2</a>, as <a href="' + GH + SWP + r'"><code>tools/cmp-sweep.py</code></a> generates it with <code>DEMAND=12500</code>, K = 12', h)
+    h = re.sub(r'<a href="[^"]*"><code>' + re.escape(file) + r'</code>, lines (\d+)–(\d+)</a>',
+               r'<a href="' + file + r'"><code>the bench program</code>, lines \1–\2</a>, as <a href="' + GH + SWP + r'"><code>tools/cmp-sweep.py</code></a> generates it ' + how, h)
     return h
 
 def bl(pat): return find(BENCH, pat) + 1
@@ -93,6 +99,49 @@ L.append(listing(SWP, swp, sd0, sd1, "python", [
     (sd0, sd1, "new92", "The generator’s demand mode: <code>DEMAND=d</code> swaps the output tree for the prefix tree and turns off every walk of the whole output."),
 ], "The bench generator’s demand switch"))
 
+# ---- section 2.4: the least element (MIN=1), and the plain ways to find it
+mn0 = at(MINP, r"func scanMin\("); mn1 = at(MINP, r"let minOf2 = ")
+pm0 = at(MINP, r"func plainMin\("); pm1 = at(MINP, r"let tq1 = clock")
+tm0 = at(MINP, r"// \(Matthew, 2026-12-12: \"plain min"); tm1 = at(MINP, r"let tt1 = clock")
+mb0 = at(MINP, r"let tb0 = clock"); mo = at(MINP, r"let outTree_ = "); mb1 = at(MINP, r"let tb1 = clock")
+ru0, ru1 = block(lt, r"public func reduceUp<X,Y>\(")
+L.append(generated(MINP, pm0, tm1, [
+    (pm0, pm0, "", "<b>The plain scan</b>: one pass left to right over an array, the least so far carried along. A fair way to find the least once, but an array is not incremental: nothing of it carries over to the next edit."),
+    (pm0 + 1, pm1, "timed", "Timed alone, from scratch: the “plain scan” of section 2.4."),
+    (tm0, at(MINP, r"func plainReduce\(") - 1, "new92", "<b>The plain tree reduction</b> (Matthew: “we should use reduceUp over a levelTree”): the same chunks, a <b>pure level tree</b> over them (<code>pureLevelTree</code>’s type, no cells) built by <code>fromList</code>’s rule, a chunk’s symbol’s level against its parent’s."),
+    (at(MINP, r"func plainReduce\("), tm1 - 3, "new92", "Reduced bottom-up by plain recursion, <code>reduceUp</code>’s program with <b>no thunks</b>: a leaf’s least by <code>chunkMin</code>, a node’s by <code>minOf2</code>, the same two functions the DCG uses."),
+    (tm1 - 2, tm1, "timed", "Timed alone, from scratch: chunking, the pure tree and its reduction; checked equal to the scan’s answer."),
+], "The plain ways to find the least (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+L.append(generated(MINP, mn0, mn1, [
+    (mn0, mn0 + 3, "new92", "A leaf chunk’s least, by a scan of the chunk (its (symbol, element) pairs)."),
+    (mn1 - 1, mn1 - 1, "new92", "<code>chunkMin</code>: the least of a leaf, for <code>reduceUp</code>."),
+    (mn1, mn1, "new92", "<code>minOf2</code>: a node’s least, the lesser of its two sides (the left on a tie)."),
+], "The least by reduceUp: a leaf’s, and a node’s (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+L.append(generated(MINP, mb0, mb1, [
+    (mb0, mo - 1, "timed", "The first run starts as the sort’s does: the input cut into chunks, a list, the level tree over it (the tree the sort divides)."),
+    (mo, mo, "new92", "<b>The least as the output</b>: <code>reduceUp</code> over that same tree, in the named thunk <code>OutTree</code>; the sort is defined but never forced."),
+    (mo + 1, mb1, "timed", "The first run ends when that thunk is forced; each repair forces it again after a removal."),
+], "The least’s first run (section 2.4)", "data/bench-min-k8.fumola", "with <code>MIN=1</code>, K = 8"))
+L.append(listing(LT, lt, ru0, ru1, "fumola", [
+    (ru0, ru1, "same", "<b>reduceUp</b>, the level tree’s own reduction, unchanged: a leaf by <code>element</code>, a node by <code>binary</code> of its two sides, each node a thunk named by its symbol, so after an edit only the nodes over it run again."),
+], "reduceUp, from levelTree.fumola"))
+# ---- section 2.5: memory over a series of kept edits (COMPOUND=1)
+kp0 = at(MEMD, r"// \(COMPOUND=1"); kp1 = at(MEMD, r"debug_show\(\(tr - t0, A.Native.size")
+L.append(generated(MEMD, kp0, kp1 + 1, [
+    (kp0, kp0 + 1, "new92", "<b>Each removal kept</b>: no <code>A.scratch</code>, so each repair starts from the last one, and the graph’s memory is what a long run leaves."),
+    (kp0 + 2, kp1 - 1, "timed", "The removal and the demand forced again, timed."),
+    (kp1, kp1 + 1, "new92", "Recorded after each edit: the time, the graph’s nodes, and the process’s resident memory (<code>prim \"rssKb\"</code>, below)."),
+], "A DCG approach over a series of kept edits (section 2.5)", "data/bench-mem-k8-d12500.fumola", "with <code>COMPOUND=1 DEMAND=12500</code>, K = 8"))
+ag0 = at(MEMP, r"func again\("); ag1 = ag0 + 6; ap0 = at(MEMP, r"let \(cur, last, note\) = again")
+L.append(generated(MEMP, ag0, ap0 + 1, [
+    (ag0, ag1, "new92", "<b>The plain sort’s arm</b>: after each kept removal, the whole input sorted again from scratch, its latest result kept as a live program would show it; the time and the resident memory after each."),
+    (ap0, ap0 + 1, "", "One edit, and its numbers onto the output."),
+], "The plain sort over a series of kept edits (section 2.5)", "data/bench-mem-plain.fumola", "with <code>COMPOUND=1 ARM=plain</code>"))
+rk0, rk1 = block(vp, r"pub fn rss_kb\(")
+L.append(listing(VP, vp, rk0 - 1, rk1, "rust", [
+    (rk0 - 1, rk1, "new92", "<b>The new primitive</b> <code>rssKb</code>: the process’s resident memory now, read from <code>/proc/self/statm</code>, for benches that follow their own memory edit by edit."),
+], "prim \"rssKb\", in Fumola’s runtime (section 2.5)"))
+
 TITLE = "Report 92: the code measured"
 CSS_SRC = open(os.path.join(ROOT, "035", "index.html")).read()
 CSS = CSS_SRC[CSS_SRC.index("<style>") + 7: CSS_SRC.index("</style>")]
@@ -105,8 +154,8 @@ PAGE_CSS += """
 body = f"""<body><main>
 <p><a href="./">← Report 92</a></p>
 <h1>{TITLE}</h1>
-<p class="sub">The Fumola code report 92 times, at the commit its data comes from, <a href="https://github.com/Adapton/fumola/tree/{COMMIT}"><code>{COMMIT[:10]}</code></a> (branch exp/1017-demand), with notes in the margin for this report. Made as <a href="../087/code.html">report 87’s code page</a> is.</p>
-<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs.</p>
+<p class="sub">The Fumola code report 92 times, at <a href="https://github.com/Adapton/fumola/tree/{COMMIT}"><code>{COMMIT[:10]}</code></a> (branch exp/1017-demand; the demand sweep ran at 991f92e4ba with the same code for it), with notes in the margin for this report. Made as <a href="../087/code.html">report 87’s code page</a> is.</p>
+<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs. Then (section 2.4) the least element found directly by <code>reduceUp</code> over the same tree, against three plain baselines: the sort, a <b>scan</b> (one pass over the array) and a <b>recursion</b> over halves with no thunks; and (section 2.5) every approach over a series of edits, each kept, with its memory.</p>
 <p class="legend">In the margin: <span><span class="chip same">as in the plain sort</span></span><span><span class="chip new92">new in this report</span></span><span><span class="chip timed">the clock</span></span></p>
 {"".join(L)}
 <p class="note">Made by <code>092/gen092_code.py</code>, with report 87’s listing code; each listing from levelTree.fumola and the generator is cut with <code>git show</code> at the commit above, and the bench program is the generator’s output, <a href="data/bench-k12-d12500.fumola">kept here</a>.</p>

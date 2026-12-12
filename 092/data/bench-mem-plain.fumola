@@ -1,0 +1,38 @@
+import M "fumola/collections/levelTree";
+import R "fumola/collections/randomInput";
+import MS "fumola/examples/mergeSort/mergeSort";
+do {
+  let mk = MS.natOf; let le = MS.natLe;
+  func keyed(a : [(Symbol, Nat)], i : Nat, acc : [(Symbol, Nat)]) : [(Symbol, Nat)] { if (i >= a.size()) acc else keyed(a, i + 1, prim "arrayPushBack" (acc, (a[i].0, mk(a[i].1)))) };
+  func vals(a : [(Symbol, Nat)], i : Nat, acc : [Nat]) : [Nat] { if (i >= a.size()) acc else vals(a, i + 1, prim "arrayPushBack" (acc, a[i].1)) };
+  func without(a : [(Symbol, Nat)], s : Symbol, i : Nat, acc : [(Symbol, Nat)]) : [(Symbol, Nat)] { if (i >= a.size()) acc else if (a[i].0 == s) without(a, s, i + 1, acc) else without(a, s, i + 1, prim "arrayPushBack" (acc, a[i])) };
+  func mergeInto(l : [Nat], r : [Nat], i : Nat, j : Nat, acc : [Nat]) : [Nat] {
+    if (i >= l.size()) prim "arrayConcat" (acc, prim "arraySlice" (r, j, r.size()))
+    else if (j >= r.size()) prim "arrayConcat" (acc, prim "arraySlice" (l, i, l.size()))
+    else if (le(l[i], r[j])) mergeInto(l, r, i + 1, j, prim "arrayPushBack" (acc, l[i]))
+    else mergeInto(l, r, i, j + 1, prim "arrayPushBack" (acc, r[j]))
+  };
+  func plainSort(a : [Nat]) : [Nat] {
+    if (a.size() <= 1) a else { let (l, r) = prim "arraySplitAt" (a, a.size() / 2); mergeInto(plainSort(l), plainSort(r), 0, 0, []) }
+  };
+  let clock = func() : Nat { prim "clockMicros" () };
+  let raw = R.generateRandomInput(10, 50000);
+  let cur0 = keyed(raw, 0, []);
+  let tp0 = clock();
+  let first = plainSort(vals(cur0, 0, []));
+  let tp1 = clock();
+  func again(cur : [(Symbol, Nat)], p : Nat) : ([(Symbol, Nat)], [Nat], Text) {
+    let t0 = clock();
+    let c2 = without(cur, raw[p].0, 0, []);
+    let sorted = plainSort(vals(c2, 0, []));
+    let t1 = clock();
+    (c2, sorted, debug_show((t1 - t0, sorted.size(), prim "rssKb" ())))
+  };
+  let cur = cur0; let last = first;
+  let out = "chunks 0 cells 0 nodes 0 plain " # debug_show(tp1 - tp0) # " native 0 build 0 rss0 " # debug_show(prim "rssKb" ()) # " kept";
+  let (cur, last, note) = again(cur, 101);
+  let out = out # " " # debug_show(101) # ":" # note;
+  let (cur, last, note) = again(cur, 202);
+  let out = out # " " # debug_show(202) # ":" # note;
+  out
+}
