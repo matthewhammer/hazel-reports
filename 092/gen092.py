@@ -79,7 +79,7 @@ def table(head, body, label, n):
 # ---- Figure 1: the algorithm, drawn (made-up sizes): merges below make chunks lazily; the demand's tree takes cells until d
 def fig_demand():
     W = 900
-    o = [f'<svg class="ill" viewBox="0 0 {W} 300" role="img" aria-label="The prefix tree demands the sorted stream up to d elements">']
+    o = [f'<svg class="ill" viewBox="0 0 {W} 300" role="img" aria-label="The prefix tree demands the sorted stream up to the demand’s level">']
     chunks = [(60, "#e0e7ff"), (52, "#e0e7ff"), (66, "#e0e7ff"), (58, "#e0e7ff"), (62, "#f3f4f6"), (55, "#f3f4f6"), (60, "#f3f4f6"), (58, "#f3f4f6")]
     x = 40; y = 200; cut = 3
     for i, (w, _) in enumerate(chunks):
@@ -95,7 +95,7 @@ def fig_demand():
     # the demand line
     xd = 40 + sum(w * 1.4 + 22 for w, _ in chunks[:cut + 1]) - 30
     o.append(f'<line x1="{xd}" y1="40" x2="{xd}" y2="{y + 40}" stroke="{PLAIN}" stroke-width="2" stroke-dasharray="6 4"/>'
-             f'<text class="small" x="{xd + 6}" y="52" fill="{PLAIN}">d elements in: the tree stops forcing</text>')
+             f'<text class="small" x="{xd + 6}" y="52" fill="{PLAIN}">the demand’s level reached: the tree stops forcing</text>')
     # the prefix tree above chunks 1-4
     xs = []; x = 40
     for w, _ in chunks[:cut + 1]: xs.append(x + w * 0.7); x += w * 1.4 + 22
@@ -109,6 +109,52 @@ def fig_demand():
              f'<text class="small" x="{root + 22:.0f}" y="102">(each node a named thunk too, so a clean node is reused and only a changed path runs)</text>')
     o.append("</svg>")
     return o and "".join(o)
+
+# ---- Figure 1b (section 2.2): where a demanded prefix stops, counted against by level (made-up levels and sizes)
+def fig_stop():
+    W, x0, cw, gap = 900, 60, 54, 12
+    levels = [8, 8, 9, 8, 10, 8, 9, 8, 8, 11, 8, 9]
+    sizes = [5, 4, 6, 5, 4, 6, 5, 5, 4, 6, 5, 4]
+    o = [f'<svg class="ill" viewBox="0 0 {W} 470" role="img" aria-label="A demanded prefix stopped by a count of elements, against one stopped at a level boundary">']
+    xs = [x0 + i * (cw + gap) for i in range(len(levels))]
+    # (a) the count: remaining elements handed to each step, before and after removing one element from chunk 2
+    o.append('<text class="lbl" x="20" y="24" font-weight="600">(a) The challenge: a count carried from step to step</text>')
+    need = 40; before, after = [], []
+    r = need
+    for sz in sizes: before.append(r); r = max(0, r - sz)
+    r = need
+    for i, sz in enumerate(sizes): after.append(r); r = max(0, r - (sz - 1 if i == 1 else sz))
+    for i, x in enumerate(xs):
+        changed = i == 1
+        o.append(f'<rect x="{x}" y="60" width="{cw}" height="30" rx="4" fill="color-mix(in srgb, #2563eb {35 if changed else 14}%, var(--paper))" stroke="var(--ink)" stroke-opacity="0.45"/>')
+        o.append(f'<text class="small" x="{x + cw / 2}" y="80" text-anchor="middle">{sizes[i] - (1 if changed else 0)} el.</text>')
+        miss = before[i] != after[i]
+        o.append(f'<text class="small" x="{x + cw / 2}" y="112" text-anchor="middle">{before[i]}</text>')
+        o.append(f'<text class="small" x="{x + cw / 2}" y="130" text-anchor="middle" fill="{"#b91c1c" if miss else "var(--ink)"}" font-weight="{600 if miss else 400}">{after[i]}</text>')
+    o.append(f'<text class="small" x="20" y="112" text-anchor="start">before</text><text class="small" x="20" y="130">after</text>')
+    o.append(f'<text class="small" x="{x0}" y="50">a demand of 40 elements: each step is handed the elements still needed; one element removed from chunk 2</text>')
+    o.append(f'<text class="small" x="{x0}" y="154" fill="#b91c1c">every step after chunk 2 is handed a different number: its memo key changes, it runs again, and so does everything it calls</text>')
+    # (b) the level: bars of symbol levels, bounds at L = 9 and L = 10
+    top = 200
+    o.append(f'<text class="lbl" x="20" y="{top}" font-weight="600">(b) The solution: stop at a level boundary</text>')
+    base = top + 210; unit = 34
+    def ly(l): return base - (l - 7) * unit
+    for L, col, lab in [(9, "#2563eb", "L = 9"), (10, "#7c3aed", "L = 10")]:
+        stop = next(i for i, l in enumerate(levels) if i > 0 and l > L)
+        xe = xs[stop] - gap / 2
+        o.append(f'<rect x="{x0 - 6}" y="{ly(L) - 2}" width="{xe - x0 + 6}" height="{base - ly(L) + 34}" rx="6" fill="{col}" fill-opacity="0.07" stroke="{col}" stroke-opacity="0.6"/>')
+        o.append(f'<line x1="{x0 - 6}" y1="{ly(L)}" x2="{xs[-1] + cw}" y2="{ly(L)}" stroke="{col}" stroke-dasharray="5 4"/>')
+        o.append(f'<text class="small" x="{xs[-1] + cw + 6}" y="{ly(L) + 4}" fill="{col}">{lab}</text>')
+    for i, x in enumerate(xs):
+        l = levels[i]
+        o.append(f'<rect x="{x + cw / 2 - 7}" y="{ly(l)}" width="14" height="{base - ly(l)}" fill="var(--ink)" fill-opacity="0.28"/>')
+        o.append(f'<text class="small" x="{x + cw / 2}" y="{ly(l) - 5}" text-anchor="middle">{l}</text>')
+        o.append(f'<rect x="{x}" y="{base}" width="{cw}" height="26" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.45"/>')
+        o.append(f'<text class="small" x="{x + cw / 2}" y="{base + 17}" text-anchor="middle">chunk {i + 1}</text>')
+    o.append(f'<text class="small" x="{x0}" y="{base + 50}">each bar a chunk’s symbol level (chunk symbols start at K = 8; each level up is half as likely). A prefix at level L ends before the first chunk above L:</text>')
+    o.append(f'<text class="small" x="{x0}" y="{base + 68}">nothing is counted, so removing an element changes only its own chunk’s step; and the prefix at L = 10 holds the one at L = 9, reusing its steps.</text>')
+    o.append("</svg>")
+    return "".join(o)
 
 # ---- Figures 2 and 3: total time against edits, K fixed, a line per demand size and plain Fumola from scratch
 def fig_cross(k, num):
@@ -325,7 +371,7 @@ def tab_perf(num):
         if o and n: body.append([E(arm_name((arm, k))), "", "", "", "", f"{o[0]:.2f}", f"{n[0]:.2f}", f"{o[1]:.1f} s", f"{n[1]:.1f} s"])
     return table(["", "first run ÷ array plain sort, history", "…, performance mode", "repair ÷ array plain sort, history", "…, performance mode",
                   "memory growth, MB an edit, history", "…, performance mode", "total time, 100 kept edits, history", "…, performance mode"], body,
-                 "Fumola’s performance mode against the history-on runs of an earlier revision: the first run and a repair (sections 2.2 and 2.3, as ratios to each run’s own array plain sort, since the runners differed), and memory growth and total time over 100 kept edits (section 2.5). The array plain sort’s memory is read after freed memory is handed back in the performance-mode runs only.", num)
+                 "Fumola’s performance mode against the history-on runs of an earlier revision: the first run and a repair (sections 2.3 and 2.4, as ratios to each run’s own array plain sort, since the runners differed), and memory growth and total time over 100 kept edits (section 2.6). The array plain sort’s memory is read after freed memory is handed back in the performance-mode runs only.", num)
 
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -340,41 +386,45 @@ body = f'''<body><main>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
-<ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The minimum element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.7 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#demand">Caching demand with various depth</a></li><li>2.3 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
+<li>2.4 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.5 <a href="#least">The minimum element by reduceUp, against the sort at d = 1</a></li><li>2.6 <a href="#memory">Memory over a series of kept edits</a></li><li>2.7 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.8 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 </ol>
 <h2 id="intro">1. Introduction</h2>
 {T("intro")}
-<figure id="figure-1">{fig_demand()}<figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only until d elements are in, so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair.</figcaption></figure>
+<figure id="figure-1">{fig_demand()}<figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only up to the demand’s level (section 2.2), so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair.</figcaption></figure>
 <h2 id="experiments">2. Experiments</h2>
 <h3 id="setup">2.1 Setup</h3>
 {T("setup")}
 <pre class="code" data-lang="fumola">{E(LISTING)}</pre>
 {T("setup2")}
-<h3 id="k{KS[0] if KS else 8}">2.2 K = {KS[0] if KS else 8}: the fastest repair</h3>
+<h3 id="demand">2.2 Caching demand with various depth</h3>
+{T("cache")}
+<figure id="figure-1b">{fig_stop()}<figcaption>Figure 1b. Where a demanded prefix stops (made-up levels and sizes). (a) What this report first measured: the prefix ended once d elements were in, and each step was handed the count still needed, so removing one element changed the count handed to every later step. (b) What it measures now: the prefix ends before the first chunk whose symbol is above a level L, a test on that chunk’s own symbol. The demand only picks L. The prefixes nest, each level’s inside the next. The code, with margin notes: <a href="code.html#demand">the demand and its level</a>, <a href="code.html#demanded-tree">building the demanded tree</a>, <a href="code.html#whole-tree">the recursion every demand uses</a>, and <a href="code.html#counted-prefix">the counted prefix it replaced</a>.</figcaption></figure>
+{T("cache2")}
+<h3 id="k{KS[0] if KS else 8}">2.3 K = {KS[0] if KS else 8}: the fastest repair</h3>
 {T("k8")}
 {fig_cross(KS[0], 2) if KS else ""}
 {tab_k(KS[0], 2) if KS else ""}
-<h3 id="k{KS[-1] if KS else 12}">2.3 K = {KS[-1] if KS else 12}: the soonest crossover</h3>
+<h3 id="k{KS[-1] if KS else 12}">2.4 K = {KS[-1] if KS else 12}: the soonest crossover</h3>
 {T("k12")}
 {fig_cross(KS[-1], 3) if len(KS) > 1 else ""}
 {tab_k(KS[-1], 3) if len(KS) > 1 else ""}
-<h3 id="least">2.4 The minimum element by reduceUp, against the sort at d = 1</h3>
+<h3 id="least">2.5 The minimum element by reduceUp, against the sort at d = 1</h3>
 {T("least")}
 {fig_min(4)}
 {tab_min(4)}
 {T("least2")}
-<h3 id="memory">2.5 Memory over a series of kept edits</h3>
+<h3 id="memory">2.6 Memory over a series of kept edits</h3>
 {T("memory")}
 {fig_mem(5)}
 {T("memory2")}
 {T("memory3")}
-<h3 id="perfmode">2.6 What Fumola’s performance mode changed</h3>
+<h3 id="perfmode">2.7 What Fumola’s performance mode changed</h3>
 {T("perfmode")}
 {tab_perf(5)}
 {T("perfmode2")}
-<h3 id="summary">2.7 Summary: patterns and confounding factors</h3>
+<h3 id="summary">2.8 Summary: patterns and confounding factors</h3>
 {T("summary")}
 {fig_repair(6)}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
