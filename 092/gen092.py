@@ -187,34 +187,33 @@ def tab_min(num):
     body = []
     for k in MKS:
         c = MC[k]; s1 = C.get((k, 1))
-        body.append([f"<b>{k}</b>", f"{c['chunks']}", ms(c["build"]), ms(c["repair"]), ms(c["root"]), f"{c['evals']:,.0f}", f"<b>{cr(c['cross_sort'])}</b>", f"<b>{cr(c['cross_scan'])}</b>",
+        body.append([f"<b>{k}</b>", f"{c['chunks']}", ms(c["build"]), ms(c["repair"]), ms(c["root"]), f"{c['evals']:,.0f}", f"<b>{cr(c['cross_scan'])}</b>",
                      f"<b>{cr(c['cross_rec'])}</b>" if c.get("ptmin") else "—",
                      ms(s1["build"]) if s1 else "—", ms(s1["repair"]) if s1 else "—", cr(s1["cross"]) if s1 else "—"])
     pl = st.median(c["plain"] for c in MC.values()); pm = st.median(c["pmin"] for c in MC.values())
     prm = [c["ptmin"] for c in MC.values() if c.get("ptmin")]
     prm_txt = f", and the plain tree reduction, reduceUp with no thunks ({ms(st.median(prm))})" if prm else ""
-    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain sort", "crossover vs plain scan", "crossover vs plain tree reduction",
+    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain scan", "crossover vs plain tree reduction",
                   "sort d = 1: first run", "sort d = 1: repair", "sort d = 1: crossover"], body,
-                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against plain baselines from scratch on the same input: Fumola’s merge sort ({ms(pl)}), a plain scan for the least ({ms(pm)}){prm_txt}. "
+                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against the plain ways to find the least from scratch on the same input: a plain scan ({ms(pm)}){prm_txt}; and beside it the DCG sort demanding one element (d = 1), the only demand it answers. "
                  "The last three columns repeat the sort’s numbers at d = 1 (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself.", num)
 def fig_min(num):
     if not MC: return ""
     k = min(MC, key=lambda k: MC[k]["repair"]); c = MC[k]
     xs = list(range(0, 11)); pl = c["plain"]; pm = c["pmin"]
-    ser = [{"name": "plain sort, again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"},
-           {"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
+    ser = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
            ] + ([{"name": "plain tree reduction (reduceUp, no thunks), again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs], "label": "plain tree"}] if c.get("ptmin") else []) + [
            {"name": f"DCG least by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
-            "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * pl, "the plain sort") + "; " + versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan") + ", " + over(e) for e in xs}}]
+            "notes": {e: "; ".join(x for x in [versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan"), versus(c["build"] + e * c["repair"], (e + 1) * c["ptmin"], "the plain tree reduction") if c.get("ptmin") else None, versus((c["build"] + e * c["repair"]) / c["plain"], (C[(8, 1)]["build"] + e * C[(8, 1)]["repair"]) / C[(8, 1)]["plain"], "the DCG sort at d = 1, K = 8 (as ratios to each run's plain sort)") if C.get((8, 1)) else None] if x) + ", " + over(e) for e in xs}}]
     for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
         s1 = C.get((kk, 1))
         if s1: ser.append({"name": f"DCG sort, d = 1, K = {kk}", "color": col, "pts": [(e, s1["build"] + e * s1["repair"]) for e in xs], "label": f"sort d = 1, K = {kk}",
                            "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the plain sort, " + over(e)) for e in xs}})
     k_svg, kh = key([(s["color"], s.get("dash", False), s["name"]) for s in ser], x=80, y=14, width=800)
     top = 14 + kh + 40
-    svg = panel(80, top, 700, 400, f"The least of {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
-    cap = (f"Figure {num}. Total time against edits for the least element, {N:,} elements, compiled: two plain baselines that start again after every edit (dashed), "
-           f"the DCG’s least by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12. Hover a point for its numbers.")
+    svg = panel(80, top, 700, 400, f"The least of {N:,} elements (time on a log scale)", ser, xs, secs, ylog=True, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap = (f"Figure {num}. Total time against edits for the least element, {N:,} elements, compiled: the plain ways to find the least, starting again after every edit (dashed), "
+           f"the DCG’s least by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12, the one demand the least answers. Time on a log scale, so the lines near the bottom stay apart. Hover a point for its numbers.")
     # the second panel: reduceUp at each K against the plain scan alone, over more edits, where its crossover is
     xs2 = list(range(0, 25, 2))
     cols = {4: RAMP[0], 6: RAMP[1], 8: RAMP[3], 10: "#16a34a", 12: RAMP[5]}
@@ -265,18 +264,23 @@ def fig_mem(num):
         for i in range(n): tot += st.median(r["edits"][i][0] for r in rs) / 1e3; out.append((i + 1, tot))
         return out
     plain_mb = dict(arm_series(("plain", 8), mb)); plain_t = dict(cumt(("plain", 8))) if ("plain", 8) in ARMS else {}
-    def note(v, base, x, unit):
-        b = base.get(x); return versus(v, b, "the plain sort" + unit + (", after the first run alone" if x == 0 else f", after the {x} edit" + ("" if x == 1 else "s"))) if b else None
+    # (Matthew, 2026-12-12) the least compares only with the sort at d = 1, the one demand it answers; the sorts with the plain sort
+    d1_mb = dict(arm_series(("sort d=1", 8), mb)) if ("sort d=1", 8) in ARMS else {}; d1_t = dict(cumt(("sort d=1", 8))) if ("sort d=1", 8) in ARMS else {}
+    def note(v, base, x, unit, who="the plain sort"):
+        b = base.get(x); return versus(v, b, who + unit + (", after the first run alone" if x == 0 else f", after the {x} edit" + ("" if x == 1 else "s"))) if b else None
+    def note_for(a, v, x, kind):
+        if a[0] == "least": return note(v, d1_mb if kind == "m" else d1_t, x, "'s memory" if kind == "m" else ", in total", "the DCG sort at d = 1")
+        return note(v, plain_mb if kind == "m" else plain_t, x, "'s memory" if kind == "m" else ", in total")
     parts, y0, keys = [], 14, []
     k_svg, kh = key([(ARM_COL.get(a, "#888"), a[0] == "plain", arm_name(a)) for a in ARMS], x=80, y=14, width=800)
     top = 14 + kh + 40
     every = lambda pts: [p for p in pts if p[0] % 10 == 0 or p[0] == 1]
     ser_m = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "dash": a[0] == "plain", "pts": every(arm_series(a, mb)),
-              "notes": {x: note(v, plain_mb, x, "'s memory") for x, v in every(arm_series(a, mb))} if a[0] != "plain" else {}} for a in ARMS]
+              "notes": {x: note_for(a, v, x, "m") for x, v in every(arm_series(a, mb))} if a[0] != "plain" else {}} for a in ARMS]
     xs = [p[0] for p in ser_m[0]["pts"]]
     p1 = panel(80, top, 700, 360, "Resident memory after each edit", ser_m, xs, lambda y, f=False: f"{y:,.0f} MB", ylog=False, ylab="resident memory", xlog=False, xlab="edits (removals, each kept)")
     ser_t = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "dash": a[0] == "plain", "pts": every(cumt(a)),
-              "notes": {x: note(v, plain_t, x, ", in total") for x, v in every(cumt(a))} if a[0] != "plain" else {}} for a in ARMS]
+              "notes": {x: note_for(a, v, x, "t") for x, v in every(cumt(a))} if a[0] != "plain" else {}} for a in ARMS]
     top2 = top + 460
     p2 = panel(80, top2, 700, 360, "Total time over the edits, each kept", ser_t, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals, each kept)")
     ser_n = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "pts": every(arm_series(a, nodes))} for a in ARMS if a[0] != "plain"]
