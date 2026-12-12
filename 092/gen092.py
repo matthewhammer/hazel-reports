@@ -185,7 +185,7 @@ def fig_cross(k, num):
     svg = panel(80, top, 700, 400, f"K = {k}, {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
     cap = (f"Figure {num}. K = {k} ({WHY.get(k, '')} in report 88 at this size): total time against edits, {N:,} elements, compiled. "
            f"The dashed line sorts again from scratch after every edit (its whole sort, {secs(plain)}, per edit); each solid line is the DCG "
-           "at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again. Where a solid line "
+           "at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again. Where a solid line "
            "crosses the dashed one is that demand's crossover (table " + str(num) + "). A darker line demands more. Hover a point for its numbers. "
            f"Data: Adapton/fumola run {RUN}, medians of {cs[next(iter(cs))]['rounds']} rounds.")
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="Total time against edits at K = {k}, a line per demand">'
@@ -200,10 +200,10 @@ def tab_k(k, num):
         body.append([f"<b>{dlabel(d)}</b>", lvl, f"{c['elems']:,.0f}" if c.get("elems") is not None else "—", ms(c["build"]), f"{c['over']:.2f}", ms(c["repair"]), ms(c["p90"]), ms(c["root"]),
                      f"{c['evals']:,.0f}", f"<b>{cr(c['cross'])}</b>", f"<b>{cr(c['cross_tree'])}</b>" if c.get("ptsort") else "—"])
     plain = st.median(C[(k, d)]["plain"] for d in DS if C.get((k, d))) if body else 0
-    return table(["demand", "level L", "elements held", "first run", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)", "crossover vs tree plain sort"], body,
-                 f"K = {k}, {N:,} elements, compiled; the array plain sort from scratch, the same input: {ms(plain)}. Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held. Overhead is the first run "
+    return table(["demand", "level L", "elements held", "first run with a DCG", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)", "crossover vs tree plain sort"], body,
+                 f"K = {k}, {N:,} elements, compiled; the array plain sort from scratch, the same input: {ms(plain)}. Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held. Overhead is the first run with a DCG "
                  "÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); "
-                 "the crossover is the edits after which first run + repairs costs less than sorting again each time (figure " + str(num) + ").", num)
+                 "the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure " + str(num) + ").", num)
 
 # ---- Figure 4: repair time against demand, both K (log-log), with plain's sort for scale
 def fig_repair(num):
@@ -283,8 +283,8 @@ def tab_min(num):
     pl = st.median(c["plain"] for c in MC.values()); pm = st.median(c["pmin"] for c in MC.values())
     prm = [c["ptmin"] for c in MC.values() if c.get("ptmin")]
     prm_txt = f", and the plain tree reduction, reduceUp with no thunks over the same chunks, at each row’s K (about {ms(st.median(prm))} at K = 8 to 12)" if prm else ""
-    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain scan", "crossover vs plain tree reduction, same K",
-                  "sort #one: first run", "sort #one: repair", "sort #one: crossover"], body,
+    return table(["K", "chunks", "first run with a DCG", "repair, median", "root removal", "evaluations per repair", "crossover vs plain scan", "crossover vs plain tree reduction, same K",
+                  "sort #one: first run with a DCG", "sort #one: repair", "sort #one: crossover"], body,
                  f"The minimum element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against the plain ways to find the minimum element from scratch on the same input: a plain scan ({ms(pm)}){prm_txt}; and beside it the DCG sort demanding the first chunk (#one), the only demand it answers. "
                  "The last three columns repeat the sort’s numbers at #one (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself.", num)
 def fig_min(num):
@@ -415,7 +415,7 @@ def tab_perf(num):
     for arm, now, k in (("sort d=1", "sort one chunk", 8), ("sort d=12500", "sort fraction 0.25", 8), ("sort d=all", "sort all", 8), ("sort d=all", "sort all", 12), ("least", "least", 8), ("plain", "plain", 8)):
         o = _mem(os.path.join(H, "report92-mem.jsonl"), arm, k); n = _mem(os.path.join(PE, "report92-mem.jsonl"), arm, k)
         if o and n: body.append([E(arm_name((arm, k))), "", "", "", "", f"{o[0]:.2f}", f"{n[0]:.2f}", f"{o[1]:.1f} s", f"{n[1]:.1f} s"])
-    return table(["", "first run ÷ array plain sort, history", "…, performance mode", "repair ÷ array plain sort, history", "…, performance mode",
+    return table(["", "first run with a DCG ÷ array plain sort, history", "…, performance mode", "repair ÷ array plain sort, history", "…, performance mode",
                   "memory growth, MB an edit, history", "…, performance mode", "total time, 100 kept edits, history", "…, performance mode"], body,
                  "Fumola’s performance mode against the history-on runs of an earlier revision, both with the demand as an element count d and before the edge fixes of section 2.6 (the performance-mode runs at Adapton/fumola 9ac29a9, run 48990825142): the first run and a repair (sections 2.3 and 2.4, as ratios to each run’s own array plain sort, since the runners differed), and memory growth and total time over 100 kept edits (section 2.6). The array plain sort’s memory is read after freed memory is handed back in the performance-mode runs only.", num)
 
@@ -483,7 +483,7 @@ body = f'''<body><main>
 </ol>
 <h2 id="intro">1. Introduction</h2>
 {T("intro")}
-<figure id="figure-1">{fig_demand()}<figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only up to the demand’s level (section 2.2), so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair.</figcaption></figure>
+<figure id="figure-1">{fig_demand()}<figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only up to the demand’s level (section 2.2), so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run with a DCG ends at it forced, and so does every repair.</figcaption></figure>
 <h2 id="experiments">2. Experiments</h2>
 <h3 id="setup">2.1 Setup</h3>
 {T("setup")}
