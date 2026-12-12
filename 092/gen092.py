@@ -549,6 +549,15 @@ def _numbers():
         for (k, d), c in kc.items():
             if c: n[f"t{k}_{d}_rep"] = msx(c["repair"]); n[f"t{k}_{d}_cross"] = cr(c["cross"]); n[f"t{k}_{d}_over"] = f2(c["over"])
         n["h_ka"], n["h_kb"] = (str(KS100[0]), str(KS100[-1])) if KS100 else ("8", "12")
+    for n_, g in LAZY.items():   # (^ticket(1034)) the 2 x 2, section 2.9
+        for k in g["KS"]:
+            a = g["C"].get((k, "all"))
+            for d, dn in (("one", "one"), ("frac:0.1", "f1"), ("all", "all")):
+                c = g["C"].get((k, d))
+                if not c or not a or not c.get("plazy"): continue
+                t = f"z{n_ // 1000}k_{k}_{dn}"
+                n[t + "_ab"] = f1(a["plazy"] / c["plazy"]); n[t + "_bd"] = f1(c["plazy"] / c["repair"]); n[t + "_cd"] = f1(a["repair"] / c["repair"])
+                n[t + "_x"] = cr(c["cross_lazy"]); n[t + "_xa"] = cr(c["cross"]); n[t + "_b"] = msx(c["plazy"]); n[t + "_plain"] = msx(c["plain"]); n[t + "_ol"] = f"{c['build'] / c['plazy']:.2f}"
     for k, c in MC.items():
         t = f"min{k}"
         n[t + "_first"] = msx(c["build"]); n[t + "_rep"] = msx(c["repair"]); n[t + "_tree"] = f2(c["build"] / c["ptmin"]) if c.get("ptmin") else "—"
@@ -584,7 +593,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#demand">Caching demand with various depth</a></li><li>2.3 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.4 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.5 <a href="#least">The minimum element by reduceUp, against the sort at #one</a></li><li>2.6 <a href="#memory">Memory over a series of kept edits</a></li><li>2.7 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.8 <a href="#n100000">At 100,000 elements, K tuned again</a></li><li>2.9 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.4 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.5 <a href="#least">The minimum element by reduceUp, against the sort at #one</a></li><li>2.6 <a href="#memory">Memory over a series of kept edits</a></li><li>2.7 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.8 <a href="#n100000">At 100,000 elements, K tuned again</a></li><li>2.9 <a href="#corners">Laziness and reuse, apart: the 2 × 2</a></li><li>2.10 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#discussion">Discussion: open questions</a></li>
 <li>4. <a href="#conclusion">Conclusion and next steps</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again, on any machine</a></li>
@@ -637,7 +646,11 @@ body = f'''<body><main>
 {tab_min100(9) if MROWS100 else ""}
 {tab_mem100(10) if MEM100 else ""}
 {T("n100k4")}
-<h3 id="summary">2.9 Summary: patterns and confounding factors</h3>
+<h3 id="corners">2.9 Laziness and reuse, apart: the 2 × 2</h3>
+{T("corners")}
+{tab_2x2(11) if LAZY else ""}
+{T("corners2")}
+<h3 id="summary">2.10 Summary: patterns and confounding factors</h3>
 {T("summary")}
 {fig_repair(8)}
 <h2 id="discussion">3. Discussion: open questions</h2>
