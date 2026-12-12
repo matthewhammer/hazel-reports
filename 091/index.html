@@ -1,0 +1,1226 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Does Loading Our Games Take So Long, Sometimes?</title>
+<meta name="description" content="Why our game slides load slowly: Hazel&#x27;s own work on the main thread while the worker waits. Foreign-model games took 2.3 times as long because one step interpreted the whole livelit definition; from the compiled definition, foreign pinball draws in 8.9 s, not 17.5. Six more ideas.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small { font-size: 12px; fill: var(--ink); }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>91<b>)</b></code> · performance · 2026-12-11, revised 2026-12-11 16:20 MST · <span class="wip">work in progress</span> · <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1006"><code class="ref"><b>^ticket(</b>1006<b>)</b></code></a>, after <a href="../090/"><code class="ref"><b>^report(</b>90<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Why Does Loading Our Games Take So Long, Sometimes?</h1>
+<p class="sub">Pinball and Gnome Dig as livelits on <a href="https://github.com/hazelgrove/hazel/pull/3010">#3010</a>: while a game slide loads, Hazel’s nut turns for a long time, from about 7 s to about 40 s. Where does that time go, and what would shorten it?</p>
+<p class="main-idea"><b>Main idea. A game slide’s load is almost all Hazel’s own work on the page’s main thread: parsing, type checking, evaluating and setting up the livelits, with garbage collection throughout, while the worker built to take that work mostly waits. “Sometimes” is mostly which slide: a game whose model is foreign takes 2.3 times as long as the same game with its model in the text, because one step only foreign slides took interpreted the livelit’s whole definition on the main thread; that step now uses the compiled definition, and the gap is gone.</b></p>
+<ul class="findings">
+<li><b>Not the network:</b> 1 to 1.7 s of a 7 to 17 s load (figure 1).</li>
+<li><b>The worker idles</b> about 90% of the load; the main thread does the work (section 2).</li>
+<li><b>Foreign costs 2.3×:</b> pinball draws in 6.7 s with its model in the text and in 16.5 s with it foreign (figure 1).</li>
+<li><b>Fixed:</b> one step interpreted the whole livelit definition; from the compiled definition, foreign pinball draws in 8.9 s instead of 17.5 to 19.3 s (table 5).</li>
+<li><b>Type checking</b> is the largest single phase of plain pinball’s load, about 1.9 s (table 3).</li>
+<li><b>Six more ideas</b> for what every slide pays (section 5).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#question">The question, and what “sometimes” means</a></li>
+<li>2. <a href="#where">Where the time goes</a></li>
+<li>3. <a href="#named">Inside Hazel, by part</a></li>
+<li>4. <a href="#foreign">The foreign cost</a></li>
+<li>5. <a href="#ideas">Ideas</a></li>
+<li>6. <a href="#method">Method</a></li>
+<li>7. <a href="#open">Open</a></li>
+</ol>
+
+<h2 id="question">1. The question, and what “sometimes” means<a class="anchor" href="#question" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="question" title="copy this section's address">copy link</button></h2>
+<p><b>The same slide loads in very different times for four reasons: which game, whether its model is foreign, which machine, and whether the tab is shown.</b></p>
+<figure><svg class="viz" viewBox="0 0 720 220" role="img" aria-label="Seconds to the first drawing, by slide"><line x1="230.0" y1="22" x2="230.0" y2="180" stroke="var(--line)" stroke-width="1"/><text class="small" x="230.0" y="18" text-anchor="middle">0 s</text><line x1="335.0" y1="22" x2="335.0" y2="180" stroke="var(--line)" stroke-width="1"/><text class="small" x="335.0" y="18" text-anchor="middle">5 s</text><line x1="440.0" y1="22" x2="440.0" y2="180" stroke="var(--line)" stroke-width="1"/><text class="small" x="440.0" y="18" text-anchor="middle">10 s</text><line x1="545.0" y1="22" x2="545.0" y2="180" stroke="var(--line)" stroke-width="1"/><text class="small" x="545.0" y="18" text-anchor="middle">15 s</text><line x1="650.0" y1="22" x2="650.0" y2="180" stroke="var(--line)" stroke-width="1"/><text class="small" x="650.0" y="18" text-anchor="middle">20 s</text><text class="small" x="220" y="45.0" text-anchor="end">start page</text><rect x="230" y="28" width="21.840000000000003" height="26" rx="3" fill="#9ca3af"/><rect x="253.84" y="28" width="37.059999999999974" height="26" rx="3" fill="#6b7280"/><text class="small" x="296.9" y="45.0">2.9 s</text><circle cx="290.9" cy="41.0" r="6" fill="#6b7280" fill-opacity="0.01" data-s="start page" data-xl="slide" data-x="start page" data-yl="seconds to the first drawing (page ready at 1.0 s)" data-y="2.9"/><text class="small" x="220" y="83.0" text-anchor="end">Pinball</text><rect x="230" y="66" width="15.960000000000008" height="26" rx="3" fill="#9ca3af"/><rect x="247.96" y="66" width="122.73999999999998" height="26" rx="3" fill="var(--accent, #2563eb)"/><text class="small" x="376.7" y="83.0">6.7 s</text><circle cx="370.7" cy="79.0" r="6" fill="var(--accent, #2563eb)" fill-opacity="0.01" data-s="Pinball" data-xl="slide" data-x="Pinball" data-yl="seconds to the first drawing (page ready at 0.8 s)" data-y="6.7"/><text class="small" x="220" y="121.0" text-anchor="end">Pinball, Foreign Model</text><rect x="230" y="104" width="15.120000000000005" height="26" rx="3" fill="#9ca3af"/><rect x="247.12" y="104" width="330.01" height="26" rx="3" fill="#c2410c"/><text class="small" x="583.13" y="121.0">16.5 s</text><circle cx="577.13" cy="117.0" r="6" fill="#c2410c" fill-opacity="0.01" data-s="Pinball, Foreign Model" data-xl="slide" data-x="Pinball, Foreign Model" data-yl="seconds to the first drawing (page ready at 0.7 s)" data-y="16.5"/><text class="small" x="220" y="159.0" text-anchor="end">Gnome Dig, Foreign Model</text><rect x="230" y="142" width="15.329999999999984" height="26" rx="3" fill="#9ca3af"/><rect x="247.32999999999998" y="142" width="296.8300000000001" height="26" rx="3" fill="#c2410c"/><text class="small" x="550.1600000000001" y="159.0">15.0 s</text><circle cx="544.1600000000001" cy="155.0" r="6" fill="#c2410c" fill-opacity="0.01" data-s="Gnome Dig, Foreign Model" data-xl="slide" data-x="Gnome Dig, Foreign Model" data-yl="seconds to the first drawing (page ready at 0.7 s)" data-y="15.0"/><rect x="40" y="192" width="12" height="12" fill="#9ca3af"/><text class="small" x="58" y="202">page fetched and parsed</text><rect x="250" y="192" width="12" height="12" fill="var(--accent, #2563eb)"/><text class="small" x="268" y="202">game, model in the text</text><rect x="460" y="192" width="12" height="12" fill="#c2410c"/><text class="small" x="478" y="202">game, model foreign</text></svg><figcaption><b>Figure 1.</b> Seconds from navigation to the first drawing of each slide, cold, on build B1 (table 1). Grey: the page fetched and parsed. Coloured: Hazel’s own work until the slide draws. Hover a bar’s end for its number.</figcaption></figure>
+<ul>
+<li><b>Which game, and whether its model is foreign:</b> on the same machine, the start page draws in 2.9 s, plain Pinball in 6.7 s, and Pinball with its model foreign in 16.5 s (figure 1).</li>
+<li><b>Which machine:</b> the GitHub runner is faster than Matthew’s laptop; in the laptop’s browser pane the foreign pinball slide took about 40 s.</li>
+<li><b>Which browser:</b> Firefox drew the foreign pinball slide in 19 s on the same runner, against 16.5 s in Chrome.</li>
+<li><b>Whether the tab is shown:</b> a hidden tab pauses its animation frames, so a slide opened in the background can seem not to load at all.</li>
+</ul>
+
+<h2 id="where">2. Where the time goes<a class="anchor" href="#where" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="where" title="copy this section's address">copy link</button></h2>
+<p><b>On the page’s main thread, in Hazel’s own code and the garbage collector; the worker, which runs the program’s evaluation off the main thread, idles about 90% of the load.</b></p>
+<figure><svg viewBox="0 0 720 130" role="img" aria-label="The main thread does the load; the worker mostly waits"><text class="small" x="10" y="34" font-weight="600">main thread</text><rect x="120" y="14" width="40" height="30" rx="4" fill="color-mix(in srgb, #6b7280 22%, var(--paper))" stroke="var(--line)"/><rect x="162" y="14" width="60" height="30" rx="4" fill="color-mix(in srgb, #6b7280 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="192.0" y="33" text-anchor="middle">decks</text><rect x="224" y="14" width="60" height="30" rx="4" fill="color-mix(in srgb, #2563eb 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="254.0" y="33" text-anchor="middle">parse</text><rect x="286" y="14" width="110" height="30" rx="4" fill="color-mix(in srgb, #7c3aed 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="341.0" y="33" text-anchor="middle">type check</text><rect x="398" y="14" width="60" height="30" rx="4" fill="color-mix(in srgb, #16a34a 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="428.0" y="33" text-anchor="middle">evaluate</text><rect x="460" y="14" width="90" height="30" rx="4" fill="color-mix(in srgb, #c2410c 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="505.0" y="33" text-anchor="middle">livelits</text><rect x="552" y="14" width="70" height="30" rx="4" fill="color-mix(in srgb, #0891b2 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="587.0" y="33" text-anchor="middle">draw</text><rect x="624" y="14" width="40" height="30" rx="4" fill="color-mix(in srgb, #b91c1c 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="10" y="84" font-weight="600">worker</text><rect x="120" y="64" width="40" height="30" rx="4" fill="transparent" stroke="var(--line)"/><rect x="162" y="64" width="60" height="30" rx="4" fill="transparent" stroke="var(--line)"/><text class="small" x="192.0" y="83" text-anchor="middle"></text><rect x="224" y="64" width="150" height="30" rx="4" fill="color-mix(in srgb, #d1d5db 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="299.0" y="83" text-anchor="middle">idle</text><rect x="376" y="64" width="130" height="30" rx="4" fill="color-mix(in srgb, #16a34a 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="441.0" y="83" text-anchor="middle">evaluate (results)</text><rect x="508" y="64" width="150" height="30" rx="4" fill="color-mix(in srgb, #d1d5db 22%, var(--paper))" stroke="var(--line)"/><text class="small" x="583.0" y="83" text-anchor="middle">idle</text><text class="small" x="120" y="122">time → (one cold load; the main thread is busy throughout, so the nut does not turn smoothly)</text></svg><figcaption><b>Figure 2.</b> What runs where during a game slide’s load, as an illustration: the widths are rough, from the profiles of build B1 and B2. The main thread parses, type checks, evaluates and sets up every livelit before the slide can draw; the worker waits for most of it.</figcaption></figure>
+<p>On build B1, the foreign pinball slide’s main thread was busy for 11.2 s in Hazel and 5.0 s in the garbage collector before the slide drew; its worker was idle for 26.9 of 27.8 s. Plain pinball: 5.8 s in Hazel and 0.9 s of garbage collection, the worker idle 7.8 of 8.6 s.</p>
+<p class="tcap" id="table-1"><b>Table 1.</b> The builds each figure and table measures, all made and profiled on GitHub’s Ubuntu runners in Chrome, a cold load each (a fresh browser profile, <code>&amp;fresh=1</code>).</p><div class="wrap"><table><tr><th>build</th><th>what</th><th>commit</th><th>run</th></tr><tr><td><b>B1</b></td><td>release build, as deployed (no function names)</td><td><a href="https://github.com/hazelgrove/hazel/commit/e336598df3"><code>e336598df3</code></a></td><td><a href="https://github.com/hazelgrove/hazel/actions/runs/48871300380">48871300380</a></td></tr><tr><td><b>B2</b></td><td>release build with --pretty --debuginfo (names and source lines; about 40% slower)</td><td><a href="https://github.com/hazelgrove/hazel/commit/3d3d2a9510"><code>3d3d2a9510</code></a></td><td><a href="https://github.com/hazelgrove/hazel/actions/runs/48876326302">48876326302</a></td></tr><tr><td><b>B3</b></td><td>as B2, profiled plain and foreign games side by side, each sample split by phase</td><td><a href="https://github.com/hazelgrove/hazel/commit/96c5bd300f"><code>96c5bd300f</code></a></td><td><a href="https://github.com/hazelgrove/hazel/actions/runs/48880586743">48880586743</a></td></tr><tr><td><b>B4</b></td><td>as B2, profiled by V8&#x27;s own sampling log (--prof), 1 ms ticks</td><td><a href="https://github.com/hazelgrove/hazel/commit/cb1006f0c5"><code>cb1006f0c5</code></a></td><td><a href="https://github.com/hazelgrove/hazel/actions/runs/48886574729">48886574729</a></td></tr><tr><td><b>B5</b></td><td>as B4, with the foreign store started from the compiled init (705ef413ee on <a href="https://github.com/hazelgrove/hazel/pull/3010">#3010</a>)</td><td><a href="https://github.com/hazelgrove/hazel/commit/34975755e0"><code>34975755e0</code></a></td><td><a href="https://github.com/hazelgrove/hazel/actions/runs/48891238671">48891238671</a></td></tr></table></div>
+
+<h2 id="named">3. Inside Hazel, by part<a class="anchor" href="#named" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="named" title="copy this section's address">copy link</button></h2>
+<p><b>Type checking is the largest part, about 2.1 s of plain pinball’s load; then setting up the livelits, evaluating on the main thread, parsing, and garbage collection.</b></p>
+<p>Build B2 keeps OCaml’s function names and source lines (<code>--pretty --debuginfo</code>), so each sample can be named by its <code>.re</code> file. It runs about 40% slower than the release build (plain pinball: 9.4 s against 6.7 s), and needs a 4 MB stack in Chrome, so its shares are a guide, not exact.</p>
+<p class="tcap" id="table-2"><b>Table 2.</b> Plain Pinball on build B2 (9.4 s to its first drawing): time on the main thread inside each part of Hazel. A part’s time includes what it calls, so the rows overlap and do not add up.</p><div class="wrap"><table><tr><th>where (inclusive, overlapping)</th><th>ms</th></tr><tr><td>type checking (Statics.re)</td><td>2,104</td></tr><tr><td>  of which types (Typ.re)</td><td>2,103</td></tr><tr><td>  of which constructor maps (ConstructorMap.re)</td><td>1,831</td></tr><tr><td>code editor with statics (CodeWithStatics.re)</td><td>1,989</td></tr><tr><td>editable code view (CodeEditable.re)</td><td>1,785</td></tr><tr><td>garbage collector</td><td>1,319</td></tr><tr><td>PerfMetrics.re</td><td>1,250</td></tr><tr><td>livelit projector (LivelitProj.re)</td><td>1,243</td></tr><tr><td>cached and definition statics (CachedStatics.re, DefStatics.re)</td><td>1,140</td></tr><tr><td>projector views (ProjectorView.re)</td><td>1,026</td></tr><tr><td>slide text to zipper (PersistentZipper.re)</td><td>800</td></tr><tr><td>evaluator, on the main thread (Evaluator.re)</td><td>796</td></tr><tr><td>parser (FastParse.re)</td><td>674</td></tr></table></div>
+<ul>
+<li><b>Evaluation on the main thread:</b> 0.8 s of the evaluator ran on the page, not the worker.</li>
+<li><b><code>PerfMetrics</code></b> covers 1.25 s; it may only wrap other work, or cost something itself: to check.</li>
+<li><b>Other decks’ slides are parsed</b> at every load: the console shows the backpack and parser docs’ slides being parsed while a livelit slide loads.</li>
+</ul>
+
+<h2 id="foreign">4. The foreign cost<a class="anchor" href="#foreign" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="foreign" title="copy this section's address">copy link</button></h2>
+<p><b>Foreign pinball took about 9 s more than plain pinball to draw: one step interpreted the livelit’s whole definition on the main thread. Taking that step from the compiled definition removed the gap.</b></p>
+<p>Measured twice on build B3, the gap holds: plain pinball drew in 8.4 and 7.9 s, foreign pinball in 17.8 and 17.6 s; plain Gnome Dig in 7.4 s, foreign Gnome Dig in 15.8 s. About 10 s for pinball and 8 s for Gnome Dig come from keeping the model foreign.</p>
+<p><b>V8’s own log (build B4) shows where: the interpreter on the main thread, and the garbage it leaves.</b> During foreign pinball’s load the main thread spends 5.4 s evaluating Hazel by substitution, against 0.4 s for plain pinball, and 3.3 s collecting garbage, against 0.8 s (table 4). Those two account for about 7.5 of the 9.3 s between them. Gnome Dig’s foreign slide shows the same: 3.8 s evaluating and 2.7 s collecting.</p>
+<p>The hottest code is substitution: <code>Substitution.in_exp</code> replaces each bound variable with a copy of its value, and <code>Exp.replace_all_ids</code> gives every node of every copy a fresh id. Closing a closure over a large environment (a livelit definition’s helpers) copies each helper once per use, and its helpers’ helpers inside it. Which foreign-only step asks for it is being measured now: the next run records the caller in the editor for every evaluation sample.</p>
+<p><i>Corrected:</i> an earlier revision said a foreign slide keeps its main thread busy after it draws and a plain one does not. Both run their game after the draw: in the browser pane, foreign pinball at 60.7 fps with each frame busy 7.5 ms (median), plain pinball at 52 fps with each frame busy 10.2 ms. The DevTools profiler could not be stopped on the foreign slides, which is why build B4 uses V8’s own log.</p>
+<p class="tcap" id="table-4"><b>Table 4.</b> The main thread until the slide draws, by phase, on build B4 (V8’s log, milliseconds = 1 ms ticks). Each tick goes to the innermost phase on its stack; “other” includes V8’s own parsing and compiling of JavaScript.</p><div class="wrap"><table><tr><th>phase (innermost)</th><th>Pinball</th><th>Pinball, Foreign Model</th><th>Gnome Dig, Foreign Model</th></tr><tr><td>evaluation</td><td>411</td><td>5,388</td><td>3,783</td></tr><tr><td>gc</td><td>788</td><td>3,273</td><td>2,689</td></tr><tr><td>statics</td><td>1,967</td><td>1,805</td><td>904</td></tr><tr><td>parse</td><td>884</td><td>856</td><td>1,168</td></tr><tr><td>view</td><td>754</td><td>741</td><td>1,241</td></tr><tr><td>hazel-jit compile</td><td>327</td><td>289</td><td>113</td></tr><tr><td>hazel-jit run</td><td>120</td><td>98</td><td>81</td></tr><tr><td>livelit</td><td>21</td><td>231</td><td>112</td></tr><tr><td>persistence</td><td>302</td><td>285</td><td>548</td></tr><tr><td>other</td><td>498</td><td>1,784</td><td>2,236</td></tr><tr><td><b>drawn at (s)</b></td><td><b>10.0</b></td><td><b>19.3</b></td><td><b>17.9</b></td></tr></table></div>
+<h3 id="fix">The step, and the change<a class="anchor" href="#fix" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="fix" title="copy this section's address">copy link</button></h3>
+<p><b>A foreign store filled its first state by interpreting the livelit’s whole definition, on the main thread. It now takes the first state from the compiled definition, and the foreign slides load as fast as the plain ones.</b></p>
+<p>V8’s log, with the caller in the editor recorded for every evaluation sample, named one step: <code>LivelitProj.aside_get</code>, the first time a foreign use is drawn, called <code>UpdateCmdRunner.init_model</code>. That evaluates the definition (every member, each closing over the helpers before it) and then <code>init</code>, by substitution. For Gnome Dig, whose <code>init</code> is a plain record, nearly all of it is the definition. The update and the view of the same livelit already ran compiled by hazel-jit; the compiled definition has <code>init</code> too.</p>
+<p>The change (<a href="https://github.com/hazelgrove/hazel/pull/3010">#3010</a>, 705ef413ee): take <code>init</code> from the compiled definition when it is <code>Pure(model)</code> and the model holds no splice; otherwise, as for the history table’s <code>init</code>, which makes a splice, use the interpreter as before. In the browser pane, after the change, foreign pinball loaded, played, and 📜 make history filled 18 rows with no livelit errors.</p>
+<p class="tcap" id="table-5"><b>Table 5.</b> After the change, build B5: the main thread until the slide draws, by phase (V8’s log, 1 ms ticks). The foreign slides now load as fast as the plain ones.</p><div class="wrap"><table><tr><th>phase (innermost)</th><th>Pinball</th><th>Pinball, Foreign Model</th><th>Gnome Dig</th><th>Gnome Dig, Foreign Model</th></tr><tr><td>evaluation</td><td>391</td><td>434</td><td>87</td><td>100</td></tr><tr><td>gc</td><td>746</td><td>685</td><td>357</td><td>402</td></tr><tr><td>statics</td><td>1,977</td><td>1,629</td><td>824</td><td>829</td></tr><tr><td>parse</td><td>909</td><td>824</td><td>1,052</td><td>1,070</td></tr><tr><td>view</td><td>529</td><td>704</td><td>1,076</td><td>1,070</td></tr><tr><td>hazel-jit compile</td><td>180</td><td>288</td><td>118</td><td>98</td></tr><tr><td>hazel-jit run</td><td>115</td><td>103</td><td>68</td><td>75</td></tr><tr><td>livelit</td><td>12</td><td>207</td><td>10</td><td>88</td></tr><tr><td>persistence</td><td>252</td><td>277</td><td>468</td><td>490</td></tr><tr><td>other</td><td>405</td><td>435</td><td>570</td><td>573</td></tr><tr><td><b>drawn at (s)</b></td><td><b>10.1</b></td><td><b>8.9</b></td><td><b>8.0</b></td><td><b>8.3</b></td></tr></table></div>
+<ul>
+<li><b>Foreign pinball:</b> 17.5 to 19.3 s before, 8.9 s after; evaluation 5.4 s → 0.43 s, garbage collection 3.3 s → 0.69 s.</li>
+<li><b>Foreign Gnome Dig:</b> 17.9 s before, 8.3 s after.</li>
+<li><b>What is left</b> is what every game slide pays: type checking, parsing, the view (section 5’s ideas 2 to 6).</li>
+</ul>
+<p class="tcap" id="table-3"><b>Table 3.</b> The plain game slides on build B3: milliseconds of the main thread in each phase until the slide draws, each sample given to the innermost phase on its stack. Pinball loaded twice, to show the noise.</p><div class="wrap"><table><tr><th>phase (innermost)</th><th>Pinball, 1st</th><th>Pinball, 2nd</th><th>Gnome Dig</th></tr><tr><td>statics</td><td>1,919</td><td>1,910</td><td>989</td></tr><tr><td>parse</td><td>1,120</td><td>1,125</td><td>1,474</td></tr><tr><td>view</td><td>1,026</td><td>1,018</td><td>1,693</td></tr><tr><td>gc</td><td>1,229</td><td>1,088</td><td>676</td></tr><tr><td>evaluation</td><td>715</td><td>689</td><td>143</td></tr><tr><td>persistence</td><td>379</td><td>328</td><td>622</td></tr><tr><td>hazel-jit compile</td><td>290</td><td>289</td><td>137</td></tr><tr><td>hazel-jit run</td><td>98</td><td>115</td><td>98</td></tr><tr><td>livelit</td><td>44</td><td>52</td><td>27</td></tr><tr><td>idle</td><td>494</td><td>723</td><td>711</td></tr><tr><td>other</td><td>1,247</td><td>811</td><td>1,161</td></tr></table></div>
+
+<h2 id="ideas">5. Ideas<a class="anchor" href="#ideas" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="ideas" title="copy this section's address">copy link</button></h2>
+<p><b>The largest gains would come from the foreign slides’ extra 10 s and from not repeating the same type check at every load.</b></p>
+<ol>
+<li><b>Done: the foreign cost</b> (section 4). The foreign store’s first state comes from the compiled definition: about 9 s off pinball, 9 s off Gnome Dig.</li>
+<li><b>Keep each shipped slide’s parse and type check</b> by a hash of its text: the slides are fixed, so this work is the same every time. About 3 s on a game slide.</li>
+<li><b>Type check and evaluate in the worker</b>, so the main thread stays free and the nut keeps turning.</li>
+<li><b>Draw the code first and the livelits after</b>, so the slide appears before every livelit is ready.</li>
+<li><b>Parse only the slide on screen</b>, not the other decks’ slides.</li>
+<li><b>Allocate less</b>: garbage collection is 1.3 s of plain pinball’s load and 5 s of foreign pinball’s, much of it likely converting models between Hazel and JavaScript.</li>
+<li><b>Check <code>PerfMetrics</code></b>: does measuring the load cost part of the load?</li>
+</ol>
+
+<h2 id="method">6. Method<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p><b>A GitHub job builds the branch, serves it, and loads each slide cold in Chrome with a CPU profile of the page and of every worker, from navigation until the slide draws.</b></p>
+<ul>
+<li>The tool is <code>scripts/load_profile.mjs</code> on <code>trial/1006-load-profile</code>, run by <code>.github/workflows/load-profile.yml</code> on every push to that branch.</li>
+<li>“Drawn” means Hazel’s loading screen is gone and a livelit on the slide has drawn something (an SVG, a canvas, a table or a button).</li>
+<li>Samples every 0.25 ms. Each is named by the innermost OCaml source line that <code>--debuginfo</code> tags near the sampled JavaScript.</li>
+<li>Release builds keep no names, and <code>js_of_ocaml</code> ignores <code>--source-map-inline</code> in dune’s release profile, so build B1 gives totals only.</li>
+<li>Nothing here ran on the laptop.</li>
+  <!-- data-line: begin -->
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/091/data"><code>091/data/</code></a>.</li>
+  <!-- data-line: end -->
+</ul>
+
+<h2 id="open">7. Open<a class="anchor" href="#open" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="open" title="copy this section's address">copy link</button></h2>
+<ol>
+<li><b>Gnome Dig in the browser pane:</b> both Dig slides stop with “Stack overflow” during the first calculation there, with this change and without it (<code>&amp;jit_update=off</code>); in Chrome with its own stack, on GitHub, both draw (11.9 and 11.5 s, run 48894569249), so the pane’s stack is smaller than Chrome’s; Dig’s first calculation recurses deep enough to matter.</li>
+<li><b>The laptop’s 40 s:</b> how much is the machine, and how much a busy or hidden pane.</li>
+<li><b>Warm loads:</b> every load here is cold; what does a second load in the same browser cost?</li>
+<li><b>The stuck profiler:</b> why DevTools could not stop profiling a foreign slide.</li>
+</ol>
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#3010": {"author": "matthewhammer", "comments": 0, "created": "2026-12-07T17:44:35Z", "kind": "pull", "state": "draft", "title": "non-`dev` (`trial/694-view-jit`): Pinball and Gnome Dig as user-defined livelits, their state in the AST or aside (WIP)", "updated": "2026-12-11T22:40:55Z", "base": "trial/694-view-jit"}}, BUILT = "2026-12-11";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"se7v1w":["5bdd4215-6ad2-4c01-93e3-c1477a207938"],"16egpg4":["5b3f341c-c9a8-4de7-a1a2-577622d50a1f"],"1wnbw7b":["f2e4434f-a8bf-4690-bbfb-d53d2c669a8c"],"hmvk5m":["61af8815-35bd-4f63-b258-ee8398108973"],"mfbivo":["35c7e3b6-44b3-42ab-87b9-54fd258d323e"],"md09zz":["fe71c747-67c0-47f0-84e9-842990442398"],"iqw812":["883875ad-d4d2-4e17-a931-140f5d26873c"],"1xialxf":["69a4f475-6855-46b7-9923-6fabaaea4bff"],"1p7zu4s":["bbcbbc5a-3fd7-44d3-9074-d91018cbe5fd"],"npti2c":["f1e7e9d8-06b2-4f1f-9fbb-09e2eadf3ff9"],"a2fr6z":["be98bf91-7375-4db2-b75e-601b9399ee44"],"9eszau":["db04b41b-8c2e-472f-b8bb-535fbb2c9f00"],"1tyax7q":["872dfd0a-280a-4bc5-85a7-97e42f29227a"],"19hmrz5":["9ebdfdf1-91ed-4115-af6f-5fadec0d69c0"],"jgdc1y":["5cf472e5-8d66-4add-ba76-2c719a1d2847"],"101x4w4":["19d0ccd7-dd30-435c-aa45-43dcd5624d78"],"1e8auqn":["c0404f2c-b1b9-4521-af86-fd77becec838"],"10led6f":["3cab9885-8248-4b26-be0c-03ed412abf3c"],"s8uyh5":["8bb656b8-abc2-4ffe-9806-af57a1c62574"],"18wzahm":["dec39ab3-56d0-4473-ae53-0040cc122abd"],"z4qa23":["96f6411b-75d4-41cc-9c9e-631650240739"],"131qzp":["d92211c8-fb24-44c2-afb7-1d588ce67f46"],"16cmxjk":["f6d621f8-3af2-4a67-adae-2040a6136f89"],"18x5lhk":["6542825f-d519-4f5d-9f7b-fbcf95234b18"],"n6hn1l":["06b7b5bf-9657-4653-bd3b-8a51156054de"],"hu3e2g":["56976a66-3a68-432e-b657-081a772bcb20"],"1rh2se8":["392d7cd2-b794-418c-a5b1-34c4b1db26a6"],"1ww4xvx":["6ccfe56d-f5f7-4064-91db-80660c4d8afa"],"1911fxb":["8e9cc6f5-05d0-441d-a2d3-84b5837c1464"],"1s4kcqy":["7a856132-183a-4a05-aa45-6c461f8fe50b"],"1vl9zlu":["615cc9a0-2b20-4691-a402-74e1942bb3be"],"1cpuhm3":["8a1a3ac7-e95f-4b5d-abf5-cbc3f2a4d27a"],"19v4s1f":["d2e85cbe-45a6-4035-b3d5-3879ace40c99"],"mxr3s4":["f4865d9e-76f7-4f4e-8dc9-6896aaa77cb4"],"1jdnty1":["f3df35f2-3c06-4e89-b16e-0841d148e8b0"],"180a4mq":["c7990cfc-7836-4320-a8f7-00926bb35531"],"1vi2i7":["764dcdd7-f4d7-4956-80f9-91938ab2c96b"],"l3qmch":["3d097deb-bc8c-4bec-924e-a5ea4eb5cc61"],"1h6i906":["f8848af3-aa39-4375-9a57-9d2ba902aa4b"],"10mpuz8":["4201590a-8077-49f6-a480-86d04a24a37f"],"zvg1ft":["bc53fcd8-de71-42be-ab8b-ad30f103afc3"],"rijrxq":["f5b742ba-ffc2-45ec-8a73-e36c297303d4"],"1ubyqtu":["0e41a359-c272-4743-aeba-cb3a04b92d8a"],"1i9vvkz":["49613e3b-fba7-4a25-9d7e-5385409241aa"],"110tbn3":["20166846-b245-4822-9685-1c0973e22828"],"e8dse4":["c43b8218-7e33-4c5f-b3a2-82b7d78255a6"],"bvjc22":["e22b1e45-1dea-4079-8d98-ea3b4edf7b85"],"3aian0":["47720f7b-43f5-464d-8be0-afabb13c893f"],"14rp6p8":["baf99d97-0f2f-479d-8239-4593e4753b7d"],"19461t5":["c4d1d615-28d1-4d78-9295-d473710d3461"],"cunff9":["c34efa79-6ee3-4326-b077-eb12c1479a73"],"44h3px":["1a1b83e0-4f53-4bc2-842a-dac3be92119d"],"1faoct6":["d631a067-d769-4189-ae57-eae08d45a5f6"],"10f77mv":["32b1eff5-7840-4a03-a3c9-8443932abb66"],"1dcqsiu":["2b92cce0-712b-41e8-9c8d-08e6516b0e07"],"3uhi0y":["14434a49-4d18-46e4-a143-729076a071ce"],"1tcj17c":["5634e794-df49-4f6b-821a-e998d81ef520"],"oitmxx":["8bb5f3a0-2c19-415d-9376-e5626588241f"],"1k7gb1s":["d788ffe7-3890-4a94-beef-32dc031c51c5"],"2gjhk3":["f61f9e1b-5342-4615-ac3e-686bf6d41007"],"1ripgo9":["d1b6a4ae-4122-48ce-b9f3-aa04d481267a"],"1r0m675":["28224577-b188-4b2d-a5cc-386f4e83772e"],"9l2itt":["b1c22739-3207-4074-a9f2-035696750649"],"26jvv4":["d1d985ec-3a48-4301-bce3-36e53c0d1669"],"c0lhiq":["1a1b70fb-cf98-4061-9720-928bf3387837"],"col9ih":["deb84552-42e8-497f-b9c3-e1ed17ce143b"],"1n8j16c":["6d878b01-3e0f-4cb3-a2ff-10ec1c101080"],"1srb8m2":["09671ab0-7792-4939-8278-dfabc2d78614"],"w2r5fp":["e53755aa-8fc7-4ad0-98d9-05d592d2e2b6"],"1492njr":["63151abf-2b7a-4bbd-81b0-300dfc41fdda"],"1ipqaex":["791cee41-18d2-4155-926a-f5d65d11599a"],"xs91gx":["7b1b9d73-e0fb-4613-9088-116833d24485"],"10fqa9f":["706caf54-d321-488f-8cdb-f82bd78c6dec"],"7s900s":["82c7a6aa-a1a7-4fc0-a8a7-2d74fefbb11e"],"nwtrv5":["fe1821fd-b375-43b3-9826-b7bc538107e0"],"1ykahbg":["4ed752dd-a73d-4831-aa2a-5386af1e57d8"],"cuv68q":["4b52ce3a-9525-4e35-ab31-0984d55058db"],"1a0lyf3":["86d98b67-2a06-47f7-8040-b50e7ff63ca2"],"bgx5rv":["e1b62481-b257-4600-8480-8ec454f00ea6"],"ftj5is":["685c9fcf-a50f-4756-973d-5310a32258c8"],"156lfmo":["a0be4f97-451b-4275-a345-36adfdff59e6"],"1h5k2y6":["b6167c9e-59ea-4179-aedc-33cf5cc33459"],"12bygcw":["97fcc347-4cc8-4d6d-bc97-6d4907569173"],"1x1k4co":["b55b3a50-b97a-40ce-a226-38b8a7a21f87"],"1csuhsm":["8d0fcec5-2cbd-46e4-bbca-4dc556660de1"],"1avgli3":["47acd386-aef6-404c-bdfe-8aaf5e1e6e6c"],"1y25jyr":["bd675be1-43a9-4c44-81b3-3bf0f6f09e29"],"79o4by":["aa9e8443-deab-4bef-94c5-5e5f7901bee1"],"16f70jf":["f449141e-2f79-4433-8821-8fe29a64272a"],"fbeu1q":["c621e98d-c452-421d-b54d-48ab40b3f450"],"4ylie7":["8b53f510-953e-44fc-83de-f8ea2395560e"],"hdcw28":["cb16543d-7666-4012-9729-61a93dfc005c"],"9qw90v":["86c513a7-7877-4da2-b5f1-fd959cf14a22"],"3kg4ns":["041e2312-be23-4cc7-8566-65d475447e66"],"e0lsrk":["b06c5af2-4df0-49dc-9a7b-4d78f45b0fd2","a4bfdaf8-d0d3-46fd-a15a-ab92f4036330"],"wran7h":["0fdd2c6d-421b-4065-ada5-6073696dfe4a"],"h3iwov":["1f2dc224-a9f2-43e4-b6fb-75269b62f6da"],"q41ia2":["a839d84f-3d4b-42d8-8b04-3878e8ae61cf"],"17iwdtd":["a14a5631-6cc6-441e-b0d9-af7eb4d7b532"],"1a8aol5":["9dd8d789-2571-48b3-b0b6-ad5556b4e8d0"],"12h0v3e":["c9eb7c2a-a0cc-4ca6-83cf-9dd170b87fa8"],"l8mque":["2dd4d578-1409-4ee3-8da8-22be03f7f747"],"zdad5g":["608d9e2c-8ca3-4cfe-a5dd-7e9eed5e6355"],"1keo2p":["df6dfd68-d535-4711-b94c-3507ecbef386"],"1j4s44p":["1910a2a6-5e5a-46df-952f-2766ad7e950d"],"s63mpu":["7da2f5e2-91b7-4446-a0e6-32e5406c7c83"],"1gopis":["c806a1d4-7d6c-4b2d-a59d-b46f845b3078"],"groedx":["060776f1-ef83-4d63-b6d7-386d52b2004d"],"r3evbj":["6bf622a8-7edd-43b1-86ab-b36a496ce413"],"1aneoc2":["3ee6b432-850c-4c8c-96de-367de50485ca"],"hb1g1w":["2f4174db-fa44-4651-ac9e-0c23525c6b68"],"6fndj2":["ec9c2aa6-da04-41e2-acd8-7390b6603583"],"q30lq2":["14ad39b3-7b21-4443-92f4-94cd2c66a545"],"1elgrm0":["9c880e91-f2a6-4b38-ab94-c52f90eec490"],"2nzze2":["221200c6-14a6-4401-830a-46e2046cfe6e"],"cugw29":["25848964-166e-4b58-97ee-54c7b6a77e5d"],"8fnizm":["0130f221-38ce-445c-91e7-336fe9229e54"],"ep94ro":["d7c6bdec-5d02-46e4-962e-746895671f01"],"1rksg0f":["125474c7-06c9-44aa-8040-8526197c0333"],"1qa3pn0":["5c75805a-04a7-4a4e-a512-4ccfbe26aad2"],"ze4ysg":["e7d15b07-0fd5-4a20-abd2-85b2af1e961b"],"4f4zjm":["f3e4c554-8193-4824-aeb8-cbef633ce3c6","fd7c64f6-d2a4-4020-94f2-9240f7375797","52d7d3bb-14e6-4ea4-baa1-c6589d90bfef"],"1i5k109":["d4d95bd9-05fc-406e-ba68-7a8a06fbc9a1","4ad5e2bc-7efb-4f20-a10d-eb98fa77d5db"],"gt9oo6":["022e2454-efd0-488a-9d13-d9e18993844e","648c425f-a4a0-44c7-ad3f-420d231ab7bc"],"nd24pg":["0baba0d8-0742-4986-99d1-5283690c310d","3041540d-33f6-4a01-91e1-d6142c746a1d"],"u8brz3":["67ef624b-1d0d-45b3-9af4-241a0f207b86","5568a60a-1d3b-45f1-a51d-5c41a811c818","b6ba885d-6b91-40f8-b90e-cc90a48a633f"],"19txa3p":["24adc470-efde-4e28-88bd-10a738d1d14a"],"dt11nx":["da224ecd-f383-4ce1-a4bc-e33c9223bd6e"],"d0g21m":["36936111-b095-4ffb-a51a-b313224fb986"],"h8ke7z":["fd0a3445-31b8-47e7-a604-04623fa95014","53d5413b-a505-4f03-a984-c766bfd62a37","645b309a-f862-418f-83b0-e36140c7a37b"],"146xzzq":["5176cd39-f943-4edc-b216-24dd2c738bdd"],"45tw56":["468b76b3-c253-4092-92cd-a8b6c6c24b45"],"1u2i27g":["5deccffc-907c-44a5-b481-dfaad3e7bdd9"],"1hsmv6g":["2b2c6561-e870-415f-9968-8170d602905e","c686b48b-57b4-4d35-9029-65a31c6f679f","037db73b-68fe-4089-8685-74d0f5632008"],"2ae2ds":["585e7b2c-76c2-4f6f-ba9e-6f525d03dbeb"],"b7iw7r":["d3bce1c5-99b9-4b3f-a1a8-fa970a1dfdbc"],"1ofgrjc":["802acc15-39f4-4cca-828f-9d40b7ac973e"],"idkfzg":["f207bd6d-3d00-47ca-b36f-ac7a204d3566","c5d683fb-7fbc-403c-a9ad-4382ebf8a58f","c8a4d8b0-bc55-42fc-9988-988196a491b5"],"kg5km3":["d942b805-62f2-4867-bfdc-1fc64f63c7da"],"fz2itc":["c31cedb6-7b23-4283-9c1e-5d67f2417b80"],"1cl43j9":["cfae16ae-f3c9-41db-bcbb-1088e9264ec0"],"1oxysc8":["85dfbda1-ce12-453f-a432-a55dc1e4228b","12ea0f45-2134-460c-a723-98e76daaa3a3","91766997-1b84-42ad-85b7-ca8637157dcc"],"16xqx87":["54cc16df-50d8-4c83-8c68-d603b0e15b4c"],"14frchh":["2e3857d7-e386-4c82-a35e-931f4259f6e4"],"5ikps5":["04bc82b9-72ae-450e-89f4-be1a66b02d83"],"66mrke":["65460f94-7729-433f-b28c-e9c6e051dca9","51fe0791-089f-4330-adf9-156b97c0ba7e","755bdb3b-9a60-4ec7-bca3-44e2b1972eab"],"hu7yg5":["7bdfb45e-c4d1-4b2c-9359-70a1d6a1755b"],"gd5v8q":["c6e26071-9ab9-43b7-b570-d49ed794fcb7","09a16649-4733-492f-9f8c-ee270ef9e528"],"tgwxyk":["9fad176d-0fb5-47a2-91a6-faff235dcf08"],"fb4gd6":["1338b5db-902b-497c-84a0-921aaeab2807","e28dfc6c-c73e-4495-b22d-1e8863615fd1","9b728c22-8b2d-4a3a-a8c0-f7cbc458e9c5"],"vywipa":["aa9f1868-c3a4-43db-b9ed-5aa13445d1f5"],"5jpz6s":["d142fbe0-c809-431d-a50d-446b42e8ca6f","89a22e1d-d1b3-439a-91e4-3e7bc06e3334","1159b4bc-b2a8-4dc5-ae37-a144e36503c9","e1656290-56e4-485a-adea-e1ba0924005d"],"148fgea":["01824ff5-e655-43c5-a695-6a5e7e5ab63f"],"iwkgp8":["5f8ef620-e2dd-469f-89cc-638ec3fe468f","e16ca40f-3bb2-46b1-9c90-bb7a92d8c3c9","a13c3cbd-7922-41f1-a1d2-9fb7220fba93"],"133vx0s":["4123c1a5-512e-4e50-9b12-79e7d1a9b9fc"],"bwny1l":["90388f0d-f533-4dbd-911e-51de323ce20d"],"tqwjnj":["03d34a3f-945a-41de-914c-512631073258"],"nimpbk":["b873e706-fdda-43b5-a151-10977d190488","d4d4a75d-e78d-47e8-8bcd-0b81ebcc2198","84d4b363-2cb8-49c9-971b-baa605fd4dc5"],"iod2j0":["b314f143-4d97-43af-a004-6a1cdb879d35"],"d1amx2":["87e4b969-2de2-4972-bbc1-0302270ff3fc"],"1g28bss":["043d7cae-b86e-4232-b901-8233851acdef"],"1jmn5kl":["f77ee9fd-8480-42e1-b015-75f2963b04a4","233576fb-8256-4259-90bd-27cd437d748f","fb84e40d-2036-49c2-bd7e-f474b55ccf28"],"1bslxk2":["5e58b068-62d9-4324-9b11-45ec48d071bd"],"1d2u3hl":["da61b25d-865b-433b-9b18-a6cc1a1284fa"],"hogrve":["a9225e41-c06f-4bb9-b758-4147dfa10bce"],"1rxv9u8":["f277060b-826f-4db3-9429-7d58cfd55d4a","b11b7449-5d26-4c2c-b545-f74ee0d1a295"],"1a7306i":["70fd3007-f260-4a54-9db6-503260ee852d"],"14m3qhc":["e28dbbc4-c13b-46c1-993a-db3b17de6c5f"],"cs0j30":["3284042b-604b-40b6-8cce-2f78a9acef9a"],"f9eh8v":["40f8e30d-04a6-4fe0-bb2d-b8487c919586"],"xckk3r":["5688d42d-c505-44e8-99ab-0d2c8d642b7f"],"1tevbp6":["2a87de12-f1da-4075-8f28-756e277f910a"],"leopp4":["cff7e9ed-257b-44b0-ba61-07f57c2b0f45"],"1ylqipw":["d7d09321-42e2-452e-becf-6534f3c50a6e"],"1mfcxu":["77223fd5-35b4-4877-ac86-524794e9afec"],"1bz04oz":["865d4117-cb79-4309-bdfe-2b2df717eb97"],"rs73n7":["8dc4d95c-e84f-4711-babc-73e73fad9e03"],"1i52sxe":["1c2996f9-fd06-471e-80cf-8a07cd25a502"],"ogw4q0":["c1c2a1c0-4455-40b4-ab18-69154ff0cb53"],"1d3m6ka":["039f9a13-9f9c-4b91-b0d2-f36272a7789b"],"1pcteu3":["9c59bfee-4061-4c1a-b966-5a4b486229c6","0cf8a4b3-8b84-4f7e-b894-a545545c23ee"],"1fpwd68":["1cbbbf0c-184f-4e04-9007-f95dc688e089"],"7t9f2k":["d58187a7-6f95-47dd-8781-6434395ec3b6"],"12khu8g":["a3d081eb-3525-4fcb-acac-d7ff5c7e6d63"],"smuzdo":["d94bd941-c97c-4e25-ad61-3cf40b609bc5"],"12hu4mo":["3cb59a57-f9a7-4345-b46f-1b4a7cded625"],"y9xezm":["1b694b45-17d6-4b20-93fb-d8858c5514b5"],"huw8jq":["2917e08b-0dc7-4828-9546-b1551c673fd3"],"1brxngh":["9f026df8-2dbc-4ab2-b42c-4bb39a28fc1f"],"11stu2h":["ba487217-4ecc-4d06-bc49-c4ec9c6bc586"],"1i5r0pn":["9276ba2d-f2ab-465f-a993-9e81685ba44e"],"1l1p5z5":["5e9385ca-2e0c-4acd-b4a0-d27ffbaefe3c","30da2062-08f9-4edb-942f-4c5f068796f2"],"1jnr5ia":["2249f535-df3d-4de7-8849-9ff022347445"],"1nlhygf":["3f76b8e6-5986-4e25-b4ea-dbb166263f71"],"1jn7nbb":["d6f28339-3cdb-4dd2-96c1-be77ca8e744b"],"1enl3tr":["76e8c278-9381-4a1a-a361-f7b52ec3a4b1","5522b6f2-f48e-413a-b2d2-e5dd78acbf34"],"1hg019p":["a5012f8c-ff3e-48c3-b2e5-a08712c82c63"],"3jn0tu":["eae6f689-4e1b-4d60-af36-c0918cb59dc5"],"1e3lwft":["9156fb4c-15c5-46fe-903f-cdd3943aed83"],"1wkg42c":["a8aa2078-280a-4db7-a478-9bbcb0d2d581"],"gn5gxp":["607510c8-4161-40f6-8875-e6c53437c1be"],"wiskl9":["87afd262-71fc-4016-9a7d-9b17adfda3e9"],"swxqkm":["0aea1187-adb0-4a58-b929-9aa73312e337","8c2fc6de-c574-4d15-91cb-f83f23e466a7"],"tgtsgl":["4410f62a-e861-4cd9-8097-f00cb3c6d6fb"],"3uxrxf":["aaf4b024-781e-4772-99db-0c7749e19af0"],"133dxx5":["8051044d-5817-4094-86db-aad72d8f1d45"],"8aukiy":["a2fb3820-22c0-49cb-af57-21d25d8a6734"],"1gewk7s":["df1566c2-c83b-4165-b334-72ddd3751cf9"],"7qvd50":["f86ed1bc-447f-48d0-a600-a82a9a493b2a"],"16qbvn1":["0cb36be6-173f-4ea9-a49f-e72cb8761665"],"b240d2":["8d660efd-3ea9-4f2a-998e-a471efa4e65d"],"1bytgmb":["0f366b04-8c2d-4600-aee0-c6a1442aff1d"],"ctk8np":["7d8921a4-d00f-463c-b892-c1d70855f8f5"],"1e0ir3u":["d2ace173-d7a3-4620-9b6f-b0ed1cc1ab1d"],"1c1x95g":["1f2f6313-dc20-4793-9eae-dcfbc71a1547"],"8390rj":["09193bcc-4b42-482b-b166-a29f9b71c086"],"ew18y7":["40ec73dd-2ca5-4590-87b6-13b5b0db5412"],"f60un6":["095f3393-ef1a-40c9-8103-2c8e0e140954"],"1ah2lvh":["bc9b5afa-b1c8-4bd5-8c92-b7f626750a79"],"hw55km":["c441ce30-8dc8-4bf0-8025-5f8a7ba65457"],"ke1ktd":["a0190c8e-a8e7-4c87-bb46-1c961730f84a"],"jk2rqg":["df789094-58f5-470e-b981-2293dc0494e3"],"t7omt1":["ce561522-1663-453f-a93a-ee7a5c70ab45"],"a5bpm6":["1f1a428a-c61f-47ef-8934-715742d91cef"],"ohb9th":["00de71e1-3081-440d-9b1d-6b566b4e9429"],"1r1b7q4":["2b1743e2-5702-4c1c-9f34-ec936340be5f"],"2k6v1q":["6fbf1a6f-a9a9-4be1-a388-ec7be83157c4"],"x9hy3h":["d6e0a818-516f-4a94-a791-14b549dde33d"],"1atdlgz":["b2a6dbbb-2f59-4f3a-a80d-26b392083230"],"1u6n6lz":["cd18ca96-408d-4c9f-9124-6e1ccf3fc821"],"15ohys5":["dfb22590-ce5e-423e-b186-3d20556f3968"],"17mf6my":["5b31a16a-d51a-43d0-8429-675c105802e9"],"1nm9e1z":["cff815a0-28ba-467e-a2ff-609be2b0b3e2"],"8mcpnd":["47996586-c4ab-4c41-bcb1-b9676da2a3d2"],"9gbiqa":["7ba0eb64-b71a-488c-a51d-1c980c5ba3f0"],"1ruchdb":["70040a6f-d157-4ece-adf8-f42c4e92d413"],"g8fgtd":["1ead5939-0599-4888-83b7-0315dd14c008"],"h0bdgm":["625003ec-0555-49e4-9ca2-ed027568ddbc"],"165akcf":["3272e44a-af01-4090-a623-4c2e8f522e35"],"el64r4":["97f9438b-2d99-43b7-8e78-8226c1e6108b"],"11x1npg":["3da03653-aaee-409c-a4aa-d19f69b2ca17"],"128ci1c":["4b4bceb4-3621-49f4-8030-a4a36dbdc4ee"],"zdvtri":["d4c2fedc-e518-4130-8d53-97b2c5225d74"],"vobsep":["b8e92b73-694d-4d32-80d0-16041305905e"],"1l93ag2":["733737a4-90e6-42aa-9ef9-6cb52f9e41d4"],"i47k54":["5ac1131d-cc05-45a3-8428-374a6e640e3f"],"1wfi9wp":["250cecd6-5daa-4ba9-b40b-ca96b3d009ff"],"cr7vq4":["57729e13-8f43-424d-be05-ed3528256884"],"wsyha6":["42c56900-4e7c-4a28-b255-f91fbe22718d"],"13dae45":["de003869-06bd-47fc-988f-9dece14de0c4"],"115af2e":["9bd26dc4-8445-471c-bd8b-e99f589f3201"],"12jwpmu":["77041fc8-4bd7-4f04-967d-7b30058ff6a5"],"1i3vd77":["4c6e0035-d216-4833-a70b-d670771f3c8c"],"1cwkcby":["e1479c46-71dd-46f4-81bd-211b9b03e961"],"8t960d":["5af848f2-1d39-4f1a-9818-6fa6b5e94de7"],"13cawt8":["03c5a6e8-bc15-4864-bc7b-61f76da167fc"],"3un3mb":["58788e5d-2ec7-4d55-a6c6-3bb84cea8087"],"fphqq1":["8bc04d5f-4ee7-42c7-94da-55315178868f"],"1ej1be2":["f8c40049-8796-41b7-82f8-588046de56f2"],"sfo6ph":["2926dcc4-ee2d-415d-bc6d-fa2b5c48e2a6"],"10i5c89":["b63b2d0b-10d9-4876-b263-cff010af3ade"],"1fws0ab":["5e781277-9db5-436e-86fa-7cf75cb97b02"],"1vu0mmo":["19ee0f1f-fce6-4b46-9706-556d5379b599"],"1odjisf":["0dc72e25-12d1-480b-8b50-eb75a437221f"],"11a3xdr":["035f8a9b-e908-4d82-b736-9bc16ca5c87d"],"9s4f09":["a0a63ff8-da87-48bb-95be-2b6668f13802"],"3ldfaq":["ebbe0ba0-cc36-460d-8d99-e1940199bde5"],"16gh3yq":["24b1f017-3c9e-4fbe-9ce3-1289c3a3fc3f"],"1is2jvx":["0ec635b0-4062-4d8c-ae3a-254352be53c3"],"2jh3h7":["677b5ff3-fa9b-406d-b828-31d529479599"],"1g731xm":["7ebfe8b5-332b-4096-b45f-7514eb8b40eb"],"1p3pra9":["c5b99cc0-6ebf-4e43-a316-36bb840f976b"],"soye94":["11bf2c74-3973-4d55-a799-a26fc9e6cbc6"],"vkrqt6":["5c30187f-501c-4225-b463-1979ab143a2b"],"16gpzp0":["c20af4f3-cf2b-4311-96f8-65c6b475ad48"],"1ttag7f":["62b6fc32-04d3-4129-9996-0780c76723c5"],"vuyzop":["3b33e0ce-f46e-40c9-9f3e-c590c29d8399"],"jex4ud":["914022d7-b3e8-4729-84c1-56bd1f717fd8"],"1d9q247":["221bc40d-c114-45c0-8bd3-55489bbb482a"],"pzcqh9":["43fb1d11-b905-4d90-9c63-6e6c586d4224"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 91,
+ "title": "Why Does Loading Our Games Take So Long, Sometimes?",
+ "blurb": "Why our game slides load slowly: Hazel's own work on the main thread while the worker waits. Foreign-model games took 2.3 times as long because one step interpreted the whole livelit definition; from the compiled definition, foreign pinball draws in 8.9 s, not 17.5. Six more ideas.",
+ "builds": {
+  "B1": "e336598df3",
+  "B2": "3d3d2a9510",
+  "B3": "96c5bd300f",
+  "B4": "cb1006f0c5",
+  "B5": "34975755e0"
+ },
+ "files": [
+  "data/meta.json",
+  "data/runs.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "2. Where the time goes#copy link",
+   "section_id": "where",
+   "columns": [
+    "build",
+    "what",
+    "commit",
+    "run"
+   ],
+   "rows": [
+    [
+     "B1",
+     "release build, as deployed (no function names)",
+     "e336598df3",
+     "48871300380"
+    ],
+    [
+     "B2",
+     "release build with --pretty --debuginfo (names and source lines; about 40% slower)",
+     "3d3d2a9510",
+     "48876326302"
+    ],
+    [
+     "B3",
+     "as B2, profiled plain and foreign games side by side, each sample split by phase",
+     "96c5bd300f",
+     "48880586743"
+    ],
+    [
+     "B4",
+     "as B2, profiled by V8's own sampling log (--prof), 1 ms ticks",
+     "cb1006f0c5",
+     "48886574729"
+    ],
+    [
+     "B5",
+     "as B4, with the foreign store started from the compiled init (705ef413ee on #3010)",
+     "34975755e0",
+     "48891238671"
+    ]
+   ]
+  },
+  {
+   "section": "3. Inside Hazel, by part#copy link",
+   "section_id": "named",
+   "columns": [
+    "where (inclusive, overlapping)",
+    "ms"
+   ],
+   "rows": [
+    [
+     "type checking (Statics.re)",
+     "2,104"
+    ],
+    [
+     "of which types (Typ.re)",
+     "2,103"
+    ],
+    [
+     "of which constructor maps (ConstructorMap.re)",
+     "1,831"
+    ],
+    [
+     "code editor with statics (CodeWithStatics.re)",
+     "1,989"
+    ],
+    [
+     "editable code view (CodeEditable.re)",
+     "1,785"
+    ],
+    [
+     "garbage collector",
+     "1,319"
+    ],
+    [
+     "PerfMetrics.re",
+     "1,250"
+    ],
+    [
+     "livelit projector (LivelitProj.re)",
+     "1,243"
+    ],
+    [
+     "cached and definition statics (CachedStatics.re, DefStatics.re)",
+     "1,140"
+    ],
+    [
+     "projector views (ProjectorView.re)",
+     "1,026"
+    ],
+    [
+     "slide text to zipper (PersistentZipper.re)",
+     "800"
+    ],
+    [
+     "evaluator, on the main thread (Evaluator.re)",
+     "796"
+    ],
+    [
+     "parser (FastParse.re)",
+     "674"
+    ]
+   ]
+  },
+  {
+   "section": "4. The foreign cost#copy link",
+   "section_id": "foreign",
+   "columns": [
+    "phase (innermost)",
+    "Pinball",
+    "Pinball, Foreign Model",
+    "Gnome Dig, Foreign Model"
+   ],
+   "rows": [
+    [
+     "evaluation",
+     "411",
+     "5,388",
+     "3,783"
+    ],
+    [
+     "gc",
+     "788",
+     "3,273",
+     "2,689"
+    ],
+    [
+     "statics",
+     "1,967",
+     "1,805",
+     "904"
+    ],
+    [
+     "parse",
+     "884",
+     "856",
+     "1,168"
+    ],
+    [
+     "view",
+     "754",
+     "741",
+     "1,241"
+    ],
+    [
+     "hazel-jit compile",
+     "327",
+     "289",
+     "113"
+    ],
+    [
+     "hazel-jit run",
+     "120",
+     "98",
+     "81"
+    ],
+    [
+     "livelit",
+     "21",
+     "231",
+     "112"
+    ],
+    [
+     "persistence",
+     "302",
+     "285",
+     "548"
+    ],
+    [
+     "other",
+     "498",
+     "1,784",
+     "2,236"
+    ],
+    [
+     "drawn at (s)",
+     "10.0",
+     "19.3",
+     "17.9"
+    ]
+   ]
+  },
+  {
+   "section": "The step, and the change#copy link",
+   "section_id": "fix",
+   "columns": [
+    "phase (innermost)",
+    "Pinball",
+    "Pinball, Foreign Model",
+    "Gnome Dig",
+    "Gnome Dig, Foreign Model"
+   ],
+   "rows": [
+    [
+     "evaluation",
+     "391",
+     "434",
+     "87",
+     "100"
+    ],
+    [
+     "gc",
+     "746",
+     "685",
+     "357",
+     "402"
+    ],
+    [
+     "statics",
+     "1,977",
+     "1,629",
+     "824",
+     "829"
+    ],
+    [
+     "parse",
+     "909",
+     "824",
+     "1,052",
+     "1,070"
+    ],
+    [
+     "view",
+     "529",
+     "704",
+     "1,076",
+     "1,070"
+    ],
+    [
+     "hazel-jit compile",
+     "180",
+     "288",
+     "118",
+     "98"
+    ],
+    [
+     "hazel-jit run",
+     "115",
+     "103",
+     "68",
+     "75"
+    ],
+    [
+     "livelit",
+     "12",
+     "207",
+     "10",
+     "88"
+    ],
+    [
+     "persistence",
+     "252",
+     "277",
+     "468",
+     "490"
+    ],
+    [
+     "other",
+     "405",
+     "435",
+     "570",
+     "573"
+    ],
+    [
+     "drawn at (s)",
+     "10.1",
+     "8.9",
+     "8.0",
+     "8.3"
+    ]
+   ]
+  },
+  {
+   "section": "The step, and the change#copy link",
+   "section_id": "fix",
+   "columns": [
+    "phase (innermost)",
+    "Pinball, 1st",
+    "Pinball, 2nd",
+    "Gnome Dig"
+   ],
+   "rows": [
+    [
+     "statics",
+     "1,919",
+     "1,910",
+     "989"
+    ],
+    [
+     "parse",
+     "1,120",
+     "1,125",
+     "1,474"
+    ],
+    [
+     "view",
+     "1,026",
+     "1,018",
+     "1,693"
+    ],
+    [
+     "gc",
+     "1,229",
+     "1,088",
+     "676"
+    ],
+    [
+     "evaluation",
+     "715",
+     "689",
+     "143"
+    ],
+    [
+     "persistence",
+     "379",
+     "328",
+     "622"
+    ],
+    [
+     "hazel-jit compile",
+     "290",
+     "289",
+     "137"
+    ],
+    [
+     "hazel-jit run",
+     "98",
+     "115",
+     "98"
+    ],
+    [
+     "livelit",
+     "44",
+     "52",
+     "27"
+    ],
+    [
+     "idle",
+     "494",
+     "723",
+     "711"
+    ],
+    [
+     "other",
+     "1,247",
+     "811",
+     "1,161"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/091/data"
+}
+</script>
+<!-- report-data: end -->
+</body>

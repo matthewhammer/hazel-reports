@@ -1,0 +1,332 @@
+{
+ "builds": {
+  "B1": {
+   "what": "release build, as deployed (no function names)",
+   "commit": "e336598df3",
+   "run": 48871300380
+  },
+  "B2": {
+   "what": "release build with --pretty --debuginfo (names and source lines; about 40% slower)",
+   "commit": "3d3d2a9510",
+   "run": 48876326302
+  },
+  "B3": {
+   "what": "as B2, profiled plain and foreign games side by side, each sample split by phase",
+   "commit": "96c5bd300f",
+   "run": 48880586743
+  },
+  "B4": {
+   "what": "as B2, profiled by V8's own sampling log (--prof), 1 ms ticks",
+   "commit": "cb1006f0c5",
+   "run": 48886574729
+  },
+  "B5": {
+   "what": "as B4, with the foreign store started from the compiled init (705ef413ee on #3010)",
+   "commit": "34975755e0",
+   "run": 48891238671
+  }
+ },
+ "B1": {
+  "drawn": [
+   [
+    "start page",
+    "page",
+    1.04,
+    2.9
+   ],
+   [
+    "Pinball",
+    "plain",
+    0.76,
+    6.7
+   ],
+   [
+    "Pinball, Foreign Model",
+    "foreign",
+    0.72,
+    16.53
+   ],
+   [
+    "Gnome Dig, Foreign Model",
+    "foreign",
+    0.73,
+    14.96
+   ]
+  ]
+ },
+ "B2": {
+  "pinball_inclusive": [
+   [
+    "type checking (Statics.re)",
+    2104
+   ],
+   [
+    "  of which types (Typ.re)",
+    2103
+   ],
+   [
+    "  of which constructor maps (ConstructorMap.re)",
+    1831
+   ],
+   [
+    "code editor with statics (CodeWithStatics.re)",
+    1989
+   ],
+   [
+    "editable code view (CodeEditable.re)",
+    1785
+   ],
+   [
+    "garbage collector",
+    1319
+   ],
+   [
+    "PerfMetrics.re",
+    1250
+   ],
+   [
+    "livelit projector (LivelitProj.re)",
+    1243
+   ],
+   [
+    "cached and definition statics (CachedStatics.re, DefStatics.re)",
+    1140
+   ],
+   [
+    "projector views (ProjectorView.re)",
+    1026
+   ],
+   [
+    "slide text to zipper (PersistentZipper.re)",
+    800
+   ],
+   [
+    "evaluator, on the main thread (Evaluator.re)",
+    796
+   ],
+   [
+    "parser (FastParse.re)",
+    674
+   ]
+  ]
+ },
+ "B3": {
+  "slides": [
+   "Pinball, 1st",
+   "Pinball, 2nd",
+   "Gnome Dig"
+  ],
+  "order": [
+   "statics",
+   "parse",
+   "view",
+   "gc",
+   "evaluation",
+   "persistence",
+   "hazel-jit compile",
+   "hazel-jit run",
+   "livelit",
+   "idle",
+   "other"
+  ],
+  "phases": {
+   "Pinball, 1st": {
+    "statics": 1919,
+    "other": 1247,
+    "gc": 1229,
+    "parse": 1120,
+    "view": 1026,
+    "evaluation": 715,
+    "idle": 494,
+    "persistence": 379,
+    "hazel-jit compile": 290,
+    "hazel-jit run": 98,
+    "livelit": 44
+   },
+   "Pinball, 2nd": {
+    "statics": 1910,
+    "parse": 1125,
+    "gc": 1088,
+    "view": 1018,
+    "other": 811,
+    "idle": 723,
+    "evaluation": 689,
+    "persistence": 328,
+    "hazel-jit compile": 289,
+    "hazel-jit run": 115,
+    "livelit": 52
+   },
+   "Gnome Dig": {
+    "view": 1693,
+    "parse": 1474,
+    "other": 1161,
+    "statics": 989,
+    "idle": 711,
+    "gc": 676,
+    "persistence": 622,
+    "evaluation": 143,
+    "hazel-jit compile": 137,
+    "hazel-jit run": 98,
+    "livelit": 27
+   }
+  },
+  "drawn": {
+   "Pinball": [
+    8.37,
+    7.86
+   ],
+   "Pinball, Foreign Model": [
+    17.78,
+    17.65
+   ],
+   "Gnome Dig": [
+    7.45
+   ],
+   "Gnome Dig, Foreign Model": [
+    15.81
+   ]
+  },
+  "label": "The plain game slides on build B3: milliseconds of the main thread in each phase until the slide draws, each sample given to the innermost phase on its stack. Pinball loaded twice, to show the noise.",
+  "text": "<p>Measured twice on build B3, the gap holds: plain pinball drew in 8.4 and 7.9 s, foreign pinball in 17.8 and 17.6 s; plain Gnome Dig in 7.4 s, foreign Gnome Dig in 15.8 s. About 10 s for pinball and 8 s for Gnome Dig come from keeping the model foreign.</p>\n<p><b>V8’s own log (build B4) shows where: the interpreter on the main thread, and the garbage it leaves.</b> During foreign pinball’s load the main thread spends 5.4 s evaluating Hazel by substitution, against 0.4 s for plain pinball, and 3.3 s collecting garbage, against 0.8 s (table 4). Those two account for about 7.5 of the 9.3 s between them. Gnome Dig’s foreign slide shows the same: 3.8 s evaluating and 2.7 s collecting.</p>\n<p>The hottest code is substitution: <code>Substitution.in_exp</code> replaces each bound variable with a copy of its value, and <code>Exp.replace_all_ids</code> gives every node of every copy a fresh id. Closing a closure over a large environment (a livelit definition’s helpers) copies each helper once per use, and its helpers’ helpers inside it. Which foreign-only step asks for it is being measured now: the next run records the caller in the editor for every evaluation sample.</p>\n<p><i>Corrected:</i> an earlier revision said a foreign slide keeps its main thread busy after it draws and a plain one does not. Both run their game after the draw: in the browser pane, foreign pinball at 60.7 fps with each frame busy 7.5 ms (median), plain pinball at 52 fps with each frame busy 10.2 ms. The DevTools profiler could not be stopped on the foreign slides, which is why build B4 uses V8’s own log.</p>"
+ },
+ "B4": {
+  "slides": [
+   "Pinball",
+   "Pinball, Foreign Model",
+   "Gnome Dig, Foreign Model"
+  ],
+  "order": [
+   "evaluation",
+   "gc",
+   "statics",
+   "parse",
+   "view",
+   "hazel-jit compile",
+   "hazel-jit run",
+   "livelit",
+   "persistence",
+   "other"
+  ],
+  "drawn": [
+   10.0,
+   19.3,
+   17.9
+  ],
+  "phases": {
+   "Pinball": {
+    "statics": 1967,
+    "parse": 884,
+    "gc": 788,
+    "view": 754,
+    "evaluation": 411,
+    "other": 498,
+    "hazel-jit compile": 327,
+    "persistence": 302,
+    "hazel-jit run": 120,
+    "livelit": 21
+   },
+   "Pinball, Foreign Model": {
+    "evaluation": 5388,
+    "gc": 3273,
+    "statics": 1805,
+    "other": 1784,
+    "parse": 856,
+    "view": 741,
+    "hazel-jit compile": 289,
+    "persistence": 285,
+    "livelit": 231,
+    "hazel-jit run": 98
+   },
+   "Gnome Dig, Foreign Model": {
+    "evaluation": 3783,
+    "gc": 2689,
+    "other": 2236,
+    "view": 1241,
+    "parse": 1168,
+    "statics": 904,
+    "persistence": 548,
+    "hazel-jit compile": 113,
+    "livelit": 112,
+    "hazel-jit run": 81
+   }
+  },
+  "label": "The main thread until the slide draws, by phase, on build B4 (V8’s log, milliseconds = 1 ms ticks). Each tick goes to the innermost phase on its stack; “other” includes V8’s own parsing and compiling of JavaScript."
+ },
+ "B5": {
+  "slides": [
+   "Pinball",
+   "Pinball, Foreign Model",
+   "Gnome Dig",
+   "Gnome Dig, Foreign Model"
+  ],
+  "order": [
+   "evaluation",
+   "gc",
+   "statics",
+   "parse",
+   "view",
+   "hazel-jit compile",
+   "hazel-jit run",
+   "livelit",
+   "persistence",
+   "other"
+  ],
+  "drawn": [
+   10.1,
+   8.9,
+   8.0,
+   8.3
+  ],
+  "phases": {
+   "Pinball": {
+    "statics": 1977,
+    "parse": 909,
+    "gc": 746,
+    "view": 529,
+    "evaluation": 391,
+    "other": 405,
+    "persistence": 252,
+    "hazel-jit compile": 180,
+    "hazel-jit run": 115,
+    "livelit": 12
+   },
+   "Pinball, Foreign Model": {
+    "statics": 1629,
+    "parse": 824,
+    "view": 704,
+    "gc": 685,
+    "evaluation": 434,
+    "other": 435,
+    "hazel-jit compile": 288,
+    "persistence": 277,
+    "livelit": 207,
+    "hazel-jit run": 103
+   },
+   "Gnome Dig": {
+    "view": 1076,
+    "parse": 1052,
+    "statics": 824,
+    "persistence": 468,
+    "other": 570,
+    "gc": 357,
+    "hazel-jit compile": 118,
+    "evaluation": 87,
+    "hazel-jit run": 68,
+    "livelit": 10
+   },
+   "Gnome Dig, Foreign Model": {
+    "view": 1070,
+    "parse": 1070,
+    "statics": 829,
+    "persistence": 490,
+    "other": 573,
+    "gc": 402,
+    "evaluation": 100,
+    "hazel-jit compile": 98,
+    "livelit": 88,
+    "hazel-jit run": 75
+   }
+  },
+  "label": "After the change, build B5: the main thread until the slide draws, by phase (V8’s log, 1 ms ticks). The foreign slides now load as fast as the plain ones."
+ }
+}
