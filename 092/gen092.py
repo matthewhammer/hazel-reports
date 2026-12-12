@@ -54,7 +54,7 @@ R88 = {8: "86 ms per repair, crossover after 3.10 edits", 12: "298 ms per repair
 
 def ms(x): return "—" if x is None else (f"{x:,.0f} ms" if x >= 100 else f"{x:.1f} ms" if x >= 1 else f"{x * 1000:.0f} µs")
 def secs(y, full=False): return f"{y / 1000:.1f} s" if y >= 1000 or full else f"{y:,.0f} ms"
-def cr(x): return "never" if x is None else f"{x:.2f}"
+def cr(x): return "never" if x is None else "at once" if x <= 0 else f"{x:.2f}"
 def dlabel(d): return "all" if d >= N else f"{d:,}"
 RAMP = ["#bcd4f6", "#8db5ee", "#5f95e3", "#3874d6", "#1f55b8", "#173a80"]   # (sequential: a darker line demands more)
 PLAIN = "#c2410c"
@@ -149,6 +149,56 @@ def fig_repair(num):
            f"{N:,} elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale. Hover a point for its numbers.")
     return f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 400" width="100%" role="img" aria-label="Repair time against demand">{svg}</svg><figcaption>{E(cap)}</figcaption></figure>'
 
+# ---- (Matthew, 2026-12-12) the least element by reduceUp over the same level tree, beside the sort at d = 1: data/report92-min.jsonl
+MROWS = []
+_mf = os.path.join(HERE, "data", "report92-min.jsonl")
+if os.path.exists(_mf):
+    for l in open(_mf):
+        if l.startswith("{") and '"n"' in l:
+            r = json.loads(l)
+            if r.get("ok") and not r.get("wrong"): MROWS.append(r)
+MKS = sorted({r["K"] for r in MROWS})
+def mcell(k):
+    rs = [r for r in MROWS if r["K"] == k]
+    if not rs: return None
+    c = {"rounds": len(rs), "plain": st.median(r["plain"] for r in rs) / 1e3, "pmin": st.median(r["pmin"] for r in rs) / 1e3,
+         "build": st.median(r["build"] for r in rs) / 1e3, "repair": st.median(st.median(r["stream_us"][1:]) for r in rs) / 1e3,
+         "root": st.median(r["stream_us"][0] for r in rs) / 1e3, "evals": st.median(st.median(x[0] for x in r["counts"][1:]) for r in rs),
+         "nodes": st.median(r["nodes"] for r in rs), "chunks": rs[0]["chunks"]}
+    c["cross_sort"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
+    c["cross_scan"] = (c["build"] - c["pmin"]) / (c["pmin"] - c["repair"]) if c["pmin"] > c["repair"] else None
+    return c
+MC = {k: mcell(k) for k in MKS}
+def tab_min(num):
+    if not MC: return "<p><b>Being measured.</b></p>"
+    body = []
+    for k in MKS:
+        c = MC[k]; s1 = C.get((k, 1))
+        body.append([f"<b>{k}</b>", f"{c['chunks']}", ms(c["build"]), ms(c["repair"]), ms(c["root"]), f"{c['evals']:,.0f}", f"<b>{cr(c['cross_sort'])}</b>", f"<b>{cr(c['cross_scan'])}</b>",
+                     ms(s1["build"]) if s1 else "—", ms(s1["repair"]) if s1 else "—", cr(s1["cross"]) if s1 else "—"])
+    pl = st.median(c["plain"] for c in MC.values()); pm = st.median(c["pmin"] for c in MC.values())
+    return table(["K", "chunks", "first run", "repair, median", "root removal", "evaluations per repair", "crossover vs plain sort", "crossover vs plain scan",
+                  "sort d = 1: first run", "sort d = 1: repair", "sort d = 1: crossover"], body,
+                 f"The least element by reduceUp over the input’s level tree of chunks, {N:,} elements, compiled, against two plain baselines from scratch on the same input: Fumola’s merge sort ({ms(pl)}) and a plain scan for the least ({ms(pm)}). "
+                 "The last three columns repeat the sort’s numbers at d = 1 (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself.", num)
+def fig_min(num):
+    if not MC: return ""
+    k = min(MC, key=lambda k: MC[k]["repair"]); c = MC[k]
+    xs = list(range(0, 11)); pl = c["plain"]; pm = c["pmin"]
+    ser = [{"name": "plain sort, again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * pl) for e in xs], "label": "plain sort"},
+           {"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
+           {"name": f"DCG least by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}"}]
+    for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
+        s1 = C.get((kk, 1))
+        if s1: ser.append({"name": f"DCG sort, d = 1, K = {kk}", "color": col, "pts": [(e, s1["build"] + e * s1["repair"]) for e in xs], "label": f"sort d = 1, K = {kk}"})
+    k_svg, kh = key([(s["color"], s.get("dash", False), s["name"]) for s in ser], x=80, y=14, width=800)
+    top = 14 + kh + 40
+    svg = panel(80, top, 700, 400, f"The least of {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap = (f"Figure {num}. Total time against edits for the least element, {N:,} elements, compiled: two plain baselines that start again after every edit (dashed), "
+           f"the DCG’s least by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12. Hover a point for its numbers.")
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="The least element: reduceUp against the sort at d = 1">'
+            f'{k_svg}{svg}</svg><figcaption>{E(cap)}</figcaption></figure>')
+
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
 LISTING = open(os.path.join(HERE, "data", "listing.fumola")).read()
@@ -163,7 +213,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The least element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 </ol>
 <h2 id="intro">1. Introduction</h2>
@@ -182,9 +232,14 @@ body = f'''<body><main>
 {T("k12")}
 {fig_cross(KS[-1], 3) if len(KS) > 1 else ""}
 {tab_k(KS[-1], 3) if len(KS) > 1 else ""}
-<h3 id="summary">2.4 Summary: patterns and confounding factors</h3>
+<h3 id="least">2.4 The least element by reduceUp, against the sort at d = 1</h3>
+{T("least")}
+{fig_min(4)}
+{tab_min(4)}
+{T("least2")}
+<h3 id="summary">2.5 Summary: patterns and confounding factors</h3>
 {T("summary")}
-{fig_repair(4)}
+{fig_repair(5)}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
 {T("conclusion")}
 {table(["", ""], [["data", f'<a href="{FUM}/actions/runs/{RUN}">Adapton/fumola run {RUN}</a>, <code>demand-sweep.yml</code>'], ["code", f'<a href="{FUM}/commit/{SHA}"><code>{SHA[:10]}</code></a> on <a href="{FUM}/tree/exp/1017-demand"><code>exp/1017-demand</code></a>'], ["runner", E(META.get("runner", "GitHub ubuntu-latest"))], ["runs that failed", str(len(bad))]], "Where the numbers come from.", 1)}
@@ -226,7 +281,7 @@ for _n in ("thumb.svg", "thumb-light.svg", "thumb-dark.svg"): open(os.path.join(
 json.dump({"title": TITLE, "blurb": BLURB, "builds": {"fumola": f"Adapton/fumola {SHA[:10]} (exp/1017-demand), release, compiled (FUMOLA_JIT=1), GitHub ubuntu-latest"},
            "measures": {"first run": "the chunked sort with DCG, ending at the demanded tree forced", "repair": "one removal, then the demanded tree forced again",
                         "plain": "Fumola's merge sort from scratch, the whole input", "crossover": "edits until first run + repairs < plain per edit"},
-           "runs": f"Adapton/fumola run {RUN}", "files": ["gen092.py", "data/runs.json", "data/text.json"] + [os.path.basename(f) for f in glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))]},
+           "runs": f"Adapton/fumola run {RUN}", "files": ["gen092.py", "data/runs.json", "data/text.json", "report92-min.jsonl"] + [os.path.basename(f) for f in glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 json.dump({f"{k}/{d}": C[(k, d)] for k in KS for d in DS if C.get((k, d))}, open(os.path.join(HERE, "data", "cells.json"), "w"), indent=1)
 print("wrote 092/index.html;", updated, "cells", len([1 for v in C.values() if v]), "bad runs", len(bad))
