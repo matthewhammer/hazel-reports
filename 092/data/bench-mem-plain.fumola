@@ -21,18 +21,25 @@ do {
   let tp0 = clock();
   let first = plainSort(vals(cur0, 0, []));
   let tp1 = clock();
-  func again(cur : [(Symbol, Nat)], p : Nat) : ([(Symbol, Nat)], [Nat], Text) {
+  // (Matthew, 12-12: "how do we do the removals? Are we using the im_rc Vector structure?") a removal by position on
+  // the arrays (im_rc Vectors): the element's index found by a scan that builds nothing, then two splits and a concat,
+  // each sharing the rest of the array with the version before; the keyed input and its values side by side
+  func indexOf(a : [(Symbol, Nat)], s : Symbol, i : Nat) : Nat { if (i >= a.size() or a[i].0 == s) i else indexOf(a, s, i + 1) };
+  func dropAtK(a : [(Symbol, Nat)], i : Nat) : [(Symbol, Nat)] { if (i >= a.size()) a else { let (l, r) = prim "arraySplitAt" (a, i); let (_, r2) = prim "arraySplitAt" (r, 1); prim "arrayConcat" (l, r2) } };
+  func dropAtV(a : [Nat], i : Nat) : [Nat] { if (i >= a.size()) a else { let (l, r) = prim "arraySplitAt" (a, i); let (_, r2) = prim "arraySplitAt" (r, 1); prim "arrayConcat" (l, r2) } };
+  func again(cur : [(Symbol, Nat)], curv : [Nat], p : Nat) : ([(Symbol, Nat)], [Nat], [Nat], Text) {
     let t0 = clock();
-    let c2 = without(cur, raw[p].0, 0, []);
-    let sorted = plainSort(vals(c2, 0, []));
+    let i = indexOf(cur, raw[p].0, 0);
+    let c2 = dropAtK(cur, i); let v2 = dropAtV(curv, i);
+    let sorted = plainSort(v2);
     let t1 = clock();
-    (c2, sorted, debug_show((t1 - t0, sorted.size(), prim "rssKb" ())))
+    (c2, v2, sorted, debug_show((t1 - t0, sorted.size(), prim "rssKb" ())))
   };
-  let cur = cur0; let last = first;
+  let cur = cur0; let curv = vals(cur0, 0, []); let last = first;
   let out = "chunks 0 cells 0 nodes 0 plain " # debug_show(tp1 - tp0) # " native 0 build 0 rss0 " # debug_show(prim "rssKb" ()) # " kept";
-  let (cur, last, note) = again(cur, 3);
+  let (cur, curv, last, note) = again(cur, curv, 3);
   let out = out # " " # debug_show(3) # ":" # note;
-  let (cur, last, note) = again(cur, 77);
+  let (cur, curv, last, note) = again(cur, curv, 77);
   let out = out # " " # debug_show(77) # ":" # note;
   out
 }

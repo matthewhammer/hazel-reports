@@ -39,13 +39,16 @@ RS_FN = set("Vec Option Result Ordering Value Value_ peek next push extend split
 PY_KW = set(("def return if elif else for while in not and or is import from as with lambda None True False class try except "
              "finally raise pass yield global").split())
 PY_FN = set("print len range int str float sorted open os environ get".split())
+# (2026-12-12, ^report(92)'s appendix) shell commands, by data-lang only: a "# ..." to the line's end is a comment
+SH_KW = set("cd git cargo python3 node npm export then fi for do done if else".split())
+SH_FN = set("clone checkout run build open".split())
 OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
 
 def tokens(text, lang):
     """the text's tokens: (class or None, text)"""
     rules = []
     if lang == "hazel": rules.append(("com", re.compile(r"#[^#\n]*#?")))
-    elif lang == "python": rules.append(("com", re.compile(r"#[^\n]*")))
+    elif lang in ("python", "bash"): rules.append(("com", re.compile(r"#[^\n]*")))
     else: rules += [("com", re.compile(r"//[^\n]*")), ("com", re.compile(r"/\*[\s\S]*?\*/"))]
     rules += [("str", re.compile(r'"(\\.|[^"\\\n])*"?')), ("str", re.compile(r"'(\\.|[^'\\\n])*'?" if lang == "js" else r"(?!x)x")),
               ("str", re.compile(r"`[^`]*`?" if lang == "js" else r"`[A-Za-z_]\w*" if lang == "fumola" else r"(?!x)x")),
@@ -58,7 +61,7 @@ def tokens(text, lang):
             if m and m.end() > i:
                 w = m.group(0)
                 if k == "w":
-                    kw, fn = {"hazel": (HZ_KW, HZ_FN), "fumola": (FU_KW, FU_FN), "rust": (RS_KW, RS_FN), "python": (PY_KW, PY_FN)}.get(lang, (JS_KW, JS_FN))
+                    kw, fn = {"hazel": (HZ_KW, HZ_FN), "fumola": (FU_KW, FU_FN), "rust": (RS_KW, RS_FN), "python": (PY_KW, PY_FN), "bash": (SH_KW, SH_FN)}.get(lang, (JS_KW, JS_FN))
                     k = "kw" if w in kw else "fn" if w in fn else "ty" if w[0].isupper() else None
                 if k == "num" and i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$"): k = None   # (a digit inside a name, as x1)
                 out.append((k, w)); i = m.end(); break
@@ -68,7 +71,7 @@ def tokens(text, lang):
 
 def lang_of(attrs, text):
     m = re.search(r'data-lang="(\w+)"', attrs)
-    if m: return "js" if m.group(1) in ("js", "javascript") else m.group(1) if m.group(1) in ("fumola", "rust", "python") else "hazel"
+    if m: return "js" if m.group(1) in ("js", "javascript") else m.group(1) if m.group(1) in ("fumola", "rust", "python", "bash") else "hazel"
     # (a case's arms are => in Hazel too, so => counts for neither)
     hz = len(re.findall(r"#[^#\n]+#|\bin\s*$|\bfun\b|\bthen\b|\bcase\b|\bend\b|\blet \w+ :|[-+*/<>]\.|<-|:=|use Float in|\btype\b \w+ =", text, re.M))
     js = len(re.findall(r"\bconst\b|\bfunction\b|\bvar\b|;\s*$|===|!==|//|\breturn\b|[{}]", text, re.M))
