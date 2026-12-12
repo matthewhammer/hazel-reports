@@ -196,8 +196,19 @@ def fig_min(num):
     svg = panel(80, top, 700, 400, f"The least of {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
     cap = (f"Figure {num}. Total time against edits for the least element, {N:,} elements, compiled: two plain baselines that start again after every edit (dashed), "
            f"the DCG’s least by reduceUp at its fastest-repairing K ({k}), and the DCG sort demanding one element (d = 1) at K = 8 and 12. Hover a point for its numbers.")
+    # the second panel: reduceUp at each K against the plain scan alone, over more edits, where its crossover is
+    xs2 = list(range(0, 25, 2))
+    cols = {4: RAMP[0], 6: RAMP[1], 8: RAMP[3], 10: "#16a34a", 12: RAMP[5]}
+    ser2 = [{"name": "plain scan for the least, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs2], "label": "plain scan"}]
+    for kk in MKS:
+        cc = MC[kk]; ser2.append({"name": f"reduceUp, K = {kk}", "color": cols.get(kk, "#16a34a"), "pts": [(e, cc["build"] + e * cc["repair"]) for e in xs2], "label": f"K = {kk}"})
+    k2, kh2 = key([(x["color"], x.get("dash", False), x["name"]) for x in ser2], x=80, y=14, width=800)
+    top2 = 14 + kh2 + 40
+    svg2 = panel(80, top2, 700, 400, "The least by reduceUp, against a plain scan", ser2, xs2, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap2 = ("Below: the same, the DCG’s least by reduceUp at each K against a plain scan alone, over 24 edits: a scan takes about 29 ms, so the first run takes about eleven edits to win back at K = 8 or 10; at K = 4 a repair costs more than a scan, and it never does.")
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="The least element: reduceUp against the sort at d = 1">'
-            f'{k_svg}{svg}</svg><figcaption>{E(cap)}</figcaption></figure>')
+            f'{k_svg}{svg}</svg><svg class="viz" viewBox="0 0 960 {top2 + 460}" width="100%" role="img" aria-label="The least by reduceUp against a plain scan">{k2}{svg2}</svg>'
+            f'<figcaption>{E(cap)} {E(cap2)}</figcaption></figure>')
 
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
