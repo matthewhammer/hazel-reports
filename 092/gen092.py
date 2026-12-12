@@ -290,15 +290,42 @@ def fig_mem(num):
               "notes": {x: note_for(a, v, x, "t") for x, v in every(cumt(a))} if a[0] != "plain" else {}} for a in ARMS]
     top2 = top + 460
     p2 = panel(80, top2, 700, 360, "Total time over the edits, each kept", ser_t, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals, each kept)")
-    ser_n = [{"name": arm_name(a), "color": ARM_COL.get(a, "#888"), "pts": every(arm_series(a, nodes))} for a in ARMS if a[0] != "plain"]
-    top3 = top2 + 460
-    p3 = panel(80, top3, 700, 300, "The graph's nodes after each edit", ser_n, xs, lambda y, f=False: f"{y:,.0f}", ylog=False, ylab="nodes", xlog=False, xlab="edits (removals, each kept)")
     rounds = st.median(r["round"] for r in MEM) * 2 + 1
     cap = (f"Figure {num}. Each approach over a series of {len(xs) and max(xs)} removals, each kept (no scratch: each repair starts from the last), {N:,} elements, compiled, each approach its own process "
-           "(tools/mem-sweep.py). Top: the process’s resident memory after the first run (0) and after each edit. Middle: the total time so far, the first run and every edit. "
-           "Bottom: the graph’s nodes. The array plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result. Hover a point for its numbers, and a DCG point for its overhead or savings against the array plain sort at the same edit.")
-    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top3 + 400}" width="100%" role="img" aria-label="Memory, total time and graph nodes over a series of kept edits">'
-            f'{k_svg}{p1}{p2}{p3}</svg><figcaption>{E(cap)}</figcaption></figure>')
+           "(tools/mem-sweep.py). Top: the process’s resident memory after the first run (0) and after each edit. Bottom: the total time so far, the first run and every edit. "
+           "The array plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result. Hover a point for its numbers, and a DCG point for its overhead or savings against the array plain sort at the same edit.")
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top2 + 440}" width="100%" role="img" aria-label="Memory and total time over a series of kept edits">'
+            f'{k_svg}{p1}{p2}</svg><figcaption>{E(cap)}</figcaption></figure>')
+
+# ---- section 2.6: the performance mode against the history-on runs (data/history-on/), as ratios to each run's array plain sort
+def _cellsof(path, k, d):
+    rs = [json.loads(l) for l in open(path) if l.startswith('{"n"')]
+    rs = [r for r in rs if r.get("ok") and r.get("demand") == d]
+    if not rs: return None
+    pl = st.median(r["plain"] for r in rs)
+    return st.median(r["build"] for r in rs) / pl, st.median(st.median(r["stream_us"][1:]) for r in rs) / pl
+def _mem(path, arm, k):
+    rows = [json.loads(l) for l in open(path) if '"arm"' in l]
+    rs = [r for r in rows if r.get("ok") and r["arm"] == arm and r["K"] == k]
+    if not rs: return None
+    n = min(len(r["edits"]) for r in rs)
+    grow = (st.median(r["edits"][n - 1][2] for r in rs) - st.median(r["edits"][0][2] for r in rs)) / 1024 / (n - 1)
+    tot = (st.median((r["plain"] if arm == "plain" else r["build"]) for r in rs) + sum(st.median(r["edits"][i][0] for r in rs) for i in range(n))) / 1e6
+    return grow, tot
+def tab_perf(num):
+    H = os.path.join(HERE, "data", "history-on")
+    if not os.path.exists(H): return ""
+    body = []
+    for k in (8, 12):
+        for d in (1, 50000):
+            o = _cellsof(os.path.join(H, f"report92-k{k}.jsonl"), k, d); n = _cellsof(os.path.join(HERE, "data", f"report92-k{k}.jsonl"), k, d)
+            if o and n: body.append([f"sort, K = {k}, d = {dlabel(d)}", f"{o[0]:.2f}×", f"{n[0]:.2f}×", f"{o[1] * 100:.1f}%", f"{n[1] * 100:.1f}%", "", "", "", ""])
+    for arm, k in (("sort d=1", 8), ("sort d=12500", 8), ("sort d=all", 8), ("sort d=all", 12), ("least", 8), ("plain", 8)):
+        o = _mem(os.path.join(H, "report92-mem.jsonl"), arm, k); n = _mem(os.path.join(HERE, "data", "report92-mem.jsonl"), arm, k)
+        if o and n: body.append([E(arm_name((arm, k))), "", "", "", "", f"{o[0]:.2f}", f"{n[0]:.2f}", f"{o[1]:.1f} s", f"{n[1]:.1f} s"])
+    return table(["", "first run ÷ array plain sort, history", "…, performance mode", "repair ÷ array plain sort, history", "…, performance mode",
+                  "memory growth, MB an edit, history", "…, performance mode", "total time, 100 kept edits, history", "…, performance mode"], body,
+                 "Fumola’s performance mode against the history-on runs of an earlier revision: the first run and a repair (sections 2.2 and 2.3, as ratios to each run’s own array plain sort, since the runners differed), and memory growth and total time over 100 kept edits (section 2.5). The array plain sort’s memory is read after freed memory is handed back in the performance-mode runs only.", num)
 
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -314,7 +341,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The minimum element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#least">The minimum element by reduceUp, against the sort at d = 1</a></li><li>2.5 <a href="#memory">Memory over a series of kept edits</a></li><li>2.6 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.7 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 </ol>
 <h2 id="intro">1. Introduction</h2>
@@ -342,7 +369,11 @@ body = f'''<body><main>
 {T("memory")}
 {fig_mem(5)}
 {T("memory2")}
-<h3 id="summary">2.6 Summary: patterns and confounding factors</h3>
+<h3 id="perfmode">2.6 What Fumola’s performance mode changed</h3>
+{T("perfmode")}
+{tab_perf(5)}
+{T("perfmode2")}
+<h3 id="summary">2.7 Summary: patterns and confounding factors</h3>
 {T("summary")}
 {fig_repair(6)}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
