@@ -1,0 +1,4906 @@
+[
+{
+"id": "c011fc77-089d-45bb-b111-28201d5c3cbd",
+"t": "Main idea."
+},
+{
+"id": "942ce7cf-edf7-470e-b662-ac3ad2bd0550",
+"t": "^report(92)’s sort with a demanded computation graph (DCG), written in Rust over adapton_rs, keeps ^report(92)’s shape from 50,000 to 1,000,000 elements once K is tuned for each size: a repair stays a small fraction of a sort from scratch, so the graph pays for itself within the first edit for the first chunk and within about three edits for the whole output."
+},
+{
+"id": "3e593bb8-f9da-4f0e-ab49-5f186fb58791",
+"t": "Every number here is Rust against Rust."
+},
+{
+"id": "f9a15665-fa03-4779-8788-2ef48033ba77",
+"t": "The best level rises with the input: K = 10 at 50,000, 10 at 100,000, 12 at 500,000 and 12 at 1,000,000 repair fastest (section 2.2)."
+},
+{
+"id": "e72fce2b-fdc7-413c-b9d7-92fd1e613e9f",
+"t": "The crossover holds still as the input grows: for the whole output at the fastest-repairing level, 1.60 edits at 50,000 and 2.69 at 1,000,000; for the first chunk, 0.31 and 0.40 (section 2.7)."
+},
+{
+"id": "3b1884fa-d0a0-44f0-829d-9a0025f545b4",
+"t": "The minimum element never pays against a plain scan in Rust: a scan of the input costs less than one repair (section 2.8)."
+},
+{
+"id": "bf6956ee-c36b-4a76-8356-8809dce27f2e",
+"t": "Memory over kept edits grows with the input for the whole output, and what holds it is not yet measured (section 2.9)."
+},
+{
+"id": "972cb731-8bdb-40e9-ba98-f2c1cc7a5edd",
+"t": "1."
+},
+{
+"id": "6aea0c7b-52d1-42bc-bd0b-17532a543055",
+"t": "Introduction"
+},
+{
+"id": "a9cb98e0-5457-4eda-ae2a-68560daf3b6b",
+"t": "2."
+},
+{
+"id": "1e7f8c96-bd87-4549-a9e0-2d6f734ef8d3",
+"t": "Experiments"
+},
+{
+"id": "d0622a0c-ab77-4ab5-a316-e49723680695",
+"t": "2.1 Setup"
+},
+{
+"id": "7a3622b1-b86a-4a80-9bbe-27249ebe71f6",
+"t": "2.2 Tuning K for Rust, at each size"
+},
+{
+"id": "382ad27b-ac56-4b34-9cea-28b6b2655706",
+"t": "2.3 50,000 elements"
+},
+{
+"id": "b527c92f-5c68-4141-9660-9ba5e230e310",
+"t": "2.4 100,000 elements"
+},
+{
+"id": "33fb48cd-77af-478c-956c-a73008a4b324",
+"t": "2.5 500,000 elements"
+},
+{
+"id": "3fdd0c58-3592-4867-a0f8-b7271782da49",
+"t": "2.6 1,000,000 elements"
+},
+{
+"id": "8fb9c901-c700-40eb-8079-6b3c8693ba26",
+"t": "2.7 How it scales"
+},
+{
+"id": "06d7d0f9-5a75-4994-9284-433fdf876d04",
+"t": "2.8 The minimum element"
+},
+{
+"id": "304a1e8e-9b6c-4f0f-822f-3f909bba2ed9",
+"t": "2.9 Memory"
+},
+{
+"id": "a0333e2f-4f11-4b04-ba4e-f6f3964eb0c1",
+"t": "2.10 Summary"
+},
+{
+"id": "8752c760-8d5f-41b0-8501-81da1ac53b0d",
+"t": "3."
+},
+{
+"id": "f890cb5f-8ca9-4403-bf16-07ca4d44badb",
+"t": "Conclusion and next steps"
+},
+{
+"id": "d6e57321-92fe-4c18-8c22-d5a0aa2bb4a0",
+"t": "Appendix A."
+},
+{
+"id": "7a69c67b-d974-4b61-a2a8-a3c95fcf11a8",
+"t": "Measuring it again"
+},
+{
+"id": "cbc1c99c-0c27-483b-b13f-d484b8cebd08",
+"t": "The question.^report(92) measured a sort with a DCG in Fumola: a merge sort over a level tree of chunks, whose output is a lazy stream, with a demand that picks how much of that stream a program needs."
+},
+{
+"id": "3d134fdd-eb7d-4b96-88cc-402e0a543f90",
+"t": "^report(93) wrote the same program again in Rust, over a new library, adapton_rs, and found the same shape at 50,000 elements."
+},
+{
+"id": "b7eb6ccc-53a6-4022-8104-085cc80eb0da",
+"t": "This report is ^report(92) for that Rust program: the same sweeps, figures and tables, at 50,000, 100,000, 500,000 and 1,000,000 elements."
+},
+{
+"id": "f69aa9af-b94e-40c1-bcb7-5de3f5fae932",
+"t": "Rust’s plain sort is fast enough to go that far."
+},
+{
+"id": "5a41b996-f87c-481a-b9e1-6f494eafdec9",
+"t": "The rule."
+},
+{
+"id": "14549263-8bbe-45cf-be40-57016dc11deb",
+"t": "What a DCG saves is a ratio within one language: the same Rust program with the graph against the same Rust program without it."
+},
+{
+"id": "15077c85-0911-45ed-84b5-72b4f191847b",
+"t": "So every ratio, crossover and overhead below is Rust against Rust; ^report(93) explains why comparing a ratio across languages misleads."
+},
+{
+"id": "fd1a7f0e-9c8e-4478-80f9-7920f346d0eb",
+"t": "Tuning."
+},
+{
+"id": "b2ee8f75-cdea-4f45-95bc-ea436ab2bb13",
+"t": "Matthew: “we need to tune each system/language.”"
+},
+{
+"id": "728cf23e-4579-4bfd-91bd-5ac5126167ef",
+"t": "K, the chunk level, is picked again at each size (section 2.2) by ^report(88)’s two criteria with the whole output demanded: the fastest repair, and the soonest crossover."
+},
+{
+"id": "2c9c5906-74da-4065-ac3e-13b2b6c8ccba",
+"t": "The program is ^report(92)’s, in Rust (src/bin/report92.rs): the same random input of natural numbers, each named by a symbol hashed exactly as Fumola hashes it, so the input’s level tree and its chunks are the same as Fumola’s."
+},
+{
+"id": "66e5562b-1d65-4203-86d0-15e815f5e9bc",
+"t": "The input is cut into chunks of about 2K elements; a balanced merge sort over the chunks yields a lazy stream of sorted chunks; the demand builds a level tree over that stream up to its level (figure 1)."
+},
+{
+"id": "56aaeb6d-d96e-4c25-a91b-f728984ec5bf",
+"t": "The demands are #one (the first chunk), #fraction 0.02, 0.1, 0.25 and 0.5, and #all."
+},
+{
+"id": "5dd1002a-cd32-436f-883a-19b9fd5d6531",
+"t": "The plain sort is the same merge sort over a Rust vector, from scratch, with no graph."
+},
+{
+"id": "3386eaf6-4194-4575-b67e-c2662bba5860",
+"t": "The tables call it the array plain sort; the tree plain sort is the chunked sort with no thunks."
+},
+{
+"id": "8d500278-61e7-4802-8d31-0da7aa382c76",
+"t": "The first run with a DCG builds the graph and ends with the demanded tree forced."
+},
+{
+"id": "c47dd87a-605f-4e53-88cf-d16a163dcbad",
+"t": "A repair is one removal and the demanded tree forced again."
+},
+{
+"id": "5ff497fc-e07b-45ac-aec7-05fcd82ff7ee",
+"t": "Removals: 30 positions picked by ^report(92)’s seeded generator, each made and undone in a scratch copy of the graph, after one removal of the input’s highest-level element (the root removal, reported apart)."
+},
+{
+"id": "868f1ea8-8943-4fc5-bf4f-01c4afac196d",
+"t": "Three rounds; medians."
+},
+{
+"id": "578d7076-33bf-4698-876c-a0b2cc937052",
+"t": "The crossover is the number of edits after which the first run with a DCG plus a repair per edit costs less than a plain sort per edit."
+},
+{
+"id": "327ab300-8175-461f-ae89-1d71796af134",
+"t": "Where: GitHub’s ubuntu-latest runners, a release build; every repair checked against a sort from scratch after its clock stops (appendix A)."
+},
+{
+"id": "93df8b3d-3160-4209-b79e-787449dc10d8",
+"t": "The code measured, with margin notes: the public API, the engine, the demand and its level, the sort, reduceUp and the bench."
+},
+{
+"id": "f4c5f3de-bf8d-48f1-8b3e-1f2b7410de8a",
+"t": "The first run with a DCG, as the bench writes it:"
+},
+{
+"id": "eb9d4cee-b397-40d1-84ee-37cf1aad226f",
+"t": "Figure 1."
+},
+{
+"id": "9eb34750-6b12-4c22-8554-a24ac074f1c8",
+"t": "The algorithm, drawn (made-up sizes), as in ^report(92): the merge sort’s output is a lazy stream of sorted chunks; the demand is a level tree built over that stream, up to the demand’s level, so the merges below make only the chunks the prefix needs."
+},
+{
+"id": "3a3b4a4a-3c0c-4e9c-985a-7e3c6de92046",
+"t": "The tree is one named thunk: the first run with a DCG ends at it forced, and so does every repair."
+},
+{
+"id": "d88181bd-e554-4313-bfca-281c283f9404",
+"t": "Answer: the best level rises with the input, by two levels from 50,000 to 1,000,000, and the two criteria pick different levels at every size."
+},
+{
+"id": "081882ce-406f-490e-bb1b-3be5dab02469",
+"t": "Each size first ran a sweep of K at the first chunk and the whole output (3 rounds of 30 removals each); its two chosen levels then ran the whole sweep."
+},
+{
+"id": "592f6eb9-4be8-412d-9338-216f25659aa7",
+"t": "The tuning tables and the sweeps are separate runs, so a cell measured in both can differ by run-to-run noise, usually under a fifth."
+},
+{
+"id": "06627475-7ee4-42ab-b01d-c66ab5014c33",
+"t": "Too low a level makes too many chunks: the graph has a node per merge, and the first run with a DCG pays for each (K = 6 never pays for the whole output at 50,000 or 100,000)."
+},
+{
+"id": "80b3886e-0058-4107-aa47-774ee0b4bc04",
+"t": "Too high a level makes each repair sort a large leaf again: at 500,000, a repair of the whole output costs 23.6 ms at K = 16 against 6.8 ms at K = 12."
+},
+{
+"id": "538db520-241d-4ba8-9acd-1b0fd6e5772a",
+"t": "Answer: at 50,000 elements the DCG pays within the first edit at K = 12 for every demand, the whole output included (0.85 edits)."
+},
+{
+"id": "1eeb7749-0b2c-4100-9361-98d535be8e2d",
+"t": "The plain sort takes 4.9 ms."
+},
+{
+"id": "f21b5eb7-d9d5-490c-907b-d465c4efd6b1",
+"t": "K = 10, the fastest repair: 561 µs for the first chunk, 824 µs for the whole output; the first run costs 1.28 to 2.33 times the plain sort; crossover after 0.31 to 1.60 edits."
+},
+{
+"id": "06b690b8-fdc7-4357-ab56-dc65912d767c",
+"t": "K = 12, the soonest crossover: the first run costs only 1.23 to 1.63 times the plain sort, so even though a repair is dearer (850 µs to 1.2 ms), it pays after 0.28 to 0.85 edits."
+},
+{
+"id": "a7e3244e-1bca-42e2-adfb-058f808e27cc",
+"t": "Table 1."
+},
+{
+"id": "ccf21768-77aa-4f0f-942b-f7057e08a984",
+"t": "Tuning K at 50,000 elements, Rust: each level at the first chunk and the whole output, 3 rounds of 30 removals."
+},
+{
+"id": "cd61ea40-adaa-4125-8434-5b6e4524f97b",
+"t": "Chosen, by ^report(88)’s criteria with the whole output demanded: the fastest repair and the soonest crossover."
+},
+{
+"id": "e2a304fc-5090-4a6e-ac5a-90840361359d",
+"t": "K"
+},
+{
+"id": "5ec62ec4-30ab-40e8-a2f8-fa3e7ce6b420",
+"t": "chunks"
+},
+{
+"id": "8baba118-c3cd-447a-98fe-c8cdca5ebb22",
+"t": "overhead, #one"
+},
+{
+"id": "5b11b5dc-fc9d-4bf5-b815-2469d0c7de85",
+"t": "overhead, #all"
+},
+{
+"id": "b3f8d7ab-982c-49d0-a387-f70a5f480038",
+"t": "repair, #one"
+},
+{
+"id": "f84df4f5-7eea-4f92-8c2e-caaf257fc28c",
+"t": "repair, #all"
+},
+{
+"id": "ef2d5758-7b24-4a3f-b417-8f608b268b30",
+"t": "crossover, #one"
+},
+{
+"id": "8694dbdf-8e8a-4c19-991f-146c518d15c0",
+"t": "crossover, #all"
+},
+{
+"id": "8844159f-19ba-4aac-b7bb-ca23d8349656",
+"t": "chosen"
+},
+{
+"id": "20fe2aad-6550-4913-9a5f-c8d975c16564",
+"t": "6"
+},
+{
+"id": "5bdfca63-1921-4d5a-9b97-67ba73b81bb8",
+"t": "789"
+},
+{
+"id": "c06e09dd-da73-4a12-9cd7-d43f3dc569c6",
+"t": "4.86"
+},
+{
+"id": "14292872-9925-4d0c-9ac0-fa1f461a999a",
+"t": "14.05"
+},
+{
+"id": "b1302267-fc5a-4e10-b3ee-01460c15ac94",
+"t": "3.3 ms"
+},
+{
+"id": "dfd63c75-cf0d-4bbd-9148-f1c898585844",
+"t": "6.0 ms"
+},
+{
+"id": "f7ea2cca-a409-4502-a0c8-0c7b869bd865",
+"t": "9.09"
+},
+{
+"id": "2e97a17d-266e-4782-aa94-f52952188c67",
+"t": "never"
+},
+{
+"id": "ab160f26-8030-4dac-8b4d-edab56030853",
+"t": "8"
+},
+{
+"id": "a614403d-e95c-4924-b862-62b8c9f9a159",
+"t": "187"
+},
+{
+"id": "5f8e7b43-5a6b-4fb3-9877-c0bfe9f52c39",
+"t": "1.96"
+},
+{
+"id": "263e4552-414e-49e6-9834-d3b2088496e5",
+"t": "4.92"
+},
+{
+"id": "4a283730-1e82-43d4-8c8b-b8abbac96582",
+"t": "916 µs"
+},
+{
+"id": "ac8807b4-fb16-42b6-9915-4132a320ec66",
+"t": "1.4 ms"
+},
+{
+"id": "360a7156-85cf-4cb2-8fef-8050c39ba710",
+"t": "1.13"
+},
+{
+"id": "7ea17a3c-67b7-4bef-8d84-cc80acddd2c4",
+"t": "5.16"
+},
+{
+"id": "1359ee71-23e2-4be3-ab4f-638c77f55362",
+"t": "10"
+},
+{
+"id": "8e0b524d-5d6b-4cb0-939d-7bac0e2006c5",
+"t": "54"
+},
+{
+"id": "a3c81dff-3719-4b32-8672-8c1c5c00904c",
+"t": "1.41"
+},
+{
+"id": "72d605dc-f879-4695-8b2b-962917666442",
+"t": "2.72"
+},
+{
+"id": "bf1bf0f6-8933-48eb-b122-c7a7d8532a92",
+"t": "666 µs"
+},
+{
+"id": "d73fbc00-e8d1-44e7-85c9-2e10e619f018",
+"t": "956 µs"
+},
+{
+"id": "140ee240-78de-4619-b87c-bc404ac68c01",
+"t": "0.47"
+},
+{
+"id": "04b32ba8-3472-4d21-9225-8838391a1383",
+"t": "2.05"
+},
+{
+"id": "5341eb1e-336c-41ee-ab7b-893e4cc1b26f",
+"t": "fastest repair"
+},
+{
+"id": "e8e93b86-12b4-499d-9daf-64cee8d436ff",
+"t": "12"
+},
+{
+"id": "19074ec3-9b1e-4239-a788-bef994334b55",
+"t": "14"
+},
+{
+"id": "f77ea91c-1aa5-47c3-afd1-138e19cd6549",
+"t": "1.26"
+},
+{
+"id": "ccf2b27b-d31b-4a38-9da8-b2960d8abdd3",
+"t": "1.83"
+},
+{
+"id": "c112b6e6-1a27-4b56-afbe-8b9f89aabd05",
+"t": "1.1 ms"
+},
+{
+"id": "eb9f547f-a92e-4081-92b4-ce5f0fcc0938",
+"t": "1.7 ms"
+},
+{
+"id": "ce9a6521-4f0f-4ee5-a0e0-c2ca99adc41e",
+"t": "0.33"
+},
+{
+"id": "b735e10c-61e5-475c-a999-34a4ef241c7b",
+"t": "1.18"
+},
+{
+"id": "b00a8472-c21d-441d-a62f-4fdd5f2a94ae",
+"t": "soonest to pay"
+},
+{
+"id": "fe8ab2f5-6f90-46b1-a518-ac756c5a54f0",
+"t": "14"
+},
+{
+"id": "4867ef1b-d1ed-48f2-a204-4331a76a056d",
+"t": "3"
+},
+{
+"id": "349d77a2-3cd6-40a8-adc4-0af80bfebdde",
+"t": "1.31"
+},
+{
+"id": "aba449ea-026c-4324-9046-244361728f07",
+"t": "1.48"
+},
+{
+"id": "6a5e64ff-12c3-4217-a34c-ea0e972cf7cd",
+"t": "3.1 ms"
+},
+{
+"id": "22afa33d-83bf-4855-9c24-49150c9a7c91",
+"t": "3.4 ms"
+},
+{
+"id": "f6749738-5f43-4e46-8e1d-2c0b361b55db",
+"t": "0.69"
+},
+{
+"id": "6c5df4f0-b41a-41f9-8187-ca1b65a457a2",
+"t": "1.20"
+},
+{
+"id": "e59ef4f2-f7e2-4150-932a-cee1c6a32f09",
+"t": "Figure 2."
+},
+{
+"id": "bbca019f-d8ff-468b-82ea-f59a449af5f5",
+"t": "K = 10 (the fastest repair for Rust at this size): total time against edits, 50,000 elements, Rust (release build)."
+},
+{
+"id": "83de1791-fa0c-46ea-9b0f-f2641ec419c6",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 5 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "1cfe7bbb-b330-46f8-addb-cd602df450b5",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 2)."
+},
+{
+"id": "e8c70f19-29c7-48b1-bf24-01a64b1cdc2c",
+"t": "A darker line demands more."
+},
+{
+"id": "43c61436-0302-4028-ae4c-656330c71d4a",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "33b0d1b8-e797-42d7-89ee-6eeedf2a7fc0",
+"t": "Data: Adapton/adapton-rs run 49014952188, medians of 3 rounds."
+},
+{
+"id": "9d140e54-7d37-452c-881d-a5e919a86c4a",
+"t": "Table 2."
+},
+{
+"id": "5a914cbe-1464-456d-9671-64f96396ef87",
+"t": "K = 10, 50,000 elements, Rust (release build); the array plain sort from scratch, the same input: 4.9 ms."
+},
+{
+"id": "d3bf59dc-efa4-4b07-99f2-db462761679a",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "d79264c4-e6e8-4fc6-aa38-82737e876c3e",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 2)."
+},
+{
+"id": "c5843f5a-e1a1-4db0-8e03-668783c1befc",
+"t": "demand"
+},
+{
+"id": "f8d00358-64a8-41b2-aa8f-dad626d1f7bd",
+"t": "level L"
+},
+{
+"id": "d4e869c8-9e50-40a6-b096-fff077befd04",
+"t": "elements held"
+},
+{
+"id": "c5740064-e6e2-4329-9bf4-65302dcf31f3",
+"t": "first run with a DCG"
+},
+{
+"id": "418f123f-cef1-4132-9920-e0833a75a2ea",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "f1f47b20-e288-400c-8f04-9e0131f1c47a",
+"t": "repair, median"
+},
+{
+"id": "72f0c164-119f-4b2c-94b4-484cc9adcb4b",
+"t": "repair, 90th pct."
+},
+{
+"id": "af9076d1-2352-4aba-b4b7-801408c3d226",
+"t": "root removal"
+},
+{
+"id": "30611858-cb2f-49b6-be1c-4d09d3d67562",
+"t": "thunk runs per repair"
+},
+{
+"id": "28399017-b76d-4604-bb74-aca5cf2e4961",
+"t": "crossover (edits)"
+},
+{
+"id": "411ac541-6120-4369-be48-fba626be5061",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "d9028d09-76f1-4002-913e-7a80d999e193",
+"t": "#one"
+},
+{
+"id": "adc6538e-05b5-4852-aa0e-2f9781efd194",
+"t": "478"
+},
+{
+"id": "423a0ce4-b1ef-41c8-9c80-da3678df29cf",
+"t": "6.3 ms"
+},
+{
+"id": "cdc02c4b-0cbe-49f2-83e2-41f04b51aedc",
+"t": "1.28"
+},
+{
+"id": "aba161dd-5dda-44e0-88c6-aade9d87508c",
+"t": "561 µs"
+},
+{
+"id": "441cfc83-a07f-4da4-8b85-95bfe38b2360",
+"t": "695 µs"
+},
+{
+"id": "a0c134f1-936c-4523-b326-527c3fe1b72b",
+"t": "1.3 ms"
+},
+{
+"id": "506b73af-6d68-4f9c-bc1f-c9e1dfcf84ea",
+"t": "10"
+},
+{
+"id": "6c4ebb74-0978-4f4c-b42a-544c71701969",
+"t": "0.31"
+},
+{
+"id": "501d2651-4c62-4c28-a454-ef95dd2f1c18",
+"t": "0.24"
+},
+{
+"id": "25126c7a-1659-40f1-976e-4301a110b688",
+"t": "#fraction 0.02"
+},
+{
+"id": "c43b4ac9-2c00-4da0-8959-d3d2d0007862",
+"t": "9"
+},
+{
+"id": "4fd8aebf-c5e7-4749-8a0f-5b982454d323",
+"t": "478"
+},
+{
+"id": "69852b33-fd3d-4795-9f7f-6191af918edc",
+"t": "6.3 ms"
+},
+{
+"id": "d603b8bf-6a5c-4e2f-976e-d69190d572ef",
+"t": "1.29"
+},
+{
+"id": "a09a239e-95fd-47b9-9962-c2d3d8ee0c60",
+"t": "568 µs"
+},
+{
+"id": "f9186ddb-a215-4d74-b37a-419a2a448a1d",
+"t": "768 µs"
+},
+{
+"id": "2a3e21be-2f54-455e-9401-64a858c4dab8",
+"t": "1.3 ms"
+},
+{
+"id": "a887c369-a29d-4990-adfc-f4ce219dffe3",
+"t": "11"
+},
+{
+"id": "b3cdeb11-af71-48ed-a12a-369dde67cfe0",
+"t": "0.33"
+},
+{
+"id": "32848478-ed0b-4610-9ea3-35634ffda79f",
+"t": "0.23"
+},
+{
+"id": "2362a456-9361-4a69-a1c3-00b0791616f2",
+"t": "#fraction 0.1"
+},
+{
+"id": "12406b2f-59d6-434d-80d9-e462d2c2e756",
+"t": "12"
+},
+{
+"id": "2fba078f-0c62-4870-927f-c16b76722218",
+"t": "8,146"
+},
+{
+"id": "077c7bd5-dcd0-4f3f-8357-e0c2cc4d16b1",
+"t": "7.5 ms"
+},
+{
+"id": "a9e7c9b4-8e0f-455e-8971-0a983bb88125",
+"t": "1.53"
+},
+{
+"id": "8a6e3d34-eb7c-46e7-9730-d6ae0c355c01",
+"t": "688 µs"
+},
+{
+"id": "25e0e228-990d-4aae-b384-ab33cb825edc",
+"t": "924 µs"
+},
+{
+"id": "3c2c562c-c101-4085-9761-f6cefddcb8e7",
+"t": "1.9 ms"
+},
+{
+"id": "d0d75243-0215-4bae-b409-c1b1b0455211",
+"t": "16"
+},
+{
+"id": "d5e42c24-a90b-4b55-80f1-808af2db9112",
+"t": "0.62"
+},
+{
+"id": "003f843b-9bfd-4414-a01a-0a98f90e9246",
+"t": "0.49"
+},
+{
+"id": "889327df-349b-4162-a46a-b8423bc4c58a",
+"t": "#fraction 0.25"
+},
+{
+"id": "97b9437a-5b5e-4ef0-a071-1f4c7f0f212e",
+"t": "13"
+},
+{
+"id": "9eb48380-2beb-412f-a277-40ca94f0fb40",
+"t": "19,062"
+},
+{
+"id": "0245bd51-5616-4cf5-8ffa-a8728ad0bb07",
+"t": "8.3 ms"
+},
+{
+"id": "1e9f7bbf-f897-47db-880f-f96a17d967d0",
+"t": "1.69"
+},
+{
+"id": "e5613b1f-be70-4be1-ad4c-761767f9c83f",
+"t": "715 µs"
+},
+{
+"id": "8ec36844-10c4-4649-b3c3-fd679be5585c",
+"t": "1.2 ms"
+},
+{
+"id": "22d41ac4-bfa8-498b-89f8-e205d630a3ac",
+"t": "2.6 ms"
+},
+{
+"id": "9969e909-2400-4dcc-b5fc-23d295160205",
+"t": "20"
+},
+{
+"id": "2ee2a935-d893-4d2a-8e0a-850894353258",
+"t": "0.80"
+},
+{
+"id": "fb528946-3ae5-4b53-90e1-3daf0c3a6665",
+"t": "0.69"
+},
+{
+"id": "a653a8c2-7822-44ed-b9d8-28f718d88148",
+"t": "#fraction 0.5"
+},
+{
+"id": "10df66d1-476b-4480-be92-318b4ea6eb5b",
+"t": "14"
+},
+{
+"id": "7b9dbfa3-20da-460a-9644-2658aa655cd0",
+"t": "19,062"
+},
+{
+"id": "aeaa4b56-35c5-4f3a-b94a-37423893b4d4",
+"t": "8.3 ms"
+},
+{
+"id": "652436cb-869f-455c-8eb4-6a5f6df0e93f",
+"t": "1.69"
+},
+{
+"id": "20fa7ece-84d0-459b-98cd-c9feda0adadb",
+"t": "708 µs"
+},
+{
+"id": "ae4f8e80-3bfd-49cb-8fb2-0e3347c7c3cf",
+"t": "1.1 ms"
+},
+{
+"id": "56d3e4ae-384f-4dc9-8204-628c5b90e916",
+"t": "2.6 ms"
+},
+{
+"id": "e26edd04-53be-46b1-adec-566c2fb28c34",
+"t": "20"
+},
+{
+"id": "f3f7a8b2-f5e6-4668-931d-8bb99591338f",
+"t": "0.81"
+},
+{
+"id": "204fb70e-d7af-4591-865f-c7b5bb4798d6",
+"t": "0.70"
+},
+{
+"id": "77de353d-27d5-4e6a-bd43-3c4f317cdc09",
+"t": "#all"
+},
+{
+"id": "c8c802a9-2782-4251-90bc-6aff48255506",
+"t": "50,000"
+},
+{
+"id": "f82e1268-2ee5-4d96-b0fc-03476d939a5e",
+"t": "11.3 ms"
+},
+{
+"id": "9af21a68-6e65-495a-86d8-d020eb1e3833",
+"t": "2.33"
+},
+{
+"id": "47b1fcc1-99bc-4660-ba29-e86a667899d9",
+"t": "824 µs"
+},
+{
+"id": "55378c04-c5a6-4177-9f89-397cda68db7c",
+"t": "1.2 ms"
+},
+{
+"id": "a6960c0c-278c-4de2-b4b5-46bc6badd7b3",
+"t": "4.7 ms"
+},
+{
+"id": "3811678e-1000-4f12-8353-f3f6f2b3f161",
+"t": "30"
+},
+{
+"id": "1d1c1ba9-ed9b-4a92-9a1b-fd765e893b71",
+"t": "1.60"
+},
+{
+"id": "285c1547-36b5-400e-8fb0-242c425ac07b",
+"t": "1.43"
+},
+{
+"id": "752c411b-5168-4a86-a45a-35ad4d6e38d8",
+"t": "Figure 3."
+},
+{
+"id": "356a6887-71fe-43d0-adb9-4f0809b5331e",
+"t": "K = 12 (the soonest crossover for Rust at this size): total time against edits, 50,000 elements, Rust (release build)."
+},
+{
+"id": "c3d6d976-4988-4ca2-970d-ca0c483fe8fb",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 5 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "efc5addd-bc83-4a2e-8344-53aa070abcfe",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 3)."
+},
+{
+"id": "8524dc0d-0c25-4e88-b112-c8d8bf2be71a",
+"t": "A darker line demands more."
+},
+{
+"id": "3c95ae10-1676-4da5-98e7-09753b50835e",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "9d820e82-ff26-4309-9946-d1eae537e28e",
+"t": "Data: Adapton/adapton-rs run 49014952188, medians of 3 rounds."
+},
+{
+"id": "def5b673-cbae-4bf1-8050-84f2efb736ea",
+"t": "Table 3."
+},
+{
+"id": "6cff4f8c-0450-49a6-a794-45ab54fae60a",
+"t": "K = 12, 50,000 elements, Rust (release build); the array plain sort from scratch, the same input: 4.8 ms."
+},
+{
+"id": "0b53cf1b-90a7-41c3-9558-0e47dbb3d8b4",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "20bae8af-8629-4441-aa16-40832dbe9c72",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 3)."
+},
+{
+"id": "0ef622b9-dad7-42d1-a19a-9fbfad08bcb0",
+"t": "demand"
+},
+{
+"id": "12364a3a-8832-49cc-86b5-37eecfc3c981",
+"t": "level L"
+},
+{
+"id": "a9bbf3dc-3675-49fd-a608-eeff063ff820",
+"t": "elements held"
+},
+{
+"id": "11075042-a839-4bd3-92ff-712c7e12ad30",
+"t": "first run with a DCG"
+},
+{
+"id": "681b128b-d6c0-4cad-bf5c-a7c587191da5",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "bb790464-c0d7-49d4-a380-0554585636f5",
+"t": "repair, median"
+},
+{
+"id": "5e401792-dc2e-42c2-bf57-596e2154ec79",
+"t": "repair, 90th pct."
+},
+{
+"id": "d23ce15b-3f8d-4983-ba10-4e988127b848",
+"t": "root removal"
+},
+{
+"id": "89e3ee4a-609a-4bbe-815d-6be6f17be349",
+"t": "thunk runs per repair"
+},
+{
+"id": "2e82dca1-22b5-4da7-8a83-38c0d7c122cd",
+"t": "crossover (edits)"
+},
+{
+"id": "79f199aa-9455-4886-aedd-0740734c0578",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "2f81fbda-db52-43ad-8cdf-5af27d8698e3",
+"t": "#one"
+},
+{
+"id": "cfd991df-5f78-467d-95f7-703b9c5cbf26",
+"t": "3,520"
+},
+{
+"id": "fa07c0ca-30ef-41c4-9956-39618e43cffb",
+"t": "5.9 ms"
+},
+{
+"id": "a3b6d057-27c3-422e-b7ee-1b52afed663f",
+"t": "1.23"
+},
+{
+"id": "c5eab230-a385-4274-9bd3-96a030e52c9c",
+"t": "850 µs"
+},
+{
+"id": "30a82351-27bc-4ef1-9670-f88c1ab2718e",
+"t": "2.0 ms"
+},
+{
+"id": "f66e0f78-6edc-421f-b7b8-82a9993dea04",
+"t": "3.1 ms"
+},
+{
+"id": "5e728197-75b4-4747-8701-fe398803d6e9",
+"t": "6"
+},
+{
+"id": "fd518a1c-f72d-42b9-894d-186ea1f0656a",
+"t": "0.28"
+},
+{
+"id": "a92f4c42-60d1-40bf-8fac-a1cc675ac070",
+"t": "0.18"
+},
+{
+"id": "c169c4a0-2b22-4115-b7d5-29c3278982d3",
+"t": "#fraction 0.02"
+},
+{
+"id": "458f3ff5-c113-41c4-bd2c-0bc70e21f1b8",
+"t": "11"
+},
+{
+"id": "f22e9d29-9ace-4c4f-ba92-02609b1acadc",
+"t": "3,520"
+},
+{
+"id": "ce18102c-0ca7-460f-b442-29fbf79778fb",
+"t": "6.0 ms"
+},
+{
+"id": "27fe541c-c7d9-4788-b667-f93349d3387c",
+"t": "1.25"
+},
+{
+"id": "ab18ee9d-8d4b-4fc6-b907-d31c5f08e814",
+"t": "970 µs"
+},
+{
+"id": "9dd725f5-a0bf-4937-b095-f6e6fadb95c5",
+"t": "2.1 ms"
+},
+{
+"id": "c47e3421-0b7d-4389-bd8a-493b820e4151",
+"t": "3.2 ms"
+},
+{
+"id": "dd7ed31c-9af0-4dbe-9e15-3b636bdd8ba0",
+"t": "7"
+},
+{
+"id": "b88a51b4-74a1-4187-96f6-c745bdd1f93b",
+"t": "0.31"
+},
+{
+"id": "d7529e73-7954-44aa-971d-378de31a370c",
+"t": "0.18"
+},
+{
+"id": "7326e834-0a66-473d-9518-f4872e87032d",
+"t": "#fraction 0.1"
+},
+{
+"id": "908b98d7-14af-4f45-a464-89d9c1024179",
+"t": "11"
+},
+{
+"id": "c9a238fa-63d0-4b91-b5e3-1210b7b3b43e",
+"t": "3,520"
+},
+{
+"id": "73d0b923-1d76-402d-a7ff-828f09fc68ae",
+"t": "6.1 ms"
+},
+{
+"id": "a6b4a79a-d841-45b9-a7ec-e45cc7f0fe13",
+"t": "1.27"
+},
+{
+"id": "6a7cfda4-03dd-421f-877c-23eea7eac608",
+"t": "932 µs"
+},
+{
+"id": "1c9d1758-e46c-4486-8916-fd9a609bfe7a",
+"t": "2.0 ms"
+},
+{
+"id": "ffe22f63-4087-4011-9090-d588862335e8",
+"t": "3.2 ms"
+},
+{
+"id": "6c8cad7a-b61d-4259-99d7-bb89b1d80824",
+"t": "7"
+},
+{
+"id": "2366d38e-1a10-4693-84f6-797074ff91f3",
+"t": "0.33"
+},
+{
+"id": "03615b6b-c609-4fc6-9a1a-b25f0217806b",
+"t": "0.24"
+},
+{
+"id": "682ef49c-8b7d-419c-a1cb-e4c0f1fe766b",
+"t": "#fraction 0.25"
+},
+{
+"id": "1fa1dd42-6180-4362-99cc-fc0861a605c9",
+"t": "13"
+},
+{
+"id": "7292194a-b19e-49a7-8214-cec3dcccd41e",
+"t": "19,062"
+},
+{
+"id": "bef7d3eb-98bf-4bdc-9c3d-dfb4cecd107b",
+"t": "6.9 ms"
+},
+{
+"id": "cf81a028-6599-42e1-879f-ea2192470b70",
+"t": "1.43"
+},
+{
+"id": "3222e74e-6404-4591-a733-b931c5447434",
+"t": "1.1 ms"
+},
+{
+"id": "31e866ea-f423-4574-9fd8-20d158375973",
+"t": "2.4 ms"
+},
+{
+"id": "05fa4638-67e7-4aec-94b3-ea28e813ea43",
+"t": "3.8 ms"
+},
+{
+"id": "d3109c0a-3ee2-4d57-a2dd-904a5244c1f7",
+"t": "12"
+},
+{
+"id": "f7d89219-2b92-4032-9ef0-0b0bf8dc6dbb",
+"t": "0.56"
+},
+{
+"id": "1045bf3b-0d5e-4dd9-a908-afcfa7fbc949",
+"t": "0.46"
+},
+{
+"id": "984b04a6-65cb-4177-8885-74dd8d3d1a01",
+"t": "#fraction 0.5"
+},
+{
+"id": "6b4f0d5f-7f49-4a7b-a571-a0a7af6c5afc",
+"t": "14"
+},
+{
+"id": "c5362a42-bf2c-4ef1-8d31-1fba6caf3c1b",
+"t": "19,062"
+},
+{
+"id": "874ba3fb-8f8c-4ce2-a711-9f4d7b9dcbec",
+"t": "7.1 ms"
+},
+{
+"id": "0b09327e-27d4-4f0f-965b-6ed3a0492848",
+"t": "1.46"
+},
+{
+"id": "13f76d02-b5af-47e7-8da9-1ee01bfe3ab5",
+"t": "1.1 ms"
+},
+{
+"id": "16eb39ff-9cfa-443d-9b47-94591f0eac4e",
+"t": "2.2 ms"
+},
+{
+"id": "942cd471-b73b-4ac6-bb1b-11a0b9bb44cd",
+"t": "3.7 ms"
+},
+{
+"id": "31577521-4512-41b9-a9a4-434f17b844c5",
+"t": "12"
+},
+{
+"id": "0828c803-37a6-485e-92a7-9984c222f308",
+"t": "0.59"
+},
+{
+"id": "6648493e-0bd7-4c88-b563-3c8b107b562d",
+"t": "0.38"
+},
+{
+"id": "5d83f220-f484-40fa-8b1c-ee4a673ece0b",
+"t": "#all"
+},
+{
+"id": "e3c5a383-e2cb-4368-8efe-4d4750c89e9c",
+"t": "50,000"
+},
+{
+"id": "e5c85984-fb68-4613-ac7a-deb75069ca57",
+"t": "7.9 ms"
+},
+{
+"id": "9071de6e-a2ac-41e2-a867-644ff61ce572",
+"t": "1.63"
+},
+{
+"id": "2e914ef7-9672-491a-9de9-1eb02ef60cdc",
+"t": "1.2 ms"
+},
+{
+"id": "5ecfbaf5-da57-4a62-a21d-291053901993",
+"t": "2.3 ms"
+},
+{
+"id": "455f323c-6e73-4932-92b7-3ccb5f799795",
+"t": "4.6 ms"
+},
+{
+"id": "ec231697-5aa0-4327-8824-08209b4c5eb2",
+"t": "16"
+},
+{
+"id": "4211bc3c-e74e-4f87-bcb2-adbbb9b6de67",
+"t": "0.85"
+},
+{
+"id": "591313ea-23ad-4a4a-9719-de9c12af8834",
+"t": "0.68"
+},
+{
+"id": "66d17e00-e1d7-4d48-99bd-c0ad631b741a",
+"t": "Answer: at 100,000 elements the crossovers stay under two and a half edits; the level that pays soonest moves up to K = 14."
+},
+{
+"id": "a1739f7a-ade0-4f6e-a0ae-8aaa468efdb1",
+"t": "The plain sort takes 11.8 ms."
+},
+{
+"id": "5a5fd266-7c85-49ef-a7fd-8fc17e7a0a71",
+"t": "K = 10: a repair of 860 µs to 1.5 ms; crossover after 0.40 to 2.29 edits."
+},
+{
+"id": "863ca233-b84a-454e-b3ab-783141dadff1",
+"t": "K = 14: ten chunks of up to 214 elements; a repair of 3.4 ms to 4.9 ms, but a first run only 1.30 to 1.76 times the plain sort, so the whole output pays after 1.29 edits."
+},
+{
+"id": "941c6203-7ba3-4138-9837-41ade331cb7f",
+"t": "Small demands reach far at a high level: at K = 14 the first chunk is a sixth of the output, so #one to #fraction 0.25 hold the same 17,958 elements and cost the same."
+},
+{
+"id": "5490adbc-01c4-4087-9865-85b37cc0a27c",
+"t": "Table 4."
+},
+{
+"id": "f0c72e69-d089-4302-8409-91f2a5318112",
+"t": "Tuning K at 100,000 elements, Rust: each level at the first chunk and the whole output, 3 rounds of 30 removals."
+},
+{
+"id": "1aab8f84-2137-45a5-864a-acf8144e7d2a",
+"t": "Chosen, by ^report(88)’s criteria with the whole output demanded: the fastest repair and the soonest crossover."
+},
+{
+"id": "d25a5305-4a2e-4e62-a7d6-f7a4e8842137",
+"t": "K"
+},
+{
+"id": "1c1ace9c-50bd-4440-8355-0d779d34c273",
+"t": "chunks"
+},
+{
+"id": "a7c63386-8322-4b24-aad2-11eb7328c2cd",
+"t": "overhead, #one"
+},
+{
+"id": "d30152ec-8ea3-49e5-ae78-d87ec2df6ffe",
+"t": "overhead, #all"
+},
+{
+"id": "45f93e6c-088c-468a-b1a5-f04f743e1cb4",
+"t": "repair, #one"
+},
+{
+"id": "3eea5d9e-8a94-4125-aa9b-68230fe6c384",
+"t": "repair, #all"
+},
+{
+"id": "51ba8588-cdd5-4df8-85fb-c0d76835e92c",
+"t": "crossover, #one"
+},
+{
+"id": "51a6844b-5c41-49b9-ac2c-f32505b75a20",
+"t": "crossover, #all"
+},
+{
+"id": "17ddc590-d4db-4249-a0c0-b6461a738dd2",
+"t": "chosen"
+},
+{
+"id": "2288e515-596d-4d69-a76f-62a6e11ddd67",
+"t": "6"
+},
+{
+"id": "1ca62492-268d-4b59-a4a5-2ecb083608d4",
+"t": "1,611"
+},
+{
+"id": "e8cc24b5-1d6e-457e-8377-fe1a225ad807",
+"t": "5.20"
+},
+{
+"id": "e9a2d3e7-c043-407d-b8bc-fb14906212b9",
+"t": "18.88"
+},
+{
+"id": "69132521-08e4-468a-b98c-deb3bdcf042a",
+"t": "13.4 ms"
+},
+{
+"id": "2a89ea10-7182-472f-b84a-67a017ae1e05",
+"t": "17.5 ms"
+},
+{
+"id": "cd68ca20-e452-41b5-8edd-3330d343c04b",
+"t": "never"
+},
+{
+"id": "cdbe0ede-1156-4875-8e53-bc37e531a1de",
+"t": "never"
+},
+{
+"id": "95dbea77-5fae-48a2-a4f1-b7e4e6b12661",
+"t": "8"
+},
+{
+"id": "ce2efb7d-1345-46e0-8820-3d9449ed4612",
+"t": "400"
+},
+{
+"id": "071c8f57-0287-40ad-aa46-812330f12244",
+"t": "1.99"
+},
+{
+"id": "66c61f6b-9304-4eb6-be19-8d432063d437",
+"t": "6.31"
+},
+{
+"id": "d14f7992-92b5-4e9d-a4f9-5e73f23cb223",
+"t": "1.9 ms"
+},
+{
+"id": "b5e7e928-babc-4f18-8625-150c95d5dd17",
+"t": "4.2 ms"
+},
+{
+"id": "04a6fa7b-05d4-4eca-9369-7ae76497b369",
+"t": "1.21"
+},
+{
+"id": "8d76003b-35bc-4dd4-bc7e-ad91fea85a97",
+"t": "8.80"
+},
+{
+"id": "d1e57002-a8da-46eb-bfb4-db7b534c2d87",
+"t": "10"
+},
+{
+"id": "7fe6156b-5946-4ed2-a19b-67fa8c9ebbf5",
+"t": "115"
+},
+{
+"id": "9d35541b-8f3a-405d-917b-7494551128f3",
+"t": "1.36"
+},
+{
+"id": "41055393-115e-4f82-80f5-df5b37126f68",
+"t": "3.38"
+},
+{
+"id": "6f9fffd4-fcfd-4c73-acbf-cab22a658437",
+"t": "838 µs"
+},
+{
+"id": "6ac64383-fe34-47fb-9d44-33bb6a65d67b",
+"t": "1.6 ms"
+},
+{
+"id": "f74e901c-6585-4512-91eb-38c1d0ab6a04",
+"t": "0.39"
+},
+{
+"id": "1ffbcd53-dbef-40e6-8f56-ac23753e67ff",
+"t": "2.82"
+},
+{
+"id": "a8befe89-41bb-4fa8-a723-b44c96094a22",
+"t": "fastest repair"
+},
+{
+"id": "090707d7-3e1e-4b79-a976-1a93893f99ff",
+"t": "12"
+},
+{
+"id": "b471f76b-1ea6-4439-92d4-eb84bfd32c58",
+"t": "34"
+},
+{
+"id": "b14dbb7e-7fe9-47b0-bcd7-5a474f9c222a",
+"t": "1.22"
+},
+{
+"id": "c6840b73-341f-44d0-ae24-af4b94211c35",
+"t": "2.36"
+},
+{
+"id": "effb5bb2-755c-4683-b03a-52fd965e7468",
+"t": "903 µs"
+},
+{
+"id": "0af60104-15b1-4bcf-88ad-e94ce17f2d88",
+"t": "1.9 ms"
+},
+{
+"id": "9b2a9690-ab0e-4c42-99cd-394f61085e14",
+"t": "0.24"
+},
+{
+"id": "49e64846-ecc1-4260-b088-48d5131f1312",
+"t": "1.66"
+},
+{
+"id": "c4708f62-9275-48bb-a541-12333e97ec67",
+"t": "14"
+},
+{
+"id": "3392b902-1272-460b-97ba-8b0b28a4d27a",
+"t": "10"
+},
+{
+"id": "91d68564-8d51-4c45-a500-7831c4a63a0c",
+"t": "1.32"
+},
+{
+"id": "f5d55b48-287d-4b34-a3ce-6309b53fc7ba",
+"t": "1.77"
+},
+{
+"id": "deca598f-ec2c-4ad9-9bdb-5415502ad252",
+"t": "3.0 ms"
+},
+{
+"id": "9b10f6bf-6387-4925-8f79-acdc09bcdd10",
+"t": "4.8 ms"
+},
+{
+"id": "7deb32f1-ff4b-4f02-ba3e-5705c6e04a9a",
+"t": "0.45"
+},
+{
+"id": "ea4912d8-3e4e-4d8c-8aa8-1407803c1927",
+"t": "1.40"
+},
+{
+"id": "1f9c153f-5434-44b0-9da1-8f5d400dfb26",
+"t": "soonest to pay"
+},
+{
+"id": "156c9414-e720-486f-af67-d87fc83d5783",
+"t": "Figure 4."
+},
+{
+"id": "8a9b5efb-a35a-45cf-92df-bc1be39a593b",
+"t": "K = 10 (the fastest repair for Rust at this size): total time against edits, 100,000 elements, Rust (release build)."
+},
+{
+"id": "474c3a74-3f20-4ca0-9c9d-10a0a7200779",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 12 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "9e7d7c08-e21f-4d76-8202-28d8e8943ca3",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 5)."
+},
+{
+"id": "a8bebdff-7eac-4790-8785-3d4c5903925d",
+"t": "A darker line demands more."
+},
+{
+"id": "e03754c1-129c-4b1d-863e-1b07984445b1",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "71f84d6e-5a17-4000-995c-b8e035f56bf1",
+"t": "Data: Adapton/adapton-rs run 49014382692, medians of 3 rounds."
+},
+{
+"id": "066fcff8-9e4a-4cc0-805b-da470735fd27",
+"t": "Table 5."
+},
+{
+"id": "ef07ab8b-50d0-4209-afd4-fdfa25bb06c0",
+"t": "K = 10, 100,000 elements, Rust (release build); the array plain sort from scratch, the same input: 11.9 ms."
+},
+{
+"id": "65a4ffa4-3b1f-45a5-bd08-ef8546ae3162",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "5dad0456-7630-4a73-94c3-9475163c4326",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 4)."
+},
+{
+"id": "59adb921-b997-442e-9070-10ee8338a859",
+"t": "demand"
+},
+{
+"id": "71e073c1-b2b3-43eb-8ae5-9a89433df0c8",
+"t": "level L"
+},
+{
+"id": "af99d710-0889-4736-a128-7d8fb6d49415",
+"t": "elements held"
+},
+{
+"id": "5dd77a91-cb25-49a3-89dd-c285dc315083",
+"t": "first run with a DCG"
+},
+{
+"id": "cbfbb396-6734-4327-b72c-f8ac7f03ef80",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "bfe0b721-1290-4e58-9fe3-820cfa430a58",
+"t": "repair, median"
+},
+{
+"id": "e8c44b5e-c289-4e04-8e5d-4dc9c0645840",
+"t": "repair, 90th pct."
+},
+{
+"id": "08522566-55cc-492b-8cbd-45ae42ca75a7",
+"t": "root removal"
+},
+{
+"id": "5c1d3764-71b9-4454-9a58-96c96a4f9448",
+"t": "thunk runs per repair"
+},
+{
+"id": "2b2c44a6-26f1-4123-b48c-a151c83008a1",
+"t": "crossover (edits)"
+},
+{
+"id": "b2eef48a-0f2f-44ac-a5e5-7b0efbcf9ac4",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "75ff1b99-2239-4d3f-ab81-98fca0b8e642",
+"t": "#one"
+},
+{
+"id": "3cbe1d51-a23a-4220-b64b-8cb160958cb3",
+"t": "311"
+},
+{
+"id": "cbb21079-7a34-403b-a890-f522cd7be58c",
+"t": "16.3 ms"
+},
+{
+"id": "8f9a33eb-3d89-4216-a859-a5aa694f7f5d",
+"t": "1.37"
+},
+{
+"id": "055fb6e1-f845-4ffa-9f07-76b105522a31",
+"t": "860 µs"
+},
+{
+"id": "9d9d3998-184c-4ed3-b5e4-3074fc96e930",
+"t": "1.2 ms"
+},
+{
+"id": "51e45bc8-f686-45d4-808a-cb6458e646cc",
+"t": "3.0 ms"
+},
+{
+"id": "7dad1a89-768f-491f-ab52-5e66430c3724",
+"t": "10"
+},
+{
+"id": "aa2e2488-fe40-4c10-8e74-98159429ffd4",
+"t": "0.40"
+},
+{
+"id": "e936b32d-4c9c-4439-ac53-22d83f8298a6",
+"t": "0.30"
+},
+{
+"id": "c2fd8188-582e-4cc9-ab6d-40b8050a9737",
+"t": "#fraction 0.02"
+},
+{
+"id": "7dc2c958-3031-4a68-8d79-537bd8c6bc62",
+"t": "10"
+},
+{
+"id": "377ab6d5-87c9-4cae-8314-bfe1ba95af98",
+"t": "1,656"
+},
+{
+"id": "2ef2efa8-cc0c-4653-9027-583c84cf2755",
+"t": "17.6 ms"
+},
+{
+"id": "7cd20b7e-716a-4776-b0b2-53bbdbb6db12",
+"t": "1.48"
+},
+{
+"id": "8a4380c2-48d4-47aa-b26f-c2630ff26712",
+"t": "904 µs"
+},
+{
+"id": "e4ee3ca8-ece9-4046-8318-4500de513c7c",
+"t": "1.4 ms"
+},
+{
+"id": "65af5e85-3c19-408e-b5b4-31845784ba4b",
+"t": "3.6 ms"
+},
+{
+"id": "88b4e269-d811-4637-920d-6401924cc646",
+"t": "12"
+},
+{
+"id": "f42f5947-5efb-4085-b9cf-150695801776",
+"t": "0.52"
+},
+{
+"id": "b06f6536-c9cf-4159-8356-0447ee82a144",
+"t": "0.42"
+},
+{
+"id": "84942fce-97c1-4448-95f6-b41c7e555a42",
+"t": "#fraction 0.1"
+},
+{
+"id": "c918181f-18c7-411e-ba29-e0207b4039aa",
+"t": "13"
+},
+{
+"id": "685975dd-ce13-4a9c-8eee-50faa1939204",
+"t": "17,958"
+},
+{
+"id": "a0e1ae2a-e414-410d-9f61-0189c8e2dbc7",
+"t": "19.9 ms"
+},
+{
+"id": "7617a782-3d21-47c1-a8d2-75f92943fc6f",
+"t": "1.67"
+},
+{
+"id": "d04a9fb8-26b7-4602-b9f0-f06b6c4b8a83",
+"t": "945 µs"
+},
+{
+"id": "3fcafe8a-08e7-435a-990a-137d5e5ecb2e",
+"t": "1.6 ms"
+},
+{
+"id": "5f8ccd5f-a4c7-47af-a58e-3633e7c6fa7b",
+"t": "5.3 ms"
+},
+{
+"id": "0d779f3d-e65a-434e-b8d7-d438afcaf683",
+"t": "14"
+},
+{
+"id": "f9f1590e-99ee-49ff-babc-f18d089bac27",
+"t": "0.73"
+},
+{
+"id": "9c6ae881-201c-4c13-8c1a-f484fa98dc92",
+"t": "0.62"
+},
+{
+"id": "4f823039-869a-40f5-b60b-0109cc7c670a",
+"t": "#fraction 0.25"
+},
+{
+"id": "8738bf67-a51e-404c-a01f-4f2e0a72781f",
+"t": "14"
+},
+{
+"id": "cbaec565-1b3d-47f6-8676-281edf3fa930",
+"t": "17,958"
+},
+{
+"id": "e3badebf-194a-4296-b003-e52046b0a98c",
+"t": "19.7 ms"
+},
+{
+"id": "773e358c-2792-4a07-ae0d-e7d3155c3fe6",
+"t": "1.67"
+},
+{
+"id": "2f9d4023-af6d-4ed5-9ebc-de4e52665174",
+"t": "934 µs"
+},
+{
+"id": "aa436a29-2035-43f7-8883-c6f331076d33",
+"t": "1.6 ms"
+},
+{
+"id": "574fd605-95a9-4c08-a384-93010967dbef",
+"t": "5.1 ms"
+},
+{
+"id": "161b4d92-a5b8-43d3-ae28-a4aae1659cfa",
+"t": "14"
+},
+{
+"id": "8ce91ffd-ec7a-412f-9746-9368acc8c47c",
+"t": "0.72"
+},
+{
+"id": "51081dab-c8bc-4266-aa5e-563cf63e8e5d",
+"t": "0.61"
+},
+{
+"id": "1f73808a-8db3-40c6-9708-247e166d37ad",
+"t": "#fraction 0.5"
+},
+{
+"id": "d164f85b-4c4a-4580-94db-990cd0790c27",
+"t": "15"
+},
+{
+"id": "b552cbf1-19b4-42d8-a6ee-0ef1a0428a5e",
+"t": "26,607"
+},
+{
+"id": "05fc309d-ea63-441c-b616-5b5a37b3480f",
+"t": "22.3 ms"
+},
+{
+"id": "75c73e84-80e9-4db3-9b0d-804478e3b8af",
+"t": "1.88"
+},
+{
+"id": "413160b5-7f3f-4c9f-a084-cc1536c81c78",
+"t": "1.0 ms"
+},
+{
+"id": "feca35d3-2cad-40cb-9e44-13fa6e065539",
+"t": "1.7 ms"
+},
+{
+"id": "7cc292ef-7629-462e-8e41-89e555332fbe",
+"t": "6.4 ms"
+},
+{
+"id": "313392ff-ad27-4004-9881-a09e8e895111",
+"t": "15"
+},
+{
+"id": "9c0f5a2e-fbfa-453e-bf54-b10615df37d2",
+"t": "0.96"
+},
+{
+"id": "165679ec-be93-4397-84ae-3ca1f2b734f1",
+"t": "0.82"
+},
+{
+"id": "aac4e4c5-68ea-4485-9502-d2b616c33c7d",
+"t": "#all"
+},
+{
+"id": "d1157e85-06fb-4d80-af71-139d03420ed2",
+"t": "100,000"
+},
+{
+"id": "6a553669-c5ce-4dc0-9308-c897f06b2a85",
+"t": "35.5 ms"
+},
+{
+"id": "2d8b0c3c-4ba0-4586-95c0-1ceff87969ca",
+"t": "3.00"
+},
+{
+"id": "0ecae038-be5f-485d-a34b-0c9b2e629f01",
+"t": "1.5 ms"
+},
+{
+"id": "6b71137b-c330-4d48-a089-a97c73dab459",
+"t": "2.1 ms"
+},
+{
+"id": "9d5e0750-d7ff-47a6-953b-b6b8440826a1",
+"t": "15.3 ms"
+},
+{
+"id": "0ecaf038-7037-4cd6-aab0-a76e6aeb395d",
+"t": "33"
+},
+{
+"id": "2b685e6c-4dcf-4562-9778-b4a806d6b35f",
+"t": "2.29"
+},
+{
+"id": "886cb7c5-c061-43ee-9a89-826cb468e9ba",
+"t": "2.05"
+},
+{
+"id": "6c8249bf-472d-4703-9b3f-6e782173a873",
+"t": "Figure 5."
+},
+{
+"id": "7b0fe104-e641-42f5-bd87-3226d002de99",
+"t": "K = 14 (the soonest crossover for Rust at this size): total time against edits, 100,000 elements, Rust (release build)."
+},
+{
+"id": "67882e7e-888a-4dfc-8caf-e777febfa908",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 12 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "efbbcc4f-f51b-4d48-96bd-ba4604ea675b",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 6)."
+},
+{
+"id": "dd0fc52f-63f3-48e0-878c-6a56786148a8",
+"t": "A darker line demands more."
+},
+{
+"id": "31207115-93d7-4488-9fe8-81a5941d90e0",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "422d9f63-43d5-40fd-8252-7e0ff2ff1990",
+"t": "Data: Adapton/adapton-rs run 49014382692, medians of 3 rounds."
+},
+{
+"id": "8ee92e94-9f98-4bc3-8760-4d0d9c68dab7",
+"t": "Table 6."
+},
+{
+"id": "8380b9c7-1412-41e9-b7e5-a6ec6d362071",
+"t": "K = 14, 100,000 elements, Rust (release build); the array plain sort from scratch, the same input: 11.8 ms."
+},
+{
+"id": "28b3df94-cfa5-4894-a376-f59dcff65344",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "2ce885c5-ad66-4a96-870c-e354242aff60",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 5)."
+},
+{
+"id": "003180ae-73dc-4745-9c3b-f113a5350c3e",
+"t": "demand"
+},
+{
+"id": "59e035e2-5ada-4400-ad5d-93422c04e1c0",
+"t": "level L"
+},
+{
+"id": "9da6e21f-aba0-43a7-af10-82e23c4e0e5f",
+"t": "elements held"
+},
+{
+"id": "8ed00eaf-f48c-42b4-8cf2-46b71d70c3f8",
+"t": "first run with a DCG"
+},
+{
+"id": "b0cfd3f6-79da-49f5-931f-961efea6cb9c",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "7b288b6c-ab23-47fc-96b9-e2d8d5dd01f6",
+"t": "repair, median"
+},
+{
+"id": "04d69a24-6c47-4d3e-9728-8aec2edaa173",
+"t": "repair, 90th pct."
+},
+{
+"id": "625ea345-4576-407e-b257-31f71d96f97f",
+"t": "root removal"
+},
+{
+"id": "a9b9d648-a055-4f7e-b4e7-bfffeb1b0a47",
+"t": "thunk runs per repair"
+},
+{
+"id": "2e9664fd-f3fe-44fe-aae2-591e691c3f98",
+"t": "crossover (edits)"
+},
+{
+"id": "36e04036-d5bd-46fe-a7ff-5e63e03e1fc0",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "c32ebf4d-f7db-44ef-ac11-d473013e88fd",
+"t": "#one"
+},
+{
+"id": "352b8103-626b-4215-8001-d7d664b24561",
+"t": "17,958"
+},
+{
+"id": "69946809-7ee9-456d-9d12-d88b45e8272f",
+"t": "15.4 ms"
+},
+{
+"id": "d26e9ca2-2963-41b4-bada-1e9437948572",
+"t": "1.30"
+},
+{
+"id": "5cd89bd5-71c9-4379-bcb1-703daa10b48e",
+"t": "3.4 ms"
+},
+{
+"id": "316c57a6-ff33-4e05-8c37-a145b7519610",
+"t": "4.4 ms"
+},
+{
+"id": "27aadf4b-0b4b-4896-862f-c603d974bb5f",
+"t": "3.3 ms"
+},
+{
+"id": "b2cf2573-e6c4-42cd-8c43-8a0de643a8c6",
+"t": "7"
+},
+{
+"id": "2df66b22-99b2-4005-a86f-ffb33d6772f5",
+"t": "0.42"
+},
+{
+"id": "d30b1e08-1a25-4ea6-b874-c1c98507b6fc",
+"t": "0.28"
+},
+{
+"id": "e4cd17a9-099d-470e-a4e3-fb7d18d7348e",
+"t": "#fraction 0.02"
+},
+{
+"id": "8197cd4c-ef77-4049-93db-d11890830e2a",
+"t": "13"
+},
+{
+"id": "5bc404f6-ce29-4f3b-8840-e5a6ec330c32",
+"t": "17,958"
+},
+{
+"id": "9b09a3b2-8472-4cd2-be06-fa52eb214230",
+"t": "16.2 ms"
+},
+{
+"id": "cc1128da-1181-44db-8075-883e74b0a023",
+"t": "1.37"
+},
+{
+"id": "d3b12101-7b0e-489a-90b0-cccb114d9dd8",
+"t": "4.0 ms"
+},
+{
+"id": "885e8391-0012-4471-a629-4769754f6f8a",
+"t": "5.1 ms"
+},
+{
+"id": "e5a938bf-ae0c-495d-bba3-53d03736e373",
+"t": "3.9 ms"
+},
+{
+"id": "5e2be02c-3065-4e2c-b091-be36efd401d1",
+"t": "9"
+},
+{
+"id": "de6ab539-5f13-41f1-b814-396db0496c48",
+"t": "0.56"
+},
+{
+"id": "524960c3-4f39-4d86-b9cb-9fc5d6a966c2",
+"t": "0.38"
+},
+{
+"id": "3be570fe-193d-4a1e-a8c2-f52e9ef3ec50",
+"t": "#fraction 0.1"
+},
+{
+"id": "af2c2f68-2151-402c-8745-fc376addefd5",
+"t": "13"
+},
+{
+"id": "d51f5310-22de-4c08-b330-6af52c17c317",
+"t": "17,958"
+},
+{
+"id": "0e01fa30-e889-4d82-87e8-97cc1b950557",
+"t": "16.3 ms"
+},
+{
+"id": "82d02d03-90cb-4edb-a70c-003e51debf97",
+"t": "1.38"
+},
+{
+"id": "a1eec95a-2003-4306-bea5-74354c716868",
+"t": "4.1 ms"
+},
+{
+"id": "7a8edf51-5b7b-4aa5-b4c3-b71ffa85680f",
+"t": "4.8 ms"
+},
+{
+"id": "2264191a-0a5f-46fb-bdc9-19be8933afb1",
+"t": "4.0 ms"
+},
+{
+"id": "b779f18b-4b55-45be-ae95-657e183aa93b",
+"t": "9"
+},
+{
+"id": "2f356789-36b5-4ea4-9d80-c7b32b22edb0",
+"t": "0.58"
+},
+{
+"id": "a9a1d5d2-b809-4939-9ce9-5e75a7d8b1de",
+"t": "0.41"
+},
+{
+"id": "b57d217c-2faa-4821-ad40-1d03a1a12998",
+"t": "#fraction 0.25"
+},
+{
+"id": "bd94b380-cb6e-434b-9aa1-d380374c5bec",
+"t": "14"
+},
+{
+"id": "32a66f46-ba10-4103-9da2-8cf5a1bbafb9",
+"t": "17,958"
+},
+{
+"id": "f93d48c2-13b9-4ca5-b864-88e5e8fddc24",
+"t": "16.3 ms"
+},
+{
+"id": "1c29061f-3bba-42f8-a108-4b4f68da8aec",
+"t": "1.38"
+},
+{
+"id": "3b033650-5f27-4026-8ad9-fde2c61e3514",
+"t": "3.8 ms"
+},
+{
+"id": "3ac89e32-274d-4e44-8bd9-559a7be781d4",
+"t": "4.8 ms"
+},
+{
+"id": "15d72a62-5e4e-4b1f-b151-3ad3f1e3c9d3",
+"t": "3.9 ms"
+},
+{
+"id": "56ac17c2-5b22-4a5a-a205-d423f17db4b5",
+"t": "9"
+},
+{
+"id": "12ec4578-58f8-478a-be7d-096ad584b415",
+"t": "0.56"
+},
+{
+"id": "edf8e527-d88f-4be1-93de-657d1c0729be",
+"t": "0.39"
+},
+{
+"id": "db49dafc-cab3-43b3-bcbb-8dc1f8fe0af8",
+"t": "#fraction 0.5"
+},
+{
+"id": "b7941c15-e7ad-42d6-8e92-7f13cf98d352",
+"t": "16"
+},
+{
+"id": "3910110d-5686-4029-9018-2f236394de20",
+"t": "100,000"
+},
+{
+"id": "ec1efb50-de07-445b-9fe6-68bde2f39149",
+"t": "21.1 ms"
+},
+{
+"id": "588a23bb-f453-4791-a7b8-d6179faa6643",
+"t": "1.78"
+},
+{
+"id": "685fa6b4-901f-4e29-8e2a-fc6b68138123",
+"t": "4.9 ms"
+},
+{
+"id": "0c7c3836-f003-4724-98ee-e6525314e448",
+"t": "5.6 ms"
+},
+{
+"id": "8a4396db-dd2e-4911-831d-461ca530c311",
+"t": "7.9 ms"
+},
+{
+"id": "d9c3c69f-d57e-4f54-820b-0ad023a163e4",
+"t": "17"
+},
+{
+"id": "2593ca54-6f28-4591-9297-ec383cd2ac79",
+"t": "1.34"
+},
+{
+"id": "1e18b8f8-25c5-46a6-b888-036d66b45be8",
+"t": "1.06"
+},
+{
+"id": "ddadb39a-c089-4818-903b-95cdd02ceefb",
+"t": "#all"
+},
+{
+"id": "b2e8b949-a69c-4027-806c-0663e56f8b36",
+"t": "100,000"
+},
+{
+"id": "449a76fc-fae9-4d87-868e-a5670c7f23ef",
+"t": "20.8 ms"
+},
+{
+"id": "e25085e7-7fc1-49f3-a5b5-44c846eb7cce",
+"t": "1.76"
+},
+{
+"id": "310cd737-3deb-4f3d-b3cd-9cc34138dbf1",
+"t": "4.9 ms"
+},
+{
+"id": "521cafaf-0318-4b5a-9c8a-37a13b3ccd45",
+"t": "5.5 ms"
+},
+{
+"id": "5d18a7d1-9050-4c08-a3e2-178d0f2f4ce9",
+"t": "7.6 ms"
+},
+{
+"id": "19412cf9-d066-40b6-8fe9-ca40f9657a38",
+"t": "17"
+},
+{
+"id": "9c3dd91d-6aa5-4929-8912-5287867c1a11",
+"t": "1.29"
+},
+{
+"id": "3002e720-ad86-4240-983a-5ecf088f3e75",
+"t": "1.04"
+},
+{
+"id": "245fed94-426f-4992-afda-ea76538ffb1d",
+"t": "Answer: at 500,000 elements the shape holds: the first chunk pays within the first edit, the whole output within three."
+},
+{
+"id": "1c03cb4d-6e22-492f-ba8b-d800d5066f16",
+"t": "The plain sort takes 50.3 ms."
+},
+{
+"id": "ff60e567-35ae-4f02-88a3-b9ede76cfdc1",
+"t": "K = 12: a repair of 3.3 ms to 6.8 ms, a fifteenth to a seventh of the plain sort; crossover after 0.60 to 2.71 edits."
+},
+{
+"id": "a3fde882-6917-4778-93bd-04f9bc42e9bd",
+"t": "K = 16: nine chunks; a repair of 17.9 ms to 23.6 ms, crossover after 0.99 to 2.25 edits."
+},
+{
+"id": "fb285e8f-e8de-47ae-9246-1340ea7278ea",
+"t": "A canonical prefix jumps: at K = 12, #fraction 0.1 holds 27,138 elements and 0.25 holds the whole output, since the prefixes are the output tree’s left spine (^report(92), appendix B), and with 115 chunks the spine has no subtree between those two sizes."
+},
+{
+"id": "d207218c-e33d-4645-9d1e-b62e6deae67a",
+"t": "Table 7."
+},
+{
+"id": "461d3454-c31c-4855-a6df-7b2aa008a32a",
+"t": "Tuning K at 500,000 elements, Rust: each level at the first chunk and the whole output, 3 rounds of 30 removals."
+},
+{
+"id": "2d611281-717f-434b-8a45-110347936243",
+"t": "Chosen, by ^report(88)’s criteria with the whole output demanded: the fastest repair and the soonest crossover."
+},
+{
+"id": "67ab134a-032a-4c60-86f6-ef602eb77afc",
+"t": "K"
+},
+{
+"id": "7c7a21d1-0f8c-46f5-b994-a0d8a75daf97",
+"t": "chunks"
+},
+{
+"id": "e217bf05-4b0e-447a-8695-dcedf419374a",
+"t": "overhead, #one"
+},
+{
+"id": "fcd0e8c3-1cda-40e8-9a2c-b8651b03bc5c",
+"t": "overhead, #all"
+},
+{
+"id": "0131a7a1-32ac-4151-8f79-55fa82ee00e5",
+"t": "repair, #one"
+},
+{
+"id": "20d395b8-b815-4951-aa8c-39230ce51855",
+"t": "repair, #all"
+},
+{
+"id": "7f3a339f-0ddb-4f74-9634-237c61cfcb07",
+"t": "crossover, #one"
+},
+{
+"id": "eb5eeefc-9267-44db-b755-2984690653c0",
+"t": "crossover, #all"
+},
+{
+"id": "79ac978c-a480-403b-9763-6b6f5c4eb6dc",
+"t": "chosen"
+},
+{
+"id": "eebc335f-e5e0-47ac-b6a5-7efa56712fea",
+"t": "8"
+},
+{
+"id": "cca63cb2-e428-4861-a0f6-530c88862c57",
+"t": "1,952"
+},
+{
+"id": "97a9121d-2b50-44dd-b529-a8efb4973999",
+"t": "2.40"
+},
+{
+"id": "88658255-d3ae-4317-8139-944ab62f210a",
+"t": "8.67"
+},
+{
+"id": "8c8b3003-8b43-471b-a572-20210910897a",
+"t": "15.7 ms"
+},
+{
+"id": "9a6369d1-f712-430a-a9c7-7c405c51c0e4",
+"t": "22.7 ms"
+},
+{
+"id": "1c4a7d6d-d9e3-4333-8922-82147ce49fb4",
+"t": "1.91"
+},
+{
+"id": "1396cd68-36b4-4f3c-9cb5-e057001f2b0f",
+"t": "12.33"
+},
+{
+"id": "b3592eff-cfcd-4952-a9e5-c044d3692b01",
+"t": "10"
+},
+{
+"id": "8becdbf6-99b4-4803-9a3e-cec7bfbea04b",
+"t": "490"
+},
+{
+"id": "0575caa9-0773-4295-b092-c79e69a7ad3e",
+"t": "1.61"
+},
+{
+"id": "cb87c328-3440-4584-bc82-a5c2b52e6976",
+"t": "4.55"
+},
+{
+"id": "77608e74-9cca-49df-8347-127d89562c31",
+"t": "3.9 ms"
+},
+{
+"id": "7d639caf-839f-4418-be40-20b916818126",
+"t": "6.8 ms"
+},
+{
+"id": "8c216999-1978-4d33-99fd-f118f21f92b6",
+"t": "0.65"
+},
+{
+"id": "8b6e8b7c-a077-4814-98f4-3870e4beb851",
+"t": "4.00"
+},
+{
+"id": "cf6e2050-152d-410e-8632-c219e760c904",
+"t": "12"
+},
+{
+"id": "5add61e6-3a78-4ac1-a6cb-a1b090cc2109",
+"t": "115"
+},
+{
+"id": "e0506f51-afb8-4b91-b653-04a7143f50c0",
+"t": "1.50"
+},
+{
+"id": "dbfc4ffc-bc7d-4fbd-b188-024c9c3105a3",
+"t": "3.34"
+},
+{
+"id": "e7c6599d-1c52-46ef-a06d-c038072d7aef",
+"t": "2.9 ms"
+},
+{
+"id": "d0c2d223-812b-4f7a-bf43-52c4f00d80d0",
+"t": "6.5 ms"
+},
+{
+"id": "2769a8d6-efb7-4e37-830c-825d135f7065",
+"t": "0.53"
+},
+{
+"id": "8fb69316-f1c5-45f2-9d5f-f619bdffef6d",
+"t": "2.62"
+},
+{
+"id": "866b98b0-82d2-4d80-8b69-160040613ba4",
+"t": "fastest repair"
+},
+{
+"id": "f0fb236b-851d-419c-9564-6cc033b34172",
+"t": "14"
+},
+{
+"id": "811572a4-609e-4292-ae27-212e9d56a0ce",
+"t": "31"
+},
+{
+"id": "df17b460-302c-4c91-a4ae-eac661430618",
+"t": "1.57"
+},
+{
+"id": "3e6b872a-5715-47e2-b52d-76df26340852",
+"t": "2.79"
+},
+{
+"id": "44a6f9cd-fb20-45b1-b6f8-960d832668b5",
+"t": "4.5 ms"
+},
+{
+"id": "cec735d7-19e6-43b3-a01c-86e06c855827",
+"t": "11.4 ms"
+},
+{
+"id": "51114921-e152-4cc0-afb8-e6bbd6a952fc",
+"t": "0.62"
+},
+{
+"id": "6b29922d-3393-41aa-8326-d37989d3b342",
+"t": "2.22"
+},
+{
+"id": "92a9862d-61c0-487f-847b-c05fc1be4592",
+"t": "16"
+},
+{
+"id": "af70e9a7-b327-4e7b-91fe-a527cee016e8",
+"t": "9"
+},
+{
+"id": "f40fb8be-3696-4da0-9343-236690f10ecc",
+"t": "1.54"
+},
+{
+"id": "4147e7fb-37b2-4f17-a5c3-752ce3c955cf",
+"t": "2.12"
+},
+{
+"id": "9b87e6c7-c244-4a86-823c-30842a1f8bbd",
+"t": "19.9 ms"
+},
+{
+"id": "f4e44430-d979-429d-af3c-2205a96afdaa",
+"t": "27.5 ms"
+},
+{
+"id": "bea9d6b5-db0e-4776-ba50-09a206b7e01b",
+"t": "0.80"
+},
+{
+"id": "8a5cde11-1873-4518-8fed-fef23744a2a6",
+"t": "2.06"
+},
+{
+"id": "2456ccf6-c75e-460e-bee1-74d53a4c2efe",
+"t": "soonest to pay"
+},
+{
+"id": "3d2ab1ad-1bde-4160-94a7-77b01c7f71d1",
+"t": "Figure 6."
+},
+{
+"id": "88cbfc14-c5f2-4495-a0ff-0ac86ef07325",
+"t": "K = 12 (the fastest repair for Rust at this size): total time against edits, 500,000 elements, Rust (release build)."
+},
+{
+"id": "885eb0f4-8c0d-4fc0-badf-eddc3f9202d2",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 50 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "8ef899d8-0beb-40c6-a9db-1158d42cbf0c",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 8)."
+},
+{
+"id": "c68fddd7-1806-44db-b600-a50dd538fc17",
+"t": "A darker line demands more."
+},
+{
+"id": "da03d0a9-e443-4199-9371-10a1e1393d52",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "bf0aada2-ba13-497b-be0e-785aca4e3b1d",
+"t": "Data: Adapton/adapton-rs run 49015286184, medians of 3 rounds."
+},
+{
+"id": "c3ac4798-74c4-4507-9a26-9a9d3c9170af",
+"t": "Table 8."
+},
+{
+"id": "ff10bacc-8b80-4819-ac00-af25179f112c",
+"t": "K = 12, 500,000 elements, Rust (release build); the array plain sort from scratch, the same input: 49.7 ms."
+},
+{
+"id": "db0948c8-43cb-4a11-ab72-2024e80d54d9",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "4e991e2b-7e3d-478b-b7b2-ba6e884ceac6",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 6)."
+},
+{
+"id": "972c6498-b3d6-4516-8a67-f0012e23d90e",
+"t": "demand"
+},
+{
+"id": "a014ba0c-68b8-443c-80f3-17a9b2491b48",
+"t": "level L"
+},
+{
+"id": "8f500eb8-a58b-43d1-acb7-09616844f095",
+"t": "elements held"
+},
+{
+"id": "7dbd4888-17a8-474a-87cd-94dc1b3baa68",
+"t": "first run with a DCG"
+},
+{
+"id": "ade4c5fc-9c3b-4f2d-8994-14f6d2544031",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "7fd8ce98-c909-463a-9b37-ad5f1389a17d",
+"t": "repair, median"
+},
+{
+"id": "981717a8-ecf6-4f4f-8ca2-111365cc0579",
+"t": "repair, 90th pct."
+},
+{
+"id": "6e6e0cf8-5bb1-4112-b97f-cbc44a1f7c77",
+"t": "root removal"
+},
+{
+"id": "32df0e56-af8b-4c5a-af69-5b1a05c257a8",
+"t": "thunk runs per repair"
+},
+{
+"id": "08a9c013-96bb-4182-b6a4-adf6dbb0ed35",
+"t": "crossover (edits)"
+},
+{
+"id": "6818de93-08d0-40ba-a7bd-6f0317aa294a",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "665dfae0-f1de-4557-8189-08e92afbcbca",
+"t": "#one"
+},
+{
+"id": "da0e8242-cdbb-4ae4-adaf-575801579f1e",
+"t": "405"
+},
+{
+"id": "e85d340b-18bd-4765-9bbe-9f7fc7620645",
+"t": "77.9 ms"
+},
+{
+"id": "fad8de79-9a6a-49bb-b7ed-4d4613ed3a26",
+"t": "1.56"
+},
+{
+"id": "ab95f3cf-716f-41c8-b62b-0fe050e9a8cd",
+"t": "3.3 ms"
+},
+{
+"id": "7a9dc9d3-26e9-4ad4-90c5-68a5fe6e32c2",
+"t": "5.5 ms"
+},
+{
+"id": "092d954c-6292-43ad-9cfd-4819afe1cc7f",
+"t": "2.9 ms"
+},
+{
+"id": "05e9f4a0-22eb-47d9-8ab5-ee9c5a949f7e",
+"t": "10"
+},
+{
+"id": "5bb40c12-5fab-4a90-85aa-ee775053b3fb",
+"t": "0.60"
+},
+{
+"id": "90f4c9e9-77c7-4a6d-a70c-f8cf77e101e9",
+"t": "0.47"
+},
+{
+"id": "e1be953f-ad28-44b5-862d-68c11e4da9d5",
+"t": "#fraction 0.02"
+},
+{
+"id": "0d770103-a23b-4ff1-acf5-1792fb02ca8f",
+"t": "12"
+},
+{
+"id": "0623103c-6cbf-4d38-895d-dfc921694a5b",
+"t": "405"
+},
+{
+"id": "b7c14089-c9b3-4b69-b915-0e585da64291",
+"t": "77.5 ms"
+},
+{
+"id": "8a384c90-d953-4114-a133-82784edc2d15",
+"t": "1.56"
+},
+{
+"id": "ba28a3be-3997-4955-ab5b-8177bae3de66",
+"t": "3.1 ms"
+},
+{
+"id": "e788ece5-51ff-487f-a369-601928eb3e81",
+"t": "5.5 ms"
+},
+{
+"id": "1844162e-bcd5-4e3b-831f-d0386a46b08b",
+"t": "3.0 ms"
+},
+{
+"id": "ca396bc2-cb34-4688-9255-c3224012bb6f",
+"t": "10"
+},
+{
+"id": "539a2aaa-5b43-4ea7-b8e4-4e04c15b6095",
+"t": "0.60"
+},
+{
+"id": "6b1f96c3-b9ad-4bfe-adcf-05465a45964c",
+"t": "0.46"
+},
+{
+"id": "d48cafac-9732-488b-b62a-90a35de8cc24",
+"t": "#fraction 0.1"
+},
+{
+"id": "e688e160-f9d5-4b3b-8743-138b0771c165",
+"t": "15"
+},
+{
+"id": "8d64ae40-20ff-46a9-b549-38e6b054ed7d",
+"t": "27,138"
+},
+{
+"id": "ce5d9625-882b-496c-8f60-af1266d6ac66",
+"t": "85.4 ms"
+},
+{
+"id": "d08e2eda-b75e-47ae-8fcf-3b29c653aabe",
+"t": "1.72"
+},
+{
+"id": "4579ae88-958f-4d2d-a842-30f17068721c",
+"t": "3.6 ms"
+},
+{
+"id": "08128ed9-36a9-4d6c-9598-c29dc5926950",
+"t": "6.3 ms"
+},
+{
+"id": "c76047fa-0391-4df2-a6a7-91ac4e4fafd9",
+"t": "4.1 ms"
+},
+{
+"id": "51996666-631f-4086-95e8-9fa667f6a8db",
+"t": "12"
+},
+{
+"id": "d5a02742-600e-4557-8944-d9dcfa44791a",
+"t": "0.78"
+},
+{
+"id": "fff9cae2-0430-4769-bb83-5ec8030f6b33",
+"t": "0.63"
+},
+{
+"id": "80dc297b-0aa6-4978-a623-effec800a837",
+"t": "#fraction 0.25"
+},
+{
+"id": "15915528-7a10-43b5-bd7b-5d08e61f0093",
+"t": "16"
+},
+{
+"id": "b758b037-9438-4bc4-8b74-57d8221129cc",
+"t": "500,000"
+},
+{
+"id": "17b95e9d-99b1-4071-8d30-fd5e2bc6e78b",
+"t": "179 ms"
+},
+{
+"id": "49ab74e0-ef04-4685-8026-1581b972b44e",
+"t": "3.60"
+},
+{
+"id": "f5f52a5c-af0b-4dd6-bd33-45adffc0e5c5",
+"t": "6.9 ms"
+},
+{
+"id": "7953b289-8c48-4524-badd-a0db5a84089b",
+"t": "9.8 ms"
+},
+{
+"id": "6faf88a3-bef0-4f57-b466-cf79513eb2b4",
+"t": "23.5 ms"
+},
+{
+"id": "fd3f68d5-ef63-4110-8759-725a13651aa4",
+"t": "34"
+},
+{
+"id": "4e48fb3a-3116-4054-85ea-2aab59626519",
+"t": "3.03"
+},
+{
+"id": "f62db30d-8f80-4f06-b11a-2f44b57d4df6",
+"t": "2.67"
+},
+{
+"id": "619d994d-b27b-4230-b528-180a7a836a36",
+"t": "#fraction 0.5"
+},
+{
+"id": "b9d196fe-6c48-4242-91a1-752ec8e58b34",
+"t": "17"
+},
+{
+"id": "3f112ac1-6da3-4489-a6cd-3be107d1d3ce",
+"t": "500,000"
+},
+{
+"id": "f27865d3-d610-412e-965e-bb14f556e2bf",
+"t": "165 ms"
+},
+{
+"id": "c7a314ee-20ee-4f39-83be-eae60202e008",
+"t": "3.31"
+},
+{
+"id": "bcab4d48-506c-4635-92ff-de223c147262",
+"t": "6.8 ms"
+},
+{
+"id": "e00746b7-1d84-46af-8a2a-88982e878eef",
+"t": "8.9 ms"
+},
+{
+"id": "abf283e5-14e4-4822-9c29-a2a206daac55",
+"t": "24.0 ms"
+},
+{
+"id": "83491991-3bee-4588-a7ba-7d1d467793b1",
+"t": "34"
+},
+{
+"id": "f955c7de-f52f-433b-be3c-a4aa5df162f0",
+"t": "2.67"
+},
+{
+"id": "75cad26d-9cf1-433b-84f5-21cb722a30fb",
+"t": "2.35"
+},
+{
+"id": "8a1d7d83-13c8-4ec0-b01a-58e2e2031aae",
+"t": "#all"
+},
+{
+"id": "33844749-f6f4-43c7-ad94-611a64aedde5",
+"t": "500,000"
+},
+{
+"id": "c9d441fd-2ca6-4a0c-baac-ad055e62bc74",
+"t": "166 ms"
+},
+{
+"id": "a8b5bb1d-ad80-4374-bc8c-509559988a8c",
+"t": "3.34"
+},
+{
+"id": "afc4fa03-f2cf-4065-8146-cd384f1f6443",
+"t": "6.8 ms"
+},
+{
+"id": "486dee7d-e1ee-486b-a178-4a88870a22dd",
+"t": "9.1 ms"
+},
+{
+"id": "a6b1bd1e-5442-4e04-9659-30dfb2d07534",
+"t": "21.1 ms"
+},
+{
+"id": "0c6142c3-cf52-4aee-9392-a9ed7e86c243",
+"t": "34"
+},
+{
+"id": "d150a900-2dc1-44e5-a2d6-612a932576b6",
+"t": "2.71"
+},
+{
+"id": "e725e95e-b45e-44dd-b0d9-fe6e3359566f",
+"t": "2.37"
+},
+{
+"id": "f3f01b6d-3f7c-4e3a-bb9c-09a66011c31f",
+"t": "Figure 7."
+},
+{
+"id": "511bc906-c6ba-4cef-b4d6-3427cbe3039b",
+"t": "K = 16 (the soonest crossover for Rust at this size): total time against edits, 500,000 elements, Rust (release build)."
+},
+{
+"id": "723a940c-f134-450f-98ab-9fab233330f3",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 51 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "7d59a97f-8724-40d0-aa61-7a02e4478a4b",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 9)."
+},
+{
+"id": "e2217c83-091e-42c7-a367-be850f2bdd9d",
+"t": "A darker line demands more."
+},
+{
+"id": "57e0f227-4932-42d7-8d0b-45f12cc564cf",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "bc502e76-265d-4de5-a156-27d866fed697",
+"t": "Data: Adapton/adapton-rs run 49015286184, medians of 3 rounds."
+},
+{
+"id": "b1f46668-3d39-432e-90e9-e97518d6a291",
+"t": "Table 9."
+},
+{
+"id": "43d637c9-3f0a-461c-8d70-5d19d7ebc694",
+"t": "K = 16, 500,000 elements, Rust (release build); the array plain sort from scratch, the same input: 50.9 ms."
+},
+{
+"id": "111c6489-eb5e-4a09-9260-33d6788fa54a",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "9d492d31-0842-4e64-8be5-ecc1bab141c4",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 7)."
+},
+{
+"id": "356dcf8d-b8ab-4f08-86e6-144e98e185f2",
+"t": "demand"
+},
+{
+"id": "dabea8d4-1902-45a4-8d7e-ee9d1bc2ea2e",
+"t": "level L"
+},
+{
+"id": "16bc57f1-2bea-4816-a0b8-fb19f336a1df",
+"t": "elements held"
+},
+{
+"id": "fe0e744a-494c-40b4-bc82-3bceacc9a70e",
+"t": "first run with a DCG"
+},
+{
+"id": "0f0e2d0d-c6ca-4d41-aded-0d4bb98992d8",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "275cf8eb-afe3-4ff3-86ad-31d65a974eed",
+"t": "repair, median"
+},
+{
+"id": "2c140ac2-6d6a-4074-8666-09b7ed5c05de",
+"t": "repair, 90th pct."
+},
+{
+"id": "a799d73b-2048-4175-a40a-88b333836acf",
+"t": "root removal"
+},
+{
+"id": "bfb6917c-5a5f-40e8-8c20-61c9458df6dd",
+"t": "thunk runs per repair"
+},
+{
+"id": "f208d3df-98a9-4507-95a4-31327a472d16",
+"t": "crossover (edits)"
+},
+{
+"id": "0e83f18d-84fa-4f5e-94e6-fda3dd8068b2",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "b33ec2ef-9c8e-4d8d-af8d-023931eb8cf9",
+"t": "#one"
+},
+{
+"id": "741b5026-c822-48b1-ae16-eabba3853a35",
+"t": "27,138"
+},
+{
+"id": "6335a196-e7da-4ec3-9594-e8ee745885ef",
+"t": "83.2 ms"
+},
+{
+"id": "64ddb99e-91b7-4c03-8236-dfd2f963fc37",
+"t": "1.64"
+},
+{
+"id": "543c6d38-0087-4fcd-a99c-1f5ef6713780",
+"t": "17.9 ms"
+},
+{
+"id": "db982d97-bfd8-4a8b-b0a0-2e15c958f1ec",
+"t": "26.9 ms"
+},
+{
+"id": "d425a5e8-9a62-4fa1-b2bc-3b87faf61a9a",
+"t": "8.7 ms"
+},
+{
+"id": "d005783c-0f21-494b-b23e-b73cc48c2aa5",
+"t": "7"
+},
+{
+"id": "f524a391-3288-4ec3-aa87-35831424b6d0",
+"t": "0.99"
+},
+{
+"id": "bf9c3287-cac8-40c7-a87e-04f6433c411f",
+"t": "0.84"
+},
+{
+"id": "bd32e2ba-f419-49b8-95f7-c3143a759144",
+"t": "#fraction 0.02"
+},
+{
+"id": "a4961c24-6184-46d9-b489-eb4d90ad569c",
+"t": "15"
+},
+{
+"id": "6733bc2d-5931-4fbf-a95a-9e16a720d848",
+"t": "27,138"
+},
+{
+"id": "d2480081-9ba7-4545-abc5-45c4638b7244",
+"t": "95.3 ms"
+},
+{
+"id": "a1e87a13-4737-496b-b607-1fba59148cb4",
+"t": "1.87"
+},
+{
+"id": "ea5569d2-e6f5-4191-a64c-3b7357260c8e",
+"t": "19.6 ms"
+},
+{
+"id": "eb6617ca-a152-4a01-ac53-33d171aeff2a",
+"t": "28.6 ms"
+},
+{
+"id": "8c9b1f9d-fba5-4bb9-9072-25d83d8c91f2",
+"t": "15.3 ms"
+},
+{
+"id": "28fc6b85-455c-4b5c-a05a-ba9a98f91ad3",
+"t": "9"
+},
+{
+"id": "a4b877cd-4603-4b55-81c9-5110ecff20c8",
+"t": "1.42"
+},
+{
+"id": "273a8ed2-7177-49bb-b3f6-993a3a120916",
+"t": "1.23"
+},
+{
+"id": "5cb0cc07-1733-4968-b67e-4a8f9736874a",
+"t": "#fraction 0.1"
+},
+{
+"id": "2230668f-de29-4e7b-b076-719505c83636",
+"t": "15"
+},
+{
+"id": "323c6342-f1e5-435d-896a-b4f254c27fdc",
+"t": "27,138"
+},
+{
+"id": "61365309-f78d-40a6-8bb4-046fbbf9b6ff",
+"t": "95.1 ms"
+},
+{
+"id": "edd109cf-383c-4145-b05b-bed104195fa5",
+"t": "1.87"
+},
+{
+"id": "296fd08d-a3f9-49a1-b4f0-137ce283104d",
+"t": "19.3 ms"
+},
+{
+"id": "3252133f-e258-4ace-8345-73a0d0a7a27d",
+"t": "28.5 ms"
+},
+{
+"id": "7a467ee9-8f06-4597-bcc6-5067ba539740",
+"t": "15.1 ms"
+},
+{
+"id": "aa31e969-ae2d-4a06-9fc1-d8b3cb477213",
+"t": "9"
+},
+{
+"id": "82ffffa1-cb2c-4b6f-9018-67f00ea473a2",
+"t": "1.41"
+},
+{
+"id": "ee316bc2-54f2-4b38-bfe7-876f0f950f4a",
+"t": "1.21"
+},
+{
+"id": "98518e15-e80c-4652-beea-c01f4715e717",
+"t": "#fraction 0.25"
+},
+{
+"id": "407bff0c-8bb6-47fc-a7c3-27cf4402aee9",
+"t": "16"
+},
+{
+"id": "7e36e6b9-a62a-4caf-8ede-00f0ee27f518",
+"t": "500,000"
+},
+{
+"id": "51ff60f5-ec30-4d9d-9084-71bb023584d5",
+"t": "124 ms"
+},
+{
+"id": "350f7837-7d95-4ffd-b91b-7a67f907d6f4",
+"t": "2.43"
+},
+{
+"id": "450ae0ca-e505-4d7f-80d7-f8e3daab7518",
+"t": "23.9 ms"
+},
+{
+"id": "03f7d94c-1cfc-4e13-9309-09e63f55ab35",
+"t": "39.3 ms"
+},
+{
+"id": "156b95fb-3d80-42a6-8ce6-0b52e2662b6f",
+"t": "31.1 ms"
+},
+{
+"id": "aa35213a-af8c-4414-95ae-7c1f30738f38",
+"t": "14"
+},
+{
+"id": "9b8125eb-8bb9-4a7e-aa97-49cc51868bf6",
+"t": "2.69"
+},
+{
+"id": "4bd20a98-9392-4bd6-915d-5b33fb329039",
+"t": "2.36"
+},
+{
+"id": "1695d770-fbb8-4954-9e91-f9ca1303ab44",
+"t": "#fraction 0.5"
+},
+{
+"id": "da3fd7b3-ec0d-4873-b8d7-a212a76c7767",
+"t": "17"
+},
+{
+"id": "c1eedf14-3813-4a81-af06-e5bdec71ed5c",
+"t": "500,000"
+},
+{
+"id": "8e50197d-d0c3-4953-9bc5-bf0de9ea1928",
+"t": "121 ms"
+},
+{
+"id": "44b9440e-8299-434f-a02a-df6ca17c8cfc",
+"t": "2.38"
+},
+{
+"id": "31259bc6-9711-4d09-8a80-1f37e56cba92",
+"t": "22.4 ms"
+},
+{
+"id": "67844092-4087-4590-a922-ea50a1641f8e",
+"t": "36.4 ms"
+},
+{
+"id": "5a67f7c5-ec2b-4248-ad27-4cb412e7315d",
+"t": "29.9 ms"
+},
+{
+"id": "9deb7f2e-ec92-4dd5-b325-bc56a9ae1a81",
+"t": "14"
+},
+{
+"id": "e8bf60ec-37f4-4fed-9be5-07845dfc61d8",
+"t": "2.46"
+},
+{
+"id": "64d83199-20dd-47af-abd5-a01559882fa4",
+"t": "2.15"
+},
+{
+"id": "d18c3f10-a9b5-4926-b52b-b291c7f53e33",
+"t": "#all"
+},
+{
+"id": "aff2e522-d67c-4603-a845-2c97b066580f",
+"t": "500,000"
+},
+{
+"id": "6db9ed02-375f-4425-9d4d-4315a5635f90",
+"t": "114 ms"
+},
+{
+"id": "e7b6fe08-9f97-4abe-9aa0-8b6b105342c2",
+"t": "2.21"
+},
+{
+"id": "1ef71ed7-62d6-405c-a2dc-146afd300943",
+"t": "23.6 ms"
+},
+{
+"id": "1333b1cb-edc0-47f0-8fee-6152dd4a7809",
+"t": "40.0 ms"
+},
+{
+"id": "afab4b18-1090-4531-9a43-1b0617fbbecc",
+"t": "29.4 ms"
+},
+{
+"id": "2c31e2f4-214f-42d7-96e7-59652128e1fc",
+"t": "14"
+},
+{
+"id": "06f9602f-3134-4ee6-a031-d7a07fe68473",
+"t": "2.25"
+},
+{
+"id": "76aead56-c3d0-4e1a-8ebf-6a8101cf44bc",
+"t": "2.00"
+},
+{
+"id": "2965397e-b57d-4b9c-9eba-f8496fff4a72",
+"t": "Answer: at 1,000,000 elements a repair still costs a small fraction of the plain sort, and the crossovers are as at 500,000."
+},
+{
+"id": "141a88c3-3d99-4be9-8392-600cad0151ed",
+"t": "The plain sort takes 136 ms."
+},
+{
+"id": "9e93fc94-4b88-4c8a-a5df-eb91b0f18f48",
+"t": "K = 12: a repair of 5.3 ms to 9.1 ms; the first run costs 1.38 to 3.51 times the plain sort; crossover after 0.40 to 2.69 edits."
+},
+{
+"id": "fed133bb-2f03-4bb1-affd-e197fc0ae466",
+"t": "K = 14: a repair of 6.4 ms to 16.2 ms; crossover after 0.40 to 2.10 edits."
+},
+{
+"id": "992810ae-c80b-4669-be4c-6639de8fd38c",
+"t": "K = 18 crosses over soonest in the tuning sweep (1.12 edits for the whole output) but makes a single chunk at this size: its “sort” is one leaf sorted again on every edit, a repair as dear as the plain sort, so it is left out of the choice."
+},
+{
+"id": "9b833a9d-2a08-482e-96f0-4641acaf521c",
+"t": "Demand jumps here too: at K = 12, #fraction 0.02 holds 481 elements and 0.1 the whole output."
+},
+{
+"id": "3d3d8f24-3bc2-4dcf-923d-c4f037313ae4",
+"t": "Table 10."
+},
+{
+"id": "2d07082b-eea4-4091-ae8c-40fd9ba20191",
+"t": "Tuning K at 1,000,000 elements, Rust: each level at the first chunk and the whole output, 3 rounds of 30 removals."
+},
+{
+"id": "da7fb796-4a09-4721-90bb-49c9b48dd57a",
+"t": "Chosen, by ^report(88)’s criteria with the whole output demanded: the fastest repair and the soonest crossover."
+},
+{
+"id": "fe3bd79d-b0a0-404e-ad0e-d76d8f2a1ac3",
+"t": "K"
+},
+{
+"id": "49926524-82f4-43be-b3bb-4f1a34b581be",
+"t": "chunks"
+},
+{
+"id": "1ced5d0d-1ef4-408b-bcb6-16c26acb408f",
+"t": "overhead, #one"
+},
+{
+"id": "9fade793-edd6-4bae-a4de-dc5a666852b8",
+"t": "overhead, #all"
+},
+{
+"id": "d29a3120-e9a2-4ad7-9501-aa921893cb8e",
+"t": "repair, #one"
+},
+{
+"id": "575c6f8c-134a-4c55-afa8-4a611c2fade5",
+"t": "repair, #all"
+},
+{
+"id": "bbc59216-5254-4697-b4f1-71aab46bbbb7",
+"t": "crossover, #one"
+},
+{
+"id": "d633bdf0-a72a-4a65-b029-8328473d6fce",
+"t": "crossover, #all"
+},
+{
+"id": "234fda0f-8f81-4aca-8075-f8f6d084c248",
+"t": "chosen"
+},
+{
+"id": "c2f6281b-4a2c-44dc-94f1-40b4c58d738c",
+"t": "10"
+},
+{
+"id": "11bb5d2a-a972-4667-8623-ca046794e6b8",
+"t": "983"
+},
+{
+"id": "e2342b94-3fc9-4675-8878-2843c6d51606",
+"t": "1.40"
+},
+{
+"id": "50ea84bf-318c-4220-bd4a-73c2636ff6e5",
+"t": "4.31"
+},
+{
+"id": "da847b6b-4330-4d3d-ace9-6f82bbfaa82e",
+"t": "10.8 ms"
+},
+{
+"id": "c012471e-c8d4-4abe-a111-85a09d8ea67c",
+"t": "15.0 ms"
+},
+{
+"id": "be2c9d3d-c6f7-4045-b501-0dfbd591f2a5",
+"t": "0.43"
+},
+{
+"id": "4051ac73-f9bf-4263-bc12-d80b9da25c0c",
+"t": "3.74"
+},
+{
+"id": "8e124027-1850-4704-ac76-0ef62f0fb283",
+"t": "12"
+},
+{
+"id": "97b520dc-c455-4701-a755-c7cc65c0278e",
+"t": "238"
+},
+{
+"id": "f289b40c-03f9-4a7d-a41d-dcf771d4ba9e",
+"t": "1.43"
+},
+{
+"id": "fbe231b3-ba31-463c-825a-cd8f4d7b06bc",
+"t": "3.36"
+},
+{
+"id": "c22ea46b-fe93-483b-9a10-199907f36018",
+"t": "6.8 ms"
+},
+{
+"id": "54f62824-12dc-4da8-a5cf-b93c3189edb8",
+"t": "11.5 ms"
+},
+{
+"id": "79d6ab44-230f-4106-b001-f5866b110f12",
+"t": "0.45"
+},
+{
+"id": "d00e18c3-af9b-41c1-abf8-51b9e48ad2fc",
+"t": "2.59"
+},
+{
+"id": "0c0dd553-4865-4de5-8859-daf78beaeb7f",
+"t": "fastest repair"
+},
+{
+"id": "0018ef6d-01ca-43e5-a7dc-fe39fd1bc83e",
+"t": "14"
+},
+{
+"id": "7bb766ef-af7c-4633-96ea-569cf0ed183f",
+"t": "61"
+},
+{
+"id": "0087866d-2b19-47c0-b3f3-cf01a4069b92",
+"t": "1.42"
+},
+{
+"id": "20af9684-1321-4d72-a6ca-f16252db15c1",
+"t": "2.85"
+},
+{
+"id": "82117ebd-344e-4a9f-8c10-214273b9b49b",
+"t": "8.9 ms"
+},
+{
+"id": "e7da1dce-8653-456a-be92-ec3eff091509",
+"t": "19.0 ms"
+},
+{
+"id": "cc015445-ae01-47e0-9b0b-d147f9143c3d",
+"t": "0.45"
+},
+{
+"id": "3bb444b4-00b3-42a0-a3fd-8a8c01b93298",
+"t": "2.16"
+},
+{
+"id": "e7f07673-397a-477b-80ab-7bb5ec0e607e",
+"t": "soonest to pay"
+},
+{
+"id": "8d783edf-6368-4230-9e2b-655a2437b045",
+"t": "16"
+},
+{
+"id": "e0819fb0-1c10-4e56-898e-72dce29e646d",
+"t": "18"
+},
+{
+"id": "91707067-d975-4d07-aab8-17666886b3b1",
+"t": "1.60"
+},
+{
+"id": "1a69cb3c-8dcc-4283-8402-a321a167636c",
+"t": "2.56"
+},
+{
+"id": "09d29a02-e782-47a8-b3ec-23f2894293bc",
+"t": "23.2 ms"
+},
+{
+"id": "18283d56-868e-42b2-89d2-716527b3caec",
+"t": "41.1 ms"
+},
+{
+"id": "b1bbf34d-ba70-402a-94c6-521f9cdcc06b",
+"t": "0.73"
+},
+{
+"id": "b74778b2-ebcc-4c60-9acd-043bdf001290",
+"t": "2.28"
+},
+{
+"id": "9ccde1b2-1dd2-4691-a579-40e278e6ef17",
+"t": "18"
+},
+{
+"id": "9b638951-6cb0-4866-bc08-e976681378f6",
+"t": "1"
+},
+{
+"id": "773a4e8e-c387-4b06-9322-4cabbcc0ff16",
+"t": "1.07"
+},
+{
+"id": "b529ced6-4385-46fc-a6ae-fe9d8f8bcd0e",
+"t": "1.07"
+},
+{
+"id": "2922039d-6c31-4e12-8345-80aaeade5765",
+"t": "126 ms"
+},
+{
+"id": "3d4d67bb-76c0-4837-a8b7-c02825b7d9ba",
+"t": "126 ms"
+},
+{
+"id": "dfb373d2-3c0e-482d-9189-fdb7c24ce552",
+"t": "0.98"
+},
+{
+"id": "fa95e527-7c8b-4f6f-9722-4d6e9d405f2d",
+"t": "1.12"
+},
+{
+"id": "bcff86b4-4ca0-47b7-8c3a-243acff241eb",
+"t": "Figure 8."
+},
+{
+"id": "63ffef4e-c8c3-4228-ac1c-e98f8619d3e2",
+"t": "K = 12 (the fastest repair for Rust at this size): total time against edits, 1,000,000 elements, Rust (release build)."
+},
+{
+"id": "e727642f-a46a-459f-a1bc-db2b1e6ce6e7",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 136 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "8a1e726e-840b-4fe9-9a54-9f6c24e630ec",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 11)."
+},
+{
+"id": "458a4730-8704-4ebb-b17b-9d0ce8f5347e",
+"t": "A darker line demands more."
+},
+{
+"id": "d2dc8084-cc64-47f0-be16-90d5aba1e1ea",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "bf6bb9d8-c4b6-43ed-8d40-9031b4ca1fab",
+"t": "Data: Adapton/adapton-rs run 49015289227, medians of 3 rounds."
+},
+{
+"id": "124e898c-8abb-4d00-b490-e23bee481459",
+"t": "Table 11."
+},
+{
+"id": "03c058b3-0af0-4b70-8187-5412b17e0874",
+"t": "K = 12, 1,000,000 elements, Rust (release build); the array plain sort from scratch, the same input: 136 ms."
+},
+{
+"id": "894e5dbb-07f8-4a9b-8f7e-1647c6b8f36c",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "dd5c21f0-eae6-40dc-a660-33b140767ef4",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 8)."
+},
+{
+"id": "7d41cc11-cf84-448d-87f5-075b19d7158c",
+"t": "demand"
+},
+{
+"id": "24617018-ad15-4c86-8879-58719e22faf9",
+"t": "level L"
+},
+{
+"id": "250105c3-0800-456e-9078-973cf39dbf34",
+"t": "elements held"
+},
+{
+"id": "e7cb9c30-6ad1-4e66-ba2c-4ee80f6e1380",
+"t": "first run with a DCG"
+},
+{
+"id": "3310f97e-3a38-4979-a186-b05e22718d93",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "13458d44-1a4b-4350-966b-4446c156a1fa",
+"t": "repair, median"
+},
+{
+"id": "5548c95f-5bad-4f22-be2c-1faaa1c17d38",
+"t": "repair, 90th pct."
+},
+{
+"id": "b45974fe-76e4-449b-9dd6-05d3cf43f6f2",
+"t": "root removal"
+},
+{
+"id": "bf53d8f8-bdde-49ab-9bdd-88b8113afe46",
+"t": "thunk runs per repair"
+},
+{
+"id": "ddba1ecf-0811-4372-8739-a63b2beb3302",
+"t": "crossover (edits)"
+},
+{
+"id": "1c2ff1cd-e3d2-461d-802b-fa4a70d26de2",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "cac65495-0ada-434e-9be4-a9504e321091",
+"t": "#one"
+},
+{
+"id": "cf87e7ea-dcd3-4d98-b6d5-9aef17822155",
+"t": "481"
+},
+{
+"id": "23fb1c6c-9f61-4843-9b05-831799ef8123",
+"t": "189 ms"
+},
+{
+"id": "63e406bc-a67d-463a-864b-e3051c675589",
+"t": "1.38"
+},
+{
+"id": "3db09174-1d35-4f69-98eb-c782873d8889",
+"t": "5.3 ms"
+},
+{
+"id": "cdc14458-6ffd-4133-b2b2-239c3738d7e9",
+"t": "8.1 ms"
+},
+{
+"id": "3f758b42-7320-41ff-95b7-7052470f2c2a",
+"t": "5.2 ms"
+},
+{
+"id": "88af3af3-fc8e-40f9-9df5-add91ef2bacb",
+"t": "11"
+},
+{
+"id": "a4981537-6acc-4f81-a3dc-bb5c733ddda5",
+"t": "0.40"
+},
+{
+"id": "3fb14359-20fc-4dff-93a8-e457bc0b8669",
+"t": "0.31"
+},
+{
+"id": "8f7d4658-0bd7-435d-947f-4ceaedf3cb8d",
+"t": "#fraction 0.02"
+},
+{
+"id": "e423355e-cbb9-4634-a39f-8c41446df9c8",
+"t": "13"
+},
+{
+"id": "b7f19e77-9c8e-4844-aa50-37a6cb139c74",
+"t": "481"
+},
+{
+"id": "be9ae139-e5f4-4236-b5fe-942e8deef9aa",
+"t": "191 ms"
+},
+{
+"id": "10760859-e956-4f68-8206-493a0998bfa6",
+"t": "1.40"
+},
+{
+"id": "31d99158-35cd-406f-92f5-63341a50168f",
+"t": "5.3 ms"
+},
+{
+"id": "771a29b9-a2cc-4f00-a2fe-023a901f491f",
+"t": "8.2 ms"
+},
+{
+"id": "6b1b673a-bfd9-4063-822d-25ba1d135c9e",
+"t": "5.0 ms"
+},
+{
+"id": "bb57495c-3603-4187-8c1c-51561f511cc3",
+"t": "12"
+},
+{
+"id": "1b5a7822-7665-4ee6-8839-3aa910253b4b",
+"t": "0.42"
+},
+{
+"id": "4d759ea6-92e4-4062-83e5-2a10e3faed00",
+"t": "0.32"
+},
+{
+"id": "e61626e5-64ac-4e1c-86b1-a166aef89d13",
+"t": "#fraction 0.1"
+},
+{
+"id": "5e923dba-1a1c-4bba-9dfa-912de1064380",
+"t": "16"
+},
+{
+"id": "19d17f47-8ee3-486a-8e4d-814f42750d4c",
+"t": "1,000,000"
+},
+{
+"id": "dbf78d74-744b-469c-a8bf-8d3837f2d721",
+"t": "472 ms"
+},
+{
+"id": "6487bf93-33a5-4fe7-aa63-34dd732acfa9",
+"t": "3.47"
+},
+{
+"id": "c16d8166-0599-468b-8187-55740fa0b786",
+"t": "9.0 ms"
+},
+{
+"id": "23627c52-7412-4d0e-9ea8-93ecf364a1c8",
+"t": "13.4 ms"
+},
+{
+"id": "67aebc67-90fd-4096-aa9e-42e067cc8937",
+"t": "34.3 ms"
+},
+{
+"id": "4c28e3cc-e361-4b3f-a758-ec960765804f",
+"t": "40"
+},
+{
+"id": "5e861814-ae5f-4442-a40d-40df72cb3df8",
+"t": "2.64"
+},
+{
+"id": "ff098c47-fa4e-462c-8ad7-1410d5e3c084",
+"t": "2.37"
+},
+{
+"id": "5d548d1d-3578-4f49-9c76-c7fd63927e5d",
+"t": "#fraction 0.25"
+},
+{
+"id": "6fd9059c-987f-4aac-8495-5b2bb4b0d81e",
+"t": "17"
+},
+{
+"id": "a7f0be89-8a08-40ad-8e6f-15ac138bf713",
+"t": "1,000,000"
+},
+{
+"id": "985938df-5a9e-4ed6-b1d7-cb7b2049f69d",
+"t": "475 ms"
+},
+{
+"id": "d8944644-f886-4556-92e3-b67383abbd8c",
+"t": "3.49"
+},
+{
+"id": "ac07df73-ca8f-4e60-a573-e63053e11af3",
+"t": "9.0 ms"
+},
+{
+"id": "365d2635-e90d-497a-acaf-f57007087090",
+"t": "13.3 ms"
+},
+{
+"id": "ce809896-5d26-483f-9eb0-431b70d3496f",
+"t": "34.6 ms"
+},
+{
+"id": "9ab2be3a-b307-4844-8be0-6df7699c1485",
+"t": "40"
+},
+{
+"id": "2bb955b8-22c2-47bf-92ee-f31ecc52e323",
+"t": "2.67"
+},
+{
+"id": "8b7e0d20-cd77-455f-aa11-e2b9311e58b7",
+"t": "2.42"
+},
+{
+"id": "73e9c8ac-82f3-495b-b1be-d2a0d3a5dad1",
+"t": "#fraction 0.5"
+},
+{
+"id": "30b7e9b6-97e1-4845-8cc2-0b7305c70eee",
+"t": "18"
+},
+{
+"id": "34968711-8cd2-4b30-8ed0-7267bac24372",
+"t": "1,000,000"
+},
+{
+"id": "324fb608-50c7-49f9-bc01-81218cdccdd6",
+"t": "475 ms"
+},
+{
+"id": "e9c1eed9-1b93-41c8-afa8-fe23535aab24",
+"t": "3.49"
+},
+{
+"id": "e5d57d99-dd5a-4012-b153-20a439d07334",
+"t": "9.2 ms"
+},
+{
+"id": "5066c7de-2c1f-4e27-b4a7-46bc4e2564ca",
+"t": "13.2 ms"
+},
+{
+"id": "5edf4317-b7a5-4a25-a952-61f814a2328d",
+"t": "34.6 ms"
+},
+{
+"id": "97131c9d-a89b-423f-8d09-2bc9f4073b56",
+"t": "40"
+},
+{
+"id": "f260a4c3-8e01-4c75-9bca-178cdda7f99e",
+"t": "2.67"
+},
+{
+"id": "97ffe456-6e04-47bd-b8ae-ac65918b8fed",
+"t": "2.42"
+},
+{
+"id": "d2369897-8ea3-4509-b420-dab201463d2f",
+"t": "#all"
+},
+{
+"id": "e71ed786-7482-4229-bee8-7592bdaacca1",
+"t": "1,000,000"
+},
+{
+"id": "ea9661f7-5545-40dc-8648-a8eeae364346",
+"t": "478 ms"
+},
+{
+"id": "2f5ccdb0-17b3-4ce0-8182-7744d1999d48",
+"t": "3.51"
+},
+{
+"id": "51b83754-5576-4b32-b221-14b8b79b1868",
+"t": "9.1 ms"
+},
+{
+"id": "da4c1579-c05d-4326-a04b-c8269c137570",
+"t": "13.3 ms"
+},
+{
+"id": "d7feec20-a31c-457e-a4c5-bff4b5efefbc",
+"t": "34.3 ms"
+},
+{
+"id": "9e9a7f4f-50e9-4955-bf7f-2dd7dabfab57",
+"t": "40"
+},
+{
+"id": "66b64ab0-900e-41da-8518-852742f8342f",
+"t": "2.69"
+},
+{
+"id": "a0ae1d21-8af0-4f7f-b341-b25dbb9892f7",
+"t": "2.44"
+},
+{
+"id": "613a669c-caf3-42c9-85e0-a3599253c1b8",
+"t": "Figure 9."
+},
+{
+"id": "a823d30e-9213-45ad-bb41-66db2f107775",
+"t": "K = 14 (the soonest crossover for Rust at this size): total time against edits, 1,000,000 elements, Rust (release build)."
+},
+{
+"id": "82580617-d239-4619-8d9d-3f6c21379c02",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 136 ms, per edit); each solid line is the DCG at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "6a7cd567-a5c5-4dd9-8b26-70c854f36d07",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 12)."
+},
+{
+"id": "08d3a4eb-e8a7-4ad6-97a0-3d3449ad99b3",
+"t": "A darker line demands more."
+},
+{
+"id": "112e5ac4-802e-4e07-a6e6-1b0218080a23",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "631450f5-8a1c-409c-9007-ab1aae869899",
+"t": "Data: Adapton/adapton-rs run 49015289227, medians of 3 rounds."
+},
+{
+"id": "fa808a69-4658-4d6e-ae54-d13a72857015",
+"t": "Table 12."
+},
+{
+"id": "5c59325f-224f-4419-9690-981073fc1a25",
+"t": "K = 14, 1,000,000 elements, Rust (release build); the array plain sort from scratch, the same input: 136 ms."
+},
+{
+"id": "3de34f1c-ff6a-4e63-ba1d-cd9f312a3d39",
+"t": "Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held."
+},
+{
+"id": "2d7bda0c-49a5-40e2-9b6a-b7fd57a66832",
+"t": "Overhead is the first run with a DCG ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure 9)."
+},
+{
+"id": "36160522-d1e9-4919-bcb9-0f6c1c0ddba4",
+"t": "demand"
+},
+{
+"id": "c125d2eb-75d5-4255-87d1-6710d8268d95",
+"t": "level L"
+},
+{
+"id": "e3fe3aad-423a-4b3b-9f12-edc41b514287",
+"t": "elements held"
+},
+{
+"id": "722708da-2fdd-423b-8f2b-6fd2a92a2ebb",
+"t": "first run with a DCG"
+},
+{
+"id": "13354a85-a0e7-4b82-97e3-b7cecf975156",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "4ebc05d7-5987-4b60-af78-46fb325e9458",
+"t": "repair, median"
+},
+{
+"id": "fc34f75b-cf26-4a58-a253-a7ae78319e2a",
+"t": "repair, 90th pct."
+},
+{
+"id": "9a9f634f-6efc-4d8a-879d-8983c5d39e9f",
+"t": "root removal"
+},
+{
+"id": "3c77d45d-9265-43c3-8e3c-4119a7f6d982",
+"t": "thunk runs per repair"
+},
+{
+"id": "4cfcd12c-fae1-4c11-9981-73a866602b11",
+"t": "crossover (edits)"
+},
+{
+"id": "a4541b8a-e7e6-4adc-9af2-5b6025f042af",
+"t": "crossover vs tree plain sort"
+},
+{
+"id": "d0cac8c8-3bc1-4085-8b87-5b14421c2c66",
+"t": "#one"
+},
+{
+"id": "c441e71d-9ec9-4f2c-a761-327137c86b26",
+"t": "481"
+},
+{
+"id": "5a9a0ff2-e530-4ec3-96cf-85c609ecc6d3",
+"t": "188 ms"
+},
+{
+"id": "42a9e696-36ef-47dd-8e00-67effdb6377b",
+"t": "1.38"
+},
+{
+"id": "1c4a7018-afda-4ebc-884f-2fcc55498b23",
+"t": "6.4 ms"
+},
+{
+"id": "4715d9f6-e8c0-47f6-85a7-a09c55ff7d09",
+"t": "16.8 ms"
+},
+{
+"id": "d0f08633-de26-4b3f-ab35-ca40d0d22038",
+"t": "4.3 ms"
+},
+{
+"id": "8c675b8b-6c5c-4dcd-a19c-c4296a18b28b",
+"t": "11"
+},
+{
+"id": "1b8b59a2-69b8-41d8-9e77-aaa7ce797bf8",
+"t": "0.40"
+},
+{
+"id": "d70504e4-10e5-44ae-8453-80a3c899e845",
+"t": "0.27"
+},
+{
+"id": "2362b6cf-12c1-4296-a6a7-0f1fa9795a42",
+"t": "#fraction 0.02"
+},
+{
+"id": "faeac8eb-bf98-4668-9f85-5ed988869777",
+"t": "13"
+},
+{
+"id": "f7de95ff-5bd8-4f0e-831b-53620b768ad3",
+"t": "481"
+},
+{
+"id": "fb5ede4d-62d0-46b6-9bdf-68a314270fbf",
+"t": "189 ms"
+},
+{
+"id": "cf89514a-9724-4597-a41c-b8d14ff27615",
+"t": "1.39"
+},
+{
+"id": "cafefecb-52df-44c8-b7af-20b2f5586c81",
+"t": "6.4 ms"
+},
+{
+"id": "c7ce352f-2023-4a7d-815e-144f6ecd3e99",
+"t": "17.0 ms"
+},
+{
+"id": "26951bad-77a1-4ed8-8340-8a1939fa7fa2",
+"t": "4.4 ms"
+},
+{
+"id": "ad0b1f70-b724-4772-ae13-f993933a53af",
+"t": "11"
+},
+{
+"id": "d98d26f1-9fa6-4458-a862-28b086a81357",
+"t": "0.40"
+},
+{
+"id": "b8f47593-4200-4693-b8b6-7205b405f4a3",
+"t": "0.27"
+},
+{
+"id": "d67bb34a-5ad9-4930-bed2-049b1c1a0ad5",
+"t": "#fraction 0.1"
+},
+{
+"id": "72ac7710-beaa-42e8-b37d-266db7f7aa8d",
+"t": "16"
+},
+{
+"id": "bb638d74-ce17-417a-9192-256747863e44",
+"t": "1,000,000"
+},
+{
+"id": "4f7b56cc-269a-41b3-b3c6-c9ef8dda2ec2",
+"t": "388 ms"
+},
+{
+"id": "4fe005d6-752e-4788-8244-b2202dba933e",
+"t": "2.86"
+},
+{
+"id": "8710c019-12f8-4921-b733-6bb0933bc37a",
+"t": "16.5 ms"
+},
+{
+"id": "944fd11a-5829-4a7b-8c8f-aa236570e207",
+"t": "26.6 ms"
+},
+{
+"id": "c99984e3-9a37-4813-a838-dc4c98c7b4ba",
+"t": "28.8 ms"
+},
+{
+"id": "d47f811e-7535-4dc2-8741-43799376c706",
+"t": "30"
+},
+{
+"id": "b55a96f4-af97-4e18-9ee9-dc1c4f37762e",
+"t": "2.11"
+},
+{
+"id": "a0526cc1-d3f3-4475-a84f-fa3b2983ac42",
+"t": "1.77"
+},
+{
+"id": "25bfe7f3-cab4-48bb-8e0b-a1252d56d1cb",
+"t": "#fraction 0.25"
+},
+{
+"id": "49462527-e744-4325-b4f8-b0eda403e006",
+"t": "17"
+},
+{
+"id": "040eae50-3a45-4c07-b365-2bd9f4f0c6a2",
+"t": "1,000,000"
+},
+{
+"id": "a1c1f3f2-1630-433c-bccf-426a28179a47",
+"t": "388 ms"
+},
+{
+"id": "574efe2d-f296-4c47-b97c-536770e34367",
+"t": "2.86"
+},
+{
+"id": "24720ea4-13a8-4d5d-8039-63e2b9412874",
+"t": "16.1 ms"
+},
+{
+"id": "a335d5f2-cf08-42e9-8298-19b5ecaf7377",
+"t": "26.7 ms"
+},
+{
+"id": "dd67a6a1-fa03-4eaa-ac7c-4bb72c3c5fdc",
+"t": "28.7 ms"
+},
+{
+"id": "55282738-f482-46a7-a62a-c653f84fc578",
+"t": "30"
+},
+{
+"id": "be82f4fd-2619-4200-95a2-c6f825c274c7",
+"t": "2.11"
+},
+{
+"id": "238c7ecb-d3cd-4e07-845d-1bbf9a8810f2",
+"t": "1.78"
+},
+{
+"id": "a3c2c2ec-4d6c-4476-94a2-f8806c16cb7e",
+"t": "#fraction 0.5"
+},
+{
+"id": "2aecbea5-da39-481f-aa17-73eda9fa6f9d",
+"t": "18"
+},
+{
+"id": "171aff4a-1038-466e-bf38-4816a3d0921f",
+"t": "1,000,000"
+},
+{
+"id": "6acdc965-f43c-47e7-9946-bdb1aa602f70",
+"t": "389 ms"
+},
+{
+"id": "610b5deb-ec57-4d5c-88df-074464dcf4ab",
+"t": "2.86"
+},
+{
+"id": "edad23b3-f117-4ee5-befd-ec0ac3f8ae45",
+"t": "16.2 ms"
+},
+{
+"id": "9eddc607-917d-43ff-bdef-4e721153b3c2",
+"t": "26.5 ms"
+},
+{
+"id": "81be0161-6830-4f26-b012-f3da9764262b",
+"t": "28.5 ms"
+},
+{
+"id": "0e0793c8-6e46-4992-badb-04035a2d0711",
+"t": "30"
+},
+{
+"id": "35afa0e0-4436-4d0c-b4c6-d51a0f6d98c6",
+"t": "2.11"
+},
+{
+"id": "8d4d0068-1b2a-4d16-94b1-23bf9513d00f",
+"t": "1.78"
+},
+{
+"id": "53219eae-45c2-481e-8b9c-84971648035e",
+"t": "#all"
+},
+{
+"id": "b58260b6-f9f9-4105-b21d-95f8b2b530ef",
+"t": "1,000,000"
+},
+{
+"id": "e1cb7f7b-034c-4346-b602-6ee920d22497",
+"t": "387 ms"
+},
+{
+"id": "7d859f3a-d65a-4f06-ba5c-cbb3b142ef4b",
+"t": "2.85"
+},
+{
+"id": "950f478d-968e-4f67-b1ef-04d71bbe534d",
+"t": "16.2 ms"
+},
+{
+"id": "9d7f88f9-1cd8-4b3d-aa71-9fd149af86fe",
+"t": "26.8 ms"
+},
+{
+"id": "4e207e6b-8310-41af-b4af-20acf39b6aa7",
+"t": "28.6 ms"
+},
+{
+"id": "3fa71a6a-3280-449c-873b-0e5bd820c2b8",
+"t": "30"
+},
+{
+"id": "801f1710-bb98-4421-9f67-20455365c781",
+"t": "2.10"
+},
+{
+"id": "78bb8915-9929-412c-b153-70b5a0fd7b44",
+"t": "1.77"
+},
+{
+"id": "6d2f88be-b568-4f0c-916e-a7419607ac17",
+"t": "Answer: a repair and the plain sort grow at about the same rate, so the crossover holds still."
+},
+{
+"id": "433694b7-0f45-492b-9ebd-732837e61ec2",
+"t": "From 50,000 to 1,000,000 elements the plain sort grows from 4.9 ms to 136 ms; a repair of the whole output at the fastest-repairing level grows from 824 µs to 9.1 ms, and of the first chunk from 561 µs to 5.3 ms (figure and table below)."
+},
+{
+"id": "fcfff80b-d24b-4c55-b1f9-470f6a5ec060",
+"t": "Why a repair grows: K rises with the input, so the leaf a repair sorts again grows; and the merges above the edit that the demand forces grow with the number of chunks."
+},
+{
+"id": "83d7d5ab-a335-4080-9c38-69da718d2853",
+"t": "The first run’s overhead for the whole output stays between two and three and a half times the plain sort at the fastest-repairing level, and near one and a half for the first chunk."
+},
+{
+"id": "6772f35c-9465-4fe7-be6a-eb7e710ce5fd",
+"t": "Figure 10."
+},
+{
+"id": "1ef2fdd8-79df-49d5-ba43-85f169fd49e9",
+"t": "A repair (one removal, then the demanded tree forced again) at each size’s fastest-repairing K, for the first chunk and for the whole output, against the plain sort from scratch, Rust, log–log."
+},
+{
+"id": "03eebd56-9ec1-45b4-94a6-65a498baa39b",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "1e88bbce-be5f-4852-8c37-bda6d70d7bdf",
+"t": "Table 13."
+},
+{
+"id": "2a0f497a-8674-4763-95a8-6209acb73ae7",
+"t": "Every size at its two tuned levels, Rust: the first run with a DCG ÷ the plain sort (overhead), a repair, and the crossover against the plain sort, for the first chunk and the whole output."
+},
+{
+"id": "dc5922ed-0f11-4563-8b9e-81ae1dc1297e",
+"t": "elements"
+},
+{
+"id": "4daa55a7-6b6e-442f-accf-532e0332b780",
+"t": "K"
+},
+{
+"id": "13fc41f7-6f3c-4ea3-8769-ff8a3f270633",
+"t": "chunks"
+},
+{
+"id": "3270bfa0-d103-46e9-be87-e2683cd11c70",
+"t": "plain sort"
+},
+{
+"id": "bc7a7f3a-2a06-4673-92ee-239f9cd1b1b3",
+"t": "overhead, #one"
+},
+{
+"id": "960082d2-6b78-4a5c-a505-ad8b6732f0f1",
+"t": "overhead, #all"
+},
+{
+"id": "ac7a3b09-9114-47b1-848e-43a37864c5df",
+"t": "repair, #one"
+},
+{
+"id": "17f8325b-0c97-44ba-beda-49baaffc7448",
+"t": "repair, #all"
+},
+{
+"id": "bd5bdeff-16f5-4f15-8003-eb9d615c9076",
+"t": "crossover, #one"
+},
+{
+"id": "17431c19-a1f5-41ef-9ba8-7762de263d36",
+"t": "crossover, #all"
+},
+{
+"id": "8effa8b8-4e55-4efa-9e48-175063e24320",
+"t": "50,000"
+},
+{
+"id": "e1394a58-66d0-42cf-af5b-e838f59372dc",
+"t": "10"
+},
+{
+"id": "d49f0a9b-736d-459e-9598-9618378d4e54",
+"t": "54"
+},
+{
+"id": "f5663359-661c-4747-acc4-c3d03302c150",
+"t": "4.9 ms"
+},
+{
+"id": "01b52ff3-e909-4b65-84d3-6c080da6a25e",
+"t": "1.28"
+},
+{
+"id": "375b7433-1c38-4543-bf32-e977bd4e9c7d",
+"t": "2.33"
+},
+{
+"id": "5a5b4156-b76a-4db5-8755-89e1d53c5428",
+"t": "561 µs"
+},
+{
+"id": "d1171efe-d2b4-4f79-a799-0f0bd22006d5",
+"t": "824 µs"
+},
+{
+"id": "11485726-b5ff-4b40-8ca7-3ef472cc047a",
+"t": "0.31"
+},
+{
+"id": "afd73280-9d28-4b69-9cf7-d2ad199f65ff",
+"t": "1.60"
+},
+{
+"id": "0af625e0-30e3-4084-9cdf-854c7d5b8e46",
+"t": "50,000"
+},
+{
+"id": "11622d85-da02-4f8d-8a26-f84d8c24da58",
+"t": "12"
+},
+{
+"id": "1a6169ba-ee9c-4b54-b12c-ea6ae6a50b2f",
+"t": "14"
+},
+{
+"id": "ddc9707b-6342-444d-b9ea-08cf318f854b",
+"t": "4.8 ms"
+},
+{
+"id": "6533a6da-250f-4b82-8c23-b320b6021072",
+"t": "1.23"
+},
+{
+"id": "bc0a350a-74fd-4d9e-a9a2-0716f25556cb",
+"t": "1.63"
+},
+{
+"id": "d0d9bafa-6e30-4b4f-958d-23cfb489dc56",
+"t": "850 µs"
+},
+{
+"id": "60c14ba0-3000-47f6-8549-598e5bd08ef5",
+"t": "1.2 ms"
+},
+{
+"id": "7814b297-9616-4c41-8e2e-127c1405625f",
+"t": "0.28"
+},
+{
+"id": "c11910f4-3c8e-4f9a-8f4d-2b6f54a27419",
+"t": "0.85"
+},
+{
+"id": "47348292-7268-4c9b-9610-490a73466cd4",
+"t": "100,000"
+},
+{
+"id": "069e2d52-a1e8-450d-9cab-89e368c53caa",
+"t": "10"
+},
+{
+"id": "1b3d6e73-2aa5-4825-ae9a-679212d0cd35",
+"t": "115"
+},
+{
+"id": "54d1f580-f61e-439e-a6f0-f158ee3381a8",
+"t": "11.9 ms"
+},
+{
+"id": "2c81e47a-2bdc-40c4-a456-2245021ee0d2",
+"t": "1.37"
+},
+{
+"id": "a9b8eb1a-edc8-429d-9dfd-e1c05bcef894",
+"t": "3.00"
+},
+{
+"id": "6a441e2c-9f72-4afb-b8e3-54ffa7ce7bf0",
+"t": "860 µs"
+},
+{
+"id": "e4f7404c-16a0-4659-99a6-2361187972f1",
+"t": "1.5 ms"
+},
+{
+"id": "d8e2dc7e-635f-4ad1-870a-53ce6ac41036",
+"t": "0.40"
+},
+{
+"id": "9198a9ba-0c66-4ff9-9632-c85f38371352",
+"t": "2.29"
+},
+{
+"id": "98575c70-0e70-489b-abc3-bab17eedcb89",
+"t": "100,000"
+},
+{
+"id": "216b967d-78c4-4ed4-bd96-f90c2ac84f0e",
+"t": "14"
+},
+{
+"id": "51bfd032-5319-4aa3-abba-b37755ef8113",
+"t": "10"
+},
+{
+"id": "2e187a88-bb89-41a5-856e-ccd9c7977823",
+"t": "11.8 ms"
+},
+{
+"id": "cc7fd032-1100-4cc7-ad87-c79073481602",
+"t": "1.30"
+},
+{
+"id": "451e2e6a-d543-4044-8a0b-e3bf53a98f33",
+"t": "1.76"
+},
+{
+"id": "cfe46f59-222d-4fdf-9630-42940bf3cf45",
+"t": "3.4 ms"
+},
+{
+"id": "7ac0af66-7ace-440c-91f7-7de65b4aecf0",
+"t": "4.9 ms"
+},
+{
+"id": "5e677336-ebd4-4143-a1ec-27c8958e593b",
+"t": "0.42"
+},
+{
+"id": "0320ce11-b207-47e8-bb2a-082aae8c4d56",
+"t": "1.29"
+},
+{
+"id": "15f628ee-1f79-46cc-922c-650cc2cffdbe",
+"t": "500,000"
+},
+{
+"id": "383294f8-47ba-40cb-93c9-4c7178808efb",
+"t": "12"
+},
+{
+"id": "1504303f-43f4-435a-9434-dfe319ab8a11",
+"t": "115"
+},
+{
+"id": "fb066cce-b73c-42a1-8220-6a35f0f537dd",
+"t": "49.9 ms"
+},
+{
+"id": "5a887050-6bcc-40a0-912e-45dabcef77c6",
+"t": "1.56"
+},
+{
+"id": "7f20bdbb-0adb-46bc-9923-03e05825350f",
+"t": "3.34"
+},
+{
+"id": "5341b67d-142e-403f-8813-f00fe0da447e",
+"t": "3.3 ms"
+},
+{
+"id": "fe78b0d8-8bd3-4d70-bd8e-5996cd5f713f",
+"t": "6.8 ms"
+},
+{
+"id": "d05a94b7-1dcc-44b2-bcdb-b39f92be7982",
+"t": "0.60"
+},
+{
+"id": "3bf3de14-802a-4259-985d-6554d08144a1",
+"t": "2.71"
+},
+{
+"id": "d0e1151f-1eba-4130-b7e4-26b72b0274d3",
+"t": "500,000"
+},
+{
+"id": "ce8d39be-5cda-4c88-85ce-fc5298dbdd85",
+"t": "16"
+},
+{
+"id": "5d0ccf45-ec7d-4807-bb95-29b91fc9fb1c",
+"t": "9"
+},
+{
+"id": "124fd5d9-a3ba-456b-a0cf-8595006f815a",
+"t": "50.7 ms"
+},
+{
+"id": "c21e1f2e-8bc6-408d-99f9-169f5aca44c3",
+"t": "1.64"
+},
+{
+"id": "338c3f38-9a1d-41e5-a439-aa0a84311e93",
+"t": "2.21"
+},
+{
+"id": "a3919eb9-a324-4441-8536-66b5664934ad",
+"t": "17.9 ms"
+},
+{
+"id": "a87174c2-c1cd-4a31-a653-f439d80d4cea",
+"t": "23.6 ms"
+},
+{
+"id": "b6f99038-62ae-458f-8fb6-58813fbd74db",
+"t": "0.99"
+},
+{
+"id": "872eb63d-2564-4262-a047-55c0b27fdd2d",
+"t": "2.25"
+},
+{
+"id": "7cc2d38a-d09e-4d66-a21b-a7d1a06bb5b2",
+"t": "1,000,000"
+},
+{
+"id": "cd627131-d377-4c25-b9d7-2e5b55b8e2aa",
+"t": "12"
+},
+{
+"id": "0402d8a3-43bf-4930-9a3f-8cbeefcab411",
+"t": "238"
+},
+{
+"id": "bccae9c6-dc7f-4792-94a8-d8eef1cc66f0",
+"t": "137 ms"
+},
+{
+"id": "377f5184-87e0-4a36-9b87-7521ad2bcbd5",
+"t": "1.38"
+},
+{
+"id": "fa1cc774-ea67-40bd-b836-3876c17d31e0",
+"t": "3.51"
+},
+{
+"id": "a2445dfd-6666-4262-8e7a-5816b0ac87be",
+"t": "5.3 ms"
+},
+{
+"id": "623e1347-9de3-497d-b361-03dd5d68c1b3",
+"t": "9.1 ms"
+},
+{
+"id": "3bc91316-0bf6-48ff-b7ac-c36f2c3c965c",
+"t": "0.40"
+},
+{
+"id": "6349c982-9511-41df-9c6c-e26248fdd740",
+"t": "2.69"
+},
+{
+"id": "1155242e-c300-49f4-bb19-bcca96a4b0dc",
+"t": "1,000,000"
+},
+{
+"id": "5a049f22-97af-495f-8f4e-66b9064559eb",
+"t": "14"
+},
+{
+"id": "773e461c-39d1-4cb7-8783-313898659d12",
+"t": "61"
+},
+{
+"id": "2054f90e-807d-47ef-b110-c018cdc09444",
+"t": "136 ms"
+},
+{
+"id": "1a563098-d3a0-4f4c-9c97-fc02aaced9f5",
+"t": "1.38"
+},
+{
+"id": "cf084880-2c5c-4721-942f-18f225912e15",
+"t": "2.85"
+},
+{
+"id": "18a1a1a7-c2fb-431f-a8f6-a183800232fd",
+"t": "6.4 ms"
+},
+{
+"id": "e58ba662-4b65-4360-ab5f-0be4ebb18eeb",
+"t": "16.2 ms"
+},
+{
+"id": "e908756f-1305-4b59-a495-0083b52bff89",
+"t": "0.40"
+},
+{
+"id": "a4c28dd8-25e2-4f4a-a1c7-dbfaeeb60ab6",
+"t": "2.10"
+},
+{
+"id": "78603334-31b5-4539-be74-70584e044842",
+"t": "Answer: in Rust, the minimum element by reduceUp with a DCG never pays against a plain scan."
+},
+{
+"id": "4052cb32-2d36-4716-950a-b97b350de804",
+"t": "A scan of 50,000 numbers in a vector takes microseconds; a repair, which forces the reductions above the edited chunk again, takes more than that at every level (table and figure below)."
+},
+{
+"id": "3500487e-61dd-4200-bf36-8d94cfb580df",
+"t": "Against the plain tree reduction, the same reduceUp with no thunks, the first run with a DCG costs 15.2 times at K = 10 and 18.0 at K = 12: each node does a comparison or two, so the graph’s fixed cost per node is most of the work."
+},
+{
+"id": "d7ca8818-7e5a-410f-8295-ef7942af4c58",
+"t": "This is ^report(92)’s pattern taken to its end: the less work a node does, the more the graph’s own cost matters."
+},
+{
+"id": "e2761101-f61f-4c98-b0d3-e3cfa65fff24",
+"t": "The sort’s nodes merge chunks, so their work outweighs the graph’s cost; the minimum’s nodes compare two numbers, so it does not."
+},
+{
+"id": "e521a3ef-b2ee-4643-9918-e3e0d95730a8",
+"t": "At 500,000 elements the ratio to the plain tree reduction is 23.6 at K = 12; it still never pays against a scan."
+},
+{
+"id": "833ec706-d8cb-4106-93f9-bc8ae22fdf76",
+"t": "Figure 11."
+},
+{
+"id": "52e7b708-0a73-4fa8-9d4c-4c9552f8f702",
+"t": "Total time against edits for the minimum element, 50,000 elements, Rust (release build): the plain ways to find the minimum element, starting again after every edit (dashed), the DCG’s minimum element by reduceUp at its fastest-repairing K (12), and the DCG sort demanding the first chunk (#one) at this size’s two levels, the one demand the minimum element answers."
+},
+{
+"id": "cad5c294-b656-4f54-bf4a-e5f39d0378eb",
+"t": "Time on a log scale, so the lines near the bottom stay apart."
+},
+{
+"id": "9b74cbec-2009-477d-a0c8-eb86388ddf80",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "93781be3-4f46-4787-905a-d370352f4cd0",
+"t": "Below: the same, the DCG’s minimum element by reduceUp at each K against the plain ways to find the minimum element alone (the scan, and the plain tree reduction), over 24 edits."
+},
+{
+"id": "7626f9a7-4775-4bcd-a094-d3cc5ee6d6af",
+"t": "Table 14."
+},
+{
+"id": "f450f569-8b9c-4ab6-8444-07efb2d771b1",
+"t": "The minimum element by reduceUp over the input’s level tree of chunks, 50,000 elements, Rust (release build), against the plain ways to find the minimum element from scratch on the same input: a plain scan (28 µs), and the plain tree reduction, reduceUp with no thunks over the same chunks, at each row’s K (about 87 µs at K = 8 to 12); and beside it the DCG sort demanding the first chunk (#one), the only demand it answers."
+},
+{
+"id": "477b80fc-7dfa-4f68-a045-8d142a9b445a",
+"t": "The last three columns repeat the sort’s numbers at #one (tables 2 and 3), where measured. “never”: a repair costs as much as the baseline itself."
+},
+{
+"id": "cba00cbe-ebcb-4332-bad4-3e18c2e398ed",
+"t": "K"
+},
+{
+"id": "58b10c36-a8e7-473a-9d49-b926cd7ae380",
+"t": "chunks"
+},
+{
+"id": "85a4f8b8-3031-45fd-9c16-50d17f17a758",
+"t": "first run with a DCG"
+},
+{
+"id": "ccbac900-7fbc-4808-b524-ae2893f13847",
+"t": "repair, median"
+},
+{
+"id": "c92d2187-2942-44ba-9e0a-fcd190d3b38a",
+"t": "root removal"
+},
+{
+"id": "b31412f2-4476-4999-91a0-5098ac34c47c",
+"t": "thunk runs per repair"
+},
+{
+"id": "33fccbc6-253d-4518-963b-2535e6e04180",
+"t": "crossover vs plain scan"
+},
+{
+"id": "3953d0c7-2b65-499a-ba38-1b39d87c80c0",
+"t": "crossover vs plain tree reduction, same K"
+},
+{
+"id": "1e92ca2a-2e1d-433e-9370-6cb475be8fae",
+"t": "sort #one: first run with a DCG"
+},
+{
+"id": "b4a5ed22-0d8f-4302-a8ed-ca0321871b1d",
+"t": "sort #one: repair"
+},
+{
+"id": "ce0c305e-bb1b-44a6-9b32-2ba03ca43fcf",
+"t": "sort #one: crossover"
+},
+{
+"id": "829e9623-284a-4d36-a658-7dfbd14d4988",
+"t": "4"
+},
+{
+"id": "2719ef6c-18d1-46fa-b3ac-fd80d8e03f8b",
+"t": "3152"
+},
+{
+"id": "1180dff7-468e-4ac4-bac2-549501a6c8ea",
+"t": "38.9 ms"
+},
+{
+"id": "9c53a273-72c3-407a-a728-02c315f743a2",
+"t": "5.0 ms"
+},
+{
+"id": "c3a0dee1-1df4-4af7-9985-4c31f84417b5",
+"t": "15.6 ms"
+},
+{
+"id": "36216dd3-9e74-4978-b22e-bf73ede31804",
+"t": "3"
+},
+{
+"id": "e04cf595-ceeb-4fda-9b38-0980bccbc00d",
+"t": "never"
+},
+{
+"id": "4cc96091-c2ee-4fce-a4e6-11bac10ebfde",
+"t": "never"
+},
+{
+"id": "31e06e70-7f95-4f99-a7e3-96f30bf1bb31",
+"t": "6"
+},
+{
+"id": "f7a6e84b-99fb-4123-a464-85f68db4c422",
+"t": "789"
+},
+{
+"id": "d69b7ecf-8f12-4438-87cf-72b1501e5e9f",
+"t": "9.1 ms"
+},
+{
+"id": "ca5b52cd-18da-4b95-b99d-8ad3a4bcc929",
+"t": "921 µs"
+},
+{
+"id": "bfdf18a7-67a1-4e68-b939-45a64af8b1f2",
+"t": "2.9 ms"
+},
+{
+"id": "8751da20-9cb4-4ad4-bce5-2cb3e79901a5",
+"t": "2"
+},
+{
+"id": "7fd8c4ff-5a3d-4691-b402-45fe3fcccac3",
+"t": "never"
+},
+{
+"id": "e4ec1fe2-5189-45ee-a98c-ac65cdd5e65c",
+"t": "never"
+},
+{
+"id": "6df7df17-6346-4f61-aea5-9b5e6e5c944f",
+"t": "8"
+},
+{
+"id": "1d23bfdd-cfc7-4ee7-a6b6-590b90b15c72",
+"t": "187"
+},
+{
+"id": "b933c670-a027-4126-b3a4-892fddcadaa2",
+"t": "2.4 ms"
+},
+{
+"id": "2a2b487b-40fe-4d67-93fc-3316f9eeb09a",
+"t": "243 µs"
+},
+{
+"id": "9dbd02a3-6c95-4c98-9b57-119e0facdd89",
+"t": "712 µs"
+},
+{
+"id": "98957267-8d40-4c48-b5a5-c29805f07cb9",
+"t": "2"
+},
+{
+"id": "ea02924c-64c0-44de-9457-78e3a5dead75",
+"t": "never"
+},
+{
+"id": "6350ca06-60f2-4359-ad00-422c0ba461b8",
+"t": "never"
+},
+{
+"id": "0f68ad30-0fa2-4380-86c8-9e0130283a14",
+"t": "10"
+},
+{
+"id": "487cca86-da65-4782-8144-41bc537124ec",
+"t": "54"
+},
+{
+"id": "0a8be941-cb9f-42ba-9b5e-951708e6b587",
+"t": "1.1 ms"
+},
+{
+"id": "56b4f112-2dad-4436-896d-ad94cac0c9dd",
+"t": "146 µs"
+},
+{
+"id": "77454c05-a2e3-4de2-8e67-21f9716c3828",
+"t": "554 µs"
+},
+{
+"id": "bcc9b269-2caa-4291-acb2-b242258e6803",
+"t": "2"
+},
+{
+"id": "5a239d84-6d85-4b66-8d75-6251be0268a7",
+"t": "never"
+},
+{
+"id": "f93b9bbd-1cfc-484d-a798-8dca69b0eb14",
+"t": "never"
+},
+{
+"id": "7b249f2b-21dc-42f9-8e07-eff320b5eaf5",
+"t": "6.3 ms"
+},
+{
+"id": "c02669b4-a594-42a2-9b61-823635358e6a",
+"t": "561 µs"
+},
+{
+"id": "b90b533f-3580-4683-b685-1d6feecc108d",
+"t": "0.31"
+},
+{
+"id": "44f2bb90-c5ff-4c64-af5b-7c867d086403",
+"t": "12"
+},
+{
+"id": "98863e27-f544-4760-9db9-0896e936ab50",
+"t": "14"
+},
+{
+"id": "d1d8dc61-439a-41f7-9521-f1eaa018cad1",
+"t": "954 µs"
+},
+{
+"id": "8ab886cd-f8bf-4a32-837b-ffe3f97a9d8f",
+"t": "126 µs"
+},
+{
+"id": "fa398205-761b-4862-ba21-4a880ea5b496",
+"t": "448 µs"
+},
+{
+"id": "8fea4f4c-e3e3-41ce-a9da-d3fb946de84d",
+"t": "2"
+},
+{
+"id": "e4bf69ba-568c-4d49-80fe-09aac061dd63",
+"t": "never"
+},
+{
+"id": "f17c5f57-7f1a-44c5-a17d-2b8e2adf7e60",
+"t": "never"
+},
+{
+"id": "5a239698-ece3-47b8-be18-55c86d0bdb87",
+"t": "5.9 ms"
+},
+{
+"id": "77900bae-80c6-4b33-9ea1-77caf4c6d946",
+"t": "850 µs"
+},
+{
+"id": "10329c26-c890-4f5c-be82-c4f9c17f3c68",
+"t": "0.28"
+},
+{
+"id": "159d57dc-95e1-4ced-a378-a1d89d94e616",
+"t": "Answer: over 100 kept removals the graph’s resident memory grows by a fraction of a megabyte an edit, and more for larger inputs and larger demands."
+},
+{
+"id": "7755b911-155c-4e03-8b2c-dee2f0c4ff5a",
+"t": "Kept edits are not undone, so each one’s new chunks and nodes stay."
+},
+{
+"id": "097e9bdb-cd61-4748-b088-786285624bb5",
+"t": "The figure shows 50,000 elements; the table gives every size."
+},
+{
+"id": "aa5a93ad-d98c-480e-823e-ca34da8b229d",
+"t": "The first chunk and the minimum element grow by about a tenth of a megabyte an edit or less at every size."
+},
+{
+"id": "98145d9c-396e-4166-9641-44e4001e53c4",
+"t": "The whole output grows faster as the input grows, more than ten times faster at 500,000 than at 50,000."
+},
+{
+"id": "4cc4dd6c-afcc-434b-b29c-014d59eef8c5",
+"t": "Each repair of the whole output re-merges chunks along a path; if the replaced chunks were all let go, growth would not track the input."
+},
+{
+"id": "1716a51f-c4f9-4ca9-bb85-f48596d08ef6",
+"t": "What holds them, the shadowed versions of thunks or values they still reference, is not yet measured in Rust; ^report(92) found and fixed such a leak in Fumola by measuring the graph component by component."
+},
+{
+"id": "25bd57b6-c4ff-4b22-a654-43c47734489d",
+"t": "Figure 12."
+},
+{
+"id": "93527531-79be-40e2-8180-7386202d1983",
+"t": "Each approach over a series of 100 removals, each kept (no scratch: each repair starts from the last), 50,000 elements, Rust (release build), each approach its own process (tools/mem-sweep.py)."
+},
+{
+"id": "556c1ba6-0255-47c4-b192-ff395ccbf095",
+"t": "Top: the process’s resident memory after the first run (0) and after each edit."
+},
+{
+"id": "79192ce3-adc6-431e-b9f6-85b43eee3e77",
+"t": "Bottom: the total time so far, the first run and every edit."
+},
+{
+"id": "5547bd9d-3686-44e1-b842-20bd94593d3f",
+"t": "The array plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result."
+},
+{
+"id": "b6eae8fa-0657-47a7-960c-cb9dbbecd13c",
+"t": "Hover a point for its numbers, and a DCG point for its overhead or savings against the array plain sort at the same edit."
+},
+{
+"id": "8b9a2807-7248-410e-af3d-75306029f67e",
+"t": "Table 15."
+},
+{
+"id": "e8e5744a-3008-44b4-884f-1db250c05591",
+"t": "Resident memory’s growth over 100 kept removals, MB an edit, at each size’s fastest-repairing K."
+},
+{
+"id": "f60625b8-767e-404e-b0ea-cf3ec4a9dd5b",
+"t": "elements"
+},
+{
+"id": "d6ffa897-47af-4138-af86-2e593befffd3",
+"t": "array plain sort"
+},
+{
+"id": "5504c5dc-d0cd-49bd-94d1-8224a35a951c",
+"t": "DCG sort, #one"
+},
+{
+"id": "8da52c33-c96f-482e-8548-1fbd845f1df5",
+"t": "DCG sort, #all"
+},
+{
+"id": "f065a4be-6344-49ed-90ed-3b5e280a0085",
+"t": "minimum element"
+},
+{
+"id": "90dc6377-299b-4c20-a121-2a31dfac0ffe",
+"t": "50,000"
+},
+{
+"id": "22d7c1c4-8d64-4529-aeb0-47a8fd8a9f4c",
+"t": "0.004"
+},
+{
+"id": "567bfec9-9f07-41b0-8442-64835eef5aae",
+"t": "0.009"
+},
+{
+"id": "a27c6bfd-41ba-4d82-bd0c-ba70fbaabe5e",
+"t": "0.028"
+},
+{
+"id": "893469a7-0960-4e16-8b7e-b52e10ba1b0c",
+"t": "0.003"
+},
+{
+"id": "4c0d70e7-58f1-47fe-b3c0-7b2b83083534",
+"t": "100,000"
+},
+{
+"id": "66885462-31e9-4bd1-a03d-2cbc43359131",
+"t": "0.008"
+},
+{
+"id": "51664a6a-6b53-4382-acb4-eedc86dda9be",
+"t": "0.016"
+},
+{
+"id": "8eafee10-4f0b-4938-95e1-bf0668752b78",
+"t": "0.069"
+},
+{
+"id": "651c6e88-7e6e-4b7d-ae3f-a106e837b418",
+"t": "0.006"
+},
+{
+"id": "6e93c4d4-7a26-4bad-9cc6-98467868d4c1",
+"t": "500,000"
+},
+{
+"id": "cfc3da6d-0aaa-49d9-8bb3-8ac7db14770c",
+"t": "0.039"
+},
+{
+"id": "493ecd5d-78bc-476d-88fb-a0a07f9b5ada",
+"t": "0.083"
+},
+{
+"id": "ccb0732d-16d8-48e2-9fd4-c0aa82600ad3",
+"t": "0.378"
+},
+{
+"id": "d9be7e4f-8bc6-4c11-9955-d87ba098c362",
+"t": "0.011"
+},
+{
+"id": "57abbeae-b8cc-4142-9d14-097537fb8ad7",
+"t": "1,000,000"
+},
+{
+"id": "29bc6276-8bfa-413b-bbef-9d49adc09492",
+"t": "0.000"
+},
+{
+"id": "adf0c147-b5ce-4cb2-be2b-c2221dc12b8e",
+"t": "0.128"
+},
+{
+"id": "7dd69185-7c3d-4ca4-aafc-a50aee1668ca",
+"t": "0.762"
+},
+{
+"id": "e913b240-df19-4f18-83e7-efc4fa0cb967",
+"t": "0.005"
+},
+{
+"id": "e04eca95-7e85-4e53-91a9-8ad0a172a910",
+"t": "Patterns."
+},
+{
+"id": "2401b04c-1f86-41d7-b26f-da88a87b70cc",
+"t": "Tuned at each size, the DCG pays within about three edits for the whole output and within the first for the first chunk, from 50,000 to 1,000,000 elements (table of every size, section 2.7)."
+},
+{
+"id": "dc1019aa-38d5-4b02-a73a-7ad1584f70c0",
+"t": "The best level rises with the input, from K = 10 at 50,000 and 100,000 to K = 12 at 500,000 and 1,000,000, so a chunk stays a small, roughly constant share of the work."
+},
+{
+"id": "592f945d-f522-4697-8208-a689880b6552",
+"t": "The graph pays where nodes do real work: the sort’s merges, not the minimum’s comparisons (section 2.8)."
+},
+{
+"id": "b4436c3d-bf5b-4c6d-8ee3-87d89530b979",
+"t": "Confounding factors."
+},
+{
+"id": "c6c81069-f29a-430b-858d-12fe369a767d",
+"t": "(a) Shared runners: wall time on GitHub’s runners varies from run to run; the tuning sweep and the full sweep at each size differ by up to about a fifth in a cell both measured."
+},
+{
+"id": "b320e8f8-4e2a-4a22-a68e-cccb04051dd0",
+"t": "(b) Edits undone in sections 2.3 to 2.8 (a scratch copy of the graph per edit); kept in section 2.9."
+},
+{
+"id": "67717e25-7417-4a83-b683-5c51238d1787",
+"t": "(c) Resident memory counts what the allocator holds, not only what the graph holds."
+},
+{
+"id": "ce1dab7e-4a09-481c-a09c-13fe9d401998",
+"t": "Conclusion."
+},
+{
+"id": "4c1fa0d7-9b39-4655-8178-8f77a0d2c97b",
+"t": "The Rust program behaves as ^report(92)’s does, up to twenty times the input: with K tuned at each size, a repair costs a small fraction of a plain sort, and the graph pays for itself within a few edits at every demand."
+},
+{
+"id": "45cc2d78-85cb-4055-8173-842464fd811b",
+"t": "The best level rises with the input, and so does memory over kept edits for the whole output."
+},
+{
+"id": "2bae74c7-ac36-429b-85b7-c5ae7820a165",
+"t": "Next steps."
+},
+{
+"id": "8229378f-e2e2-4a24-9ab4-35838a16afb9",
+"t": "Where the memory goes, measured by component in adapton_rs as ^report(92)’s appendix C did in Fumola."
+},
+{
+"id": "5ae6518c-a50e-4a69-9a7b-bd8ec7496499",
+"t": "The graph’s constant costs (about a microsecond for each cell, read and thunk; ^report(93)): plain maps with an undo log in place of the persistent maps, a faster hash, and fewer clones."
+},
+{
+"id": "24cd9d63-e7bf-4f0c-aed2-1423ec9e9d54",
+"t": "A rule for K from the input size, so a program need not sweep it."
+},
+{
+"id": "fa404e3f-976d-46ff-ba15-abeeb714c5f4",
+"t": "On any machine with Rust and Python 3:"
+},
+{
+"id": "2c29003e-0a07-4787-813c-06298a293dea",
+"t": "It builds the bench, runs the three sweeps and writes a page with every figure and table of one size."
+},
+{
+"id": "b99fa2f7-d381-4b2a-ae92-f109da78fb21",
+"t": "On GitHub, the report92.yml workflow takes the same inputs (n, ks, demands, mem_ks) and uploads the page and its data."
+},
+{
+"id": "e63891e2-fdc1-4a23-95b5-019bd13cf0e6",
+"t": "This report’s data came from those runs (table below), fetched with 094/fetch094.py in the reports repository."
+},
+{
+"id": "9814076e-5863-4242-840a-2deffe7f4e1b",
+"t": "Table 16."
+},
+{
+"id": "7cffa23d-395f-4de9-99c7-223be0c6c239",
+"t": "Where the numbers come from: each size’s sweep at its tuned levels, on GitHub’s ubuntu-latest runners."
+},
+{
+"id": "4eed5dd8-d9f1-4afc-9426-1f2754de078d",
+"t": "elements"
+},
+{
+"id": "4bcada7a-5742-4a6a-87ce-2dd688b08b67",
+"t": "data"
+},
+{
+"id": "92c24889-1b45-490f-88d7-daaf9604a26b",
+"t": "code"
+},
+{
+"id": "9f7338fb-e2f6-4a20-b8f6-60975cf7305d",
+"t": "50,000"
+},
+{
+"id": "17bdab99-5df8-4242-9861-89b5d01ab7f5",
+"t": "Adapton/adapton-rs run 49014952188"
+},
+{
+"id": "e7348549-40b2-4546-acb9-615a52f041ba",
+"t": "df7a672d1f"
+},
+{
+"id": "952145f0-6f47-49ef-8804-c3971737dc76",
+"t": "100,000"
+},
+{
+"id": "40533ed0-ec91-4062-ba79-ebfbbc6cf64f",
+"t": "Adapton/adapton-rs run 49014382692"
+},
+{
+"id": "04d24332-9f08-493c-914e-a9575a84c31b",
+"t": "df7a672d1f"
+},
+{
+"id": "a098cf57-ec51-4102-a667-44d84c67ad68",
+"t": "500,000"
+},
+{
+"id": "108c2141-41db-4dc2-a37f-a660bc56ee74",
+"t": "Adapton/adapton-rs run 49015286184"
+},
+{
+"id": "6ff6c28d-6470-45e8-b5f3-7a6823979561",
+"t": "df7a672d1f"
+},
+{
+"id": "a44d3e8b-013a-4d6f-b636-4359122fead3",
+"t": "1,000,000"
+},
+{
+"id": "870a4fa8-5f71-4af2-b8a4-66877ddfa1c4",
+"t": "Adapton/adapton-rs run 49015289227"
+},
+{
+"id": "d6f40920-1c4a-42f5-b567-b51c1a49af72",
+"t": "df7a672d1f"
+}
+]
