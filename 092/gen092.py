@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """^report(92): Varying Demand for Incremental Sorting Traces. Matthew, 2026-12-12 (^ticket(1017)): repeat the Fumola sort
-experiments at about 50k elements, the demand varying; against plain Fumola sort from scratch on the same size, no Rust;
+experiments at about 50k elements, the demand varying; against array plain sort from scratch on the same size, no Rust;
 the best two K, each held fixed, one crossover plot per K with a line per demand size. The demand's origin is a level
 tree built from the lazy sorted output up to the demand size, and the harness re-demands that tree (a named thunk), never
 walking the stream itself. Tech-report structure (his rule, same day): abstract, introduction, experiments (setup, two
@@ -45,6 +45,10 @@ def cell(k, d):
          "merged": st.median(st.median(x[3] for x in r["counts"][1:]) for r in rs),
          "nodes": st.median(r["nodes"] for r in rs), "chunks": rs[0]["chunks"], "edits": len(rs[0]["stream_us"]) - 1}
     c["over"] = c["build"] / c["plain"]
+    # (Matthew, 2026-12-12) the eager array plain sort over the input's level tree, same chunks, same K, no thunks, where measured
+    pt = [r["ptsort"] for r in rs if "ptsort" in r]
+    c["ptsort"] = st.median(pt) / 1e3 if pt else None
+    c["cross_tree"] = ((c["build"] - c["ptsort"]) / (c["ptsort"] - c["repair"]) if c["ptsort"] > c["repair"] else None) if c["ptsort"] else None
     c["cross"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
     return c
 DS = sorted({r["demand"] for r in rows if "demand" in r})
@@ -114,11 +118,14 @@ def fig_cross(k, num):
     span = int(min(40, max(8, math.ceil(1.6 * max(finite)) if finite else 20)))
     step = max(1, span // 10); xs = list(range(0, span + 1, step))
     plain = st.median(c["plain"] for c in cs.values())
-    ser = [{"name": "plain Fumola, sorted again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * plain) for e in xs], "label": "plain"}]
+    ser = [{"name": "array plain sort, again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * plain) for e in xs], "label": "array plain sort"}]
+    pts_k = [c["ptsort"] for c in cs.values() if c.get("ptsort")]
+    tsort = st.median(pts_k) if pts_k else None
+    if tsort: ser.append({"name": f"tree plain sort (eager, no thunks), K = {k}, again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * tsort) for e in xs], "label": "tree plain sort"})
     for d, c in cs.items():
         ser.append({"name": f"DCG, demand {dlabel(d)}", "color": dcolor(d), "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"d = {dlabel(d)}",
-                    "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * plain, "the plain sort, " + over(e)) for e in xs}})
-    k_svg, kh = key([(PLAIN, True, "plain Fumola merge sort, from scratch after each edit")] + [(dcolor(d), False, f"DCG, demand {dlabel(d)}") for d in cs], x=80, y=14, width=800)
+                    "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * plain, "the array plain sort") + ("; " + versus(c["build"] + e * c["repair"], (e + 1) * tsort, "the tree plain sort") if tsort else "") + ", " + over(e) for e in xs}})
+    k_svg, kh = key([(PLAIN, True, "array plain sort, from scratch after each edit")] + [(dcolor(d), False, f"DCG, demand {dlabel(d)}") for d in cs], x=80, y=14, width=800)
     top = 14 + kh + 40
     svg = panel(80, top, 700, 400, f"K = {k}, {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
     cap = (f"Figure {num}. K = {k} ({WHY.get(k, '')} in report 88 at this size): total time against edits, {N:,} elements, compiled. "
@@ -135,10 +142,10 @@ def tab_k(k, num):
         c = C.get((k, d))
         if not c: continue
         body.append([f"<b>{dlabel(d)}</b>", ms(c["build"]), f"{c['over']:.2f}", ms(c["repair"]), ms(c["p90"]), ms(c["root"]),
-                     f"{c['evals']:,.0f}", f"<b>{cr(c['cross'])}</b>"])
+                     f"{c['evals']:,.0f}", f"<b>{cr(c['cross'])}</b>", f"<b>{cr(c['cross_tree'])}</b>" if c.get("ptsort") else "—"])
     plain = st.median(C[(k, d)]["plain"] for d in DS if C.get((k, d))) if body else 0
-    return table(["demand d", "first run", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)"], body,
-                 f"K = {k}, {N:,} elements, compiled; plain Fumola’s sort from scratch, the same input: {ms(plain)}. Overhead is the first run "
+    return table(["demand d", "first run", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)", "crossover vs tree plain sort"], body,
+                 f"K = {k}, {N:,} elements, compiled; the array plain sort from scratch, the same input: {ms(plain)}. Overhead is the first run "
                  "÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); "
                  "the crossover is the edits after which first run + repairs costs less than sorting again each time (figure " + str(num) + ").", num)
 
@@ -148,14 +155,14 @@ def fig_repair(num):
     cols = {KS[0]: "#2563eb", KS[-1]: "#7c3aed"} if KS else {}
     for k in KS:
         ser.append({"name": f"repair, K = {k}", "color": cols.get(k, "#2563eb"), "pts": [(d, C[(k, d)]["repair"]) for d in DS if C.get((k, d))], "label": f"K = {k}",
-                    "notes": {d: versus(C[(k, d)]["repair"], C[(k, d)]["plain"], "one plain sort") for d in DS if C.get((k, d))}})
+                    "notes": {d: versus(C[(k, d)]["repair"], C[(k, d)]["plain"], "one array plain sort") for d in DS if C.get((k, d))}})
     if KS:
         p = st.median(C[(k, d)]["plain"] for k in KS for d in DS if C.get((k, d)))
-        ser.append({"name": "plain Fumola, from scratch", "color": PLAIN, "dash": True, "pts": [(d, p) for d in DS], "label": "plain"})
+        ser.append({"name": "array plain sort, from scratch", "color": PLAIN, "dash": True, "pts": [(d, p) for d in DS], "label": "array plain sort"})
     if not ser: return ""
     svg = panel(80, 40, 700, 300, "Repair time against demand", ser, DS if DS[0] > 0 else DS[1:], lambda y, f=False: ms(y), ylog=True, ylab="median repair", xlog=True, xlab="demand d (elements)")
     cap = (f"Figure {num}. The median repair (one removal, then the demanded tree forced again) against the demand size, both K, "
-           f"{N:,} elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale. Hover a point for its numbers.")
+           f"{N:,} elements, compiled, log–log; the array plain sort from scratch for scale. Hover a point for its numbers.")
     return f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 400" width="100%" role="img" aria-label="Repair time against demand">{svg}</svg><figcaption>{E(cap)}</figcaption></figure>'
 
 # ---- (Matthew, 2026-12-12) the minimum element by reduceUp over the same level tree, beside the sort at d = 1: data/report92-min.jsonl
@@ -204,11 +211,11 @@ def fig_min(num):
     ser = [{"name": "plain scan for the minimum element, again each edit", "color": "#6b7280", "dash": True, "pts": [(e, (e + 1) * pm) for e in xs], "label": "plain scan"},
            ] + ([{"name": f"plain tree reduction (reduceUp, no thunks), K = {k}, again each edit", "color": "#a16207", "dash": True, "pts": [(e, (e + 1) * c["ptmin"]) for e in xs], "label": f"plain tree, K = {k}"}] if c.get("ptmin") else []) + [
            {"name": f"DCG minimum element by reduceUp, K = {k}", "color": "#16a34a", "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"reduceUp, K = {k}",
-            "notes": {e: "; ".join(x for x in [versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan"), versus(c["build"] + e * c["repair"], (e + 1) * c["ptmin"], "the plain tree reduction") if c.get("ptmin") else None, versus((c["build"] + e * c["repair"]) / c["plain"], (C[(8, 1)]["build"] + e * C[(8, 1)]["repair"]) / C[(8, 1)]["plain"], "the DCG sort at d = 1, K = 8 (as ratios to each run's plain sort)") if C.get((8, 1)) else None] if x) + ", " + over(e) for e in xs}}]
+            "notes": {e: "; ".join(x for x in [versus(c["build"] + e * c["repair"], (e + 1) * pm, "the plain scan"), versus(c["build"] + e * c["repair"], (e + 1) * c["ptmin"], "the plain tree reduction") if c.get("ptmin") else None, versus((c["build"] + e * c["repair"]) / c["plain"], (C[(8, 1)]["build"] + e * C[(8, 1)]["repair"]) / C[(8, 1)]["plain"], "the DCG sort at d = 1, K = 8 (as ratios to each run's array plain sort)") if C.get((8, 1)) else None] if x) + ", " + over(e) for e in xs}}]
     for kk, col in ((8, RAMP[2]), (12, RAMP[5])):
         s1 = C.get((kk, 1))
         if s1: ser.append({"name": f"DCG sort, d = 1, K = {kk}", "color": col, "pts": [(e, s1["build"] + e * s1["repair"]) for e in xs], "label": f"sort d = 1, K = {kk}",
-                           "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the plain sort, " + over(e)) for e in xs}})
+                           "notes": {e: versus(s1["build"] + e * s1["repair"], (e + 1) * s1["plain"], "the array plain sort, " + over(e)) for e in xs}})
     k_svg, kh = key([(s["color"], s.get("dash", False), s["name"]) for s in ser], x=80, y=14, width=800)
     top = 14 + kh + 40
     svg = panel(80, top, 700, 400, f"The minimum of {N:,} elements (time on a log scale)", ser, xs, secs, ylog=True, ylab="total time", xlog=False, xlab="edits (removals)")
@@ -252,7 +259,7 @@ def arm_series(a, f):
     for i in range(n): out.append((i + 1, st.median(f(r, r["edits"][i]) for r in rs)))
     return out
 ARM_COL = {("plain", 8): PLAIN, ("sort d=1", 8): RAMP[1], ("sort d=12500", 8): RAMP[3], ("sort d=all", 8): RAMP[5], ("sort d=all", 12): "#7c3aed", ("least", 8): "#16a34a"}
-def arm_name(a): return ("plain Fumola sort, again each edit" if a[0] == "plain" else ("DCG minimum element by reduceUp" if a[0] == "least" else "DCG " + a[0].replace("sort d=", "sort, demand ")) + f", K = {a[1]}")
+def arm_name(a): return "array plain sort, again each edit" if a[0] == "plain" else ("DCG minimum element by reduceUp" if a[0] == "least" else "DCG " + a[0].replace("sort d=", "sort, demand ")) + f", K = {a[1]}"
 def fig_mem(num):
     if not MEM: return "<p><b>Being measured.</b></p>"
     mb = lambda r, e: (e[2] if e else r["rss0"]) / 1024
@@ -264,9 +271,9 @@ def fig_mem(num):
         for i in range(n): tot += st.median(r["edits"][i][0] for r in rs) / 1e3; out.append((i + 1, tot))
         return out
     plain_mb = dict(arm_series(("plain", 8), mb)); plain_t = dict(cumt(("plain", 8))) if ("plain", 8) in ARMS else {}
-    # (Matthew, 2026-12-12) the minimum element compares only with the sort at d = 1, the one demand it answers; the sorts with the plain sort
+    # (Matthew, 2026-12-12) the minimum element compares only with the sort at d = 1, the one demand it answers; the sorts with the array plain sort
     d1_mb = dict(arm_series(("sort d=1", 8), mb)) if ("sort d=1", 8) in ARMS else {}; d1_t = dict(cumt(("sort d=1", 8))) if ("sort d=1", 8) in ARMS else {}
-    def note(v, base, x, unit, who="the plain sort"):
+    def note(v, base, x, unit, who="the array plain sort"):
         b = base.get(x); return versus(v, b, who + unit + (", after the first run alone" if x == 0 else f", after the {x} edit" + ("" if x == 1 else "s"))) if b else None
     def note_for(a, v, x, kind):
         if a[0] == "least": return note(v, d1_mb if kind == "m" else d1_t, x, "'s memory" if kind == "m" else ", in total", "the DCG sort at d = 1")
@@ -289,7 +296,7 @@ def fig_mem(num):
     rounds = st.median(r["round"] for r in MEM) * 2 + 1
     cap = (f"Figure {num}. Each approach over a series of {len(xs) and max(xs)} removals, each kept (no scratch: each repair starts from the last), {N:,} elements, compiled, each approach its own process "
            "(tools/mem-sweep.py). Top: the process’s resident memory after the first run (0) and after each edit. Middle: the total time so far, the first run and every edit. "
-           "Bottom: the graph’s nodes. The plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result. Hover a point for its numbers, and a DCG point for its overhead or savings against the plain sort at the same edit.")
+           "Bottom: the graph’s nodes. The array plain sort, dashed, sorts the whole input again after each edit and keeps only its latest result. Hover a point for its numbers, and a DCG point for its overhead or savings against the array plain sort at the same edit.")
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top3 + 400}" width="100%" role="img" aria-label="Memory, total time and graph nodes over a series of kept edits">'
             f'{k_svg}{p1}{p2}{p3}</svg><figcaption>{E(cap)}</figcaption></figure>')
 

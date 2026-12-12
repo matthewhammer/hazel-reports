@@ -7,7 +7,7 @@ New in this report, and marked so: the level tree built from the lazy sorted str
 that is what ran; levelTree.fumola is cut by `git show` at the commit."""
 import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..")
-os.environ["CODE_COMMIT"] = "bc025f383fdc32f21da86697d4dc2535c61abbc0"
+os.environ["CODE_COMMIT"] = "96c8be49f1514101e8cd67a143c68f033907cfd5"
 _src87 = open(os.path.join(ROOT, "087", "gen087_code.py")).read()
 _g = {"__file__": os.path.join(ROOT, "087", "gen087_code.py"), "__name__": "gen087_code_lib"}
 exec(compile(_src87[: _src87.index("# ---- the sources, at the commit")], "087/gen087_code.py", "exec"), _g)
@@ -56,17 +56,17 @@ sd0 = find(swp, r"^# \(\^ticket\(1017\)") + 1; sd1 = find(swp, r"^OUT_TREE = ") 
 
 L = []
 L.append(generated(BENCH, m0, p1, [
-    (m0, m0 + 5, "", "<b>The merge</b> of the plain sort: compare the heads by <code>le</code>, push the smaller, recur; the rest of a side appended in one step."),
-    (m0 + 6, p1, "", "<b>The plain sort</b>, split by size. Nothing is named or remembered: after an edit it sorts the whole input again. This is the line every crossover is against."),
-], "The plain Fumola sort (timed as “plain Fumola, from scratch”)"))
+    (m0, m0 + 5, "", "<b>The merge</b> of the array plain sort: compare the heads by <code>le</code>, push the smaller, recur; the rest of a side appended in one step."),
+    (m0 + 6, p1, "", "<b>The array plain sort</b>, split by size. Nothing is named or remembered: after an edit it sorts the whole input again. This is the line every crossover is against."),
+], "The array plain sort (timed as “array plain sort”)"))
 L.append(generated(BENCH, tp0, tb1, [
-    (tp0, tp1, "timed", "The plain sort, timed alone over the input’s values: the whole input, whatever the demand."),
+    (tp0, tp1, "timed", "The array plain sort, timed alone over the input’s values: the whole input, whatever the demand."),
     (tb0, so - 1, "timed", "The first run with DCG starts: the input cut into chunks at level K, a list of them, and the level tree over it."),
     (so, so, "", "The sort: chunks divided by the <b>balanced cut</b> (report 88’s best practice), merged lazily, a chunk at a time."),
     (so + 1, so + 1, "", "The whole output read into an array. Defined, never forced with a demand set: forcing it would make every merge run."),
     (ot, ot, "new92", "<b>The demand’s origin</b>: a level tree over the sorted stream’s first d elements (here 12,500), in the named thunk <code>OutTree</code>."),
     (ot + 1, tb1, "timed", "<b>The first run ends when that tree is forced</b>: the sort, but only as much merging as the first d elements need."),
-], "Timing the plain sort and the first run with DCG"))
+], "Timing the array plain sort and the first run with DCG"))
 L.append(listing(LT, lt, up0, up1, "fumola", [
     (up0, up0 + 7, "new92", "<b>The prefix tree.</b> As <code>chunkStreamTree</code> (below) builds the whole output’s tree, but counting elements: a cell’s <code>next</code> is forced only while fewer than d are in. Whole cells, so the last cell in may carry the tree past d."),
     (up0 + 8, ur1 - 1, "new92", "The same recursion as <code>chunkTreeRec</code>, with the count still wanted passed down and back."),
@@ -99,6 +99,14 @@ L.append(listing(SWP, swp, sd0, sd1, "python", [
     (sd0, sd1, "new92", "The generator’s demand mode: <code>DEMAND=d</code> swaps the output tree for the prefix tree and turns off every walk of the whole output."),
 ], "The bench generator’s demand switch"))
 
+# ---- the tree plain sort: the DCG sort's algorithm, balanced, with no thunks and no cells (in every run)
+tp0 = at(BENCH, r"we are never measuring any sort"); tp1 = at(BENCH, r"func plainTreeSort\("); tt0s = at(BENCH, r"let ts0 = clock"); tt1s = at(BENCH, r"let ts1 = clock")
+L.append(generated(BENCH, tp0, tt1s, [
+    (tp0, tp0 + 4, "new92", "<b>The tree plain sort</b> (Matthew: “the same algorithm, but no thunks and no get on cells”): the DCG sort’s own algorithm, <code>balancedChunkRun</code> above, over an array of the same chunks."),
+    (tp0 + 5, at(BENCH, r"func plainBalancedRun\(") - 1, "new92", "Where to cut a run of chunks: as <code>balancedCut</code> cuts it, the highest symbol level among positions n/3 to n − n/3, ties to the later."),
+    (at(BENCH, r"func plainBalancedRun\("), tp1, "new92", "The run: a leaf chunk sorted by <code>le</code>; else cut, each side sorted, the two merged by <code>le</code> (ties the left). Eager arrays, no thunks, no cells."),
+    (tt0s, tt1s, "timed", "Timed alone, from scratch, in every run: the “tree plain sort” of figures 2 and 3 and tables 2 and 3."),
+], "The tree plain sort: the DCG sort’s algorithm without the graph"))
 # ---- section 2.4: the minimum element (MIN=1), and the plain ways to find it
 mn0 = at(MINP, r"func scanMin\("); mn1 = at(MINP, r"let minOf2 = ")
 pm0 = at(MINP, r"func plainMin\("); pm1 = at(MINP, r"let tq1 = clock")
@@ -134,9 +142,9 @@ L.append(generated(MEMD, kp0, kp1 + 1, [
 ], "A DCG approach over a series of kept edits (section 2.5)", "data/bench-mem-k8-d12500.fumola", "with <code>COMPOUND=1 DEMAND=12500</code>, K = 8"))
 ag0 = at(MEMP, r"func again\("); ag1 = ag0 + 6; ap0 = at(MEMP, r"let \(cur, last, note\) = again")
 L.append(generated(MEMP, ag0, ap0 + 1, [
-    (ag0, ag1, "new92", "<b>The plain sort’s arm</b>: after each kept removal, the whole input sorted again from scratch, its latest result kept as a live program would show it; the time and the resident memory after each."),
+    (ag0, ag1, "new92", "<b>The array plain sort’s arm</b>: after each kept removal, the whole input sorted again from scratch, its latest result kept as a live program would show it; the time and the resident memory after each."),
     (ap0, ap0 + 1, "", "One edit, and its numbers onto the output."),
-], "The plain sort over a series of kept edits (section 2.5)", "data/bench-mem-plain.fumola", "with <code>COMPOUND=1 ARM=plain</code>"))
+], "The array plain sort over a series of kept edits (section 2.5)", "data/bench-mem-plain.fumola", "with <code>COMPOUND=1 ARM=plain</code>"))
 rk0, rk1 = block(vp, r"pub fn rss_kb\(")
 L.append(listing(VP, vp, rk0 - 1, rk1, "rust", [
     (rk0 - 1, rk1, "new92", "<b>The new primitive</b> <code>rssKb</code>: the process’s resident memory now, read from <code>/proc/self/statm</code>, for benches that follow their own memory edit by edit."),
@@ -155,14 +163,14 @@ body = f"""<body><main>
 <p><a href="./">← Report 92</a></p>
 <h1>{TITLE}</h1>
 <p class="sub">The Fumola code report 92 times, at <a href="https://github.com/Adapton/fumola/tree/{COMMIT}"><code>{COMMIT[:10]}</code></a> (branch exp/1017-demand; the demand sweep ran at 991f92e4ba with the same code for it), with notes in the margin for this report. Made as <a href="../087/code.html">report 87’s code page</a> is.</p>
-<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs. Then (section 2.4) the minimum element found directly by <code>reduceUp</code> over the same tree, against three plain baselines: the sort, a <b>scan</b> (one pass over the array) and a <b>recursion</b> over halves with no thunks; and (section 2.5) every approach over a series of edits, each kept, with its memory.</p>
-<p class="legend">In the margin: <span><span class="chip same">as in the plain sort</span></span><span><span class="chip new92">new in this report</span></span><span><span class="chip timed">the clock</span></span></p>
+<p>Two sorts run on the same 50,000 elements. <b>The array plain sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs. Then (section 2.4) the minimum element found directly by <code>reduceUp</code> over the same tree, against three plain baselines: the sort, a <b>scan</b> (one pass over the array) and a <b>recursion</b> over halves with no thunks; and (section 2.5) every approach over a series of edits, each kept, with its memory.</p>
+<p class="legend">In the margin: <span><span class="chip same">as in the array plain sort</span></span><span><span class="chip new92">new in this report</span></span><span><span class="chip timed">the clock</span></span></p>
 {"".join(L)}
 <p class="note">Made by <code>092/gen092_code.py</code>, with report 87’s listing code; each listing from levelTree.fumola and the generator is cut with <code>git show</code> at the commit above, and the bench program is the generator’s output, <a href="data/bench-k12-d12500.fumola">kept here</a>.</p>
 </main></body></html>
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"The code report 92 times: the plain Fumola sort, the chunked sort with DCG, and the output demanded as a level tree up to d elements, with margin notes.\">\n"
+        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"The code report 92 times: the array plain sort, the chunked sort with DCG, and the output demanded as a level tree up to d elements, with margin notes.\">\n"
         "<style>" + CSS + EXTRA + PAGE_CSS + "</style>\n</head>\n")
 open(os.path.join(HERE, "code.html"), "w", encoding="utf-8").write(head + body)
 print("092/code.html:", len(L), "listings at", COMMIT[:10])
