@@ -1,0 +1,77 @@
+import A "fumola/system/adapton";
+import M "fumola/collections/levelTree";
+import List "fumola/collections/List";
+import R "fumola/collections/randomInput";
+import MS "fumola/examples/mergeSort/mergeSort";
+do {
+  let mk = MS.natOf; let le = MS.natLe;
+  func elems(a : [(Symbol, Nat)], i : Nat, acc : [Nat]) : [Nat] { if (i >= a.size()) acc else elems(a, i + 1, prim "arrayPushBack" (acc, mk(a[i].1))) };
+  func keyed(a : [(Symbol, Nat)], i : Nat, acc : [(Symbol, Nat)]) : [(Symbol, Nat)] { if (i >= a.size()) acc else keyed(a, i + 1, prim "arrayPushBack" (acc, (a[i].0, mk(a[i].1)))) };
+  func mergeInto(l : [Nat], r : [Nat], i : Nat, j : Nat, acc : [Nat]) : [Nat] {
+    if (i >= l.size()) prim "arrayConcat" (acc, prim "arraySlice" (r, j, r.size()))
+    else if (j >= r.size()) prim "arrayConcat" (acc, prim "arraySlice" (l, i, l.size()))
+    else if (le(l[i], r[j])) mergeInto(l, r, i + 1, j, prim "arrayPushBack" (acc, l[i]))
+    else mergeInto(l, r, i, j + 1, prim "arrayPushBack" (acc, r[j]))
+  };
+  func plainSort(a : [Nat]) : [Nat] {
+    if (a.size() <= 1) a else { let (l, r) = prim "arraySplitAt" (a, a.size() / 2); mergeInto(plainSort(l), plainSort(r), 0, 0, []) }
+  };
+  func sortedUnder(a : [Nat], i : Nat) : Bool { if (i + 1 >= a.size()) true else if (le(a[i], a[i + 1])) sortedUnder(a, i + 1) else false };
+  let count = func(c : Symbol) : Nat { @(`adapton(`counts)(c)) };
+  let peekN = func(c : Symbol) : Nat { switch (A.peek(c)) { case (?n) n; case _ 0 } };
+  A.reset();
+  M.setStickyLevel(15);
+  let size = 50000; let k = 12;
+  let clock = func() : Nat { prim "clockMicros" () };
+  let raw = R.generateRandomInput(10, size);
+  let array = keyed(M.stickyInput(raw), 0, []);
+  func highest(i : Nat, best : Nat, bestLevel : Nat) : Nat {
+    if (i >= size) best
+    else { let l = prim "symbolLevel" (raw[i].0); if (l > bestLevel) highest(i + 1, i, l) else highest(i + 1, best, bestLevel) }
+  };
+  let rootAt = highest(1, 1, 0);
+  let rawVals = elems(raw, 0, []);
+  let tp0 = clock();
+  let plainSorted = plainSort(rawVals);
+  let tp1 = clock();
+  let tb0 = clock();
+  let chunks = M.chunkInput(array, k);
+  let head = do within space `inputList { `inputHead := List.fromIter(chunks.vals()) };
+  let tree_ = `LevelTreeFromList := thunk { do within space `inputTree { M.fromList(@(head)) } };
+  let sorted_ = `Sorted := thunk { do within space `mergeSort { M.balancedChunkSortBy_(head, k, le) } };
+  let output_ = `Output := thunk { M.chunkStreamVals(force (force sorted_), []) };
+  let outTree_ = `OutTree := thunk { do within space `outputTree { M.chunkStreamTreeUpTo(force (force sorted_), 12500) } };
+  let tree0 = force outTree_;
+  let tb1 = clock();
+  func sameAt(a : [Nat], b : [Nat], i : Nat) : Bool { if (i >= a.size()) true else if (a[i] == b[i]) sameAt(a, b, i + 1) else false };
+  let out0 = M.chunkTreeVals(tree0, []);
+  let want0 = (if (12500 < size) 12500 else size);
+  let ok0 = out0.size() >= want0 and sortedUnder(out0, 0) and plainSorted.size() == size and sortedUnder(plainSorted, 0)
+    and sameAt(out0, plainSorted, 0);
+  // (STABLE=1) the output equal to the plain merge sort's, element for element: both stable, so ties in input order
+  let built = A.Native.size(A.Native.nodeValsNow());
+  let cellsOut = 0;
+  func check(got : [Nat]) : Text { if (got.size() >= (if (want0 < size - 1) want0 else size - 1) and sortedUnder(got, 0)) "" else "WRONG" };
+  let one = func(p : Nat) : Text {
+    let s = M.stickySymbol(raw[p].0);
+    A.scratch(thunk {
+      let m0 = count(`forceBeginCacheMiss); let r0 = count(`reevaluations); let e0 = peekN(`chunkElements); let g0 = peekN(`chunkMerged);
+      let t0 = clock();
+      M.chunkRemove(head, s);
+      let treeNow = force outTree_;
+      let tr = clock();
+      let got = M.chunkTreeVals(treeNow, []);
+      let t1 = tr;
+      debug_show((t1 - t0, count(`forceBeginCacheMiss) - m0, count(`reevaluations) - r0, peekN(`chunkElements) - e0, peekN(`chunkMerged) - g0, tr - t0))
+        # check(got)
+    })
+  };
+  let shape = M.treeShape(force tree_);
+  let stableNote = ""  # "";
+  let out = stableNote # "shape " # debug_show(shape.0) # " " # debug_show(shape.1) # " " # debug_show(shape.2) # " chunks " # debug_show(chunks.size()) # " cells " # debug_show(cellsOut) # " nodes " # debug_show(built)
+    # " plain " # debug_show(tp1 - tp0) # " native 0 build " # debug_show(tb1 - tb0) # (if ok0 "" else " WRONG")
+    # " root " # debug_show(rootAt) # ":" # one(rootAt);
+  let out = out # " " # debug_show(101) # ":" # one(101);
+  let out = out # " " # debug_show(202) # ":" # one(202);
+  out
+}

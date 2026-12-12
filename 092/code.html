@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report 92: the code measured</title>
+<meta name="description" content="The code report 92 times: the plain Fumola sort, the chunked sort with DCG, and the output demanded as a level tree up to d elements, with margin notes.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+  .wrap { overflow-x: auto; max-width: 100%; }   /* (a wide table scrolls in its box, not the page, on a phone) */
+  .viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #9b59d0; --s6: #d1457f; --s7: #6b7f2a; --s8: #5f6b7a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; } }
+  :root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; }
+  .viz .grid { stroke: var(--line); stroke-width: 1; }
+  .viz text { fill: var(--muted); font-size: 11px; }
+  .viz text.lbl { fill: var(--ink); }
+  .viz { cursor: crosshair; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  tr.edge td { color: var(--muted); font-style: italic; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+  .listing { margin: 1.6em 0; }
+  .listing .lt { margin: 0 0 0.4em; }
+  .seg { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 0 1rem; border-left: 4px solid transparent; padding-left: 8px; }
+  .seg pre.code { margin: 0; padding: 2px 0; white-space: pre; }
+  .seg aside { font-size: 0.86em; color: var(--ink); padding: 2px 0 8px; border-top: 1px solid var(--line); }
+  .seg aside:empty { border-top: none; }
+  .seg.same { border-left-color: #8a96a3; } .seg.new { border-left-color: #1baf7a; } .seg.changed { border-left-color: #eda100; } .seg.timed { border-left-color: #2a78d6; }
+  .chip { display: inline-block; font-size: 0.85em; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); }
+  .chip.same { border-color: #8a96a3; } .chip.new { border-color: #1baf7a; } .chip.changed { border-color: #eda100; } .chip.timed { border-color: #2a78d6; }
+  a.ln { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .legend span { margin-right: 0.8em; }
+  @media (max-width: 860px) { .seg { grid-template-columns: minmax(0, 1fr); } .seg aside { border-top: none; padding-bottom: 10px; } }
+
+  .seg.new92 { border-left-color: #9b59d0; } .chip.new92 { border-color: #9b59d0; }
+  span.ln { font-variant-numeric: tabular-nums; color: var(--muted); }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p><a href="./">← Report 92</a></p>
+<h1>Report 92: the code measured</h1>
+<p class="sub">The Fumola code report 92 times, at the commit its data comes from, <a href="https://github.com/Adapton/fumola/tree/991f92e4ba9cd24c16c12b0401481d50f07e184e"><code>991f92e4ba</code></a> (branch exp/1017-demand), with notes in the margin for this report. Made as <a href="../087/code.html">report 87’s code page</a> is.</p>
+<p>Two sorts run on the same 50,000 elements. <b>The plain Fumola sort</b> is a merge sort with no graph: after an edit it sorts everything again. <b>The sort with DCG</b> is the chunked merge sort of reports 87 and 88, divided by the balanced cut, whose merges make their output a chunk at a time, lazily. New here, the output is <b>demanded</b> through a level tree built from that lazy stream, <b>up to d elements</b>: the first run ends when that tree is forced, and so does each repair, so only the merging the first d elements need ever runs.</p>
+<p class="legend">In the margin: <span><span class="chip same">as in the plain sort</span></span><span><span class="chip new92">new in this report</span></span><span><span class="chip timed">the clock</span></span></p>
+<div class="listing"><p class="lt"><b>The plain Fumola sort (timed as “plain Fumola, from scratch”)</b> · <a href="data/bench-k12-d12500.fumola"><code>the bench program</code>, lines 10–19</a>, as <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/tools/cmp-sweep.py"><code>tools/cmp-sweep.py</code></a> generates it with <code>DEMAND=12500</code>, K = 12</p><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> mergeInto(l : [<span class="sx sx-ty">Nat</span>], r : [<span class="sx sx-ty">Nat</span>], i : <span class="sx sx-ty">Nat</span>, j : <span class="sx sx-ty">Nat</span>, acc : [<span class="sx sx-ty">Nat</span>]) : [<span class="sx sx-ty">Nat</span>] {
+  <span class="sx sx-kw">if</span> (i <span class="sx sx-op">&gt;=</span> l.<span class="sx sx-fn">size</span>()) <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayConcat"</span> (acc, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arraySlice"</span> (r, j, r.<span class="sx sx-fn">size</span>()))
+  <span class="sx sx-kw">else</span> <span class="sx sx-kw">if</span> (j <span class="sx sx-op">&gt;=</span> r.<span class="sx sx-fn">size</span>()) <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayConcat"</span> (acc, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arraySlice"</span> (l, i, l.<span class="sx sx-fn">size</span>()))
+  <span class="sx sx-kw">else</span> <span class="sx sx-kw">if</span> (le(l[i], r[j])) mergeInto(l, r, i + <span class="sx sx-num">1</span>, j, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayPushBack"</span> (acc, l[i]))
+  <span class="sx sx-kw">else</span> mergeInto(l, r, i, j + <span class="sx sx-num">1</span>, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayPushBack"</span> (acc, r[j]))
+};</pre><aside><span class="ln">10–15</span> <b>The merge</b> of the plain sort: compare the heads by <code>le</code>, push the smaller, recur; the rest of a side appended in one step.</aside></div><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> plainSort(a : [<span class="sx sx-ty">Nat</span>]) : [<span class="sx sx-ty">Nat</span>] {
+  <span class="sx sx-kw">if</span> (a.<span class="sx sx-fn">size</span>() <span class="sx sx-op">&lt;=</span> <span class="sx sx-num">1</span>) a <span class="sx sx-kw">else</span> { <span class="sx sx-kw">let</span> (l, r) = <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arraySplitAt"</span> (a, a.<span class="sx sx-fn">size</span>() / <span class="sx sx-num">2</span>); mergeInto(plainSort(l), plainSort(r), <span class="sx sx-num">0</span>, <span class="sx sx-num">0</span>, []) }
+};
+<span class="sx sx-kw">func</span> sortedUnder(a : [<span class="sx sx-ty">Nat</span>], i : <span class="sx sx-ty">Nat</span>) : <span class="sx sx-ty">Bool</span> { <span class="sx sx-kw">if</span> (i + <span class="sx sx-num">1</span> <span class="sx sx-op">&gt;=</span> a.<span class="sx sx-fn">size</span>()) <span class="sx sx-kw">true</span> <span class="sx sx-kw">else</span> <span class="sx sx-kw">if</span> (le(a[i], a[i + <span class="sx sx-num">1</span>])) sortedUnder(a, i + <span class="sx sx-num">1</span>) <span class="sx sx-kw">else</span> <span class="sx sx-kw">false</span> };</pre><aside><span class="ln">16–19</span> <b>The plain sort</b>, split by size. Nothing is named or remembered: after an edit it sorts the whole input again. This is the line every crossover is against.</aside></div></div><div class="listing"><p class="lt"><b>Timing the plain sort and the first run with DCG</b> · <a href="data/bench-k12-d12500.fumola"><code>the bench program</code>, lines 34–45</a>, as <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/tools/cmp-sweep.py"><code>tools/cmp-sweep.py</code></a> generates it with <code>DEMAND=12500</code>, K = 12</p><div class="seg timed"><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> tp0 = clock();
+<span class="sx sx-kw">let</span> plainSorted = plainSort(rawVals);
+<span class="sx sx-kw">let</span> tp1 = clock();</pre><aside><span class="ln">34–36</span> <span class="chip timed">the clock</span> The plain sort, timed alone over the input’s values: the whole input, whatever the demand.</aside></div><div class="seg timed"><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> tb0 = clock();
+<span class="sx sx-kw">let</span> chunks = <span class="sx sx-ty">M</span>.chunkInput(array, k);
+<span class="sx sx-kw">let</span> head = <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`inputList</span> { <span class="sx sx-str">`inputHead</span> <span class="sx sx-op">:=</span> <span class="sx sx-ty">List</span>.fromIter(chunks.vals()) };
+<span class="sx sx-kw">let</span> tree_ = <span class="sx sx-str">`LevelTreeFromList</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`inputTree</span> { <span class="sx sx-ty">M</span>.fromList(@(head)) } };</pre><aside><span class="ln">37–40</span> <span class="chip timed">the clock</span> The first run with DCG starts: the input cut into chunks at level K, a list of them, and the level tree over it.</aside></div><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> sorted_ = <span class="sx sx-str">`Sorted</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`mergeSort</span> { <span class="sx sx-ty">M</span>.balancedChunkSortBy_(head, k, le) } };</pre><aside><span class="ln">41</span> The sort: chunks divided by the <b>balanced cut</b> (report 88’s best practice), merged lazily, a chunk at a time.</aside></div><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> output_ = <span class="sx sx-str">`Output</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-ty">M</span>.chunkStreamVals(<span class="sx sx-kw">force</span> (<span class="sx sx-kw">force</span> sorted_), []) };</pre><aside><span class="ln">42</span> The whole output read into an array. Defined, never forced with a demand set: forcing it would make every merge run.</aside></div><div class="seg new92"><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> outTree_ = <span class="sx sx-str">`OutTree</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`outputTree</span> { <span class="sx sx-ty">M</span>.chunkStreamTreeUpTo(<span class="sx sx-kw">force</span> (<span class="sx sx-kw">force</span> sorted_), <span class="sx sx-num">12500</span>) } };</pre><aside><span class="ln">43</span> <span class="chip new92">new in this report</span> <b>The demand’s origin</b>: a level tree over the sorted stream’s first d elements (here 12,500), in the named thunk <code>OutTree</code>.</aside></div><div class="seg timed"><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> tree0 = <span class="sx sx-kw">force</span> outTree_;
+<span class="sx sx-kw">let</span> tb1 = clock();</pre><aside><span class="ln">44–45</span> <span class="chip timed">the clock</span> <b>The first run ends when that tree is forced</b>: the sort, but only as much merging as the first d elements need.</aside></div></div><div class="listing"><p class="lt"><b>New: the output as a level tree, up to d elements</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1162-L1190"><code>fumola/collections/levelTree.fumola</code>, lines 1162–1190</a></p><div class="seg new92"><pre class="code" data-lang="fumola"><span class="sx sx-kw">public</span> <span class="sx sx-kw">func</span> chunkStreamTreeUpTo&lt;<span class="sx sx-ty">X</span>&gt;(c : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, d : <span class="sx sx-ty">Nat</span>) : ?<span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt; {
+  <span class="sx sx-kw">do</span> ? {
+    <span class="sx sx-kw">let</span> cell = c!;
+    <span class="sx sx-kw">let</span> rem = <span class="sx sx-kw">if</span> (cell.chunk.<span class="sx sx-fn">size</span>() <span class="sx sx-op">&gt;=</span> d) <span class="sx sx-num">0</span> <span class="sx sx-kw">else</span> d - cell.chunk.<span class="sx sx-fn">size</span>();
+    <span class="sx sx-kw">let</span> (tree, _, _) = chunkTreeUpToRec(<span class="sx sx-kw">if</span> (rem <span class="sx sx-op">==</span> <span class="sx sx-num">0</span>) <span class="sx sx-kw">null</span> <span class="sx sx-kw">else</span> <span class="sx sx-kw">force</span>(cell.next), outLeaf(cell.name, cell.chunk), <span class="sx sx-kw">null</span>, rem);
+    tree
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1162-L1169" title="lines 1162 to 1169 on GitHub">1162–1169</a> <span class="chip new92">new in this report</span> <b>The prefix tree.</b> As <code>chunkStreamTree</code> (below) builds the whole output’s tree, but counting elements: a cell’s <code>next</code> is forced only while fewer than d are in. Whole cells, so the last cell in may carry the tree past d.</aside></div><div class="seg new92"><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> chunkTreeUpToRec&lt;<span class="sx sx-ty">X</span>&gt;(c : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, left : <span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt;, parentLevel : ?<span class="sx sx-ty">Nat</span>, remaining : <span class="sx sx-ty">Nat</span>)
+  : (<span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt;, <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Nat</span>) {
+  <span class="sx sx-kw">switch</span> c {
+    <span class="sx sx-kw">case</span> <span class="sx sx-kw">null</span> (left, <span class="sx sx-kw">null</span>, remaining);
+    <span class="sx sx-kw">case</span> (?cell) {
+      <span class="sx sx-kw">let</span> symbol = cell.name;
+      <span class="sx sx-kw">let</span> level = <span class="sx sx-ty">Prim</span>.symbolLevel symbol;
+      <span class="sx sx-kw">if</span> (levelLte(level, parentLevel)) {
+        <span class="sx sx-kw">let</span> rightLeft = outLeaf(symbol, cell.chunk);</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1170-L1178" title="lines 1170 to 1178 on GitHub">1170–1178</a> <span class="chip new92">new in this report</span> The same recursion as <code>chunkTreeRec</code>, with the count still wanted passed down and back.</aside></div><div class="seg new92"><pre class="code" data-lang="fumola">        <span class="sx sx-kw">let</span> rem1 = <span class="sx sx-kw">if</span> (cell.chunk.<span class="sx sx-fn">size</span>() <span class="sx sx-op">&gt;=</span> remaining) <span class="sx sx-num">0</span> <span class="sx sx-kw">else</span> remaining - cell.chunk.<span class="sx sx-fn">size</span>();
+        <span class="sx sx-kw">let</span> (right, next, rem2) = <span class="sx sx-kw">force</span> (symbol-<span class="sx sx-str">`prec1</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> {
+          chunkTreeUpToRec(<span class="sx sx-kw">if</span> (rem1 <span class="sx sx-op">==</span> <span class="sx sx-num">0</span>) <span class="sx sx-kw">null</span> <span class="sx sx-kw">else</span> <span class="sx sx-kw">force</span>(cell.next), rightLeft, ?level, rem1)</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1179-L1181" title="lines 1179 to 1181 on GitHub">1179–1181</a> <span class="chip new92">new in this report</span> <b>Where demand stops:</b> with this cell the prefix is full, so the stream after it is not forced, and the merges below never make those chunks.</aside></div><div class="seg new92"><pre class="code" data-lang="fumola">        });
+        <span class="sx sx-kw">let</span> left2 = symbol-<span class="sx sx-str">`pbinary</span> <span class="sx sx-op">:=</span> #binary {symbol; level; left; right};
+        <span class="sx sx-kw">force</span> (symbol-<span class="sx sx-str">`prec2</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { chunkTreeUpToRec(next, left2, parentLevel, rem2) })
+      } <span class="sx sx-kw">else</span> {
+        (left, c, remaining)
+      }
+    };
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1182-L1190" title="lines 1182 to 1190 on GitHub">1182–1190</a> <span class="chip new92">new in this report</span> Each node a <b>named thunk</b> (<code>prec1</code>, <code>pbinary</code>, <code>prec2</code>: names of its own, apart from the whole tree’s), so forcing the tree again after an edit reruns only nodes whose cells or counts changed.</aside></div></div><div class="listing"><p class="lt"><b>For comparison: the whole output’s tree (reports 87 and 88)</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1130-L1156"><code>fumola/collections/levelTree.fumola</code>, lines 1130–1156</a></p><div class="seg same"><pre class="code" data-lang="fumola"><span class="sx sx-kw">public</span> <span class="sx sx-kw">func</span> chunkStreamTree&lt;<span class="sx sx-ty">X</span>&gt;(c : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;) : ?<span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt; {
+  <span class="sx sx-kw">do</span> ? {
+    <span class="sx sx-kw">let</span> cell = c!;
+    <span class="sx sx-kw">let</span> (tree, _) = chunkTreeRec(<span class="sx sx-kw">force</span>(cell.next), outLeaf(cell.name, cell.chunk), <span class="sx sx-kw">null</span>);
+    tree
+  }
+};
+<span class="sx sx-kw">func</span> outLeaf&lt;<span class="sx sx-ty">X</span>&gt;(symbol : <span class="sx sx-ty">Symbol</span>, chunk : [(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]) : <span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt; {
+  symbol-<span class="sx sx-str">`oelement</span> <span class="sx sx-op">:=</span> #element {symbol; element = chunk}
+};
+<span class="sx sx-kw">func</span> chunkTreeRec&lt;<span class="sx sx-ty">X</span>&gt;(c : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, left : <span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt;, parentLevel : ?<span class="sx sx-ty">Nat</span>) : (<span class="sx sx-ty">SeqTree_</span>&lt;[(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)]&gt;, <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;) {
+  <span class="sx sx-kw">switch</span> c {
+    <span class="sx sx-kw">case</span> <span class="sx sx-kw">null</span> (left, <span class="sx sx-kw">null</span>);
+    <span class="sx sx-kw">case</span> (?cell) {
+      <span class="sx sx-kw">let</span> symbol = cell.name;
+      <span class="sx sx-kw">let</span> level = <span class="sx sx-ty">Prim</span>.symbolLevel symbol;
+      <span class="sx sx-kw">if</span> (levelLte(level, parentLevel)) {
+        <span class="sx sx-kw">let</span> rightLeft = outLeaf(symbol, cell.chunk);
+        <span class="sx sx-kw">let</span> (right, next) = <span class="sx sx-kw">force</span> (symbol-<span class="sx sx-str">`orec1</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { chunkTreeRec(<span class="sx sx-kw">force</span>(cell.next), rightLeft, ?level) });
+        <span class="sx sx-kw">let</span> left2 = symbol-<span class="sx sx-str">`obinary</span> <span class="sx sx-op">:=</span> #binary {symbol; level; left; right};
+        <span class="sx sx-kw">force</span> (symbol-<span class="sx sx-str">`orec2</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { chunkTreeRec(next, left2, parentLevel) })
+      } <span class="sx sx-kw">else</span> {
+        (left, c)
+      }
+    };
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1130-L1156" title="lines 1130 to 1156 on GitHub">1130–1156</a> <span class="chip same">as in the plain sort</span> Report 87’s output tree over the whole stream, for comparison: the prefix tree above is this with a count. Demand d = 50,000 (all) builds the same tree by the prefix code.</aside></div></div><div class="listing"><p class="lt"><b>The sort over chunks, balanced</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1401-L1423"><code>fumola/collections/levelTree.fumola</code>, lines 1401–1423</a></p><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">public</span> <span class="sx sx-kw">func</span> balancedChunkSortBy_&lt;<span class="sx sx-ty">X</span>&gt;(head : <span class="sx sx-ty">List</span>.<span class="sx sx-ty">List_</span>&lt;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">X</span>)]&gt;, k : <span class="sx sx-ty">Nat</span>, le : (<span class="sx sx-ty">X</span>, <span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Bool</span>) : <span class="sx sx-ty">ChunkList_</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+  <span class="sx sx-kw">let</span> nil = `(nilChunks) <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">null</span> };
+  <span class="sx sx-str">`balancedChunkResult</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> {
+    <span class="sx sx-kw">let</span> xs = @(head);
+    balancedChunkRun(xs, chunkCount(xs, <span class="sx sx-num">0</span>), k, le, nil)
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1401-L1407" title="lines 1401 to 1407 on GitHub">1401–1407</a> The sort’s entry, a named thunk over the list of chunks.</aside></div><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> chunkCount&lt;<span class="sx sx-ty">X</span>&gt;(xs : <span class="sx sx-ty">List</span>.<span class="sx sx-ty">List</span>&lt;<span class="sx sx-ty">X</span>&gt;, n : <span class="sx sx-ty">Nat</span>) : <span class="sx sx-ty">Nat</span> {
+  <span class="sx sx-kw">switch</span> xs { <span class="sx sx-kw">case</span> <span class="sx sx-kw">null</span> n; <span class="sx sx-kw">case</span> (?c) chunkCount(@(c.next), n + <span class="sx sx-num">1</span>) }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1408-L1410" title="lines 1408 to 1410 on GitHub">1408–1410</a> </aside></div><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> balancedChunkRun&lt;<span class="sx sx-ty">X</span>&gt;(xs : <span class="sx sx-ty">List</span>.<span class="sx sx-ty">List</span>&lt;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">X</span>)]&gt;, n : <span class="sx sx-ty">Nat</span>, k : <span class="sx sx-ty">Nat</span>, le : (<span class="sx sx-ty">X</span>, <span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Bool</span>, nil : <span class="sx sx-ty">ChunkList_</span>&lt;<span class="sx sx-ty">X</span>&gt;) : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+  <span class="sx sx-kw">switch</span> xs {
+    <span class="sx sx-kw">case</span> <span class="sx sx-kw">null</span> <span class="sx sx-kw">null</span>;
+    <span class="sx sx-kw">case</span> (?c) {
+      <span class="sx sx-com">// (a placeholder's chunk is empty: no stream at all, as the level tree's #empty leaf gives none; a merge reads a chunk's first)</span>
+      <span class="sx sx-kw">if</span> (n <span class="sx sx-op">&lt;=</span> <span class="sx sx-num">1</span>) { <span class="sx sx-kw">return</span> <span class="sx sx-kw">if</span> (c.element.<span class="sx sx-fn">size</span>() <span class="sx sx-op">==</span> <span class="sx sx-num">0</span>) <span class="sx sx-kw">null</span> <span class="sx sx-kw">else</span> leafSortedBy(c.symbol, c.element, nil, le) };
+      <span class="sx sx-kw">let</span> (best, bestCell, cutSym) = balancedCut(c.next, c.symbol, n);
+      <span class="sx sx-kw">let</span> left = <span class="sx sx-kw">force</span> (cutSym(<span class="sx sx-str">`CL</span>) <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { balancedChunkRun(xs, best, k, le, nil) });
+      <span class="sx sx-kw">let</span> right = <span class="sx sx-kw">force</span> (cutSym(<span class="sx sx-str">`CR</span>) <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { balancedChunkRun(bestCell, n - best, k, le, nil) });
+      <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> (<span class="sx sx-str">`cmerge</span>(cutSym)) { chunkMergeBy(left, <span class="sx sx-num">0</span>, right, <span class="sx sx-num">0</span>, [], k, nil, le) }
+    };
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1411-L1423" title="lines 1411 to 1423 on GitHub">1411–1423</a> <b>The balanced cut</b>: each run of chunks cut at the highest gap in its middle third, each side a thunk named by the cut, the merge within the cut’s space. Both sides are forced, but a side’s result is a stream whose first chunk only is made.</aside></div></div><div class="listing"><p class="lt"><b>A leaf chunk</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1050-L1056"><code>fumola/collections/levelTree.fumola</code>, lines 1050–1056</a></p><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> leafSortedBy&lt;<span class="sx sx-ty">X</span>&gt;(name : <span class="sx sx-ty">Symbol</span>, elems : [(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">X</span>)], nil : <span class="sx sx-ty">ChunkList_</span>&lt;<span class="sx sx-ty">X</span>&gt;, le : (<span class="sx sx-ty">X</span>, <span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Bool</span>) : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+  <span class="sx sx-kw">force</span>(<span class="sx sx-str">`chunkSort</span>(name) <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> {
+    <span class="sx sx-ty">Counters</span>.add(<span class="sx sx-str">`chunkElements</span>, elems.<span class="sx sx-fn">size</span>());
+    <span class="sx sx-ty">Counters</span>.inc(<span class="sx sx-str">`chunks</span>);
+    ?{ chunk = sortByLe(chunkKeyed(elems, <span class="sx sx-num">0</span>, []), le); name; next = nil }
+  })
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1050-L1056" title="lines 1050 to 1056 on GitHub">1050–1056</a> A leaf: one chunk sorted in Fumola by <code>le</code>, a thunk named by its chunk. Every leaf is sorted on a first run, at any demand: a merge needs both sides’ first elements.</aside></div></div><div class="listing"><p class="lt"><b>The lazy merge, a chunk at a time</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1057-L1087"><code>fumola/collections/levelTree.fumola</code>, lines 1057–1087</a></p><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">func</span> chunkMergeBy&lt;<span class="sx sx-ty">X</span>&gt;(xc : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, i : <span class="sx sx-ty">Nat</span>, yc : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, j : <span class="sx sx-ty">Nat</span>, acc : [(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)],
+                     k : <span class="sx sx-ty">Nat</span>, nil : <span class="sx sx-ty">ChunkList_</span>&lt;<span class="sx sx-ty">X</span>&gt;, le : (<span class="sx sx-ty">X</span>, <span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Bool</span>) : <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+  <span class="sx sx-kw">switch</span> (xc, yc) {
+    <span class="sx sx-kw">case</span> (<span class="sx sx-kw">null</span>, <span class="sx sx-kw">null</span>) {
+      <span class="sx sx-kw">if</span> (acc.<span class="sx sx-fn">size</span>() <span class="sx sx-op">==</span> <span class="sx sx-num">0</span>) <span class="sx sx-kw">null</span> <span class="sx sx-kw">else</span> { <span class="sx sx-ty">Counters</span>.add(<span class="sx sx-str">`chunkMerged</span>, acc.<span class="sx sx-fn">size</span>()); ?{ chunk = acc; name = acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">1</span>; next = nil } }
+    };
+    <span class="sx sx-kw">case</span> _ {
+      <span class="sx sx-kw">let</span> takeX = <span class="sx sx-kw">switch</span> (xc, yc) {
+        <span class="sx sx-kw">case</span> (?_, <span class="sx sx-kw">null</span>) <span class="sx sx-kw">true</span>;
+        <span class="sx sx-kw">case</span> (<span class="sx sx-kw">null</span>, ?_) <span class="sx sx-kw">false</span>;
+        <span class="sx sx-kw">case</span> (?x, ?y) le(x.chunk[i].<span class="sx sx-num">0</span>, y.chunk[j].<span class="sx sx-num">0</span>);
+        <span class="sx sx-kw">case</span> _ <span class="sx sx-kw">true</span>;
+      };
+      <span class="sx sx-kw">let</span> e = <span class="sx sx-kw">if</span> takeX (xc!).chunk[i] <span class="sx sx-kw">else</span> (yc!).chunk[j];</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1057-L1070" title="lines 1057 to 1070 on GitHub">1057–1070</a> The merge of two chunk streams by <code>le</code>, an element at a time.</aside></div><div class="seg "><pre class="code" data-lang="fumola">      <span class="sx sx-kw">if</span> (acc.<span class="sx sx-fn">size</span>() &gt; <span class="sx sx-num">0</span> <span class="sx sx-kw">and</span> chunkBoundary(e.<span class="sx sx-num">1</span>, k)) {
+        <span class="sx sx-ty">Counters</span>.add(<span class="sx sx-str">`chunkMerged</span>, acc.<span class="sx sx-fn">size</span>());
+        ?{ chunk = acc;
+           name = acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">1</span>;
+           next = e.<span class="sx sx-num">1</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { chunkMergeBy(xc, i, yc, j, [], k, nil, le) } }
+      } <span class="sx sx-kw">else</span> {
+        <span class="sx sx-kw">if</span> takeX {</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1071-L1077" title="lines 1071 to 1077 on GitHub">1071–1077</a> <b>The cut that makes demand matter.</b> When the next element starts a chunk, the chunk so far goes out and the rest of the merge becomes a named thunk. Until someone forces it, the rest of this merge does not run.</aside></div><div class="seg "><pre class="code" data-lang="fumola">          <span class="sx sx-kw">let</span> (xc2, i2) = chunkAdvance(xc!, i);
+          chunkMergeBy(xc2, i2, yc, j, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayPushBack"</span> (acc, e), k, nil, le)
+        } <span class="sx sx-kw">else</span> {
+          <span class="sx sx-kw">let</span> (yc2, j2) = chunkAdvance(yc!, j);
+          chunkMergeBy(xc, i, yc2, j2, <span class="sx sx-kw">prim</span> <span class="sx sx-str">"arrayPushBack"</span> (acc, e), k, nil, le)
+        }
+      }
+    };
+  }
+};</pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/fumola/collections/levelTree.fumola#L1078-L1087" title="lines 1078 to 1087 on GitHub">1078–1087</a> Otherwise push and recur.</aside></div></div><div class="listing"><p class="lt"><b>One removal and its repair (timed as “a repair”)</b> · <a href="data/bench-k12-d12500.fumola"><code>the bench program</code>, lines 55–68</a>, as <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/tools/cmp-sweep.py"><code>tools/cmp-sweep.py</code></a> generates it with <code>DEMAND=12500</code>, K = 12</p><div class="seg "><pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> one = <span class="sx sx-kw">func</span>(p : <span class="sx sx-ty">Nat</span>) : <span class="sx sx-ty">Text</span> {
+  <span class="sx sx-kw">let</span> s = <span class="sx sx-ty">M</span>.stickySymbol(raw[p].<span class="sx sx-num">0</span>);
+  <span class="sx sx-ty">A</span>.scratch(<span class="sx sx-kw">thunk</span> {
+    <span class="sx sx-kw">let</span> m0 = count(<span class="sx sx-str">`forceBeginCacheMiss</span>); <span class="sx sx-kw">let</span> r0 = count(<span class="sx sx-str">`reevaluations</span>); <span class="sx sx-kw">let</span> e0 = peekN(<span class="sx sx-str">`chunkElements</span>); <span class="sx sx-kw">let</span> g0 = peekN(<span class="sx sx-str">`chunkMerged</span>);</pre><aside><span class="ln">55–58</span> Each removal inside <code>A.scratch</code>, which puts the DCG back afterwards: every repair starts from the same first run.</aside></div><div class="seg timed"><pre class="code" data-lang="fumola">    <span class="sx sx-kw">let</span> t0 = clock();
+    <span class="sx sx-ty">M</span>.chunkRemove(head, s);</pre><aside><span class="ln">59–60</span> <span class="chip timed">the clock</span> The edit: one element removed from its chunk.</aside></div><div class="seg timed"><pre class="code" data-lang="fumola">    <span class="sx sx-kw">let</span> treeNow = <span class="sx sx-kw">force</span> outTree_;
+    <span class="sx sx-kw">let</span> tr = clock();</pre><aside><span class="ln">61–62</span> <span class="chip timed">the clock</span> <b>The repair: <code>OutTree</code> forced again</b>, the demand re-made by the DCG, not by the harness walking the stream.</aside></div><div class="seg new92"><pre class="code" data-lang="fumola">    <span class="sx sx-kw">let</span> got = <span class="sx sx-ty">M</span>.chunkTreeVals(treeNow, []);
+    <span class="sx sx-kw">let</span> t1 = tr;</pre><aside><span class="ln">63–64</span> <span class="chip new92">new in this report</span> The prefix read out after the clock, to check it; with a demand set, the end time is the repair’s.</aside></div><div class="seg "><pre class="code" data-lang="fumola">    <span class="sx sx-kw">debug_show</span>((t1 - t0, count(<span class="sx sx-str">`forceBeginCacheMiss</span>) - m0, count(<span class="sx sx-str">`reevaluations</span>) - r0, peekN(<span class="sx sx-str">`chunkElements</span>) - e0, peekN(<span class="sx sx-str">`chunkMerged</span>) - g0, tr - t0))
+      # check(got)
+  })
+};</pre><aside><span class="ln">65–68</span> Printed: the time, the DCG’s counts, the check.</aside></div></div><div class="listing"><p class="lt"><b>The bench generator’s demand switch</b> · <a href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/tools/cmp-sweep.py#L20-L24"><code>tools/cmp-sweep.py</code>, lines 20–24</a></p><div class="seg new92"><pre class="code" data-lang="python"><span class="sx sx-com"># (^ticket(1017), ^report(92)) DEMAND=d: the output is a level tree over the sorted stream's first d elements only</span>
+<span class="sx sx-com"># (M.chunkStreamTreeUpTo), held in the named thunk `OutTree; the first run and each repair end at that thunk forced. No</span>
+<span class="sx sx-com"># walk of the whole output anywhere (it would force every merge): the checks read the prefix tree, after the clocks.</span>
+<span class="sx sx-ty">DEMAND</span> = <span class="sx sx-fn">os</span>.<span class="sx sx-fn">environ</span>.<span class="sx sx-fn">get</span>(<span class="sx sx-str">"DEMAND"</span>)
+<span class="sx sx-ty">OUT_TREE</span> = f<span class="sx sx-str">"M.chunkStreamTreeUpTo(force (force sorted_), {int(DEMAND)})"</span> <span class="sx sx-kw">if</span> <span class="sx sx-ty">DEMAND</span> <span class="sx sx-kw">else</span> <span class="sx sx-str">"M.chunkStreamTree(force (force sorted_))"</span></pre><aside><a class="ln" href="https://github.com/Adapton/fumola/blob/991f92e4ba9cd24c16c12b0401481d50f07e184e/tools/cmp-sweep.py#L20-L24" title="lines 20 to 24 on GitHub">20–24</a> <span class="chip new92">new in this report</span> The generator’s demand mode: <code>DEMAND=d</code> swaps the output tree for the prefix tree and turns off every walk of the whole output.</aside></div></div>
+<p class="note">Made by <code>092/gen092_code.py</code>, with report 87’s listing code; each listing from levelTree.fumola and the generator is cut with <code>git show</code> at the commit above, and the bench program is the generator’s output, <a href="data/bench-k12-d12500.fumola">kept here</a>.</p>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+</body></html>

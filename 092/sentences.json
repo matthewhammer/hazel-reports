@@ -1,0 +1,966 @@
+[
+{
+"id": "d484e5d6-89d9-43f3-a6ff-e43c2885fccb",
+"t": "Main idea."
+},
+{
+"id": "854d7342-e467-44d0-b54a-43dae95e006b",
+"t": "When a live program demands only the start of a sorted list, a demand-driven sort with a DCG pays for itself sooner, because its first run and every repair do only the merging that start needs."
+},
+{
+"id": "c8064302-44d1-4090-952e-6ddf0b510341",
+"t": "At 50,000 elements, with the demand coming from a level tree built from the lazy sorted output up to d elements, the DCG with chunks of about 256 (K = 8) pays for itself before its first edit is over when one element is demanded, and after about three edits when all are."
+},
+{
+"id": "f974e81c-d465-481a-92f7-5d18d7743c6d",
+"t": "Questions: (1) what do the first run and a repair cost when only the first d sorted elements are demanded?"
+},
+{
+"id": "f9f11186-ba0f-4468-98ed-bec3ed51ba44",
+"t": "(2) how soon does the DCG beat sorting again from scratch, as d varies?"
+},
+{
+"id": "9bfea1d2-4ac3-469b-81b6-713e5ef99f4f",
+"t": "(3) is the best chunk level the same at every demand?"
+},
+{
+"id": "2bc083e5-ab78-45dc-a694-ff0d7961fff3",
+"t": "Results (compiled, against plain Fumola’s merge sort from scratch, 0.67–0.71 s):"
+},
+{
+"id": "ae4e489e-e469-4fa1-9f69-b069dcf06880",
+"t": "Less demand, lower overhead: at K = 8 the first run costs 1.71× plain at d = 1 and 3.68× at all 50,000 (table 2)."
+},
+{
+"id": "886ee0f5-9b60-4752-9b2a-31264d9362db",
+"t": "Less demand, cheaper repairs, down to a floor: at K = 8, 29 ms at d = 1 to 89 ms at all; at K = 12, 195 ms to 283 ms (tables 2, 3)."
+},
+{
+"id": "4082f091-91b5-4ca2-85de-1f46b9997bcf",
+"t": "Sooner crossover: K = 8 pays after 0.74 edits at d = 1 and after 3.08 at all; K = 12 after 1.24 and 2.60 (figures 2, 3)."
+},
+{
+"id": "c7618ef3-ccc0-4075-99b4-f1fee24c5022",
+"t": "The best K changes with demand: K = 12 pays sooner only when all 50,000 are demanded; at every smaller demand measured, K = 8 does (figure 4)."
+},
+{
+"id": "2bab438b-6404-449b-91cc-0fbcf64bf196",
+"t": "1."
+},
+{
+"id": "eb17483d-6714-4448-8b89-15d0754ff207",
+"t": "Introduction"
+},
+{
+"id": "75480d64-cfd1-4a5b-993d-da9b1407ee21",
+"t": "2."
+},
+{
+"id": "5b25d901-ebcb-4a91-ae6b-ecda45e5bfda",
+"t": "Experiments"
+},
+{
+"id": "9eb13dd6-1077-4ba9-9f3c-a581e414df7b",
+"t": "2.1 Setup"
+},
+{
+"id": "61f74b48-353f-4fb6-a0af-4883a2435440",
+"t": "2.2 K = 8: the fastest repair"
+},
+{
+"id": "7d4063fe-19e3-4687-9bfc-fe81267cb727",
+"t": "2.3 K = 12: the soonest crossover"
+},
+{
+"id": "354bebce-75b7-45b1-be1b-73e263ca3532",
+"t": "2.4 Summary: patterns and confounding factors"
+},
+{
+"id": "6b74a29e-7e16-4d4b-a8c6-4a4ae143b546",
+"t": "3."
+},
+{
+"id": "4db06293-ebf7-40bb-84fb-8e686a1b1260",
+"t": "Conclusion and next steps"
+},
+{
+"id": "a33753d4-294c-4dfa-88d7-92762621a279",
+"t": "The questions."
+},
+{
+"id": "2bc9e5be-be92-4dfa-af7f-07a9478c417d",
+"t": "Reports 87 and 88 measured a demand-driven merge sort in Fumola whose first run builds a DCG (demanded computation graph) of named thunks, so that after an edit a repair reruns only what the edit reaches."
+},
+{
+"id": "2e378d60-4a65-4b27-adc2-b1454a7e28d7",
+"t": "In both, the program demanded the whole sorted output after every edit."
+},
+{
+"id": "d716925f-ad48-4525-a790-9e46655afd20",
+"t": "A live program rarely does: a view shows a page of results, a probe shows a few values, a query takes the first rows."
+},
+{
+"id": "898fd8e5-d694-4873-9b84-d5390883ac60",
+"t": "So: (1) when only the first d elements of the sorted output are demanded, what do the first run and a repair cost?"
+},
+{
+"id": "f272598f-4701-4768-9ab8-8e95f32b7b12",
+"t": "(2) how soon does the DCG pay for itself against sorting from scratch, as d varies? and (3) does the best chunk level K change with demand?"
+},
+{
+"id": "5f2cbf47-4dca-40d6-a4a5-c9890e0d0388",
+"t": "The method."
+},
+{
+"id": "118c2113-1f8f-41bd-99a9-4938cf2014a0",
+"t": "The demand has one origin in the program: a level tree built from the lazy sorted stream, stopping once d elements are in (figure 1; the code is new for this report)."
+},
+{
+"id": "bcc1f012-822e-4da1-b88f-6f5c619c3715",
+"t": "That tree is a named thunk."
+},
+{
+"id": "a049c25f-85ca-4941-8cc2-6c82add404b6",
+"t": "The first run ends when it is forced; after each edit, the repair is that same thunk forced again, so the DCG, not the harness, decides what reruns."
+},
+{
+"id": "e5b7e957-8067-4d00-bd35-1a699179484c",
+"t": "The harness never walks the stream."
+},
+{
+"id": "361a3460-db4c-4654-9cc0-2eb64936c1bd",
+"t": "Against it: Fumola’s plain merge sort of the whole input from scratch, on the same input, in the same program run."
+},
+{
+"id": "1138dcfe-0fe6-46a1-9fe9-5aff8dc74259",
+"t": "No Rust sorts: those measure compiling, not the DCG’s mechanics."
+},
+{
+"id": "07ff2754-ac1c-4e42-b9a8-da664667ce97",
+"t": "Two chunk levels from ^report(88) are held fixed in turn: K = 8, which repaired fastest there at this size, and K = 12, which paid soonest."
+},
+{
+"id": "39893947-a9e2-46b2-9ad8-6e09cd0fdaea",
+"t": "Each gets a crossover plot with a line per demand size."
+},
+{
+"id": "3350f164-1e7e-4195-9900-21a428ac71b3",
+"t": "The code that ran, with notes in the margin, is on its own page: the code measured."
+},
+{
+"id": "eb033b2a-4e5c-4670-a37a-f0a090ee02e8",
+"t": "Figure 1."
+},
+{
+"id": "808ea273-65de-46c1-bf78-bb74c4d574ef",
+"t": "The algorithm, drawn (made-up sizes)."
+},
+{
+"id": "22fb64a1-4dba-45fc-8ef1-7eed8e94e6e5",
+"t": "The merge sort’s output is a lazy stream of sorted chunks."
+},
+{
+"id": "772100e2-5a77-46a9-a917-ef56d1359b44",
+"t": "The demand is a level tree built over that stream, which forces cells only until d elements are in, so the merges below make only the chunks the prefix needs."
+},
+{
+"id": "b39621b1-4d7e-43f6-934a-0d07fd27d1f5",
+"t": "The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair."
+},
+{
+"id": "46697546-e5d4-4338-80a0-2ba3e1af73b9",
+"t": "Input and edits."
+},
+{
+"id": "8ff86c1a-36c2-48ff-8877-f0ae9cdb9ebf",
+"t": "50,000 random natural numbers (R.generateRandomInput(10, n)), each with a symbol whose level decides the chunk cuts; chunks are cut at level K, about 2K elements each."
+},
+{
+"id": "54792912-6ec1-4c69-bc9b-677c12de9033",
+"t": "The edits are 30 removals at random positions plus one at the input’s highest-level symbol (the root removal, reported apart since it reshapes the top of the tree)."
+},
+{
+"id": "13d3228c-8289-41b7-9945-5878d437e900",
+"t": "Each removal runs inside A.scratch, which puts the DCG back afterwards, so every repair starts from the same first run."
+},
+{
+"id": "d1b66e12-1fa1-4e4f-b827-99a4efc2db3c",
+"t": "The sort with DCG is ^report(88)’s best practice: chunks divided by the balanced cut (balancedChunkSortBy_), compared by natLe written in Fumola, merged lazily a chunk at a time."
+},
+{
+"id": "bb208eb3-cdd5-4b8b-971c-65acfa6cf6b4",
+"t": "Each merge’s rest is a named thunk, made only when forced; every leaf chunk is sorted on the first run whatever the demand, since a merge needs both sides’ first elements."
+},
+{
+"id": "917d34bc-8eb8-4ed7-8ae4-9edd8001c7ce",
+"t": "The demand is the prefix tree over the first d elements (chunkStreamTreeUpTo), at d = 1, 1,000, 5,000, 12,500, 25,000 and 50,000 (all)."
+},
+{
+"id": "b0c5cf3d-8e93-4163-94f3-d2420802c8e6",
+"t": "The first run of the bench program for d = 12,500, K = 12, as generated (the others differ only in the two constants; the whole program, with notes):"
+},
+{
+"id": "57a7d7c1-bc06-4dbe-9ddb-800c7f7473a2",
+"t": "Measures.Plain: the plain merge sort of the whole input, from scratch."
+},
+{
+"id": "24160531-ebd8-4f52-8433-b819a651c2dd",
+"t": "First run: from nothing to the demanded tree forced."
+},
+{
+"id": "7b3d6c93-5684-4eb5-adcd-950840c87680",
+"t": "Overhead: first run ÷ plain."
+},
+{
+"id": "238f8a6a-95a6-47c7-aa01-862e2baf90a6",
+"t": "Repair: one removal and the demanded tree forced again (the prefix is read out to check it after the clock stops)."
+},
+{
+"id": "91dbb2c8-7407-4908-a77c-2d05dbd3454b",
+"t": "Crossover: the number of edits e after which first run + e repairs costs less than (e + 1) plain sorts, the point where a line in figures 2 and 3 crosses the dashed one."
+},
+{
+"id": "67d9bf99-772a-4b48-8c28-c2ed828fd097",
+"t": "All compiled to Wasm (FUMOLA_JIT=1), release build, on GitHub’s ubuntu-latest runners; 3 rounds, medians across rounds of each run’s median repair."
+},
+{
+"id": "da9e5af6-95ea-4e38-898f-d57afd5675bf",
+"t": "Every run checks its output: the prefix sorted, at least min(d, n − 1) elements long, and on the first run equal element for element to the plain sort’s first elements (both are stable)."
+},
+{
+"id": "63a55964-6bd7-4fec-9c03-a0eb6f856c07",
+"t": "Parameters."
+},
+{
+"id": "b1dcd958-d067-464d-93d2-5b0883376a73",
+"t": "K = 8: 196 chunks of about 256 elements (28)."
+},
+{
+"id": "3506a846-c833-4062-830d-bd8e99979f88",
+"t": "^report(88) found this level gave the fastest repair at 50,000 elements (86 ms per repair, crossover after 3.10 edits, whole output demanded)."
+},
+{
+"id": "e906e5c3-b7e6-47c0-9448-318877b738ee",
+"t": "Results."
+},
+{
+"id": "840d7acf-9aa9-411f-972d-e900dc323ef9",
+"t": "Demand drives everything at this level."
+},
+{
+"id": "fb467f77-f8af-496c-8523-e9b72fdfcaa4",
+"t": "The first run falls from 2.46 s with all 50,000 demanded to 1.14 s with one element demanded, and the median repair from 89 ms to 29 ms; the DCG’s graph shrinks from about 2,800 nodes to about 1,200."
+},
+{
+"id": "fe942ee7-c67b-4975-9243-216580836e65",
+"t": "With all demanded, the numbers repeat ^report(88)’s at this size (crossover 3.08 here against 3.10 there), a check on the new prefix tree: demanding everything through it costs what the whole-output tree did."
+},
+{
+"id": "88614733-e34c-498c-9f34-9a9ee4253018",
+"t": "With one element demanded the crossover is 0.74 edits: the first run plus one repair (1.17 s) already costs less than two plain sorts (1.34 s)."
+},
+{
+"id": "42d29cd7-fcb2-4dbf-b4be-25e9307e4fba",
+"t": "Most of the change comes in the second half of the range: demanding 12,500 (a quarter) costs 1.53 s first and 48 ms per repair, crossing after 1.36 edits, while the last three quarters of the output add 0.9 s to the first run and 41 ms to each repair, because the top merges do most of their work only when their later chunks are forced."
+},
+{
+"id": "55189d7c-ae51-4a81-9342-ae08cdbefbd0",
+"t": "Figure 2."
+},
+{
+"id": "416fa0bf-e3e1-4f49-9105-c77058ff101d",
+"t": "K = 8 (the fastest repair in ^report(88) at this size): total time against edits, 50,000 elements, compiled."
+},
+{
+"id": "fda7cfa4-634c-4ce6-aea8-667bd3e4aebe",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 673 ms, per edit); each solid line is the DCG at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "5d388d3e-9b11-40c8-b74f-e46573fd0eb7",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 2)."
+},
+{
+"id": "9b59532a-7960-4da8-9109-fd94e1831eb7",
+"t": "A darker line demands more."
+},
+{
+"id": "eb73d602-51f5-4b69-beef-14fb1617a9f5",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "04d71e0d-e0b5-4b38-9b31-b549150a1fe9",
+"t": "Data: Adapton/fumola run 48981757658, medians of 3 rounds."
+},
+{
+"id": "0811d622-0bf6-4354-a093-3ea7497096a9",
+"t": "Table 2."
+},
+{
+"id": "d2e54eff-42da-4e88-8fac-78dfaf7a4283",
+"t": "K = 8, 50,000 elements, compiled; plain Fumola’s sort from scratch, the same input: 673 ms."
+},
+{
+"id": "3f2300c1-c7ef-4ed0-8ae4-81eb7596c43d",
+"t": "Overhead is the first run ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which first run + repairs costs less than sorting again each time (figure 2)."
+},
+{
+"id": "1f10bfa4-df20-4c39-a275-214ae891ffa3",
+"t": "demand d"
+},
+{
+"id": "24db82a8-e7eb-479b-bbd0-537d4b532127",
+"t": "first run"
+},
+{
+"id": "4a87c498-f67b-4120-b07e-a5f295ac08a4",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "eff96413-6bd5-40db-be7e-67393e8812fb",
+"t": "repair, median"
+},
+{
+"id": "a02e9c0d-b8f3-40ce-bae0-06d855f4ea47",
+"t": "repair, 90th pct."
+},
+{
+"id": "bd23b52d-36e2-4eec-aaf0-befd800b9f4d",
+"t": "root removal"
+},
+{
+"id": "a8875148-ccba-468f-91be-4ebe7d96dbe6",
+"t": "evaluations per repair"
+},
+{
+"id": "761e0474-9310-4c14-a4c1-6ee1252d85ea",
+"t": "crossover (edits)"
+},
+{
+"id": "472a8cc7-e0da-448a-a1e4-40ae27ede935",
+"t": "1"
+},
+{
+"id": "f27a7f57-1845-4fcc-b6c6-02769e13ad1f",
+"t": "1,142 ms"
+},
+{
+"id": "c8d09d50-accf-4c7d-bba8-1031a133d40d",
+"t": "1.71"
+},
+{
+"id": "baf0c0db-155a-45f2-931e-132b3e2adc72",
+"t": "29.0 ms"
+},
+{
+"id": "440f3b01-b729-43fc-8a3c-e2e6ded344ee",
+"t": "39.2 ms"
+},
+{
+"id": "dd638ef0-3e8c-45e0-afe6-d4eefe6f17e0",
+"t": "38.4 ms"
+},
+{
+"id": "15a51b24-f8ef-4827-9187-6a7ffc1ae9f5",
+"t": "8"
+},
+{
+"id": "e6841e10-aea2-4fe8-a266-bc5f1f95f874",
+"t": "0.74"
+},
+{
+"id": "479fbe49-4870-4d2b-ad24-6e27dbb8029d",
+"t": "1,000"
+},
+{
+"id": "04d3c703-f362-40bb-890d-960689500b4a",
+"t": "1,230 ms"
+},
+{
+"id": "4507995e-3b2f-4624-bfb9-3544e41ef509",
+"t": "1.81"
+},
+{
+"id": "764e967d-bd11-4cc8-ae4b-aaaa6fee5aba",
+"t": "29.9 ms"
+},
+{
+"id": "96f2ba75-f8df-4601-b9d4-d994a1fdbf9a",
+"t": "41.8 ms"
+},
+{
+"id": "6d0a3ff5-0fa6-4bde-b29d-126efedaa793",
+"t": "38.2 ms"
+},
+{
+"id": "7a94da62-a8af-47c0-b167-f54df61b06a5",
+"t": "9"
+},
+{
+"id": "05a1bcb1-040c-4393-8f75-efdd01e02019",
+"t": "0.85"
+},
+{
+"id": "707373d3-e81e-4280-b6b1-36d030eed6fd",
+"t": "5,000"
+},
+{
+"id": "7aa43507-1269-4ccc-9d46-0c1db0594654",
+"t": "1,319 ms"
+},
+{
+"id": "13afa9dd-7a44-45f2-b2f2-5a69f70d80ba",
+"t": "1.98"
+},
+{
+"id": "1c2eaa3c-7ec1-4c2b-ab13-40b19c7ebba0",
+"t": "36.0 ms"
+},
+{
+"id": "192d8289-39db-48b6-b095-ddece7095515",
+"t": "57.6 ms"
+},
+{
+"id": "888770f5-0339-46c1-98f4-5f34aa3dba3f",
+"t": "39.9 ms"
+},
+{
+"id": "de72ef8a-9fd9-4492-9db3-c32028fd7540",
+"t": "10"
+},
+{
+"id": "45eebcac-2b1c-4b9e-8d38-0e76b41c2664",
+"t": "1.03"
+},
+{
+"id": "c53b53d7-fe01-44e3-9406-2c723e3eda2a",
+"t": "12,500"
+},
+{
+"id": "927f5e88-44df-4121-8bb3-3f21980b2f28",
+"t": "1,530 ms"
+},
+{
+"id": "3c756ef1-ef1d-48cd-978c-0ee2d17edf5c",
+"t": "2.27"
+},
+{
+"id": "ac024e21-6f91-40ee-a3cd-1c748bfe624d",
+"t": "47.8 ms"
+},
+{
+"id": "172ed4cd-fafb-4344-b30a-0154ca551a72",
+"t": "71.6 ms"
+},
+{
+"id": "534d1430-5c38-4853-816d-f0d32b4e36a5",
+"t": "40.4 ms"
+},
+{
+"id": "b8278abe-76be-446b-9d6f-9f1219ff49fb",
+"t": "12"
+},
+{
+"id": "c3f45cd1-ad85-4bf5-afd4-6b3f5a8ecf85",
+"t": "1.36"
+},
+{
+"id": "2fc79117-4631-4328-96d5-a6525d3e81fe",
+"t": "25,000"
+},
+{
+"id": "d68673d3-4b4a-46a0-a622-cfbf7d1cb382",
+"t": "1,914 ms"
+},
+{
+"id": "b3b0118b-4f0e-46dd-83e7-0bbeaec4dbee",
+"t": "2.80"
+},
+{
+"id": "a77bd6a7-4440-44ae-a42a-03271f9b8cf5",
+"t": "65.5 ms"
+},
+{
+"id": "4f2b991c-adec-42d2-b5aa-600901a6d868",
+"t": "91.2 ms"
+},
+{
+"id": "5bbb1334-7a88-4ad6-bc0e-a80c55739c05",
+"t": "45.1 ms"
+},
+{
+"id": "6f619627-1dde-4251-90ec-9b27b894a0fb",
+"t": "68"
+},
+{
+"id": "23c82b24-1de0-4b02-8eaa-58d97803c1f1",
+"t": "2.00"
+},
+{
+"id": "1b748ba6-214e-4f63-8999-3f8c2a08c77c",
+"t": "all"
+},
+{
+"id": "95491902-38b1-4d61-924f-dd07298e917d",
+"t": "2,463 ms"
+},
+{
+"id": "f7e3bd4e-97ba-4672-9c2c-2bbe9c2e5940",
+"t": "3.68"
+},
+{
+"id": "6cc2a226-d24b-4ca6-a3a6-9b590dd52615",
+"t": "88.7 ms"
+},
+{
+"id": "38f1824b-9bdd-4219-8339-b62e224ba603",
+"t": "110 ms"
+},
+{
+"id": "75a143cc-e5d9-4cf8-8907-e4fd3196000a",
+"t": "90.5 ms"
+},
+{
+"id": "d7da40f5-65ae-468e-86a2-dc50c332d7d1",
+"t": "232"
+},
+{
+"id": "bafde87e-19f3-47e5-8216-9d2898012da4",
+"t": "3.08"
+},
+{
+"id": "ad137c57-5a74-4ea4-841b-4ca4d17c9925",
+"t": "Parameters."
+},
+{
+"id": "a4772dab-d8e1-4e5f-8ac5-add82af366a2",
+"t": "K = 12: 16 chunks of about 4,096 elements (212)."
+},
+{
+"id": "545a3f7b-5c64-4639-b248-5d41c01a0063",
+"t": "^report(88) found this level paid soonest at 50,000 elements (crossover after 2.57 edits, whole output demanded), with a slower repair (298 ms)."
+},
+{
+"id": "60160498-5b51-49a1-8cae-f2bd688fd5d1",
+"t": "Results."
+},
+{
+"id": "778b65f4-5a26-4513-9b1c-66fe6f4c1f7c",
+"t": "Demand moves the first run less here, 1.77 s with all demanded to 1.31–1.33 s with 1,000 or fewer, and moves the repair even less: 283 ms with all demanded, 195 ms with one."
+},
+{
+"id": "86f3860f-19e5-451e-8eb1-5dde5dc3272e",
+"t": "That floor is the leaf: a removal changes one chunk of about 4,096 elements, which is sorted again in Fumola (by le) whatever the demand, and the merges above it need its new first elements."
+},
+{
+"id": "4eeb721f-b3bf-4fcf-aed9-cec5f8e0237a",
+"t": "So at K = 12 the crossover comes after 1.24 edits at d = 1 and after 2.60 with all demanded (2.57 in ^report(88)), never under one edit."
+},
+{
+"id": "59ba49a0-f580-4e2b-8614-f1de1ce289d9",
+"t": "The graph is small at every demand (96 to 162 nodes), so there is little for a smaller demand to leave unbuilt."
+},
+{
+"id": "7f20e860-baeb-42b6-87c5-2c8846b80db2",
+"t": "Figure 3."
+},
+{
+"id": "7ccd3ba8-94cb-474e-89b5-ac628b8aefde",
+"t": "K = 12 (the soonest crossover in ^report(88) at this size): total time against edits, 50,000 elements, compiled."
+},
+{
+"id": "958e747f-acb9-4e02-9bcf-33821231aadb",
+"t": "The dashed line sorts again from scratch after every edit (its whole sort, 699 ms, per edit); each solid line is the DCG at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again."
+},
+{
+"id": "d3e4c343-0714-4177-b1b2-a2acee342604",
+"t": "Where a solid line crosses the dashed one is that demand's crossover (table 3)."
+},
+{
+"id": "8b935d84-7b32-4a57-901a-d1b5ed4067e9",
+"t": "A darker line demands more."
+},
+{
+"id": "c2185688-aa1d-40dc-b920-d60c370c5ece",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "feabf5ac-47bf-4a17-a356-a8e56fe149b0",
+"t": "Data: Adapton/fumola run 48981757658, medians of 3 rounds."
+},
+{
+"id": "7fdb78b2-42f2-4f4b-914d-ab4750f0c093",
+"t": "Table 3."
+},
+{
+"id": "0d877e97-8e56-47a6-aedd-a5d1269900ca",
+"t": "K = 12, 50,000 elements, compiled; plain Fumola’s sort from scratch, the same input: 699 ms."
+},
+{
+"id": "6f2dc07d-e710-4f73-a45b-6b9b9e910996",
+"t": "Overhead is the first run ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which first run + repairs costs less than sorting again each time (figure 3)."
+},
+{
+"id": "704e0f76-724d-4d6a-8ede-36bf4a2ea28e",
+"t": "demand d"
+},
+{
+"id": "23b50a8a-12cb-4faf-ab4d-15e62eae4c95",
+"t": "first run"
+},
+{
+"id": "71da05ea-fc9a-4b9a-b1ac-698781424476",
+"t": "overhead (÷ plain)"
+},
+{
+"id": "c31cf7dd-185c-491b-9759-b5fce04818ff",
+"t": "repair, median"
+},
+{
+"id": "0f3ec15a-95b6-4494-a313-66c82480c56e",
+"t": "repair, 90th pct."
+},
+{
+"id": "05e71dce-d35c-451e-a1e2-1a4da47ee622",
+"t": "root removal"
+},
+{
+"id": "1c2ec0d9-ad3e-4e74-8ac1-382edd6face1",
+"t": "evaluations per repair"
+},
+{
+"id": "fb17ec0d-ccbc-4d51-8636-7f79f02e8af4",
+"t": "crossover (edits)"
+},
+{
+"id": "d56a3772-073c-4662-8fde-c80d61a70ec9",
+"t": "1"
+},
+{
+"id": "ae0c4faa-151b-4929-b845-411649982457",
+"t": "1,333 ms"
+},
+{
+"id": "9bbfae19-700b-41f8-852b-78e875d91c08",
+"t": "1.91"
+},
+{
+"id": "c61f5620-40fa-404e-92ff-ac64a2217070",
+"t": "197 ms"
+},
+{
+"id": "9ae3269a-88c9-467d-bd66-0bce8698b737",
+"t": "319 ms"
+},
+{
+"id": "f3eff2af-5920-4dc9-a1d3-71041547c48d",
+"t": "328 ms"
+},
+{
+"id": "cd4bb27c-0184-4399-81ac-7a07b1194400",
+"t": "5"
+},
+{
+"id": "c8b1833a-478f-4151-b769-3c3cf5ad643b",
+"t": "1.27"
+},
+{
+"id": "2f11567a-0167-419b-996c-1b2e888d9772",
+"t": "1,000"
+},
+{
+"id": "50ce500d-e93f-44e0-9b05-4a3f83c603b9",
+"t": "1,312 ms"
+},
+{
+"id": "9408fd84-2ce8-4d4a-b08e-eb4a8194cf20",
+"t": "1.89"
+},
+{
+"id": "aa131747-34d2-4ab3-a9b3-250bebd1c460",
+"t": "195 ms"
+},
+{
+"id": "58f7f65d-38da-4c6f-a5dd-2e7ffdfc54fa",
+"t": "322 ms"
+},
+{
+"id": "a40b6a1b-f424-4254-8811-da82518380ef",
+"t": "329 ms"
+},
+{
+"id": "f0a6e360-5ac9-4b25-a611-6775af3ad2a8",
+"t": "5"
+},
+{
+"id": "3faba662-e965-42d7-853b-79dd1b9ac14f",
+"t": "1.24"
+},
+{
+"id": "ecf9f458-14fc-4db5-b97f-101544e969a5",
+"t": "5,000"
+},
+{
+"id": "f09364d0-36c9-41df-8abd-b8f85082a2b4",
+"t": "1,377 ms"
+},
+{
+"id": "94e3a192-5be5-4f98-b94a-8d444bc24232",
+"t": "1.97"
+},
+{
+"id": "1c982329-90bd-4f66-bb56-43b8d8cb626f",
+"t": "218 ms"
+},
+{
+"id": "0f4c2f0a-ed78-42f5-b494-ffdd02200c4f",
+"t": "357 ms"
+},
+{
+"id": "73884528-3f35-426f-86d9-3805ac87fdf3",
+"t": "342 ms"
+},
+{
+"id": "3fea2cad-60c4-4c8d-9f84-bcc915fe0a74",
+"t": "8"
+},
+{
+"id": "c4c2e2c6-3e4d-45a5-b430-003e67152980",
+"t": "1.40"
+},
+{
+"id": "3c755ca0-8fc1-4a2f-bab1-53152af1f8a1",
+"t": "12,500"
+},
+{
+"id": "53791408-d71f-4c48-9428-b1ac5c7804e2",
+"t": "1,453 ms"
+},
+{
+"id": "a98678fc-6146-4e7a-becb-47967779a460",
+"t": "2.08"
+},
+{
+"id": "48f719b5-62bc-4f2b-8ee9-0223902030f8",
+"t": "225 ms"
+},
+{
+"id": "341a5dcb-a228-41f1-9924-55e24cdd25bb",
+"t": "366 ms"
+},
+{
+"id": "9a0c1f8c-bf11-4720-9778-8f1535459833",
+"t": "325 ms"
+},
+{
+"id": "c8b58d56-dbd8-41b5-9bd7-b07a76fef891",
+"t": "13"
+},
+{
+"id": "bd17bbd9-4350-4c75-ae54-3c3fece43eea",
+"t": "1.59"
+},
+{
+"id": "dd218bbd-6d87-4a53-84ca-02398a98b217",
+"t": "25,000"
+},
+{
+"id": "84ac60fd-df71-4716-98ff-f7d954f18dad",
+"t": "1,660 ms"
+},
+{
+"id": "9418e34a-612f-4c51-a0ca-e804b0055499",
+"t": "2.33"
+},
+{
+"id": "61929260-16e7-48b2-ba41-2f7e6c0d6c5d",
+"t": "285 ms"
+},
+{
+"id": "87ef64a5-4ec4-47a2-b081-a08b64213e2b",
+"t": "469 ms"
+},
+{
+"id": "756313ed-8d0c-4b26-a6f9-c92ed16ef778",
+"t": "386 ms"
+},
+{
+"id": "3e55929e-52bd-474d-bacd-920f81d0d51e",
+"t": "22"
+},
+{
+"id": "a8b02bd6-268b-4106-b38e-f737540f8231",
+"t": "2.22"
+},
+{
+"id": "71499648-28e6-4ed3-a0db-6adcae971057",
+"t": "all"
+},
+{
+"id": "cc627266-5e8e-45a2-a690-734f795becfb",
+"t": "1,767 ms"
+},
+{
+"id": "755d6366-a4a4-4ccf-9571-a253fae9066c",
+"t": "2.54"
+},
+{
+"id": "95e3b9f3-2037-4f53-99f0-f73c4bb3dc0a",
+"t": "283 ms"
+},
+{
+"id": "02c44574-ef41-4b78-b030-6d188650b335",
+"t": "431 ms"
+},
+{
+"id": "c52f2669-92ec-4061-bb67-bd20bcfc7cd4",
+"t": "456 ms"
+},
+{
+"id": "2c785e4e-44f9-4db9-bac7-c1d0808e05d3",
+"t": "32"
+},
+{
+"id": "ae19a05b-4025-489c-9d6c-a572648e3857",
+"t": "2.60"
+},
+{
+"id": "5f6cfafd-2d92-4788-a54d-6baf16c6cbf1",
+"t": "Patterns."
+},
+{
+"id": "712e2715-bd64-492a-80b1-b4c3817e265b",
+"t": "(1) Overhead and crossover both fall with demand, at both levels, monotonically (tables 2 and 3)."
+},
+{
+"id": "1387d550-dcab-40d8-952c-1ddb5eed8e9a",
+"t": "(2) Each level has a repair floor set by re-sorting the edited leaf chunk: about 29 ms for 256 elements, about 195 ms for 4,096."
+},
+{
+"id": "21f93de9-ba2f-4565-97b1-491847e0fb92",
+"t": "Above the floor, a repair grows with demand as more of the merges above the edit are forced again."
+},
+{
+"id": "2d6e97bb-750b-4c04-904a-6fa1af877d39",
+"t": "(3) The best K depends on demand."
+},
+{
+"id": "e36b31ac-d63a-4cf9-b350-011bf3b55aa4",
+"t": "With the whole output demanded, the larger chunks pay sooner (K = 12, 2.60 edits against 3.08), as ^report(88) found."
+},
+{
+"id": "cd66d066-0480-45e9-b990-e5719976d451",
+"t": "With half or less demanded, K = 8 pays sooner at every demand measured and repairs 3.5 to 7 times faster; its first run is cheaper up to d = 5,000, and dearer by 5% at 12,500 and 15% at 25,000."
+},
+{
+"id": "ce89cf7a-83ee-4c3e-a8a5-4f8e5a5d2dfb",
+"t": "Demanding less favours smaller chunks, since the work it saves is in the merges, and small chunks put more of the work in merges."
+},
+{
+"id": "ee161724-0242-44d7-94ba-81146d1bbd67",
+"t": "Confounding factors. (a) Every leaf is sorted on every first run, whatever the demand: a merge must see both sides’ first elements."
+},
+{
+"id": "1e27c604-ce3c-402a-b2e4-36668b3220cf",
+"t": "So the first run cannot fall below the leaf sorts plus building the input’s structures, here about 1.1 s at K = 8, 1.7 times plain. (b) Each repair starts from the first run (A.scratch), not from the last repair, so repairs do not compound. (c) The root removal (the input’s highest-level symbol) is left out of the medians; it costs 38–91 ms at K = 8 and 325–456 ms at K = 12. (d) Wall time is not CPU time: GitHub’s runners are shared; each cell is a median of 3 rounds, each round’s value the median of 30 repairs, and the plain sort, timed in every run, varied from 667 to 713 ms. (e) Whole cells: the prefix tree stops after the cell that reaches d, so a demand of 1 still takes a whole first chunk (about 2K elements of the output). (f) Compiled only, one comparator (natural numbers), one input; ^report(88) showed costlier comparators lower the overhead and the crossover."
+},
+{
+"id": "7f0bd579-8aaa-42e2-b326-2c584717f7b6",
+"t": "Figure 4."
+},
+{
+"id": "f5549129-cf9e-40bd-9afa-7535d8e399c3",
+"t": "The median repair (one removal, then the demanded tree forced again) against the demand size, both K, 50,000 elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale."
+},
+{
+"id": "11d609af-8fcc-4816-813c-d182dcf0fb26",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "52b53110-7dff-48e6-8768-04a07ce8c171",
+"t": "Conclusion."
+},
+{
+"id": "5d17fa6b-59fa-4a6d-9e5b-df4fc03a51cd",
+"t": "The DCG’s case is strongest where live programs live: a small part of a large result on screen."
+},
+{
+"id": "41d95e5f-0d14-4b28-809e-a1a8835995c7",
+"t": "Demanding the first d elements through a level tree built lazily from the sorted output, then forcing that tree again after each edit, the first run and each repair do only the merging that prefix needs."
+},
+{
+"id": "5410f833-fd1c-4b74-a838-2ff3379af0a3",
+"t": "At 50,000 elements and K = 8, the DCG costs 1.7 times a plain sort the first time, repairs in 29 ms, and has paid for itself within the first edit."
+},
+{
+"id": "8a2ca3f7-5444-4da2-8bd9-2bc06f006749",
+"t": "The choice of chunk level should follow the demand: ^report(88)’s soonest-paying level for the whole output is not the best for a prefix."
+},
+{
+"id": "1d3cc1a4-1d91-4aa9-9b43-b2c27540b63e",
+"t": "Next steps."
+},
+{
+"id": "fda08713-3c07-430e-aabe-995736f6bd4c",
+"t": "Smaller K at small demands: sweep K = 4 to 10 at d ≤ 5,000, where the trend points."
+},
+{
+"id": "736ed563-1be2-4245-b0d1-0498c4695216",
+"t": "Lower the first-run floor: sort leaves only when a merge first needs them (lazy leaves), so a small demand pays for fewer leaf sorts."
+},
+{
+"id": "d33bec77-8344-433c-ab89-3ed1d4d8a017",
+"t": "Demand that moves: a window (elements i to i + d) rather than a prefix, as a scrolled view demands."
+},
+{
+"id": "e69e2eb7-7c8c-4f41-8b2e-03ab1f091435",
+"t": "Repairs that compound: a sequence of edits without A.scratch, each repair from the last."
+},
+{
+"id": "15e96012-a9cc-43ef-a964-e0274403484c",
+"t": "Interpreted as well as compiled, and the other comparators of ^report(88)."
+},
+{
+"id": "35eb4549-e77b-4a68-878f-f6e86c0aac20",
+"t": "For Hazel: a view, probe or livelit that shows part of a list is a demand of this kind; this is the evidence for keeping Hazel’s future DCG lazy all the way to what is drawn."
+},
+{
+"id": "f8630b9c-abb5-4638-8a26-eb6f2023a1b2",
+"t": "Table 1."
+},
+{
+"id": "c0efad47-c718-4834-8e3d-d1582f546e11",
+"t": "Where the numbers come from."
+},
+{
+"id": "59b16eeb-ad5e-42f8-8291-8d244249c552",
+"t": "data"
+},
+{
+"id": "28218e03-07c1-45f7-9dc9-eb545b5c70a1",
+"t": "Adapton/fumola run 48981757658, demand-sweep.yml"
+},
+{
+"id": "d39d43fa-b178-4645-bf9c-1c9175ef3cfe",
+"t": "code"
+},
+{
+"id": "c168dc0c-38cc-477a-bc47-f060693fdc2a",
+"t": "8634b53e32 on exp/1017-demand"
+},
+{
+"id": "920afe7a-5e4d-4d45-ad6e-f3662637d4c6",
+"t": "runner"
+},
+{
+"id": "ed5c4d03-18a3-459a-9a09-f6233c8852a6",
+"t": "GitHub Actions ubuntu-latest"
+},
+{
+"id": "8d019422-4dd7-4906-8e59-9e40d05aa0ee",
+"t": "runs that failed"
+},
+{
+"id": "bf7e4fb3-ce59-4ce4-a825-084ee878d791",
+"t": "0"
+}
+]

@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""^report(92): Varying Demand for Incremental Sorting Traces. Matthew, 2026-12-12 (^ticket(1017)): repeat the Fumola sort
+experiments at about 50k elements, the demand varying; against plain Fumola sort from scratch on the same size, no Rust;
+the best two K, each held fixed, one crossover plot per K with a line per demand size. The demand's origin is a level
+tree built from the lazy sorted output up to the demand size, and the harness re-demands that tree (a named thunk), never
+walking the stream itself. Tech-report structure (his rule, same day): abstract, introduction, experiments (setup, two
+result sets, summary), conclusion. Reads data/report92-k*.jsonl (Adapton/fumola demand-sweep.yml); writes 092/index.html."""
+import glob, html, json, math, os, statistics as st, subprocess, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "087"))
+from _panel import panel, key
+s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
+updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
+E = lambda s: html.escape(str(s), quote=True)
+TITLE = "Varying Demand for Incremental Sorting Traces"
+BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("092", "")
+META = json.load(open(os.path.join(HERE, "data", "runs.json")))
+FUM = "https://github.com/Adapton/fumola"
+RUN = META["run"]; SHA = META["sha"]
+
+# ---- the data: one JSON line per program run (a K, a demand d, a round); medians over rounds
+rows = []
+for f in sorted(glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))):
+    for l in open(f):
+        if l.startswith("{") and '"n"' in l:
+            r = json.loads(l)
+            if r.get("ok") and not r.get("wrong"): rows.append(r)
+bad = []
+for f in sorted(glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))):
+    for l in open(f):
+        if l.startswith("{") and '"n"' in l:
+            r = json.loads(l)
+            if not r.get("ok") or r.get("wrong"): bad.append((r["K"], r.get("demand"), r.get("round"), r.get("err", "")[-200:]))
+KS = sorted({r["K"] for r in rows})
+N = rows[0]["n"] if rows else 50000
+
+def cell(k, d):
+    rs = [r for r in rows if r["K"] == k and r.get("demand") == d]
+    if not rs: return None
+    rep = [st.median(r["stream_us"][1:]) for r in rs]
+    c = {"rounds": len(rs), "plain": st.median(r["plain"] for r in rs) / 1e3, "build": st.median(r["build"] for r in rs) / 1e3,
+         "repair": st.median(rep) / 1e3, "root": st.median(r["stream_us"][0] for r in rs) / 1e3,
+         "p90": st.median(sorted(r["stream_us"][1:])[int(0.9 * (len(r["stream_us"]) - 1))] for r in rs) / 1e3,
+         "evals": st.median(st.median(x[0] for x in r["counts"][1:]) for r in rs),
+         "merged": st.median(st.median(x[3] for x in r["counts"][1:]) for r in rs),
+         "nodes": st.median(r["nodes"] for r in rs), "chunks": rs[0]["chunks"], "edits": len(rs[0]["stream_us"]) - 1}
+    c["over"] = c["build"] / c["plain"]
+    c["cross"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
+    return c
+DS = sorted({r["demand"] for r in rows if "demand" in r})
+C = {(k, d): cell(k, d) for k in KS for d in DS}
+WHY = {8: "the fastest repair", 12: "the soonest crossover"}
+R88 = {8: "86 ms per repair, crossover after 3.10 edits", 12: "298 ms per repair, crossover after 2.57 edits"}
+
+def ms(x): return "—" if x is None else (f"{x:,.0f} ms" if x >= 100 else f"{x:.1f} ms" if x >= 1 else f"{x * 1000:.0f} µs")
+def secs(y, full=False): return f"{y / 1000:.1f} s" if y >= 1000 or full else f"{y:,.0f} ms"
+def cr(x): return "never" if x is None else f"{x:.2f}"
+def dlabel(d): return "all" if d >= N else f"{d:,}"
+RAMP = ["#bcd4f6", "#8db5ee", "#5f95e3", "#3874d6", "#1f55b8", "#173a80"]   # (sequential: a darker line demands more)
+PLAIN = "#c2410c"
+def dcolor(d): return RAMP[min(len(RAMP) - 1, DS.index(d) * len(RAMP) // max(1, len(DS)))] if d in DS else RAMP[-1]
+
+def table(head, body, label, n):
+    t = [f'<p class="tcap" id="table-{n}"><b>Table {n}.</b> {label}</p><div class="wrap"><table><tr>' + "".join(f"<th>{h}</th>" for h in head) + "</tr>"]
+    for r in body: t.append("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>")
+    return "".join(t) + "</table></div>"
+
+# ---- Figure 1: the algorithm, drawn (made-up sizes): merges below make chunks lazily; the demand's tree takes cells until d
+def fig_demand():
+    W = 900
+    o = [f'<svg class="ill" viewBox="0 0 {W} 300" role="img" aria-label="The prefix tree demands the sorted stream up to d elements">']
+    chunks = [(60, "#e0e7ff"), (52, "#e0e7ff"), (66, "#e0e7ff"), (58, "#e0e7ff"), (62, "#f3f4f6"), (55, "#f3f4f6"), (60, "#f3f4f6"), (58, "#f3f4f6")]
+    x = 40; y = 200; cut = 3
+    for i, (w, _) in enumerate(chunks):
+        made = i < cut + 1
+        fill = "color-mix(in srgb, #2563eb 20%, var(--paper))" if made else "var(--paper)"
+        dash = "" if made else ' stroke-dasharray="4 3"'
+        o.append(f'<rect x="{x}" y="{y}" width="{w * 1.4:.0f}" height="34" rx="4" fill="{fill}" stroke="var(--ink)" stroke-opacity="0.5"{dash}/>')
+        o.append(f'<text class="small" x="{x + w * 0.7:.0f}" y="{y + 21}" text-anchor="middle">{"chunk " + str(i + 1) if made else "not made"}</text>')
+        if i < len(chunks) - 1:
+            o.append(f'<text class="small" x="{x + w * 1.4 + 6:.0f}" y="{y + 21}">{"→" if made else "⋯"}</text>')
+        x += w * 1.4 + 22
+    o.append(f'<text class="small" x="40" y="{y + 56}">the sorted stream: each cell a chunk of about 2^K elements and one thunk for the rest; a cell is made only when something forces the thunk before it</text>')
+    # the demand line
+    xd = 40 + sum(w * 1.4 + 22 for w, _ in chunks[:cut + 1]) - 30
+    o.append(f'<line x1="{xd}" y1="40" x2="{xd}" y2="{y + 40}" stroke="{PLAIN}" stroke-width="2" stroke-dasharray="6 4"/>'
+             f'<text class="small" x="{xd + 6}" y="52" fill="{PLAIN}">d elements in: the tree stops forcing</text>')
+    # the prefix tree above chunks 1-4
+    xs = []; x = 40
+    for w, _ in chunks[:cut + 1]: xs.append(x + w * 0.7); x += w * 1.4 + 22
+    a, b = (xs[0] + xs[1]) / 2, (xs[2] + xs[3]) / 2
+    root = (a + b) / 2
+    for (px, py, cx, cy) in [(a, 130, xs[0], y), (a, 130, xs[1], y), (b, 130, xs[2], y), (b, 130, xs[3], y), (root, 80, a, 130), (root, 80, b, 130)]:
+        o.append(f'<line x1="{px:.0f}" y1="{py}" x2="{cx:.0f}" y2="{cy}" stroke="var(--ink)" stroke-opacity="0.45"/>')
+    for (px, py, t) in [(a, 130, "node"), (b, 130, "node"), (root, 80, "OutTree")]:
+        o.append(f'<circle cx="{px:.0f}" cy="{py}" r="{16 if t == "OutTree" else 9}" fill="color-mix(in srgb, #7c3aed 25%, var(--paper))" stroke="#7c3aed"/>')
+    o.append(f'<text class="small" x="{root + 22:.0f}" y="84">the demand’s origin: one named thunk; after each edit the harness forces it again</text>'
+             f'<text class="small" x="{root + 22:.0f}" y="102">(each node a named thunk too, so a clean node is reused and only a changed path runs)</text>')
+    o.append("</svg>")
+    return o and "".join(o)
+
+# ---- Figures 2 and 3: total time against edits, K fixed, a line per demand size and plain Fumola from scratch
+def fig_cross(k, num):
+    cs = {d: C[(k, d)] for d in DS if C.get((k, d))}
+    if not cs: return f"<p><b>K = {k}: no data yet.</b></p>"
+    finite = [c["cross"] for c in cs.values() if c["cross"] is not None]
+    span = int(min(40, max(8, math.ceil(1.6 * max(finite)) if finite else 20)))
+    step = max(1, span // 10); xs = list(range(0, span + 1, step))
+    plain = st.median(c["plain"] for c in cs.values())
+    ser = [{"name": "plain Fumola, sorted again each edit", "color": PLAIN, "dash": True, "pts": [(e, (e + 1) * plain) for e in xs], "label": "plain"}]
+    for d, c in cs.items():
+        ser.append({"name": f"DCG, demand {dlabel(d)}", "color": dcolor(d), "pts": [(e, c["build"] + e * c["repair"]) for e in xs], "label": f"d = {dlabel(d)}"})
+    k_svg, kh = key([(PLAIN, True, "plain Fumola merge sort, from scratch after each edit")] + [(dcolor(d), False, f"DCG, demand {dlabel(d)}") for d in cs], x=80, y=14, width=800)
+    top = 14 + kh + 40
+    svg = panel(80, top, 700, 400, f"K = {k}, {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap = (f"Figure {num}. K = {k} ({WHY.get(k, '')} in report 88 at this size): total time against edits, {N:,} elements, compiled. "
+           f"The dashed line sorts again from scratch after every edit (its whole sort, {secs(plain)}, per edit); each solid line is the DCG "
+           "at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again. Where a solid line "
+           "crosses the dashed one is that demand's crossover (table " + str(num) + "). A darker line demands more. Hover a point for its numbers. "
+           f"Data: Adapton/fumola run {RUN}, medians of {cs[next(iter(cs))]['rounds']} rounds.")
+    return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="Total time against edits at K = {k}, a line per demand">'
+            f'{k_svg}{svg}</svg><figcaption>{E(cap)}</figcaption></figure>')
+
+def tab_k(k, num):
+    body = []
+    for d in DS:
+        c = C.get((k, d))
+        if not c: continue
+        body.append([f"<b>{dlabel(d)}</b>", ms(c["build"]), f"{c['over']:.2f}", ms(c["repair"]), ms(c["p90"]), ms(c["root"]),
+                     f"{c['evals']:,.0f}", f"<b>{cr(c['cross'])}</b>"])
+    plain = st.median(C[(k, d)]["plain"] for d in DS if C.get((k, d))) if body else 0
+    return table(["demand d", "first run", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)"], body,
+                 f"K = {k}, {N:,} elements, compiled; plain Fumola’s sort from scratch, the same input: {ms(plain)}. Overhead is the first run "
+                 "÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); "
+                 "the crossover is the edits after which first run + repairs costs less than sorting again each time (figure " + str(num) + ").", num)
+
+# ---- Figure 4: repair time against demand, both K (log-log), with plain's sort for scale
+def fig_repair(num):
+    ser = []
+    cols = {KS[0]: "#2563eb", KS[-1]: "#7c3aed"} if KS else {}
+    for k in KS:
+        ser.append({"name": f"repair, K = {k}", "color": cols.get(k, "#2563eb"), "pts": [(d, C[(k, d)]["repair"]) for d in DS if C.get((k, d))], "label": f"K = {k}"})
+    if KS:
+        p = st.median(C[(k, d)]["plain"] for k in KS for d in DS if C.get((k, d)))
+        ser.append({"name": "plain Fumola, from scratch", "color": PLAIN, "dash": True, "pts": [(d, p) for d in DS], "label": "plain"})
+    if not ser: return ""
+    svg = panel(80, 40, 700, 300, "Repair time against demand", ser, DS if DS[0] > 0 else DS[1:], lambda y, f=False: ms(y), ylog=True, ylab="median repair", xlog=True, xlab="demand d (elements)")
+    cap = (f"Figure {num}. The median repair (one removal, then the demanded tree forced again) against the demand size, both K, "
+           f"{N:,} elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale. Hover a point for its numbers.")
+    return f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 400" width="100%" role="img" aria-label="Repair time against demand">{svg}</svg><figcaption>{E(cap)}</figcaption></figure>'
+
+TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
+T = lambda k: TEXT.get(k, "<p><b>Being written.</b></p>")
+LISTING = open(os.path.join(HERE, "data", "listing.fumola")).read()
+
+body = f'''<body><main>
+<p class="series"><a href="../">Hazel reports</a> · report 092 · Fumola, incremental computation · 2026-12-12, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1017), after <a href="../088/">report 088</a></p>
+<h1>{TITLE}</h1>
+<h2 id="abstract">Abstract</h2>
+{T("abstract")}
+<h2 id="outline">Outline</h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#intro">Introduction</a></li>
+<li>2. <a href="#experiments">Experiments</a>
+<ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
+<li>2.3 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.4 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>3. <a href="#conclusion">Conclusion and next steps</a></li>
+</ol>
+<h2 id="intro">1. Introduction</h2>
+{T("intro")}
+<figure id="figure-1">{fig_demand()}<figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only until d elements are in, so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair.</figcaption></figure>
+<h2 id="experiments">2. Experiments</h2>
+<h3 id="setup">2.1 Setup</h3>
+{T("setup")}
+<pre class="code" data-lang="fumola">{E(LISTING)}</pre>
+{T("setup2")}
+<h3 id="k{KS[0] if KS else 8}">2.2 K = {KS[0] if KS else 8}: the fastest repair</h3>
+{T("k8")}
+{fig_cross(KS[0], 2) if KS else ""}
+{tab_k(KS[0], 2) if KS else ""}
+<h3 id="k{KS[-1] if KS else 12}">2.3 K = {KS[-1] if KS else 12}: the soonest crossover</h3>
+{T("k12")}
+{fig_cross(KS[-1], 3) if len(KS) > 1 else ""}
+{tab_k(KS[-1], 3) if len(KS) > 1 else ""}
+<h3 id="summary">2.4 Summary: patterns and confounding factors</h3>
+{T("summary")}
+{fig_repair(4)}
+<h2 id="conclusion">3. Conclusion and next steps</h2>
+{T("conclusion")}
+{table(["", ""], [["data", f'<a href="{FUM}/actions/runs/{RUN}">Adapton/fumola run {RUN}</a>, <code>demand-sweep.yml</code>'], ["code", f'<a href="{FUM}/commit/{SHA}"><code>{SHA[:10]}</code></a> on <a href="{FUM}/tree/exp/1017-demand"><code>exp/1017-demand</code></a>'], ["runner", E(META.get("runner", "GitHub ubuntu-latest"))], ["runs that failed", str(len(bad))]], "Where the numbers come from.", 1)}
+</main></body>'''
+
+EXTRA = """
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+"""
+BUBBLE = open(os.path.join(ROOT, "091", "gen091.py")).read()
+BUBBLE = BUBBLE[BUBBLE.index('BUBBLE = """') + 12: BUBBLE.index('</script>"""') + 9]
+head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
+open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.replace("</main></body>", "</main>" + BUBBLE + "</body>"))
+
+# thumbnail: the crossover at the larger K, small
+thumb = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><style>.bg{fill:#fff}.t{font:700 15px system-ui,sans-serif;fill:#1f2328}.m{font:10px system-ui,sans-serif;fill:#5b6470}'
+         '@media (prefers-color-scheme: dark){.bg{fill:#16181d}.t{fill:#e8e6e3}.m{fill:#a2a9b3}}</style><rect class="bg" width="320" height="200"/>'
+         '<text class="t" x="16" y="28">Varying demand, sorting traces</text><text class="m" x="16" y="44">total time against edits, a line per demand size</text>']
+if KS:
+    k = KS[-1]; cs = {d: C[(k, d)] for d in DS if C.get((k, d))}
+    plain = st.median(c["plain"] for c in cs.values()); E_ = 10
+    top = max(max(c["build"] + E_ * c["repair"] for c in cs.values()), (E_ + 1) * plain)
+    tx = lambda e: 20 + e * 28; ty = lambda v: 185 - v / top * 125
+    thumb.append(f'<polyline points="{tx(0)},{ty(plain)} {tx(E_)},{ty((E_ + 1) * plain)}" fill="none" stroke="{PLAIN}" stroke-width="2" stroke-dasharray="5 3"/>')
+    for d, c in cs.items():
+        thumb.append(f'<polyline points="{tx(0)},{ty(c["build"])} {tx(E_)},{ty(c["build"] + E_ * c["repair"])}" fill="none" stroke="{dcolor(d)}" stroke-width="2"/>')
+thumb.append("</svg>\n")
+os.makedirs(os.path.join(HERE, "img"), exist_ok=True)
+for _n in ("thumb.svg", "thumb-light.svg", "thumb-dark.svg"): open(os.path.join(HERE, "img", _n), "w").write("".join(thumb))
+json.dump({"title": TITLE, "blurb": BLURB, "builds": {"fumola": f"Adapton/fumola {SHA[:10]} (exp/1017-demand), release, compiled (FUMOLA_JIT=1), GitHub ubuntu-latest"},
+           "measures": {"first run": "the chunked sort with DCG, ending at the demanded tree forced", "repair": "one removal, then the demanded tree forced again",
+                        "plain": "Fumola's merge sort from scratch, the whole input", "crossover": "edits until first run + repairs < plain per edit"},
+           "runs": f"Adapton/fumola run {RUN}", "files": ["gen092.py", "data/runs.json", "data/text.json"] + [os.path.basename(f) for f in glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))]},
+          open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
+json.dump({f"{k}/{d}": C[(k, d)] for k in KS for d in DS if C.get((k, d))}, open(os.path.join(HERE, "data", "cells.json"), "w"), indent=1)
+print("wrote 092/index.html;", updated, "cells", len([1 for v in C.values() if v]), "bad runs", len(bad))

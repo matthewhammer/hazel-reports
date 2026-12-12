@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Varying Demand for Incremental Sorting Traces</title>
+<meta name="description" content="A DCG sorting 50,000 elements when a live view demands only the first d, through a level tree built lazily from the sorted output. Less demand, lower overhead, cheaper repairs: at K = 8 it pays within one edit for one element, three for all. The best K follows demand.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>92<b>)</b></code> · Fumola, incremental computation · 2026-12-12, revised 2026-12-12 07:02 MST · <span class="wip">work in progress</span> · <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1017"><code class="ref"><b>^ticket(</b>1017<b>)</b></code></a>, after <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Varying Demand for Incremental Sorting Traces</h1>
+<h2 id="abstract">Abstract<a class="anchor" href="#abstract" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="abstract" title="copy this section's address">copy link</button></h2>
+<p class="main-idea"><b>Main idea. When a live program demands only the start of a sorted list, a demand-driven sort with a DCG pays for itself sooner, because its first run and every repair do only the merging that start needs. At 50,000 elements, with the demand coming from a level tree built from the lazy sorted output up to d elements, the DCG with chunks of about 256 (K = 8) pays for itself before its first edit is over when one element is demanded, and after about three edits when all are.</b></p>
+<p><b>Questions:</b> (1) what do the first run and a repair cost when only the first d sorted elements are demanded? (2) how soon does the DCG beat sorting again from scratch, as d varies? (3) is the best chunk level the same at every demand? <b>Results</b> (compiled, against plain Fumola’s merge sort from scratch, 0.67–0.71 s):</p>
+<ul class="findings">
+<li><b>Less demand, lower overhead:</b> at K = 8 the first run costs 1.71× plain at d = 1 and 3.68× at all 50,000 (table 2).</li>
+<li><b>Less demand, cheaper repairs, down to a floor:</b> at K = 8, 29 ms at d = 1 to 89 ms at all; at K = 12, 195 ms to 283 ms (tables 2, 3).</li>
+<li><b>Sooner crossover:</b> K = 8 pays after 0.74 edits at d = 1 and after 3.08 at all; K = 12 after 1.24 and 2.60 (figures 2, 3).</li>
+<li><b>The best K changes with demand:</b> K = 12 pays sooner only when all 50,000 are demanded; at every smaller demand measured, K = 8 does (figure 4).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#intro">Introduction</a></li>
+<li>2. <a href="#experiments">Experiments</a>
+<ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#k8">K = 8: the fastest repair</a></li>
+<li>2.3 <a href="#k12">K = 12: the soonest crossover</a></li><li>2.4 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>3. <a href="#conclusion">Conclusion and next steps</a></li>
+</ol>
+<h2 id="intro">1. Introduction<a class="anchor" href="#intro" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="intro" title="copy this section's address">copy link</button></h2>
+<p><b>The questions.</b> Reports <a href="../087/">87</a> and <a href="../088/">88</a> measured a demand-driven merge sort in Fumola whose first run builds a DCG (demanded computation graph) of named thunks, so that after an edit a <b>repair</b> reruns only what the edit reaches. In both, the program demanded the <b>whole</b> sorted output after every edit. A live program rarely does: a view shows a page of results, a probe shows a few values, a query takes the first rows. So: (1) when only the first d elements of the sorted output are demanded, what do the first run and a repair cost? (2) how soon does the DCG pay for itself against sorting from scratch, as d varies? and (3) does the best chunk level K change with demand?</p>
+<p><b>The method.</b> The demand has one origin in the program: a level tree built from the lazy sorted stream, stopping once d elements are in (figure 1; the code is new for this report). That tree is a named thunk. The first run ends when it is forced; after each edit, the repair is that same thunk forced again, so the DCG, not the harness, decides what reruns. The harness never walks the stream. Against it: Fumola’s plain merge sort of the whole input from scratch, on the same input, in the same program run. No Rust sorts: those measure compiling, not the DCG’s mechanics. Two chunk levels from <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> are held fixed in turn: K = 8, which repaired fastest there at this size, and K = 12, which paid soonest. Each gets a crossover plot with a line per demand size.</p>
+<p><b>The code</b> that ran, with notes in the margin, is on its own page: <a href="code.html">the code measured</a>.</p>
+<figure id="figure-1"><svg class="ill" viewBox="0 0 900 300" role="img" aria-label="The prefix tree demands the sorted stream up to d elements"><rect x="40" y="200" width="84" height="34" rx="4" fill="color-mix(in srgb, #2563eb 20%, var(--paper))" stroke="var(--ink)" stroke-opacity="0.5"/><text class="small" x="82" y="221" text-anchor="middle">chunk 1</text><text class="small" x="130" y="221">→</text><rect x="146.0" y="200" width="73" height="34" rx="4" fill="color-mix(in srgb, #2563eb 20%, var(--paper))" stroke="var(--ink)" stroke-opacity="0.5"/><text class="small" x="182" y="221" text-anchor="middle">chunk 2</text><text class="small" x="225" y="221">→</text><rect x="240.8" y="200" width="92" height="34" rx="4" fill="color-mix(in srgb, #2563eb 20%, var(--paper))" stroke="var(--ink)" stroke-opacity="0.5"/><text class="small" x="287" y="221" text-anchor="middle">chunk 3</text><text class="small" x="339" y="221">→</text><rect x="355.2" y="200" width="81" height="34" rx="4" fill="color-mix(in srgb, #2563eb 20%, var(--paper))" stroke="var(--ink)" stroke-opacity="0.5"/><text class="small" x="396" y="221" text-anchor="middle">chunk 4</text><text class="small" x="442" y="221">→</text><rect x="458.4" y="200" width="87" height="34" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.5" stroke-dasharray="4 3"/><text class="small" x="502" y="221" text-anchor="middle">not made</text><text class="small" x="551" y="221">⋯</text><rect x="567.1999999999999" y="200" width="77" height="34" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.5" stroke-dasharray="4 3"/><text class="small" x="606" y="221" text-anchor="middle">not made</text><text class="small" x="650" y="221">⋯</text><rect x="666.1999999999999" y="200" width="84" height="34" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.5" stroke-dasharray="4 3"/><text class="small" x="708" y="221" text-anchor="middle">not made</text><text class="small" x="756" y="221">⋯</text><rect x="772.1999999999999" y="200" width="81" height="34" rx="4" fill="var(--paper)" stroke="var(--ink)" stroke-opacity="0.5" stroke-dasharray="4 3"/><text class="small" x="813" y="221" text-anchor="middle">not made</text><text class="small" x="40" y="256">the sorted stream: each cell a chunk of about 2^K elements and one thunk for the rest; a cell is made only when something forces the thunk before it</text><line x1="428.4" y1="40" x2="428.4" y2="240" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><text class="small" x="434.4" y="52" fill="#c2410c">d elements in: the tree stops forcing</text><line x1="132" y1="130" x2="82" y2="200" stroke="var(--ink)" stroke-opacity="0.45"/><line x1="132" y1="130" x2="182" y2="200" stroke="var(--ink)" stroke-opacity="0.45"/><line x1="341" y1="130" x2="287" y2="200" stroke="var(--ink)" stroke-opacity="0.45"/><line x1="341" y1="130" x2="396" y2="200" stroke="var(--ink)" stroke-opacity="0.45"/><line x1="237" y1="80" x2="132" y2="130" stroke="var(--ink)" stroke-opacity="0.45"/><line x1="237" y1="80" x2="341" y2="130" stroke="var(--ink)" stroke-opacity="0.45"/><circle cx="132" cy="130" r="9" fill="color-mix(in srgb, #7c3aed 25%, var(--paper))" stroke="#7c3aed"/><circle cx="341" cy="130" r="9" fill="color-mix(in srgb, #7c3aed 25%, var(--paper))" stroke="#7c3aed"/><circle cx="237" cy="80" r="16" fill="color-mix(in srgb, #7c3aed 25%, var(--paper))" stroke="#7c3aed"/><text class="small" x="259" y="84">the demand’s origin: one named thunk; after each edit the harness forces it again</text><text class="small" x="259" y="102">(each node a named thunk too, so a clean node is reused and only a changed path runs)</text></svg><figcaption>Figure 1. The algorithm, drawn (made-up sizes). The merge sort’s output is a lazy stream of sorted chunks. The demand is a level tree built over that stream, which forces cells only until d elements are in, so the merges below make only the chunks the prefix needs. The tree is one named thunk, OutTree: the first run ends at it forced, and so does every repair.</figcaption></figure>
+<h2 id="experiments">2. Experiments<a class="anchor" href="#experiments" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="experiments" title="copy this section's address">copy link</button></h2>
+<h3 id="setup">2.1 Setup<a class="anchor" href="#setup" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="setup" title="copy this section's address">copy link</button></h3>
+<p><b>Input and edits.</b> 50,000 random natural numbers (<code>R.generateRandomInput(10, n)</code>), each with a symbol whose level decides the chunk cuts; chunks are cut at level K, about 2<sup>K</sup> elements each. The edits are 30 removals at random positions plus one at the input’s highest-level symbol (the <b>root removal</b>, reported apart since it reshapes the top of the tree). Each removal runs inside <code>A.scratch</code>, which puts the DCG back afterwards, so every repair starts from the same first run.</p>
+<p><b>The sort with DCG</b> is <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>’s best practice: chunks divided by the <b>balanced cut</b> (<code>balancedChunkSortBy_</code>), compared by <code>natLe</code> written in Fumola, merged lazily a chunk at a time. Each merge’s rest is a named thunk, made only when forced; every leaf chunk is sorted on the first run whatever the demand, since a merge needs both sides’ first elements. The demand is the prefix tree over the first d elements (<code>chunkStreamTreeUpTo</code>), at d = 1, 1,000, 5,000, 12,500, 25,000 and 50,000 (all). The first run of the bench program for d = 12,500, K = 12, as generated (the others differ only in the two constants; <a href="code.html">the whole program, with notes</a>):</p>
+<pre class="code" data-lang="fumola"><span class="sx sx-kw">let</span> tb0 = clock();
+<span class="sx sx-kw">let</span> chunks = <span class="sx sx-ty">M</span>.chunkInput(array, k);
+<span class="sx sx-kw">let</span> head = <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`inputList</span> { <span class="sx sx-str">`inputHead</span> <span class="sx sx-op">:=</span> <span class="sx sx-ty">List</span>.fromIter(chunks.vals()) };
+<span class="sx sx-kw">let</span> tree_ = <span class="sx sx-str">`LevelTreeFromList</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`inputTree</span> { <span class="sx sx-ty">M</span>.fromList(@(head)) } };
+<span class="sx sx-kw">let</span> sorted_ = <span class="sx sx-str">`Sorted</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`mergeSort</span> { <span class="sx sx-ty">M</span>.balancedChunkSortBy_(head, k, le) } };
+<span class="sx sx-kw">let</span> output_ = <span class="sx sx-str">`Output</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-ty">M</span>.chunkStreamVals(<span class="sx sx-kw">force</span> (<span class="sx sx-kw">force</span> sorted_), []) };
+<span class="sx sx-kw">let</span> outTree_ = <span class="sx sx-str">`OutTree</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">thunk</span> { <span class="sx sx-kw">do</span> <span class="sx sx-kw">within</span> <span class="sx sx-kw">space</span> <span class="sx sx-str">`outputTree</span> { <span class="sx sx-ty">M</span>.chunkStreamTreeUpTo(<span class="sx sx-kw">force</span> (<span class="sx sx-kw">force</span> sorted_), <span class="sx sx-num">12500</span>) } };
+<span class="sx sx-kw">let</span> tree0 = <span class="sx sx-kw">force</span> outTree_;
+<span class="sx sx-kw">let</span> tb1 = clock();
+</pre>
+<p><b>Measures.</b> <b>Plain</b>: the plain merge sort of the whole input, from scratch. <b>First run</b>: from nothing to the demanded tree forced. <b>Overhead</b>: first run ÷ plain. <b>Repair</b>: one removal and the demanded tree forced again (the prefix is read out to check it after the clock stops). <b>Crossover</b>: the number of edits e after which first run + e repairs costs less than (e + 1) plain sorts, the point where a line in figures 2 and 3 crosses the dashed one. All compiled to Wasm (<code>FUMOLA_JIT=1</code>), release build, on GitHub’s ubuntu-latest runners; 3 rounds, medians across rounds of each run’s median repair. Every run checks its output: the prefix sorted, at least min(d, n − 1) elements long, and on the first run equal element for element to the plain sort’s first elements (both are stable).</p>
+<h3 id="k8">2.2 K = 8: the fastest repair<a class="anchor" href="#k8" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="k8" title="copy this section's address">copy link</button></h3>
+<p><b>Parameters.</b> K = 8: 196 chunks of about 256 elements (2<sup>8</sup>). <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> found this level gave the fastest repair at 50,000 elements (86 ms per repair, crossover after 3.10 edits, whole output demanded).</p>
+<p><b>Results.</b> Demand drives everything at this level. The first run falls from 2.46 s with all 50,000 demanded to 1.14 s with one element demanded, and the median repair from 89 ms to 29 ms; the DCG’s graph shrinks from about 2,800 nodes to about 1,200. With all demanded, the numbers repeat <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>’s at this size (crossover 3.08 here against 3.10 there), a check on the new prefix tree: demanding everything through it costs what the whole-output tree did. With one element demanded the crossover is 0.74 edits: the first run plus one repair (1.17 s) already costs less than two plain sorts (1.34 s). Most of the change comes in the second half of the range: demanding 12,500 (a quarter) costs 1.53 s first and 48 ms per repair, crossing after 1.36 edits, while the last three quarters of the output add 0.9 s to the first run and 41 ms to each repair, because the top merges do most of their work only when their later chunks are forced.</p>
+<figure id="figure-2"><svg class="viz" viewBox="0 0 960 580" width="100%" role="img" aria-label="Total time against edits at K = 8, a line per demand"><line x1="80" y1="14" x2="114" y2="14" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#c2410c"/><text class="lbl" x="122" y="18">plain Fumola merge sort, from scratch after each edit</text><line x1="537.6" y1="14" x2="571.6" y2="14" stroke="#bcd4f6" stroke-width="2"/><circle cx="554.6" cy="14" r="3.2" fill="#bcd4f6"/><text class="lbl" x="579.6" y="18">DCG, demand 1</text><line x1="80" y1="36" x2="114" y2="36" stroke="#8db5ee" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#8db5ee"/><text class="lbl" x="122" y="40">DCG, demand 1,000</text><line x1="278.4" y1="36" x2="312.4" y2="36" stroke="#5f95e3" stroke-width="2"/><circle cx="295.4" cy="36" r="3.2" fill="#5f95e3"/><text class="lbl" x="320.4" y="40">DCG, demand 5,000</text><line x1="476.79999999999995" y1="36" x2="510.79999999999995" y2="36" stroke="#3874d6" stroke-width="2"/><circle cx="493.79999999999995" cy="36" r="3.2" fill="#3874d6"/><text class="lbl" x="518.8" y="40">DCG, demand 12,500</text><line x1="682.4" y1="36" x2="716.4" y2="36" stroke="#1f55b8" stroke-width="2"/><circle cx="699.4" cy="36" r="3.2" fill="#1f55b8"/><text class="lbl" x="724.4" y="40">DCG, demand 25,000</text><line x1="80" y1="58" x2="114" y2="58" stroke="#173a80" stroke-width="2"/><circle cx="97" cy="58" r="3.2" fill="#173a80"/><text class="lbl" x="122" y="62">DCG, demand all</text><text class="lbl" x="80" y="110" font-weight="600">K = 8, 50,000 elements</text><line class="grid" x1="80" x2="780" y1="520.0" y2="520.0"/><text x="74" y="524.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="420.0" y2="420.0"/><text x="74" y="424.0" text-anchor="end">2.0 s</text><line class="grid" x1="80" x2="780" y1="320.0" y2="320.0"/><text x="74" y="324.0" text-anchor="end">4.0 s</text><line class="grid" x1="80" x2="780" y1="220.0" y2="220.0"/><text x="74" y="224.0" text-anchor="end">6.0 s</text><line class="grid" x1="80" x2="780" y1="120.0" y2="120.0"/><text x="74" y="124.0" text-anchor="end">8.0 s</text><text x="80.0" y="536" text-anchor="middle">0</text><text x="167.5" y="536" text-anchor="middle">1</text><text x="255.0" y="536" text-anchor="middle">2</text><text x="342.5" y="536" text-anchor="middle">3</text><text x="430.0" y="536" text-anchor="middle">4</text><text x="517.5" y="536" text-anchor="middle">5</text><text x="605.0" y="536" text-anchor="middle">6</text><text x="692.5" y="536" text-anchor="middle">7</text><text x="780.0" y="536" text-anchor="middle">8</text><text x="430.0" y="552" text-anchor="middle">edits (removals)</text><polyline points="80.0,486.4 167.5,452.7 255.0,419.1 342.5,385.5 430.0,351.9 517.5,318.2 605.0,284.6 692.5,251.0 780.0,217.4" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="486.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="0" data-y="0.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="452.7" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="1" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="419.1" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="2" data-y="2.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="385.5" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="3" data-y="2.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="351.9" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="4" data-y="3.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="318.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="5" data-y="4.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="284.6" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="6" data-y="4.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="251.0" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="7" data-y="5.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="217.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · plain Fumola, sorted again each edit" data-x="8" data-y="6.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><polyline points="80.0,462.9 167.5,461.5 255.0,460.0 342.5,458.6 430.0,457.1 517.5,455.7 605.0,454.2 692.5,452.8 780.0,451.3" fill="none" stroke="#bcd4f6" stroke-width="2"/><circle cx="80.0" cy="462.9" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="0" data-y="1.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="167.5" cy="461.5" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="1" data-y="1.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="255.0" cy="460.0" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="2" data-y="1.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="342.5" cy="458.6" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="3" data-y="1.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="430.0" cy="457.1" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="4" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="517.5" cy="455.7" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="5" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="605.0" cy="454.2" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="6" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="692.5" cy="452.8" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="7" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="780.0" cy="451.3" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1" data-x="8" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><polyline points="80.0,458.5 167.5,457.0 255.0,455.5 342.5,454.0 430.0,452.5 517.5,451.0 605.0,449.5 692.5,448.0 780.0,446.6" fill="none" stroke="#8db5ee" stroke-width="2"/><circle cx="80.0" cy="458.5" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="0" data-y="1.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="167.5" cy="457.0" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="1" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="255.0" cy="455.5" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="2" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="342.5" cy="454.0" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="3" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="430.0" cy="452.5" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="4" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="517.5" cy="451.0" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="5" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="605.0" cy="449.5" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="6" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="692.5" cy="448.0" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="7" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="780.0" cy="446.6" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 1,000" data-x="8" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><polyline points="80.0,454.1 167.5,452.3 255.0,450.5 342.5,448.7 430.0,446.9 517.5,445.1 605.0,443.3 692.5,441.5 780.0,439.7" fill="none" stroke="#5f95e3" stroke-width="2"/><circle cx="80.0" cy="454.1" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="0" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="167.5" cy="452.3" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="1" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="255.0" cy="450.5" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="2" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="342.5" cy="448.7" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="3" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="430.0" cy="446.9" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="4" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="517.5" cy="445.1" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="5" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="605.0" cy="443.3" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="6" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="692.5" cy="441.5" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="7" data-y="1.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="780.0" cy="439.7" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 5,000" data-x="8" data-y="1.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><polyline points="80.0,443.5 167.5,441.1 255.0,438.7 342.5,436.3 430.0,433.9 517.5,431.6 605.0,429.2 692.5,426.8 780.0,424.4" fill="none" stroke="#3874d6" stroke-width="2"/><circle cx="80.0" cy="443.5" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="0" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="167.5" cy="441.1" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="1" data-y="1.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="255.0" cy="438.7" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="2" data-y="1.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="342.5" cy="436.3" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="3" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="430.0" cy="433.9" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="4" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="517.5" cy="431.6" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="5" data-y="1.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="605.0" cy="429.2" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="6" data-y="1.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="692.5" cy="426.8" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="7" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="780.0" cy="424.4" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 12,500" data-x="8" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><polyline points="80.0,424.3 167.5,421.0 255.0,417.8 342.5,414.5 430.0,411.2 517.5,407.9 605.0,404.7 692.5,401.4 780.0,398.1" fill="none" stroke="#1f55b8" stroke-width="2"/><circle cx="80.0" cy="424.3" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="0" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="167.5" cy="421.0" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="1" data-y="2.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="255.0" cy="417.8" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="2" data-y="2.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="342.5" cy="414.5" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="3" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="430.0" cy="411.2" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="4" data-y="2.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="517.5" cy="407.9" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="5" data-y="2.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="605.0" cy="404.7" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="6" data-y="2.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="692.5" cy="401.4" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="7" data-y="2.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="780.0" cy="398.1" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand 25,000" data-x="8" data-y="2.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><polyline points="80.0,396.9 167.5,392.4 255.0,388.0 342.5,383.6 430.0,379.1 517.5,374.7 605.0,370.3 692.5,365.8 780.0,361.4" fill="none" stroke="#173a80" stroke-width="2"/><circle cx="80.0" cy="396.9" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="0" data-y="2.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="167.5" cy="392.4" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="1" data-y="2.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="255.0" cy="388.0" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="2" data-y="2.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="342.5" cy="383.6" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="3" data-y="2.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="430.0" cy="379.1" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="4" data-y="2.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="517.5" cy="374.7" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="5" data-y="2.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="605.0" cy="370.3" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="6" data-y="3.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="692.5" cy="365.8" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="7" data-y="3.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="780.0" cy="361.4" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 8, 50,000 elements · DCG, demand all" data-x="8" data-y="3.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><text class="lbl" x="788.0" y="221.4">plain</text><text class="lbl" x="788.0" y="365.4">d = all</text><text class="lbl" x="788.0" y="402.1">d = 25,000</text><text class="lbl" x="788.0" y="428.4">d = 12,500</text><text class="lbl" x="788.0" y="444.4">d = 5,000</text><text class="lbl" x="788.0" y="460.4">d = 1,000</text><text class="lbl" x="788.0" y="476.4">d = 1</text></svg><figcaption>Figure 2. K = 8 (the fastest repair in <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> at this size): total time against edits, 50,000 elements, compiled. The dashed line sorts again from scratch after every edit (its whole sort, 673 ms, per edit); each solid line is the DCG at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again. Where a solid line crosses the dashed one is that demand&#x27;s crossover (table 2). A darker line demands more. Hover a point for its numbers. Data: Adapton/fumola run 48981757658, medians of 3 rounds.</figcaption></figure>
+<p class="tcap" id="table-2"><b>Table 2.</b> K = 8, 50,000 elements, compiled; plain Fumola’s sort from scratch, the same input: 673 ms. Overhead is the first run ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which first run + repairs costs less than sorting again each time (figure 2).</p><div class="wrap"><table><tr><th>demand d</th><th>first run</th><th>overhead (÷ plain)</th><th>repair, median</th><th>repair, 90th pct.</th><th>root removal</th><th>evaluations per repair</th><th>crossover (edits)</th></tr><tr><td><b>1</b></td><td>1,142 ms</td><td>1.71</td><td>29.0 ms</td><td>39.2 ms</td><td>38.4 ms</td><td>8</td><td><b>0.74</b></td></tr><tr><td><b>1,000</b></td><td>1,230 ms</td><td>1.81</td><td>29.9 ms</td><td>41.8 ms</td><td>38.2 ms</td><td>9</td><td><b>0.85</b></td></tr><tr><td><b>5,000</b></td><td>1,319 ms</td><td>1.98</td><td>36.0 ms</td><td>57.6 ms</td><td>39.9 ms</td><td>10</td><td><b>1.03</b></td></tr><tr><td><b>12,500</b></td><td>1,530 ms</td><td>2.27</td><td>47.8 ms</td><td>71.6 ms</td><td>40.4 ms</td><td>12</td><td><b>1.36</b></td></tr><tr><td><b>25,000</b></td><td>1,914 ms</td><td>2.80</td><td>65.5 ms</td><td>91.2 ms</td><td>45.1 ms</td><td>68</td><td><b>2.00</b></td></tr><tr><td><b>all</b></td><td>2,463 ms</td><td>3.68</td><td>88.7 ms</td><td>110 ms</td><td>90.5 ms</td><td>232</td><td><b>3.08</b></td></tr></table></div>
+<h3 id="k12">2.3 K = 12: the soonest crossover<a class="anchor" href="#k12" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="k12" title="copy this section's address">copy link</button></h3>
+<p><b>Parameters.</b> K = 12: 16 chunks of about 4,096 elements (2<sup>12</sup>). <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> found this level paid soonest at 50,000 elements (crossover after 2.57 edits, whole output demanded), with a slower repair (298 ms).</p>
+<p><b>Results.</b> Demand moves the first run less here, 1.77 s with all demanded to 1.31–1.33 s with 1,000 or fewer, and moves the repair even less: 283 ms with all demanded, 195 ms with one. That floor is the leaf: a removal changes one chunk of about 4,096 elements, which is sorted again in Fumola (by <code>le</code>) whatever the demand, and the merges above it need its new first elements. So at K = 12 the crossover comes after 1.24 edits at d = 1 and after 2.60 with all demanded (2.57 in <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>), never under one edit. The graph is small at every demand (96 to 162 nodes), so there is little for a smaller demand to leave unbuilt.</p>
+<figure id="figure-3"><svg class="viz" viewBox="0 0 960 580" width="100%" role="img" aria-label="Total time against edits at K = 12, a line per demand"><line x1="80" y1="14" x2="114" y2="14" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#c2410c"/><text class="lbl" x="122" y="18">plain Fumola merge sort, from scratch after each edit</text><line x1="537.6" y1="14" x2="571.6" y2="14" stroke="#bcd4f6" stroke-width="2"/><circle cx="554.6" cy="14" r="3.2" fill="#bcd4f6"/><text class="lbl" x="579.6" y="18">DCG, demand 1</text><line x1="80" y1="36" x2="114" y2="36" stroke="#8db5ee" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#8db5ee"/><text class="lbl" x="122" y="40">DCG, demand 1,000</text><line x1="278.4" y1="36" x2="312.4" y2="36" stroke="#5f95e3" stroke-width="2"/><circle cx="295.4" cy="36" r="3.2" fill="#5f95e3"/><text class="lbl" x="320.4" y="40">DCG, demand 5,000</text><line x1="476.79999999999995" y1="36" x2="510.79999999999995" y2="36" stroke="#3874d6" stroke-width="2"/><circle cx="493.79999999999995" cy="36" r="3.2" fill="#3874d6"/><text class="lbl" x="518.8" y="40">DCG, demand 12,500</text><line x1="682.4" y1="36" x2="716.4" y2="36" stroke="#1f55b8" stroke-width="2"/><circle cx="699.4" cy="36" r="3.2" fill="#1f55b8"/><text class="lbl" x="724.4" y="40">DCG, demand 25,000</text><line x1="80" y1="58" x2="114" y2="58" stroke="#173a80" stroke-width="2"/><circle cx="97" cy="58" r="3.2" fill="#173a80"/><text class="lbl" x="122" y="62">DCG, demand all</text><text class="lbl" x="80" y="110" font-weight="600">K = 12, 50,000 elements</text><line class="grid" x1="80" x2="780" y1="520.0" y2="520.0"/><text x="74" y="524.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="420.0" y2="420.0"/><text x="74" y="424.0" text-anchor="end">2.0 s</text><line class="grid" x1="80" x2="780" y1="320.0" y2="320.0"/><text x="74" y="324.0" text-anchor="end">4.0 s</text><line class="grid" x1="80" x2="780" y1="220.0" y2="220.0"/><text x="74" y="224.0" text-anchor="end">6.0 s</text><line class="grid" x1="80" x2="780" y1="120.0" y2="120.0"/><text x="74" y="124.0" text-anchor="end">8.0 s</text><text x="80.0" y="536" text-anchor="middle">0</text><text x="167.5" y="536" text-anchor="middle">1</text><text x="255.0" y="536" text-anchor="middle">2</text><text x="342.5" y="536" text-anchor="middle">3</text><text x="430.0" y="536" text-anchor="middle">4</text><text x="517.5" y="536" text-anchor="middle">5</text><text x="605.0" y="536" text-anchor="middle">6</text><text x="692.5" y="536" text-anchor="middle">7</text><text x="780.0" y="536" text-anchor="middle">8</text><text x="430.0" y="552" text-anchor="middle">edits (removals)</text><polyline points="80.0,485.0 167.5,450.1 255.0,415.1 342.5,380.2 430.0,345.2 517.5,310.3 605.0,275.3 692.5,240.4 780.0,205.4" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="485.0" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="0" data-y="0.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="450.1" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="1" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="415.1" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="2" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="380.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="3" data-y="2.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="345.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="4" data-y="3.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="310.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="5" data-y="4.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="275.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="6" data-y="4.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="240.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="7" data-y="5.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="205.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · plain Fumola, sorted again each edit" data-x="8" data-y="6.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#c2410c"></circle><polyline points="80.0,453.3 167.5,443.5 255.0,433.6 342.5,423.7 430.0,413.9 517.5,404.0 605.0,394.1 692.5,384.2 780.0,374.4" fill="none" stroke="#bcd4f6" stroke-width="2"/><circle cx="80.0" cy="453.3" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="0" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="167.5" cy="443.5" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="1" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="255.0" cy="433.6" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="2" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="342.5" cy="423.7" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="3" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="430.0" cy="413.9" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="4" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="517.5" cy="404.0" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="5" data-y="2.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="605.0" cy="394.1" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="6" data-y="2.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="692.5" cy="384.2" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="7" data-y="2.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><circle cx="780.0" cy="374.4" r="4" fill="#bcd4f6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1" data-x="8" data-y="2.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#bcd4f6"></circle><polyline points="80.0,454.4 167.5,444.6 255.0,434.9 342.5,425.2 430.0,415.4 517.5,405.7 605.0,396.0 692.5,386.2 780.0,376.5" fill="none" stroke="#8db5ee" stroke-width="2"/><circle cx="80.0" cy="454.4" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="0" data-y="1.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="167.5" cy="444.6" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="1" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="255.0" cy="434.9" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="2" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="342.5" cy="425.2" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="3" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="430.0" cy="415.4" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="4" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="517.5" cy="405.7" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="5" data-y="2.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="605.0" cy="396.0" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="6" data-y="2.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="692.5" cy="386.2" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="7" data-y="2.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><circle cx="780.0" cy="376.5" r="4" fill="#8db5ee" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 1,000" data-x="8" data-y="2.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#8db5ee"></circle><polyline points="80.0,451.1 167.5,440.2 255.0,429.3 342.5,418.4 430.0,407.5 517.5,396.6 605.0,385.7 692.5,374.8 780.0,363.9" fill="none" stroke="#5f95e3" stroke-width="2"/><circle cx="80.0" cy="451.1" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="0" data-y="1.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="167.5" cy="440.2" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="1" data-y="1.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="255.0" cy="429.3" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="2" data-y="1.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="342.5" cy="418.4" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="3" data-y="2.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="430.0" cy="407.5" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="4" data-y="2.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="517.5" cy="396.6" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="5" data-y="2.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="605.0" cy="385.7" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="6" data-y="2.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="692.5" cy="374.8" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="7" data-y="2.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><circle cx="780.0" cy="363.9" r="4" fill="#5f95e3" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 5,000" data-x="8" data-y="3.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#5f95e3"></circle><polyline points="80.0,447.4 167.5,436.1 255.0,424.9 342.5,413.6 430.0,402.4 517.5,391.1 605.0,379.8 692.5,368.6 780.0,357.3" fill="none" stroke="#3874d6" stroke-width="2"/><circle cx="80.0" cy="447.4" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="0" data-y="1.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="167.5" cy="436.1" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="1" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="255.0" cy="424.9" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="2" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="342.5" cy="413.6" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="3" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="430.0" cy="402.4" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="4" data-y="2.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="517.5" cy="391.1" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="5" data-y="2.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="605.0" cy="379.8" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="6" data-y="2.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="692.5" cy="368.6" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="7" data-y="3.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><circle cx="780.0" cy="357.3" r="4" fill="#3874d6" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 12,500" data-x="8" data-y="3.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#3874d6"></circle><polyline points="80.0,437.0 167.5,422.8 255.0,408.5 342.5,394.2 430.0,380.0 517.5,365.7 605.0,351.4 692.5,337.2 780.0,322.9" fill="none" stroke="#1f55b8" stroke-width="2"/><circle cx="80.0" cy="437.0" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="0" data-y="1.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="167.5" cy="422.8" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="1" data-y="1.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="255.0" cy="408.5" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="2" data-y="2.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="342.5" cy="394.2" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="3" data-y="2.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="430.0" cy="380.0" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="4" data-y="2.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="517.5" cy="365.7" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="5" data-y="3.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="605.0" cy="351.4" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="6" data-y="3.4 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="692.5" cy="337.2" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="7" data-y="3.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><circle cx="780.0" cy="322.9" r="4" fill="#1f55b8" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand 25,000" data-x="8" data-y="3.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#1f55b8"></circle><polyline points="80.0,431.6 167.5,417.5 255.0,403.3 342.5,389.2 430.0,375.1 517.5,360.9 605.0,346.8 692.5,332.7 780.0,318.5" fill="none" stroke="#173a80" stroke-width="2"/><circle cx="80.0" cy="431.6" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="0" data-y="1.8 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="167.5" cy="417.5" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="1" data-y="2.1 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="255.0" cy="403.3" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="2" data-y="2.3 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="342.5" cy="389.2" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="3" data-y="2.6 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="430.0" cy="375.1" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="4" data-y="2.9 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="517.5" cy="360.9" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="5" data-y="3.2 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="605.0" cy="346.8" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="6" data-y="3.5 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="692.5" cy="332.7" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="7" data-y="3.7 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><circle cx="780.0" cy="318.5" r="4" fill="#173a80" stroke="var(--paper)" stroke-width="2" data-s="K = 12, 50,000 elements · DCG, demand all" data-x="8" data-y="4.0 s" data-xl="edits (removals)" data-yl="total time" data-c="#173a80"></circle><text class="lbl" x="788.0" y="209.4">plain</text><text class="lbl" x="788.0" y="322.5">d = all</text><text class="lbl" x="788.0" y="338.5">d = 25,000</text><text class="lbl" x="788.0" y="361.3">d = 12,500</text><text class="lbl" x="788.0" y="377.3">d = 5,000</text><text class="lbl" x="788.0" y="393.3">d = 1</text><text class="lbl" x="788.0" y="409.3">d = 1,000</text></svg><figcaption>Figure 3. K = 12 (the soonest crossover in <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> at this size): total time against edits, 50,000 elements, compiled. The dashed line sorts again from scratch after every edit (its whole sort, 699 ms, per edit); each solid line is the DCG at one demand size: its first run, then one repair per edit, each ending at the demanded tree forced again. Where a solid line crosses the dashed one is that demand&#x27;s crossover (table 3). A darker line demands more. Hover a point for its numbers. Data: Adapton/fumola run 48981757658, medians of 3 rounds.</figcaption></figure>
+<p class="tcap" id="table-3"><b>Table 3.</b> K = 12, 50,000 elements, compiled; plain Fumola’s sort from scratch, the same input: 699 ms. Overhead is the first run ÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); the crossover is the edits after which first run + repairs costs less than sorting again each time (figure 3).</p><div class="wrap"><table><tr><th>demand d</th><th>first run</th><th>overhead (÷ plain)</th><th>repair, median</th><th>repair, 90th pct.</th><th>root removal</th><th>evaluations per repair</th><th>crossover (edits)</th></tr><tr><td><b>1</b></td><td>1,333 ms</td><td>1.91</td><td>197 ms</td><td>319 ms</td><td>328 ms</td><td>5</td><td><b>1.27</b></td></tr><tr><td><b>1,000</b></td><td>1,312 ms</td><td>1.89</td><td>195 ms</td><td>322 ms</td><td>329 ms</td><td>5</td><td><b>1.24</b></td></tr><tr><td><b>5,000</b></td><td>1,377 ms</td><td>1.97</td><td>218 ms</td><td>357 ms</td><td>342 ms</td><td>8</td><td><b>1.40</b></td></tr><tr><td><b>12,500</b></td><td>1,453 ms</td><td>2.08</td><td>225 ms</td><td>366 ms</td><td>325 ms</td><td>13</td><td><b>1.59</b></td></tr><tr><td><b>25,000</b></td><td>1,660 ms</td><td>2.33</td><td>285 ms</td><td>469 ms</td><td>386 ms</td><td>22</td><td><b>2.22</b></td></tr><tr><td><b>all</b></td><td>1,767 ms</td><td>2.54</td><td>283 ms</td><td>431 ms</td><td>456 ms</td><td>32</td><td><b>2.60</b></td></tr></table></div>
+<h3 id="summary">2.4 Summary: patterns and confounding factors<a class="anchor" href="#summary" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="summary" title="copy this section's address">copy link</button></h3>
+<p><b>Patterns.</b> (1) <b>Overhead and crossover both fall with demand</b>, at both levels, monotonically (tables 2 and 3). (2) <b>Each level has a repair floor</b> set by re-sorting the edited leaf chunk: about 29 ms for 256 elements, about 195 ms for 4,096. Above the floor, a repair grows with demand as more of the merges above the edit are forced again. (3) <b>The best K depends on demand.</b> With the whole output demanded, the larger chunks pay sooner (K = 12, 2.60 edits against 3.08), as <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> found. With half or less demanded, K = 8 pays sooner at every demand measured and repairs 3.5 to 7 times faster; its first run is cheaper up to d = 5,000, and dearer by 5% at 12,500 and 15% at 25,000. Demanding less favours smaller chunks, since the work it saves is in the merges, and small chunks put more of the work in merges.</p>
+<p><b>Confounding factors.</b> (a) <b>Every leaf is sorted on every first run</b>, whatever the demand: a merge must see both sides’ first elements. So the first run cannot fall below the leaf sorts plus building the input’s structures, here about 1.1 s at K = 8, 1.7 times plain. (b) <b>Each repair starts from the first run</b> (<code>A.scratch</code>), not from the last repair, so repairs do not compound. (c) <b>The root removal</b> (the input’s highest-level symbol) is left out of the medians; it costs 38–91 ms at K = 8 and 325–456 ms at K = 12. (d) <b>Wall time is not CPU time:</b> GitHub’s runners are shared; each cell is a median of 3 rounds, each round’s value the median of 30 repairs, and the plain sort, timed in every run, varied from 667 to 713 ms. (e) <b>Whole cells:</b> the prefix tree stops after the cell that reaches d, so a demand of 1 still takes a whole first chunk (about 2<sup>K</sup> elements of the output). (f) <b>Compiled only</b>, one comparator (natural numbers), one input; <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a> showed costlier comparators lower the overhead and the crossover.</p>
+<figure id="figure-4"><svg class="viz" viewBox="0 0 960 400" width="100%" role="img" aria-label="Repair time against demand"><text class="lbl" x="80" y="30" font-weight="600">Repair time against demand</text><line class="grid" x1="80" x2="780" y1="340.0" y2="340.0"/><text x="74" y="344.0" text-anchor="end">10.0 ms</text><line class="grid" x1="80" x2="780" y1="190.0" y2="190.0"/><text x="74" y="194.0" text-anchor="end">100 ms</text><line class="grid" x1="80" x2="780" y1="40.0" y2="40.0"/><text x="74" y="44.0" text-anchor="end">1,000 ms</text><text x="80.0" y="356" text-anchor="middle">1</text><text x="526.9" y="356" text-anchor="middle">1,000</text><text x="631.0" y="356" text-anchor="middle">5,000</text><text x="690.3" y="356" text-anchor="middle">12,500</text><text x="735.2" y="356" text-anchor="middle">25,000</text><text x="780.0" y="356" text-anchor="middle">50,000</text><text x="430.0" y="372" text-anchor="middle">demand d (elements)</text><polyline points="80.0,270.7 526.9,268.7 631.0,256.6 690.3,238.0 735.2,217.6 780.0,197.8" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="80.0" cy="270.7" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="1" data-y="29.0 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><circle cx="526.9" cy="268.7" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="1,000" data-y="29.9 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><circle cx="631.0" cy="256.6" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="5,000" data-y="36.0 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><circle cx="690.3" cy="238.0" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="12,500" data-y="47.8 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><circle cx="735.2" cy="217.6" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="25,000" data-y="65.5 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><circle cx="780.0" cy="197.8" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 8" data-x="50,000" data-y="88.7 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#2563eb"></circle><polyline points="80.0,145.7 526.9,146.6 631.0,139.2 690.3,137.2 735.2,121.7 780.0,122.3" fill="none" stroke="#7c3aed" stroke-width="2"/><circle cx="80.0" cy="145.7" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="1" data-y="197 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><circle cx="526.9" cy="146.6" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="1,000" data-y="195 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><circle cx="631.0" cy="139.2" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="5,000" data-y="218 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><circle cx="690.3" cy="137.2" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="12,500" data-y="225 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><circle cx="735.2" cy="121.7" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="25,000" data-y="285 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><circle cx="780.0" cy="122.3" r="4" fill="#7c3aed" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · repair, K = 12" data-x="50,000" data-y="283 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#7c3aed"></circle><polyline points="80.0,64.4 526.9,64.4 631.0,64.4 690.3,64.4 735.2,64.4 780.0,64.4" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="1" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><circle cx="526.9" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="1,000" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><circle cx="631.0" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="5,000" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><circle cx="690.3" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="12,500" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><circle cx="735.2" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="25,000" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><circle cx="780.0" cy="64.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="Repair time against demand · plain Fumola, from scratch" data-x="50,000" data-y="688 ms" data-xl="demand d (elements)" data-yl="median repair" data-c="#c2410c"></circle><text class="lbl" x="788.0" y="68.4">plain</text><text class="lbl" x="788.0" y="126.3">K = 12</text><text class="lbl" x="788.0" y="201.8">K = 8</text></svg><figcaption>Figure 4. The median repair (one removal, then the demanded tree forced again) against the demand size, both K, 50,000 elements, compiled, log–log; plain Fumola’s whole sort from scratch for scale. Hover a point for its numbers.</figcaption></figure>
+<h2 id="conclusion">3. Conclusion and next steps<a class="anchor" href="#conclusion" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="conclusion" title="copy this section's address">copy link</button></h2>
+<p><b>Conclusion.</b> The DCG’s case is strongest where live programs live: a small part of a large result on screen. Demanding the first d elements through a level tree built lazily from the sorted output, then forcing that tree again after each edit, the first run and each repair do only the merging that prefix needs. At 50,000 elements and K = 8, the DCG costs 1.7 times a plain sort the first time, repairs in 29 ms, and has paid for itself within the first edit. The choice of chunk level should follow the demand: <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>’s soonest-paying level for the whole output is not the best for a prefix.</p>
+<p><b>Next steps.</b></p>
+<ol>
+<li><b>Smaller K at small demands:</b> sweep K = 4 to 10 at d ≤ 5,000, where the trend points.</li>
+<li><b>Lower the first-run floor:</b> sort leaves only when a merge first needs them (lazy leaves), so a small demand pays for fewer leaf sorts.</li>
+<li><b>Demand that moves:</b> a window (elements i to i + d) rather than a prefix, as a scrolled view demands.</li>
+<li><b>Repairs that compound:</b> a sequence of edits without <code>A.scratch</code>, each repair from the last.</li>
+<li><b>Interpreted as well as compiled</b>, and the other comparators of <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>.</li>
+<li><b>For Hazel:</b> a view, probe or livelit that shows part of a list is a demand of this kind; this is the evidence for keeping Hazel’s future DCG lazy all the way to what is drawn.</li>
+</ol>
+<p class="tcap" id="table-1"><b>Table 1.</b> Where the numbers come from.</p><div class="wrap"><table><tr><th></th><th></th></tr><tr><td>data</td><td><a href="https://github.com/Adapton/fumola/actions/runs/48981757658">Adapton/fumola run 48981757658</a>, <code>demand-sweep.yml</code></td></tr><tr><td>code</td><td><a href="https://github.com/Adapton/fumola/commit/8634b53e3236dc6b92aa6321cd147f518fe980f9"><code>8634b53e32</code></a> on <a href="https://github.com/Adapton/fumola/tree/exp/1017-demand"><code>exp/1017-demand</code></a></td></tr><tr><td>runner</td><td>GitHub Actions ubuntu-latest</td></tr><tr><td>runs that failed</td><td>0</td></tr></table></div>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/092/data"><code>092/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1wnbw7b":["d484e5d6-89d9-43f3-a6ff-e43c2885fccb"],"mpssgy":["854d7342-e467-44d0-b54a-43dae95e006b"],"1hqen2d":["c8064302-44d1-4090-952e-6ddf0b510341"],"4qs0y5":["f974e81c-d465-481a-92f7-5d18d7743c6d"],"1d7m0t2":["f9f11186-ba0f-4468-98ed-bec3ed51ba44"],"1tonrns":["9bfea1d2-4ac3-469b-81b6-713e5ef99f4f"],"1llt92f":["2bc083e5-ab78-45dc-a694-ff0d7961fff3"],"10lppzv":["ae4e489e-e469-4fa1-9f69-b069dcf06880"],"5of5ln":["886ee0f5-9b60-4752-9b2a-31264d9362db"],"1m4zazo":["4082f091-91b5-4ca2-85de-1f46b9997bcf"],"1cmf829":["c7618ef3-ccc0-4075-99b4-f1fee24c5022"],"9eszau":["2bab438b-6404-449b-91cc-0fbcf64bf196"],"s5v3tl":["eb17483d-6714-4448-8b89-15d0754ff207"],"19hmrz5":["75480d64-cfd1-4a5b-993d-da9b1407ee21"],"dxciab":["5b25d901-ebcb-4a91-ae6b-ecda45e5bfda"],"cs1edp":["9eb13dd6-1077-4ba9-9f3c-a581e414df7b"],"1acpy63":["61f74b48-353f-4fb6-a0af-4883a2435440"],"19gvp8b":["7d4063fe-19e3-4687-9bfc-fe81267cb727"],"1vuhv6j":["354bebce-75b7-45b1-be1b-73e263ca3532"],"101x4w4":["6b74a29e-7e16-4d4b-a8c6-4a4ae143b546"],"zkm3bj":["4db06293-ebf7-40bb-84fb-8e686a1b1260"],"1lwnn8d":["a33753d4-294c-4dfa-88d7-92762621a279"],"1785ouv":["2bc9e5be-be92-4dfa-af7f-07a9478c417d"],"swd7rv":["2e378d60-4a65-4b27-adc2-b1454a7e28d7"],"zel11i":["d716925f-ad48-4525-a790-9e46655afd20"],"10gu5rz":["898fd8e5-d694-4873-9b84-d5390883ac60"],"dp2w9o":["f272598f-4701-4768-9ab8-8e95f32b7b12"],"nscqzt":["5f2cbf47-4dca-40d6-a4a5-c9890e0d0388"],"1toatah":["118c2113-1f8f-41bd-99a9-4938cf2014a0"],"tj6jac":["bcc1f012-822e-4da1-b88f-6f5c619c3715"],"1k3wj6o":["a049c25f-85ca-4941-8cc2-6c82add404b6"],"wr17l5":["e5b7e957-8067-4d00-bd35-1a699179484c"],"1i42qfl":["361a3460-db4c-4654-9cc0-2eb64936c1bd"],"1woiazd":["1138dcfe-0fe6-46a1-9fe9-5aff8dc74259"],"106g0jy":["07ff2754-ac1c-4e42-b9a8-da664667ce97"],"odert7":["39893947-a9e2-46b2-9ad8-6e09cd0fdaea"],"g8nlj6":["3350f164-1e7e-4195-9900-21a428ac71b3"],"1rh2se8":["eb033b2a-4e5c-4670-a37a-f0a090ee02e8"],"184cf0p":["808ea273-65de-46c1-bf78-bb74c4d574ef"],"3r3j64":["22fb64a1-4dba-45fc-8ef1-7eed8e94e6e5"],"3oipgp":["772100e2-5a77-46a9-a917-ef56d1359b44"],"1hhg0h2":["b39621b1-4d7e-43f6-934a-0d07fd27d1f5"],"i12fef":["46697546-e5d4-4338-80a0-2ba3e1af73b9"],"1o3vku2":["8ff86c1a-36c2-48ff-8877-f0ae9cdb9ebf"],"1mo8hy5":["54792912-6ec1-4c69-bc9b-677c12de9033"],"y5wmi8":["13d3228c-8289-41b7-9945-5878d437e900"],"1r4kg2n":["d1b66e12-1fa1-4e4f-b827-99a4efc2db3c"],"1edu77w":["bb208eb3-cdd5-4b8b-971c-65acfa6cf6b4"],"c3lq6y":["917d34bc-8eb8-4ed7-8ae4-9edd8001c7ce"],"11lsc3p":["b0c5cf3d-8e93-4163-94f3-d2420802c8e6"],"10bzkra":["57a7d7c1-bc06-4dbe-9ddb-800c7f7473a2"],"y8dx8":["24160531-ebd8-4f52-8433-b819a651c2dd"],"15tr4dv":["7b3d6c93-5684-4eb5-adcd-950840c87680"],"dsemjt":["238f8a6a-95a6-47c7-aa01-862e2baf90a6"],"15ypei":["91dbb2c8-7407-4908-a77c-2d05dbd3454b"],"19dvlqe":["67d9bf99-772a-4b48-8c28-c2ed828fd097"],"1k91thd":["da9e5af6-95ea-4e38-898f-d57afd5675bf"],"1s1qu0l":["63a55964-6bd7-4fec-9c03-a0eb6f856c07","ad137c57-5a74-4ea4-841b-4ca4d17c9925"],"1mikxje":["b1dcd958-d067-464d-93d2-5b0883376a73"],"1jlj10e":["3506a846-c833-4062-830d-bd8e99979f88"],"1na18pt":["e906e5c3-b7e6-47c0-9448-318877b738ee","60160498-5b51-49a1-8cae-f2bd688fd5d1"],"1nne5ip":["840d7acf-9aa9-411f-972d-e900dc323ef9"],"1xa2o1f":["fb467f77-f8af-496c-8523-e9b72fdfcaa4"],"1mwmy0o":["fe942ee7-c67b-4975-9243-216580836e65"],"1s8haqz":["88614733-e34c-498c-9f34-9a9ee4253018"],"wfs4hl":["42d29cd7-fcb2-4dbf-b4be-25e9307e4fba"],"1vi2i7":["55189d7c-ae51-4a81-9342-ae08cdbefbd0"],"nsdkig":["416fa0bf-e3e1-4f49-9105-c77058ff101d"],"uurtw4":["fda7cfa4-634c-4ce6-aea8-667bd3e4aebe"],"y3195r":["5d388d3e-9b11-40c8-b74f-e46573fd0eb7"],"150gyde":["9b59532a-7960-4da8-9109-fd94e1831eb7","8b935d84-7b32-4a57-901a-d1b5ed4067e9"],"qak4of":["eb73d602-51f5-4b69-beef-14fb1617a9f5","c2185688-aa1d-40dc-b920-d60c370c5ece","11d609af-8fcc-4816-813c-d182dcf0fb26"],"2ed93q":["04d71e0d-e0b5-4b38-9b31-b549150a1fe9","feabf5ac-47bf-4a17-a356-a8e56fe149b0"],"1ipqaex":["0811d622-0bf6-4354-a093-3ea7497096a9"],"ieipp6":["d2e54eff-42da-4e88-8fac-78dfaf7a4283"],"1hdlg31":["3f2300c1-c7ef-4ed0-8ae4-81eb7596c43d"],"omfmnu":["1f10bfa4-df20-4c39-a275-214ae891ffa3","704e0f76-724d-4d6a-8ede-36bf4a2ea28e"],"1v2ik50":["24db82a8-e7eb-479b-bbd0-537d4b532127","23b50a8a-12cb-4faf-ab4d-15e62eae4c95"],"19v4bt9":["4a87c498-f67b-4120-b07e-a5f295ac08a4","71da05ea-fc9a-4b9a-b1ac-698781424476"],"1t8gqpy":["eff96413-6bd5-40db-be7e-67393e8812fb","c31cf7dd-185c-491b-9759-b5fce04818ff"],"p3uc":["a02e9c0d-b8f3-40ce-bae0-06d855f4ea47","0f3ec15a-95b6-4494-a313-66c82480c56e"],"1gjihzt":["bd23b52d-36e2-4eec-aaf0-befd800b9f4d","05e71dce-d35c-451e-a1e2-1a4da47ee622"],"w41e8":["a8875148-ccba-468f-91be-4ebe7d96dbe6","1c2ec0d9-ad3e-4e74-8ac1-382edd6face1"],"10gqubd":["761e0474-9310-4c14-a4c1-6ee1252d85ea","fb17ec0d-ccbc-4d51-8636-7f79f02e8af4"],"efwnq4":["472a8cc7-e0da-448a-a1e4-40ae27ede935","d56a3772-073c-4662-8fde-c80d61a70ec9"],"y52dqn":["f27a7f57-1845-4fcc-b6c6-02769e13ad1f"],"17agnly":["c8d09d50-accf-4c7d-bba8-1031a133d40d"],"1732ub2":["baf0c0db-155a-45f2-931e-132b3e2adc72"],"11t1mbb":["440f3b01-b729-43fc-8a3c-e2e6ded344ee"],"r892u0":["dd638ef0-3e8c-45e0-afe6-d4eefe6f17e0"],"gxt2yv":["15a51b24-f8ef-4827-9187-6a7ffc1ae9f5","3fea2cad-60c4-4c8d-9f84-bcc915fe0a74"],"xgk6ko":["e6841e10-aea2-4fe8-a266-bc5f1f95f874"],"1bv0ssg":["479fbe49-4870-4d2b-ad24-6e27dbb8029d","2f11567a-0167-419b-996c-1b2e888d9772"],"2hmwp3":["04d3c703-f362-40bb-890d-960689500b4a"],"1brjpep":["4507995e-3b2f-4624-bfb9-3544e41ef509"],"yxp23j":["764e967d-bd11-4cc8-ae4b-aaaa6fee5aba"],"1q3ewe4":["96f2ba75-f8df-4601-b9d4-d994a1fdbf9a"],"d6x8ay":["6d0a3ff5-0fa6-4bde-b29d-126efedaa793"],"gnth9w":["7a94da62-a8af-47c0-b167-f54df61b06a5"],"tbef9o":["05a1bcb1-040c-4393-8f75-efdd01e02019"],"1pb9hak":["707373d3-e81e-4280-b6b1-36d030eed6fd","ecf9f458-14fc-4db5-b97f-101544e969a5"],"13mkvkd":["7aa43507-1269-4ccc-9d46-0c1db0594654"],"1axo1tr":["13afa9dd-7a44-45f2-b2f2-5a69f70d80ba"],"1uqgaza":["1c2eaa3c-7ec1-4c2b-ab13-40b19c7ebba0"],"1wgwdnj":["192d8289-39db-48b6-b095-ddece7095515"],"zmbm2w":["888770f5-0339-46c1-98f4-5f34aa3dba3f"],"7qvd50":["de72ef8a-9fd9-4492-9db3-c32028fd7540"],"78eaj7":["45eebcac-2b1c-4b9e-8d38-0e76b41c2664"],"18zjbh":["c53b53d7-fe01-44e3-9406-2c723e3eda2a","3c755ca0-8fc1-4a2f-bab1-53152af1f8a1"],"9uunbs":["927f5e88-44df-4121-8bb3-3f21980b2f28"],"c0vipm":["3c756ef1-ef1d-48cd-978c-0ee2d17edf5c"],"1oq8qem":["ac024e21-6f91-40ee-a3cd-1c748bfe624d"],"1wqm14v":["172ed4cd-fafb-4344-b30a-0154ca551a72"],"84fsyl":["534d1430-5c38-4853-816d-f0d32b4e36a5"],"8aukiy":["b8278abe-76be-446b-9d6f-9f1219ff49fb"],"d22sln":["c3f45cd1-ad85-4bf5-afd4-6b3f5a8ecf85"],"utsnuk":["2fc79117-4631-4328-96d5-a6525d3e81fe","dd218bbd-6d87-4a53-84ca-02398a98b217"],"1nnryrm":["d68673d3-4b4a-46a0-a622-cfbf7d1cb382"],"brh1m9":["b3b0118b-4f0e-46dd-83e7-0bbeaec4dbee"],"8pdjaj":["a77bd6a7-4440-44ae-a42a-03271f9b8cf5"],"fkay4d":["4f2b991c-adec-42d2-b5aa-600901a6d868"],"v5lnjt":["5bbb1334-7a88-4ad6-bc0e-a80c55739c05"],"3uxrxf":["6f619627-1dde-4251-90ec-9b27b894a0fb"],"7avyx5":["23c82b24-1de0-4b02-8eaa-58d97803c1f1"],"5b8o90":["1b748ba6-214e-4f63-8999-3f8c2a08c77c","71499648-28e6-4ed3-a0db-6adcae971057"],"h4tsyi":["95491902-38b1-4d61-924f-dd07298e917d"],"191nibu":["f7e3bd4e-97ba-4672-9c2c-2bbe9c2e5940"],"k12u32":["6cc2a226-d24b-4ca6-a3a6-9b590dd52615"],"30e1wf":["38f1824b-9bdd-4219-8339-b62e224ba603"],"3ogbar":["75a143cc-e5d9-4cf8-8907-e4fd3196000a"],"b2p4yo":["d7da40f5-65ae-468e-86a2-dc50c332d7d1"],"8fchd8":["bafde87e-19f3-47e5-8216-9d2898012da4"],"10um1ux":["a4772dab-d8e1-4e5f-8ac5-add82af366a2"],"1l02qme":["545a3f7b-5c64-4639-b248-5d41c01a0063"],"1m2gfav":["778b65f4-5a26-4513-9b1c-66fe6f4c1f7c"],"1ygivoq":["86f3860f-19e5-451e-8eb1-5dde5dc3272e"],"1izrthh":["4eeb721f-b3bf-4fcf-aed9-cec5f8e0237a"],"pph8d9":["59ba49a0-f580-4e2b-8614-f1de1ce289d9"],"1rgwhea":["7f20e860-baeb-42b6-87c5-2c8846b80db2"],"v1gskh":["7ccd3ba8-94cb-474e-89b5-ac628b8aefde"],"12zvno0":["958e747f-acb9-4e02-9bcf-33821231aadb"],"s837nk":["d3e4c343-0714-4177-b1b2-a2acee342604"],"1r1b7q4":["7fdb78b2-42f2-4f4b-914d-ab4750f0c093"],"es2qq3":["0d877e97-8e56-47a6-aedd-a5d1269900ca"],"1bineku":["6f2dc07d-e710-4f73-a45b-6b9b9e910996"],"1eslfep":["ae0c4faa-151b-4929-b845-411649982457"],"1cvl9ok":["9bbfae19-700b-41f8-852b-78e875d91c08"],"13buqdg":["c61f5620-40fa-404e-92ff-ac64a2217070"],"zy9ra4":["9ae3269a-88c9-467d-bd66-0bce8698b737"],"1z0mtno":["f3eff2af-5920-4dc9-a1d3-71041547c48d"],"dby8y8":["cd4bb27c-0184-4399-81ac-7a07b1194400","f0a6e360-5ac9-4b25-a611-6775af3ad2a8"],"cs01ep":["c8b1833a-478f-4151-b769-3c3cf5ad643b"],"1leaieq":["50ce500d-e93f-44e0-9b05-4a3f83c603b9"],"19jmvux":["9408fd84-2ce8-4d4a-b08e-eb4a8194cf20"],"1f616ya":["aa131747-34d2-4ab3-a9b3-250bebd1c460"],"1plbcqi":["58f7f65d-38da-4c6f-a5dd-2e7ffdfc54fa"],"1r2m2at":["a40b6a1b-f424-4254-8811-da82518380ef"],"by18bs":["3faba662-e965-42d7-853b-79dd1b9ac14f"],"1dplck1":["f09364d0-36c9-41df-8abd-b8f85082a2b4"],"1cbm2am":["94e3a192-5be5-4f98-b94a-8d444bc24232"],"6e84d4":["1c982329-90bd-4f66-bb56-43b8d8cb626f"],"gk8t2y":["0f4c2f0a-ed78-42f5-b494-ffdd02200c4f"],"1j0fmk":["73884528-3f35-426f-86d9-3805ac87fdf3"],"198h0yq":["c4c2e2c6-3e4d-45a5-b430-003e67152980"],"qkwh44":["53791408-d71f-4c48-9428-b1ac5c7804e2"],"9issgx":["a98678fc-6146-4e7a-becb-47967779a460"],"1bfxjwc":["48f719b5-62bc-4f2b-8ee9-0223902030f8"],"x85g42":["341a5dcb-a228-41f1-9924-55e24cdd25bb"],"1frnvl5":["9a0c1f8c-bf11-4720-9778-8f1535459833"],"8ku67x":["c8b58d56-dbd8-41b5-9bd7-b07a76fef891"],"18eldds":["bd17bbd9-4350-4c75-ae54-3c3fece43eea"],"19mu5kg":["84ac60fd-df71-4716-98ff-f7d954f18dad"],"8ox4vz":["9418e34a-612f-4c51-a0ca-e804b0055499"],"5ypwje":["61929260-16e7-48b2-ba41-2f7e6c0d6c5d"],"9tpw86":["87ef64a5-4ec4-47a2-b081-a08b64213e2b"],"11eupn8":["756313ed-8d0c-4b26-a6f9-c92ed16ef778"],"13xuq3p":["3e55929e-52bd-474d-bacd-920f81d0d51e"],"b6wpmp":["a8b02bd6-268b-4106-b38e-f737540f8231"],"tkxt32":["cc627266-5e8e-45a2-a690-734f795becfb"],"b6zv4o":["755d6366-a4a4-4ccf-9571-a253fae9066c"],"jtw2o8":["95e3b9f3-2037-4f53-99f0-f73c4bb3dc0a"],"1xhdrnx":["02c44574-ef41-4b78-b030-6d188650b335"],"156zdzs":["c52f2669-92ec-4061-bb67-bd20bcfc7cd4"],"115vjo0":["2c785e4e-44f9-4db9-bac7-c1d0808e05d3"],"17xyfhb":["ae19a05b-4025-489c-9d6c-a572648e3857"],"t0ki3k":["5f6cfafd-2d92-4788-a54d-6baf16c6cbf1"],"sw2pn6":["712e2715-bd64-492a-80b1-b4c3817e265b"],"llr6la":["1387d550-dcab-40d8-952c-1ddb5eed8e9a"],"pmgpln":["21f93de9-ba2f-4565-97b1-491847e0fb92"],"cfj4q":["2d6e97bb-750b-4c04-904a-6fa1af877d39"],"j0e4cu":["e36b31ac-d63a-4cf9-b350-011bf3b55aa4"],"1kckeas":["cd66d066-0480-45e9-b990-e5719976d451"],"1guk5nq":["ce89cf7a-83ee-4c3e-a8a5-4f8e5a5d2dfb"],"hmz8g4":["ee161724-0242-44d7-94ba-81146d1bbd67"],"lq2i75":["1e27c604-ce3c-402a-b2e4-36668b3220cf"],"1s1jyvt":["7f0bd579-8aaa-42e2-b326-2c584717f7b6"],"1m7h5i":["f5549129-cf9e-40bd-9afa-7535d8e399c3"],"1qik3pc":["52b53110-7dff-48e6-8768-04a07ce8c171"],"1sbdf0p":["5d17fa6b-59fa-4a6d-9e5b-df4fc03a51cd"],"13s2gxl":["41d95e5f-0d14-4b28-809e-a1a8835995c7"],"1y0e78y":["5410f833-fd1c-4b74-a838-2ff3379af0a3"],"95uwz6":["8a2ca3f7-5444-4da2-8bd9-2bc06f006749"],"s6lz6n":["1d3cc1a4-1d91-4aa9-9b43-b2c27540b63e"],"17yvoxs":["fda08713-3c07-430e-aabe-995736f6bd4c"],"1qw8jyp":["736ed563-1be2-4245-b0d1-0498c4695216"],"1mbx804":["d33bec77-8344-433c-ab89-3ed1d4d8a017"],"18j4zh3":["e69e2eb7-7c8c-4f41-8b2e-03ab1f091435"],"i57yuh":["15e96012-a9cc-43ef-a964-e0274403484c"],"q7hj37":["35eb4549-e77b-4a68-878f-f6e86c0aac20"],"rijrxq":["f8630b9c-abb5-4638-8a26-eb6f2023a1b2"],"1wijg8d":["c0efad47-c718-4834-8e3d-d1582f546e11"],"1o21o6d":["59b16eeb-ad5e-42f8-8291-8d244249c552"],"d4dake":["28218e03-07c1-45f7-9dc9-eb545b5c70a1"],"1x54bn8":["d39d43fa-b178-4645-bf9c-1c9175ef3cfe"],"1knw7ay":["c168dc0c-38cc-477a-bc47-f060693fdc2a"],"w49wwr":["920afe7a-5e4d-4d45-ad6e-f3662637d4c6"],"1xj8b0g":["ed5c4d03-18a3-459a-9a09-f6233c8852a6"],"121nynh":["8d019422-4dd7-4906-8e59-9e40d05aa0ee"],"epw9f3":["bf7e4fb3-ce59-4ce4-a825-084ee878d791"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 92,
+ "title": "Varying Demand for Incremental Sorting Traces",
+ "blurb": "A DCG sorting 50,000 elements when a live view demands only the first d, through a level tree built lazily from the sorted output. Less demand, lower overhead, cheaper repairs: at K = 8 it pays within one edit for one element, three for all. The best K follows demand.",
+ "builds": {
+  "fumola": "Adapton/fumola 8634b53e32 (exp/1017-demand), release, compiled (FUMOLA_JIT=1), GitHub ubuntu-latest"
+ },
+ "measures": {
+  "first run": "the chunked sort with DCG, ending at the demanded tree forced",
+  "repair": "one removal, then the demanded tree forced again",
+  "plain": "Fumola's merge sort from scratch, the whole input",
+  "crossover": "edits until first run + repairs < plain per edit"
+ },
+ "runs": "Adapton/fumola run 48981757658",
+ "files": [
+  "data/bench-k12-d12500.fumola",
+  "data/cells.json",
+  "data/listing.fumola",
+  "data/meta.json",
+  "data/report92-k12.jsonl",
+  "data/report92-k8.jsonl",
+  "data/runs.json",
+  "data/tables.json",
+  "data/text.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "2.2 K = 8: the fastest repair#copy link",
+   "section_id": "k8",
+   "columns": [
+    "demand d",
+    "first run",
+    "overhead (÷ plain)",
+    "repair, median",
+    "repair, 90th pct.",
+    "root removal",
+    "evaluations per repair",
+    "crossover (edits)"
+   ],
+   "rows": [
+    [
+     "1",
+     "1,142 ms",
+     "1.71",
+     "29.0 ms",
+     "39.2 ms",
+     "38.4 ms",
+     "8",
+     "0.74"
+    ],
+    [
+     "1,000",
+     "1,230 ms",
+     "1.81",
+     "29.9 ms",
+     "41.8 ms",
+     "38.2 ms",
+     "9",
+     "0.85"
+    ],
+    [
+     "5,000",
+     "1,319 ms",
+     "1.98",
+     "36.0 ms",
+     "57.6 ms",
+     "39.9 ms",
+     "10",
+     "1.03"
+    ],
+    [
+     "12,500",
+     "1,530 ms",
+     "2.27",
+     "47.8 ms",
+     "71.6 ms",
+     "40.4 ms",
+     "12",
+     "1.36"
+    ],
+    [
+     "25,000",
+     "1,914 ms",
+     "2.80",
+     "65.5 ms",
+     "91.2 ms",
+     "45.1 ms",
+     "68",
+     "2.00"
+    ],
+    [
+     "all",
+     "2,463 ms",
+     "3.68",
+     "88.7 ms",
+     "110 ms",
+     "90.5 ms",
+     "232",
+     "3.08"
+    ]
+   ]
+  },
+  {
+   "section": "2.3 K = 12: the soonest crossover#copy link",
+   "section_id": "k12",
+   "columns": [
+    "demand d",
+    "first run",
+    "overhead (÷ plain)",
+    "repair, median",
+    "repair, 90th pct.",
+    "root removal",
+    "evaluations per repair",
+    "crossover (edits)"
+   ],
+   "rows": [
+    [
+     "1",
+     "1,333 ms",
+     "1.91",
+     "197 ms",
+     "319 ms",
+     "328 ms",
+     "5",
+     "1.27"
+    ],
+    [
+     "1,000",
+     "1,312 ms",
+     "1.89",
+     "195 ms",
+     "322 ms",
+     "329 ms",
+     "5",
+     "1.24"
+    ],
+    [
+     "5,000",
+     "1,377 ms",
+     "1.97",
+     "218 ms",
+     "357 ms",
+     "342 ms",
+     "8",
+     "1.40"
+    ],
+    [
+     "12,500",
+     "1,453 ms",
+     "2.08",
+     "225 ms",
+     "366 ms",
+     "325 ms",
+     "13",
+     "1.59"
+    ],
+    [
+     "25,000",
+     "1,660 ms",
+     "2.33",
+     "285 ms",
+     "469 ms",
+     "386 ms",
+     "22",
+     "2.22"
+    ],
+    [
+     "all",
+     "1,767 ms",
+     "2.54",
+     "283 ms",
+     "431 ms",
+     "456 ms",
+     "32",
+     "2.60"
+    ]
+   ]
+  },
+  {
+   "section": "3. Conclusion and next steps#copy link",
+   "section_id": "conclusion",
+   "columns": [
+    "",
+    ""
+   ],
+   "rows": [
+    [
+     "data",
+     "Adapton/fumola run 48981757658, demand-sweep.yml"
+    ],
+    [
+     "code",
+     "8634b53e32 on exp/1017-demand"
+    ],
+    [
+     "runner",
+     "GitHub Actions ubuntu-latest"
+    ],
+    [
+     "runs that failed",
+     "0"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/092/data"
+}
+</script>
+<!-- report-data: end -->
+</body>
