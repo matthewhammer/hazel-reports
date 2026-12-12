@@ -15,7 +15,7 @@ let (delems, mut ok) = if min {
     let t0 = force(&out_tree);
     let _ = us(tb);
     let out0 = lt::chunk_tree_vals(&t0);
-    let ok0 = !out0.is_empty() && out0[..] == plain_sorted[..out0.len()] && pts == plain_sorted;
+    let ok0 = !out0.is_empty() && out0[..] == plain_sorted[..out0.len()] && pts == plain_sorted && lazy_out == out0;
     (out0.len(), ok0)
 };
 let build = us(tb);

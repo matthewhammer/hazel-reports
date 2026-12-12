@@ -269,7 +269,7 @@ body = f'''<body><main>
 {T("conclusion")}
 <h2 id="appendix-a">Appendix A. Measuring both again</h2>
 {T("appendix")}
-{table(["", "Fumola", "Rust"], [["data", f'<a href="https://github.com/Adapton/fumola/actions/runs/{F_META["run"]}">Adapton/fumola run {F_META["run"]}</a> (report 92)', f'<a href="https://github.com/Adapton/adapton-rs/actions/runs/49012349510">Adapton/adapton-rs run 49012349510</a>'], ["code", f'<a href="https://github.com/Adapton/fumola/commit/{F_META["sha"]}"><code>{F_META["sha"][:10]}</code></a>', f'<a href="https://github.com/Adapton/adapton-rs/commit/{R_META["sha"]}"><code>{R_META["sha"][:10]}</code></a>'], ["machine", "GitHub ubuntu-latest", E(R_META.get("machine", ""))]], "Where the numbers come from.", 6)}
+{table(["", "Fumola", "Rust"], [["data", f'<a href="https://github.com/Adapton/fumola/actions/runs/{F_META["run"]}">Adapton/fumola run {F_META["run"]}</a> (report 92)', f'<a href="https://github.com/Adapton/adapton-rs/actions/runs/49025834766">Adapton/adapton-rs run 49025834766</a>'], ["code", f'<a href="https://github.com/Adapton/fumola/commit/{F_META["sha"]}"><code>{F_META["sha"][:10]}</code></a>', f'<a href="https://github.com/Adapton/adapton-rs/commit/{R_META["sha"]}"><code>{R_META["sha"][:10]}</code></a>'], ["machine", "GitHub ubuntu-latest", E(R_META.get("machine", ""))]], "Where the numbers come from.", 6)}
 </main></body>'''
 
 EXTRA = """
@@ -307,7 +307,7 @@ json.dump({"title": TITLE, "blurb": BLURB, "builds": {"fumola": f"Adapton/fumola
                                                        "rust": f"Adapton/adapton-rs {R_META['sha'][:10]}, release build, GitHub ubuntu-latest ({R_META.get('machine', '')})"},
            "measures": {"within": "a language's DCG against its own plain sort", "plain": "the plain runs, the only comparison across languages",
                         "crossover": "edits until first run + repairs < plain per edit"},
-           "runs": f"Adapton/fumola run {F_META['run']}; Adapton/adapton-rs run 49012349510",
+           "runs": f"Adapton/fumola run {F_META['run']}; Adapton/adapton-rs run 49025834766",
            "files": ["gen093.py", "data/text.json", "../092/data/report92-k8.jsonl", "../092/data/report92-k12.jsonl", "data/rust-gh/report92-rust/data/report92-k8.jsonl", "data/rust-gh/report92-rust/data/report92-k12.jsonl"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1, ensure_ascii=False)
 print("wrote 093/index.html;", updated)
