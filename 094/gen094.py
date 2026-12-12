@@ -111,6 +111,25 @@ def tab_mem_sizes(num):
     return table(["elements", "array plain sort", "DCG sort, #one", "DCG sort, #all", "minimum element"], body,
                  "Resident memory’s growth over 100 kept removals, MB an edit, at each size’s fastest-repairing K.", num)
 
+
+# ---- (^ticket(1034), Astra's 2 x 2) strict or demand-driven, from scratch or incremental, the algorithm and chunks held fixed:
+# A the tree plain sort (strict, from scratch), B the lazy plain sort to the demanded prefix (from scratch), C a repair with the
+# whole output demanded (incremental, strict), D a repair at the demand (incremental, demand-driven)
+def tab_2x2(num):
+    body = []
+    for n in SIZES:
+        g = NS[n]; k = g["KS"][0]; a = g["C"].get((k, "all"))
+        for d in ("one", "frac:0.1", "all"):
+            c = g["C"].get((k, d))
+            if not c or not c.get("plazy") or not a: continue
+            body.append([f"{n:,}" if d == "one" else "", f"{k}" if d == "one" else "", f"<b>{g['dlabel'](d)}</b>", f"{c['elems']:,.0f}",
+                         ms(c["ptsort"]), ms(a["plazy"]), ms(c["plazy"]), ms(a["repair"]), ms(c["repair"]),
+                         f"{a['plazy'] / c['plazy']:.1f}×", f"{c['plazy'] / c['repair']:.1f}×", f"{a['repair'] / c['repair']:.1f}×", f"<b>{cr(c['cross_lazy'])}</b>"])
+    return table(["elements", "K", "demand", "elements held", "tree plain sort (values only)", "A: lazy plain sort, whole output", "B: lazy plain sort, this demand", "C: repair, whole output", "D: repair, this demand",
+                  "laziness from scratch (A ÷ B)", "reuse at this demand (B ÷ D)", "laziness in repairs (C ÷ D)", "crossover, the DCG against B (edits)"], body,
+                 "Astra’s 2 × 2, Rust, at each size’s fastest-repairing K, the algorithm, chunks and representation held fixed. From scratch: A, the lazy plain sort (the DCG’s algorithm with call-by-need cells and no graph) forced to the whole output, which is the strict corner in the same representation; "
+                 "B, the same stopped at the demanded prefix. Incremental: C, a repair with the whole output demanded; D, a repair at this demand. The tree plain sort, the same algorithm eagerly over values alone, is beside them for scale: carrying each element’s name, which chunk boundaries need, costs the lazy sort up to twice as much at the whole output. "
+                 "The crossover counts the edits until the DCG’s first run plus its repairs at this demand cost less than B each time.", num)
 # ---- the prose's numbers
 NUM = {}
 for n in SIZES:
@@ -125,6 +144,13 @@ for n in SIZES:
     NUM[f"{t}_plain"] = ms(st.median(c["plain"] for c in g["C"].values() if c))
     for k, c in (g.get("MC") or {}).items():
         if c: NUM[f"{t}_min{k}_tree"] = f"{c['build'] / c['ptmin']:.1f}"; NUM[f"{t}_min{k}_xscan"] = cr(c["cross_scan"]); NUM[f"{t}_min{k}_rep"] = ms(c["repair"])
+for n in SIZES:
+    g = NS[n]; k = g["KS"][0]; t = f"n{n // 1000}k"; a = g["C"].get((k, "all"))
+    for d, dn in (("one", "one"), ("frac:0.1", "f1"), ("all", "all")):
+        c = g["C"].get((k, d))
+        if c and c.get("plazy") and a:
+            NUM[f"{t}_z_{dn}_lazy"] = ms(c["plazy"]); NUM[f"{t}_z_{dn}_ab"] = f"{a['plazy'] / c['plazy']:.1f}"; NUM[f"{t}_z_{dn}_bd"] = f"{c['plazy'] / c['repair']:.1f}"
+            NUM[f"{t}_z_{dn}_cd"] = f"{a['repair'] / c['repair']:.1f}"; NUM[f"{t}_z_{dn}_x"] = cr(c["cross_lazy"]); NUM[f"{t}_z_{dn}_a"] = ms(c["ptsort"])
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json"))) if os.path.exists(os.path.join(HERE, "data", "text.json")) else {}
 def T(k):
     v = TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -158,7 +184,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#tuning">Tuning K for Rust, at each size</a></li>
 {"".join(f'<li>2.{3 + i} <a href="#n{n}">{n:,} elements</a></li>' for i, n in enumerate(SIZES))}
-<li>2.{S_SCALE} <a href="#scaling">How it scales</a></li><li>2.{S_SCALE + 1} <a href="#least">The minimum element</a></li><li>2.{S_SCALE + 2} <a href="#memory">Memory</a></li><li>2.{S_SCALE + 3} <a href="#summary">Summary</a></li></ol></li>
+<li>2.{S_SCALE} <a href="#scaling">How it scales</a></li><li>2.{S_SCALE + 1} <a href="#corners">Laziness and reuse, apart: the 2 × 2</a></li><li>2.{S_SCALE + 2} <a href="#least">The minimum element</a></li><li>2.{S_SCALE + 3} <a href="#memory">Memory</a></li><li>2.{S_SCALE + 4} <a href="#summary">Summary</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again</a></li>
 </ol>
@@ -176,15 +202,18 @@ body = f'''<body><main>
 {T("scaling")}
 {fig_scaling(nf()) if SIZES else ""}
 {tab_scaling(nt()) if SIZES else ""}
-<h3 id="least">2.{S_SCALE + 1} The minimum element, at {SIZES[0] if SIZES else 0:,} elements</h3>
+<h3 id="corners">2.{S_SCALE + 1} Laziness and reuse, apart: the 2 × 2</h3>
+{T("corners")}
+{tab_2x2(nt()) if SIZES else ""}
+<h3 id="least">2.{S_SCALE + 2} The minimum element, at {SIZES[0] if SIZES else 0:,} elements</h3>
 {T("least")}
 {first["fig_min"](nf()) if first else ""}
 {first["tab_min"](nt()) if first else ""}
-<h3 id="memory">2.{S_SCALE + 2} Memory over a series of kept edits</h3>
+<h3 id="memory">2.{S_SCALE + 3} Memory over a series of kept edits</h3>
 {T("memory")}
 {first["fig_mem"](nf()) if first else ""}
 {tab_mem_sizes(nt()) if SIZES else ""}
-<h3 id="summary">2.{S_SCALE + 3} Summary</h3>
+<h3 id="summary">2.{S_SCALE + 4} Summary</h3>
 {T("summary")}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
 {T("conclusion")}
@@ -193,6 +222,24 @@ body = f'''<body><main>
 {table(["elements", "data", "code"], [[f"{n:,}", f'<a href="{REPO}/actions/runs/{NS[n]["RUN"]}">Adapton/adapton-rs run {NS[n]["RUN"]}</a>', f'<a href="{REPO}/commit/{NS[n]["SHA"]}"><code>{NS[n]["SHA"][:10]}</code></a>'] for n in SIZES], "Where the numbers come from: each size’s sweep at its tuned levels, on GitHub’s ubuntu-latest runners.", nt())}
 </main></body>'''
 
+
+# (Matthew, 2026-12-12: "https://matthewhammer.org/hazel/reports/094/code.html#sort doesn't show the plain array sort ... make
+# that link easy to find in report 94 each time it's mentioned") every mention of a baseline in the prose, captions and tables
+# links to its code; not inside figures, code, links or the head
+BASES = [(r"lazy plain sort", "lazy-plain-sort"), (r"tree plain sort", "tree-plain-sort"), (r"array plain sort", "plain-sort"),
+         (r"plain tree reduction", "plain-min"), (r"plain scan", "plain-min"), (r"plain sort", "plain-sort")]
+BASE_RE = re.compile("|".join(f"(?P<b{i}>{p})" for i, (p, _) in enumerate(BASES)))
+def link_bases(h):
+    out, depth_a = [], 0
+    for part in re.split(r"(<svg.*?</svg>|<script.*?</script>|<pre.*?</pre>|<[^>]+>)", h, flags=re.S):
+        if part.startswith("<"):
+            if re.match(r"<a[\s>]", part): depth_a += 1
+            elif part.startswith("</a"): depth_a -= 1
+            out.append(part); continue
+        if depth_a: out.append(part); continue
+        out.append(BASE_RE.sub(lambda m: f'<a class="base" href="code.html#{BASES[int(m.lastgroup[1:])][1]}">{m.group(0)}</a>', part))
+    return "".join(out)
+body = link_bases(body)
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
 EXTRA = G92[G92.index('EXTRA = """') + 11: G92.index('"""', G92.index('EXTRA = """') + 11)]
 BUBBLE = open(os.path.join(ROOT, "091", "gen091.py")).read()

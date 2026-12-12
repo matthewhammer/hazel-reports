@@ -56,6 +56,10 @@ def cell(k, d, rows_=None):
     c["ptsort"] = st.median(pt) / 1e3 if pt else None
     c["cross_tree"] = ((c["build"] - c["ptsort"]) / (c["ptsort"] - c["repair"]) if c["ptsort"] > c["repair"] else None) if c["ptsort"] else None
     c["cross"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
+    # (^ticket(1034)) the lazy plain sort to the same demanded prefix, from scratch, where measured
+    pl = [r["plazy"] for r in rs if "plazy" in r]
+    c["plazy"] = st.median(pl) / 1e3 if pl else None
+    c["cross_lazy"] = ((c["build"] - c["plazy"]) / (c["plazy"] - c["repair"]) if c["plazy"] > c["repair"] else None) if c["plazy"] else None
     return c
 DS = sorted({dkey(r) for r in rows if dkey(r) is not None}, key=dsort)
 # ---- (Matthew, 2026-12-12: "let's go to 100k instead of 50k"; "let's extend each report (92 and 93) rather than overwrite them";
