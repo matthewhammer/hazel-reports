@@ -369,6 +369,7 @@ body = f'''<body><main>
 {T("memory")}
 {fig_mem(5)}
 {T("memory2")}
+{T("memory3")}
 <h3 id="perfmode">2.6 What Fumola’s performance mode changed</h3>
 {T("perfmode")}
 {tab_perf(5)}
