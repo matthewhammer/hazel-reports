@@ -39,8 +39,8 @@ for f in sorted(glob.glob(os.path.join(HERE, "data", "report92-k*.jsonl"))):
 KS = sorted({r["K"] for r in rows})
 N = rows[0]["n"] if rows else 50000
 
-def cell(k, d):
-    rs = [r for r in rows if r["K"] == k and dkey(r) == d]
+def cell(k, d, rows_=None):
+    rs = [r for r in (rows if rows_ is None else rows_) if r["K"] == k and dkey(r) == d]
     if not rs: return None
     rep = [st.median(r["stream_us"][1:]) for r in rs]
     c = {"rounds": len(rs), "plain": st.median(r["plain"] for r in rs) / 1e3, "build": st.median(r["build"] for r in rs) / 1e3,
@@ -58,6 +58,41 @@ def cell(k, d):
     c["cross"] = (c["build"] - c["plain"]) / (c["plain"] - c["repair"]) if c["plain"] > c["repair"] else None
     return c
 DS = sorted({dkey(r) for r in rows if dkey(r) is not None}, key=dsort)
+# ---- (Matthew, 2026-12-12: "let's go to 100k instead of 50k"; "let's extend each report (92 and 93) rather than overwrite them";
+# "we need to tune each system/language") 100,000 elements: data/n100000/ (the K sweep in ksweep/, then the sweeps at the tuned K)
+D100 = os.path.join(HERE, "data", "n100000")
+def _rows(paths):
+    out = []
+    for f in paths:
+        for l in open(f):
+            if l.startswith("{") and '"n"' in l:
+                r = json.loads(l)
+                if r.get("ok") and not r.get("wrong"): out.append(r)
+    return out
+ROWS_K = _rows(sorted(glob.glob(os.path.join(D100, "ksweep", "report92-k*.jsonl"))))
+ROWS100 = _rows(sorted(glob.glob(os.path.join(D100, "report92-k*.jsonl"))))
+KS100 = sorted({r["K"] for r in ROWS100})
+C100 = {(k, d): cell(k, d, ROWS100) for k in KS100 for d in DS}
+RUN100 = json.load(open(os.path.join(D100, "runs.json"))).get("run", "") if os.path.exists(os.path.join(D100, "runs.json")) else ""
+MROWS100 = _rows([os.path.join(D100, "report92-min.jsonl")]) if os.path.exists(os.path.join(D100, "report92-min.jsonl")) else []
+def tab_ktune(num):
+    """the K sweep at 100,000: for each K, the first run's overhead, a repair, and the crossover, at #one and #all"""
+    body, best = [], {}
+    cells = {}
+    for k in sorted({r["K"] for r in ROWS_K}):
+        for d in ("one", "all"):
+            cells[(k, d)] = cell(k, d, ROWS_K)
+    ks = sorted({k for k, _ in cells})
+    fast = min(ks, key=lambda k: cells[(k, "all")]["repair"]) if ks else None
+    soon = min(ks, key=lambda k: cells[(k, "all")]["cross"] if cells[(k, "all")]["cross"] is not None else 1e9) if ks else None
+    for k in ks:
+        o, a = cells[(k, "one")], cells[(k, "all")]
+        mark = " ".join(x for x, y in (("fastest repair", k == fast), ("soonest to pay", k == soon)) if y)
+        body.append([f"<b>{k}</b>", f"{o['chunks']:,}", f"{o['over']:.2f}", f"{a['over']:.2f}", ms(o["repair"]), ms(a["repair"]), cr(o["cross"]), cr(a["cross"]), f"<b>{mark}</b>" if mark else ""])
+    return table(["K", "chunks", "overhead, #one", "overhead, #all", "repair, #one", "repair, #all", "crossover, #one", "crossover, #all", "chosen"], body,
+                 "Tuning K at 100,000 elements, compiled: each level at the first chunk and the whole output, 3 rounds of 30 removals each. "
+                 "The two chosen, by report 88’s criteria with the whole output demanded: the fastest repair, and the soonest crossover.", num)
+
 C = {(k, d): cell(k, d) for k in KS for d in DS}
 WHY = {8: "the fastest repair", 12: "the soonest crossover"}
 R88 = {8: "86 ms per repair, crossover after 3.10 edits", 12: "298 ms per repair, crossover after 2.57 edits"}
@@ -166,8 +201,9 @@ def fig_stop():
     return "".join(o)
 
 # ---- Figures 2 and 3: total time against edits, K fixed, a line per demand size and plain Fumola from scratch
-def fig_cross(k, num):
-    cs = {d: C[(k, d)] for d in DS if C.get((k, d))}
+def fig_cross(k, num, cells=None, n=None, run=None, why=None, tnum=None):
+    C_ = C if cells is None else cells; N_ = N if n is None else n; RUN_ = RUN if run is None else run
+    cs = {d: C_[(k, d)] for d in DS if C_.get((k, d))}
     if not cs: return f"<p><b>K = {k}: no data yet.</b></p>"
     finite = [c["cross"] for c in cs.values() if c["cross"] is not None]
     span = int(min(40, max(8, math.ceil(1.6 * max(finite)) if finite else 20)))
@@ -182,28 +218,29 @@ def fig_cross(k, num):
                     "notes": {e: versus(c["build"] + e * c["repair"], (e + 1) * plain, "the array plain sort") + ("; " + versus(c["build"] + e * c["repair"], (e + 1) * tsort, "the tree plain sort") if tsort else "") + ", " + over(e) for e in xs}})
     k_svg, kh = key([(PLAIN, True, "array plain sort, from scratch after each edit")] + [(dcolor(d), False, f"DCG, demand {dlabel(d)}") for d in cs], x=80, y=14, width=800)
     top = 14 + kh + 40
-    svg = panel(80, top, 700, 400, f"K = {k}, {N:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
-    cap = (f"Figure {num}. K = {k} ({WHY.get(k, '')} in report 88 at this size): total time against edits, {N:,} elements, compiled. "
+    svg = panel(80, top, 700, 400, f"K = {k}, {N_:,} elements", ser, xs, secs, ylog=False, ylab="total time", xlog=False, xlab="edits (removals)")
+    cap = (f"Figure {num}. K = {k} ({why or WHY.get(k, '') + ' in report 88 at this size'}): total time against edits, {N_:,} elements, compiled. "
            f"The dashed line sorts again from scratch after every edit (its whole sort, {secs(plain)}, per edit); each solid line is the DCG "
            "at one demand size: its first run with a DCG, then one repair per edit, each ending at the demanded tree forced again. Where a solid line "
-           "crosses the dashed one is that demand's crossover (table " + str(num) + "). A darker line demands more. Hover a point for its numbers. "
-           f"Data: Adapton/fumola run {RUN}, medians of {cs[next(iter(cs))]['rounds']} rounds.")
+           "crosses the dashed one is that demand's crossover (table " + str(tnum or num) + "). A darker line demands more. Hover a point for its numbers. "
+           f"Data: Adapton/fumola run {RUN_}, medians of {cs[next(iter(cs))]['rounds']} rounds.")
     return (f'<figure id="figure-{num}"><svg class="viz" viewBox="0 0 960 {top + 460}" width="100%" role="img" aria-label="Total time against edits at K = {k}, a line per demand">'
             f'{k_svg}{svg}</svg><figcaption>{E(cap)}</figcaption></figure>')
 
-def tab_k(k, num):
+def tab_k(k, num, cells=None, n=None, fnum=None):
+    C_ = C if cells is None else cells; N_ = N if n is None else n
     body = []
     for d in DS:
-        c = C.get((k, d))
+        c = C_.get((k, d))
         if not c: continue
         lvl = "—" if d in ("one", "all") or c.get("level") is None else str(c["level"])
         body.append([f"<b>{dlabel(d)}</b>", lvl, f"{c['elems']:,.0f}" if c.get("elems") is not None else "—", ms(c["build"]), f"{c['over']:.2f}", ms(c["repair"]), ms(c["p90"]), ms(c["root"]),
                      f"{c['evals']:,.0f}", f"<b>{cr(c['cross'])}</b>", f"<b>{cr(c['cross_tree'])}</b>" if c.get("ptsort") else "—"])
-    plain = st.median(C[(k, d)]["plain"] for d in DS if C.get((k, d))) if body else 0
+    plain = st.median(C_[(k, d)]["plain"] for d in DS if C_.get((k, d))) if body else 0
     return table(["demand", "level L", "elements held", "first run with a DCG", "overhead (÷ plain)", "repair, median", "repair, 90th pct.", "root removal", "evaluations per repair", "crossover (edits)", "crossover vs tree plain sort"], body,
-                 f"K = {k}, {N:,} elements, compiled; the array plain sort from scratch, the same input: {ms(plain)}. Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held. Overhead is the first run with a DCG "
+                 f"K = {k}, {N_:,} elements, compiled; the array plain sort from scratch, the same input: {ms(plain)}. Each demand’s level L (section 2.2; #one is the first chunk, #all has no bound) and the elements its tree held. Overhead is the first run with a DCG "
                  "÷ plain; a repair is one removal plus the demanded tree forced again (the root removal, the first edit of each run, apart); "
-                 "the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure " + str(num) + ").", num)
+                 "the crossover is the edits after which the first run with a DCG + repairs costs less than sorting again each time (figure " + str(fnum or num) + ").", num)
 
 # ---- Figure 4: repair time against demand, both K (log-log), with plain's sort for scale
 def fig_repair(num):
@@ -439,6 +476,19 @@ def _numbers():
             n[t + "_xtree"] = cr(c["cross_tree"]); n[t + "_elems"] = f"{c['elems']:,.0f}" if c.get("elems") else "—"
             n[t + "_pct"] = f"{c['elems'] / N * 100:.0f}%" if c.get("elems") else "—"
             n[f"k{k}_chunks"] = f"{c['chunks']}"
+    for k in KS100:   # 100,000 elements, the K tuned there (section 2.8)
+        for d in DS:
+            c = C100.get((k, d))
+            if not c: continue
+            t = f"h{k}_{d.replace('frac:0.', 'f').replace(':', '')}"
+            n[t + "_first"] = sx(c["build"]); n[t + "_over"] = f2(c["over"]); n[t + "_rep"] = msx(c["repair"]); n[t + "_cross"] = cr(c["cross"])
+            n[t + "_tree"] = f2(c["build"] / c["ptsort"]) if c.get("ptsort") else "—"; n[t + "_elems"] = f"{c['elems']:,.0f}" if c.get("elems") else "—"
+            n[f"h{k}_chunks"] = f"{c['chunks']}"; n["h_plain"] = sx(st.median(x["plain"] for x in C100.values() if x))
+    if ROWS_K:
+        kc = {(k, d): cell(k, d, ROWS_K) for k in sorted({r["K"] for r in ROWS_K}) for d in ("one", "all")}
+        for (k, d), c in kc.items():
+            if c: n[f"t{k}_{d}_rep"] = msx(c["repair"]); n[f"t{k}_{d}_cross"] = cr(c["cross"]); n[f"t{k}_{d}_over"] = f2(c["over"])
+        n["h_ka"], n["h_kb"] = (str(KS100[0]), str(KS100[-1])) if KS100 else ("8", "12")
     for k, c in MC.items():
         t = f"min{k}"
         n[t + "_first"] = msx(c["build"]); n[t + "_rep"] = msx(c["repair"]); n[t + "_tree"] = f2(c["build"] / c["ptmin"]) if c.get("ptmin") else "—"
@@ -474,7 +524,7 @@ body = f'''<body><main>
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
 <ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#demand">Caching demand with various depth</a></li><li>2.3 <a href="#k{KS[0] if KS else 8}">K = {KS[0] if KS else 8}: the fastest repair</a></li>
-<li>2.4 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.5 <a href="#least">The minimum element by reduceUp, against the sort at #one</a></li><li>2.6 <a href="#memory">Memory over a series of kept edits</a></li><li>2.7 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.8 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
+<li>2.4 <a href="#k{KS[-1] if KS else 12}">K = {KS[-1] if KS else 12}: the soonest crossover</a></li><li>2.5 <a href="#least">The minimum element by reduceUp, against the sort at #one</a></li><li>2.6 <a href="#memory">Memory over a series of kept edits</a></li><li>2.7 <a href="#perfmode">What Fumola’s performance mode changed</a></li><li>2.8 <a href="#n100000">At 100,000 elements, K tuned again</a></li><li>2.9 <a href="#summary">Summary: patterns and confounding factors</a></li></ol></li>
 <li>3. <a href="#discussion">Discussion: open questions</a></li>
 <li>4. <a href="#conclusion">Conclusion and next steps</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again, on any machine</a></li>
@@ -515,9 +565,18 @@ body = f'''<body><main>
 {T("perfmode")}
 {tab_perf(5)}
 {T("perfmode2")}
-<h3 id="summary">2.8 Summary: patterns and confounding factors</h3>
+<h3 id="n100000">2.8 At 100,000 elements, K tuned again</h3>
+{T("n100k")}
+{tab_ktune(6) if ROWS_K else ""}
+{T("n100k2")}
+{fig_cross(KS100[0], 6, cells=C100, n=100000, run=RUN100, why="the fastest repair at 100,000, table 6", tnum=7) if KS100 else ""}
+{tab_k(KS100[0], 7, cells=C100, n=100000, fnum=6) if KS100 else ""}
+{fig_cross(KS100[-1], 7, cells=C100, n=100000, run=RUN100, why="the soonest crossover at 100,000, table 6", tnum=8) if len(KS100) > 1 else ""}
+{tab_k(KS100[-1], 8, cells=C100, n=100000, fnum=7) if len(KS100) > 1 else ""}
+{T("n100k3")}
+<h3 id="summary">2.9 Summary: patterns and confounding factors</h3>
 {T("summary")}
-{fig_repair(6)}
+{fig_repair(8)}
 <h2 id="discussion">3. Discussion: open questions</h2>
 {T("discussion")}
 <h2 id="conclusion">4. Conclusion and next steps</h2>
