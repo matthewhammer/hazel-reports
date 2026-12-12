@@ -85,6 +85,38 @@ def mem_growth(lang, arm, k):
 for lang in LANGS:
     for arm, k, t in (("sort all", 8, "all8"), ("sort all", 12, "all12"), ("sort one chunk", 8, "one8"), ("least", 8, "least8"), ("plain", 8, "plain8")):
         g = mem_growth(lang, arm, k); NUM[f"{lang[0]}mem_{t}"] = "—" if g is None else f"{max(0.0, g):.2f}"
+
+# ---- (Matthew, 2026-12-12: "let's extend each report (92 and 93) rather than overwrite them"; "we need to tune each system/language")
+# 100,000 elements, each language at the two levels its own K sweep picked: Fumola's in 092/data/n100000, Rust's in 094/n100000
+D100 = {"fumola": os.path.join(ROOT, "092", "data", "n100000"), "rust": os.path.join(ROOT, "094", "n100000", "data")}
+DATA100 = {}
+for lang, d in D100.items():
+    if not os.path.exists(os.path.join(d, "runs.json")): continue
+    rows = [r for f in sorted(glob.glob(os.path.join(d, "report92-k*.jsonl"))) for r in rows_of(f)]
+    ks = sorted({r["K"] for r in rows})
+    DATA100[lang] = {"KS": ks, "C": {(k, dd): cell(rows, k, dd) for k in ks for dd in DORDER}, "run": json.load(open(os.path.join(d, "runs.json")))["run"]}
+def tab_100k(num):
+    body = []
+    for lang in LANGS:
+        g = DATA100.get(lang)
+        if not g: continue
+        for k in g["KS"]:
+            for d in ("one", "frac:0.1", "all"):
+                c = g["C"].get((k, d))
+                if not c: continue
+                body.append([LNAME[lang], f"{k}", f"<b>{DLAB[d]}</b>", f"{c['elems']:,.0f}", f"{c['over']:.2f}", f"{c['plain'] / c['repair']:.1f}", f"<b>{cr(c['cross'])}</b>"])
+    return table(["language", "K (its own)", "demand", "elements held", "overhead", "saving per edit", "crossover (edits)"], body,
+                 "100,000 elements, each language at the two levels its own sweep of K picked (the fastest repair, the soonest crossover; reports 92 and 94), each against its own plain sort: the first run with a DCG ÷ the plain sort (overhead), the plain sort ÷ a repair (the saving per edit), and the crossover.", num)
+for lang, g in DATA100.items():
+    t = "f" if lang == "fumola" else "r"
+    NUM[f"{t}100_ka"], NUM[f"{t}100_kb"] = str(g["KS"][0]), str(g["KS"][-1])
+    NUM[f"{t}100_plain"] = ms(st.median(c["plain"] for c in g["C"].values() if c))
+    for w, k in (("a", g["KS"][0]), ("b", g["KS"][-1])):
+        for d in ("one", "all"):
+            c = g["C"].get((k, d))
+            if c: NUM[f"{t}100_{w}_{d}_cross"] = cr(c["cross"]); NUM[f"{t}100_{w}_{d}_over"] = f"{c['over']:.2f}"; NUM[f"{t}100_{w}_{d}_save"] = f"{c['plain'] / c['repair']:.1f}"
+if len(DATA100) == 2:
+    pf, pr = (st.median(c["plain"] for c in DATA100[l]["C"].values() if c) for l in LANGS); NUM["plain100_ratio"] = f"{pf / pr:,.0f}"
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json")))
 def T(k):
     v = TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -204,7 +236,7 @@ body = f'''<body><main>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Introduction</a></li>
 <li>2. <a href="#experiments">Experiments</a>
-<ol style="list-style: none"><li>2.1 <a href="#setup">Setup: one program, two languages</a></li><li>2.2 <a href="#within">Within each language: the same shape</a></li><li>2.3 <a href="#plain">The plain runs: Fumola’s overall expense</a></li><li>2.4 <a href="#parts">Where the shapes part: the work per node</a></li><li>2.5 <a href="#memory">Memory</a></li><li>2.6 <a href="#summary">Summary</a></li></ol></li>
+<ol style="list-style: none"><li>2.1 <a href="#setup">Setup: one program, two languages</a></li><li>2.2 <a href="#within">Within each language: the same shape</a></li><li>2.3 <a href="#plain">The plain runs: Fumola’s overall expense</a></li><li>2.4 <a href="#parts">Where the shapes part: the work per node</a></li><li>2.5 <a href="#memory">Memory</a></li><li>2.6 <a href="#n100000">At 100,000 elements, each language tuned</a></li><li>2.7 <a href="#summary">Summary</a></li></ol></li>
 <li>3. <a href="#conclusion">Conclusion and next steps</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring both again</a></li>
 </ol>
@@ -228,13 +260,16 @@ body = f'''<body><main>
 <h3 id="memory">2.5 Memory</h3>
 {T("memory")}
 {tab_mem(4)}
-<h3 id="summary">2.6 Summary</h3>
+<h3 id="n100000">2.6 At 100,000 elements, each language tuned</h3>
+{T("n100k")}
+{tab_100k(5) if DATA100 else ""}
+<h3 id="summary">2.7 Summary</h3>
 {T("summary")}
 <h2 id="conclusion">3. Conclusion and next steps</h2>
 {T("conclusion")}
 <h2 id="appendix-a">Appendix A. Measuring both again</h2>
 {T("appendix")}
-{table(["", "Fumola", "Rust"], [["data", f'<a href="https://github.com/Adapton/fumola/actions/runs/{F_META["run"]}">Adapton/fumola run {F_META["run"]}</a> (report 92)', f'<a href="https://github.com/Adapton/adapton-rs/actions/runs/49012349510">Adapton/adapton-rs run 49012349510</a>'], ["code", f'<a href="https://github.com/Adapton/fumola/commit/{F_META["sha"]}"><code>{F_META["sha"][:10]}</code></a>', f'<a href="https://github.com/Adapton/adapton-rs/commit/{R_META["sha"]}"><code>{R_META["sha"][:10]}</code></a>'], ["machine", "GitHub ubuntu-latest", E(R_META.get("machine", ""))]], "Where the numbers come from.", 5)}
+{table(["", "Fumola", "Rust"], [["data", f'<a href="https://github.com/Adapton/fumola/actions/runs/{F_META["run"]}">Adapton/fumola run {F_META["run"]}</a> (report 92)', f'<a href="https://github.com/Adapton/adapton-rs/actions/runs/49012349510">Adapton/adapton-rs run 49012349510</a>'], ["code", f'<a href="https://github.com/Adapton/fumola/commit/{F_META["sha"]}"><code>{F_META["sha"][:10]}</code></a>', f'<a href="https://github.com/Adapton/adapton-rs/commit/{R_META["sha"]}"><code>{R_META["sha"][:10]}</code></a>'], ["machine", "GitHub ubuntu-latest", E(R_META.get("machine", ""))]], "Where the numbers come from.", 6)}
 </main></body>'''
 
 EXTRA = """
