@@ -34,9 +34,12 @@ def panel(ox, oy, w, h, title, series, xs, yfmt, ylog=True, ymin=None, ymax=None
         d = " ".join(f'{tx(x):.1f},{ty(max(y, lo)):.1f}' for (x, y) in pts)
         dash = ' stroke-dasharray="6 4"' if sr.get("dash") else ""
         out.append(f'<polyline points="{d}" fill="none" stroke="{sr["color"]}" stroke-width="2"{dash}/>')
+        notes = sr.get("notes") or {}   # (an optional line more per point, for its bubble: ^report(92)'s overhead or savings)
         for (x, y) in pts:
+            nt = notes.get(x)
             out.append(f'<circle cx="{tx(x):.1f}" cy="{ty(max(y, lo)):.1f}" r="4" fill="{sr["color"]}" stroke="var(--paper)" stroke-width="2" '
-                       f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="{E(xlab)}" data-yl="{E(ylab)}" data-c="{sr["color"]}"></circle>')
+                       f'data-s="{E(title.split(":")[0] + " · " + sr["name"])}" data-x="{x:,}" data-y="{yfmt(y, True)}" data-xl="{E(xlab)}" data-yl="{E(ylab)}" data-c="{sr["color"]}"'
+                       + (f' data-n="{E(nt)}"' if nt else "") + '></circle>')
         if sr.get("label"): labels.append([ty(max(pts[-1][1], lo)), sr["label"], tx(pts[-1][0])])
     labels.sort()
     for i in range(1, len(labels)):            # (keep end labels 16px apart)
