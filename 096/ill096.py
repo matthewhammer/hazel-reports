@@ -14,9 +14,9 @@ def fig_dcg(num):
     """report 95's DCG of a lazy merge sort, which both ports build, node for node"""
     f = ill095.fig_dcg(num)
     i = f.index("<figcaption>")
-    return f[:i] + (f"<figcaption>Figure {num}. The demanded computation graph of a lazy merge sort of four chunks, as both ports build it (made up, not measured; "
-                    "drawn for report 95). Thunks are blue circles, cells green squares, and edges take Replayground’s colours and arrowheads (the legend). Each thunk records the edges it made, in order, and each edge the value it saw. "
-                    "adapton-rs and adapton-ml make the same nodes under the same names, and the same edges in the same order.</figcaption></figure>")
+    return f[:i] + (f"<figcaption>Figure {num}. The demanded computation graph of a lazy, balanced chunk sort of four chunks, as both ports build it (made up, not measured; "
+                    "drawn for report 95), in Replayground’s colours and arrowheads: thunks are blue circles, cells green squares. The sort of a run put-forces the sorts of its halves "
+                    "and merges their first chunks itself; the rest of the merge is a thunk it puts. adapton-rs and adapton-ml make the same nodes under the same names, and the same edges in the same order.</figcaption></figure>")
 
 def fig_edit(num):
     f = ill095.fig_adapton_edit(num)

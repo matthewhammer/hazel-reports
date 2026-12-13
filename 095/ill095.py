@@ -50,39 +50,41 @@ def fig_dcg(num):
     import math, os, sys
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
     import dcg_style as D
-    p = "f-dcg"; W, H = 900, 430
-    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="A demanded computation graph for a lazy merge sort of four chunks">', D.defs(p)]
-    R = (420, 40); T1 = (300, 120); RS3 = (520, 120); RS9 = (720, 120)
-    MAB = (170, 200); MCD = (430, 200)
-    SA, SB, SC, SD = (90, 280), (230, 280), (370, 280), (510, 280)
-    CA, CB, CC, CD = [(x, 360) for x, _ in (SA, SB, SC, SD)]
-    def e(a, b, kind, label_below=True, **kw):
+    p = "f-dcg"; W, H = 900, 480
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="A demanded computation graph for a lazy, balanced chunk sort of four chunks">', D.defs(p)]
+    OUT = (300, 40); ALL = (300, 125); RS3 = (520, 125); RS9 = (720, 125)
+    SAB = (170, 210); SCD = (430, 210)
+    SA, SB, SC, SD = (90, 295), (230, 295), (370, 295), (510, 295)
+    CA, CB, CC, CD = [(x, 385) for x in (60, 160, 260, 360)]
+    def e(a, b, kind, **kw):
         (x1, y1), (x2, y2) = a, b
         dx, dy = x2 - x1, y2 - y1; L = math.hypot(dx, dy)
-        s0 = 13
-        return D.edge(p, x1 + dx / L * s0, y1 + dy / L * s0, x2 - dx / L * 15, y2 - dy / L * 15, kind, **kw)
-    o.append(e(R, T1, "putForce")); o.append(e(R, RS3, "force"))
-    o.append(e(T1, RS3, "put", label_below=False)); o.append(e(RS3, RS9, "put", label_below=False))
-    o.append(e(T1, MAB, "putForce")); o.append(e(T1, MCD, "putForce")); o.append(e(RS3, MCD, "force"))
-    for m, a_, b_ in ((MAB, SA, SB), (MCD, SC, SD)):
+        return D.edge(p, x1 + dx / L * 13, y1 + dy / L * 13, x2 - dx / L * 15, y2 - dy / L * 15, kind, **kw)
+    # the output's tree forces the sort's first chunk, then the rest; the sort of a run put-forces the sorts of its two
+    # halves, merges their first chunks itself, and puts the rest of the merge, named by the element starting chunk 2
+    o.append(e(OUT, ALL, "force")); o.append(e(OUT, RS3, "force", curve=-18))
+    o.append(e(ALL, SAB, "putForce")); o.append(e(ALL, SCD, "putForce"))
+    o.append(e(ALL, RS3, "put")); o.append(e(RS3, RS9, "put"))
+    for m, a_, b_ in ((SAB, SA, SB), (SCD, SC, SD)):
         o.append(e(m, a_, "putForce")); o.append(e(m, b_, "putForce"))
-    for s_, c in ((SA, CA), (SB, CB), (SC, CC), (SD, CD)):
-        o.append(e(s_, c, "get"))
-    o.append(D.thunk(*R, "out tree", r=12, state="repair" if False else None))
-    o.append(D.thunk(*T1, "merge: chunk 1")); o.append(D.thunk(*RS3, "rest @s3"))
-    o.append(D.thunk(*RS9, "rest @s9", state="lazy", tag="made, not forced"))
-    o.append(D.thunk(*MAB, "merge(a, b)")); o.append(D.thunk(*MCD, "merge(c, d)"))
+    for c in (CA, CB, CC, CD):
+        o.append(e(ALL, c, "get", curve=10))
+    o.append(D.thunk(*OUT, "out tree", r=12))
+    o.append(D.thunk(*ALL, "sort(a..d)"))
+    o.append(D.thunk(*RS3, "rest @s3")); o.append(D.thunk(*RS9, "rest @s9", state="lazy", tag="made, not forced"))
+    o.append(D.thunk(*SAB, "sort(a, b)")); o.append(D.thunk(*SCD, "sort(c, d)"))
     for (x, y), n in zip((SA, SB, SC, SD), "abcd"):
-        o.append(D.thunk(x, y, f"sort({n})"))
+        o.append(D.thunk(x, y, f"chunkSort({n})"))
     for (x, y), n in zip((CA, CB, CC, CD), "abcd"):
-        o.append(D.cell(x, y, f"cell {n}"))
-    lx, ly = 610, 210
+        o.append(D.cell(x, y, f"list cell {n}"))
+    lx, ly = 610, 215
     o.append(f'<text class="lbl" x="{lx}" y="{ly}" font-weight="600">Edges, each recording what it saw</text>')
     o.append(D.legend(p, lx, ly + 24))
-    o.append(f'<text class="small" x="40" y="{H - 14}">The demand (#all here) forced chunk 1 and then the rest @s3; #one would have stopped after chunk 1, leaving @s3 made but unforced too.</text>')
+    o.append(f'<text class="small" x="40" y="{H - 30}">Only the root is put by the program itself; every other sort is put, and forced, by the sort of the run it halves. The root’s chunk count reads every</text>'
+             f'<text class="small" x="40" y="{H - 14}">list cell (the gets drawn); each cut reads a few more (not drawn). The rest @s3, when forced, forces the halves’ own rests and puts rest @s9.</text>')
     o.append("</svg>")
-    return _fig(num, "".join(o), "adapton-rs’s demanded computation graph for a lazy merge sort of four chunks (made up, not measured), in Replayground’s colours and arrowheads: "
-                "thunks are blue circles, cells green squares; each thunk records the edges it made, in order, and each edge the value it saw.")
+    return _fig(num, "".join(o), "The demanded computation graph of a lazy, balanced chunk sort of four chunks (made up, not measured), in Replayground’s colours and arrowheads: "
+                "thunks are blue circles, cells green squares. The root is balancedChunkResult. A merge is not a node: the sort of a run merges its halves’ first chunks itself, and the rest of the merge is a thunk it puts.")
 
 # ---------------------------------------------------------------- the mini graph shared by the edit figures
 def _mini(p, ox, states, edges, tags=None, cellb="cell b′"):
@@ -99,7 +101,7 @@ def _mini(p, ox, states, edges, tags=None, cellb="cell b′"):
         st = edges.get((f, t), "ink")
         y0 = y1 + (33 if tags.get(f) else 15)
         o.append(_edge(p, x1 + (x2 - x1) * 0.22, y0, x2 - (x2 - x1) * 0.12, y2 - 16, st, w=1.1 if len(t) == 1 and st == "ink" else None))
-    lab = {"out": "out tree", "mab": "merge(a, b)", "mcd": "merge(c, d)", "sa": "sort(a)", "sb": "sort(b)", "sc": "sort(c)", "sd": "sort(d)",
+    lab = {"out": "out tree", "mab": "sort(a, b)", "mcd": "sort(c, d)", "sa": "sort(a)", "sb": "sort(b)", "sc": "sort(c)", "sd": "sort(d)",
            "a": "cell a", "b": cellb, "c": "cell c", "d": "cell d"}
     for k, (x, y) in P.items():
         kind = "root" if k == "out" else "cell" if len(k) == 1 else "thunk"
@@ -123,9 +125,9 @@ def fig_adapton_edit(num):
              '<text class="small" x="20" y="356">up to the demand: about one edge a level. Nothing re-runs yet.</text>'
              '<text class="small" x="20" y="372">The cost is paid now, whatever the next demand asks for.</text>')
     o.append('<text class="small" x="470" y="340">Each thunk walks its edges in order and goes down only the marked</text>'
-             '<text class="small" x="470" y="356">ones: sort(b) re-runs, then merge(a, b). If a re-run returns what its</text>'
+             '<text class="small" x="470" y="356">ones: sort(b) re-runs, then sort(a, b). If a re-run returns what its</text>'
              '<text class="small" x="470" y="372">forcer saw before, that edge is clean again and the walk stops there.</text>')
-    o.append('<text class="small" x="470" y="398">merge(c, d)’s edge was never marked: it is skipped, its subgraph unvisited.</text>')
+    o.append('<text class="small" x="470" y="398">sort(c, d)’s edge was never marked: it is skipped, its subgraph unvisited.</text>')
     o.append("</svg>")
     return _fig(num, "".join(o), "An edit in adapton-rs (made up, not measured): the push marks the paths above the changed cell; the pull repairs only the marked edges.")
 
@@ -148,7 +150,7 @@ def fig_salsa_edit(num):
              '<text class="small" x="20" y="390">the edit costs a counter.</text>')
     o.append('<text class="small" x="470" y="342">A memo verified before R4 checks its dependencies in order. Unchanged</text>'
              '<text class="small" x="470" y="358">ones are verified at R4 (green, ✓) without running; sort(b) read a</text>'
-             '<text class="small" x="470" y="374">changed cell and re-runs (↻), then merge(a, b). If a re-run’s value is</text>'
+             '<text class="small" x="470" y="374">changed cell and re-runs (↻), then sort(a, b). If a re-run’s value is</text>'
              '<text class="small" x="470" y="390">equal, it keeps its old changed-at revision (backdating) and its readers</text>'
              '<text class="small" x="470" y="406">stay green. Every memo the demand reaches is visited: seven here, not three.</text>')
     o.append("</svg>")
