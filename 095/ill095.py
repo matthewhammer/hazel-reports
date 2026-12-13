@@ -50,41 +50,45 @@ def fig_dcg(num):
     import math, os, sys
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
     import dcg_style as D
-    p = "f-dcg"; W, H = 900, 480
-    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="A demanded computation graph for a lazy, balanced chunk sort of four chunks">', D.defs(p)]
-    OUT = (300, 40); ALL = (300, 125); RS3 = (520, 125); RS9 = (720, 125)
-    SAB = (170, 210); SCD = (430, 210)
-    SA, SB, SC, SD = (90, 295), (230, 295), (370, 295), (510, 295)
-    CA, CB, CC, CD = [(x, 385) for x in (60, 160, 260, 360)]
-    def e(a, b, kind, **kw):
+    # (laid out as Replayground lays out mergeSort, fumola.org/#mergesort: the input list a column of cells on the left,
+    # the tree of sorts beside it, and the sorted output a run of merge thunks reaching right as far as it was demanded)
+    p = "f-dcg"; W, H = 900, 400
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="A demanded computation graph for a lazy, balanced chunk sort of four chunks, laid out as Replayground lays out merge sort">', D.defs(p)]
+    ys = (70, 150, 230, 310)
+    CELLS = [(60, y) for y in ys]; LEAF = [(190, y) for y in ys]
+    SAB, SCD = (300, 110), (300, 270); ALL = (410, 190)
+    OUT1, RS3, RS9, RS15 = (510, 190), (610, 190), (710, 190), (810, 190)
+    def e(a, b, kind, r0=13, r1=15, **kw):
         (x1, y1), (x2, y2) = a, b
         dx, dy = x2 - x1, y2 - y1; L = math.hypot(dx, dy)
-        return D.edge(p, x1 + dx / L * 13, y1 + dy / L * 13, x2 - dx / L * 15, y2 - dy / L * 15, kind, **kw)
-    # the output's tree forces the sort's first chunk, then the rest; the sort of a run put-forces the sorts of its two
-    # halves, merges their first chunks itself, and puts the rest of the merge, named by the element starting chunk 2
-    o.append(e(OUT, ALL, "force")); o.append(e(OUT, RS3, "force", curve=-18))
+        return D.edge(p, x1 + dx / L * r0, y1 + dy / L * r0, x2 - dx / L * r1, y2 - dy / L * r1, kind, **kw)
+    # the tree of sorts: each sort put-forces the sorts of its run's halves; the leaves read their chunks
     o.append(e(ALL, SAB, "putForce")); o.append(e(ALL, SCD, "putForce"))
-    o.append(e(ALL, RS3, "put")); o.append(e(RS3, RS9, "put"))
-    for m, a_, b_ in ((SAB, SA, SB), (SCD, SC, SD)):
-        o.append(e(m, a_, "putForce")); o.append(e(m, b_, "putForce"))
-    for c in (CA, CB, CC, CD):
-        o.append(e(ALL, c, "get", curve=10))
-    o.append(D.thunk(*OUT, "out tree", r=12))
-    o.append(D.thunk(*ALL, "sort(a..d)"))
-    o.append(D.thunk(*RS3, "rest @s3")); o.append(D.thunk(*RS9, "rest @s9", state="lazy", tag="made, not forced"))
+    o.append(e(SAB, LEAF[0], "putForce")); o.append(e(SAB, LEAF[1], "putForce"))
+    o.append(e(SCD, LEAF[2], "putForce")); o.append(e(SCD, LEAF[3], "putForce"))
+    for lf, c in zip(LEAF, CELLS):
+        o.append(e(lf, c, "get", r1=13))
+    # the output: the root's first chunk, then the rest of the merge, each rest put by the one before it
+    o.append(e(ALL, RS3, "put", curve=-26))
+    o.append(e(RS3, RS9, "put")); o.append(e(RS9, RS15, "put"))
+    OUTT = (610, 70)
+    o.append(e(OUTT, ALL, "force")); o.append(e(OUTT, RS3, "force")); o.append(e(OUTT, RS9, "force"))
+    for c, n in zip(CELLS, "abcd"):
+        o.append(D.cell(*c, f"chunk {n}"))
+    for lf, n in zip(LEAF, "abcd"):
+        o.append(D.thunk(*lf, f"chunkSort({n})"))
     o.append(D.thunk(*SAB, "sort(a, b)")); o.append(D.thunk(*SCD, "sort(c, d)"))
-    for (x, y), n in zip((SA, SB, SC, SD), "abcd"):
-        o.append(D.thunk(x, y, f"chunkSort({n})"))
-    for (x, y), n in zip((CA, CB, CC, CD), "abcd"):
-        o.append(D.cell(x, y, f"list cell {n}"))
-    lx, ly = 610, 215
-    o.append(f'<text class="lbl" x="{lx}" y="{ly}" font-weight="600">Edges, each recording what it saw</text>')
-    o.append(D.legend(p, lx, ly + 24))
-    o.append(f'<text class="small" x="40" y="{H - 30}">Only the root is put by the program itself; every other sort is put, and forced, by the sort of the run it halves. The root’s chunk count reads every</text>'
-             f'<text class="small" x="40" y="{H - 14}">list cell (the gets drawn); each cut reads a few more (not drawn). The rest @s3, when forced, forces the halves’ own rests and puts rest @s9.</text>')
+    o.append(D.thunk(*ALL, "sort(a..d): chunk 1"))
+    o.append(D.thunk(*RS3, "rest @s3")); o.append(D.thunk(*RS9, "rest @s9"))
+    o.append(D.thunk(*RS15, "rest @s15", state="lazy", tag="made, not forced"))
+    o.append(D.thunk(*OUTT, "out tree", r=12, side=True))
+    lx, ly = 470, 262
+    o.append(D.legend(p, lx, ly, kinds=("putForce", "force", "put", "get"), step=20))
+    o.append(f'<text class="small" x="40" y="{H - 12}">Input on the left, output on the right. The run of rests reaches only as far as the output was demanded: here, chunk 3.</text>')
     o.append("</svg>")
-    return _fig(num, "".join(o), "The demanded computation graph of a lazy, balanced chunk sort of four chunks (made up, not measured), in Replayground’s colours and arrowheads: "
-                "thunks are blue circles, cells green squares. The root is balancedChunkResult. A merge is not a node: the sort of a run merges its halves’ first chunks itself, and the rest of the merge is a thunk it puts.")
+    return _fig(num, "".join(o), "The demanded computation graph of a lazy, balanced chunk sort of four chunks (made up, not measured), laid out as Replayground lays out merge sort "
+                "(<a href=\"https://fumola.org/#mergesort\">fumola.org</a>), in its colours and arrowheads: the input’s chunks a column of cells on the left; the tree of sorts beside them, each sort "
+                "put-forcing the sorts of its run’s halves (only the root is put by the program itself); and the sorted output a run of merge thunks reaching right, the root making chunk 1 and putting the rest, each rest putting the next.")
 
 # ---------------------------------------------------------------- the mini graph shared by the edit figures
 def _mini(p, ox, states, edges, tags=None, cellb="cell b′"):
