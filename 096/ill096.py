@@ -98,6 +98,9 @@ def plot(num, aria, series, xlab, ylab, cap, xlog=False, ylog=False, xticks=None
     """series: [(label, colour, dash, [(x, y)])]. A line plot, log axes optional, end labels kept apart, every point
     a hover circle."""
     L, R, T, B = 74, legend_right, 24, 54
+    # (a point may carry a third element, a note the hover bubble shows on a line of its own)
+    NOTES = {(si, i): p[2] for si, (_, _, _, pts) in enumerate(series) for i, p in enumerate(pts) if len(p) > 2 and p[2]}
+    series = [(lab, col, dash, [(p[0], p[1]) for p in pts]) for lab, col, dash, pts in series]
     allx = [x for s in series for x, _ in s[3]]; ally = [y for s in series for _, y in s[3] if y is not None]
     x0, x1 = min(allx), max(allx)
     if ylog:
@@ -130,8 +133,9 @@ def plot(num, aria, series, xlab, ylab, cap, xlog=False, ylog=False, xticks=None
         d = " ".join(f"{'M' if i == 0 else 'L'}{X(x):.1f},{Y(y):.1f}" for i, (x, y) in enumerate(pts))
         if len(pts) > 1:
             o.append(f'<path d="{d}" fill="none" stroke="{col}" stroke-width="2"' + (f' stroke-dasharray="{dash}"' if dash else "") + "/>")
-        for x, y in pts:
-            o.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="4" fill="{col}" stroke="var(--paper)" stroke-width="2" data-s="{E(lab)}" data-xl="{E(xlab)}" data-x="{E(xfmt(x))}" data-yl="{E(ylab)}" data-y="{E(yfmt(y))}"/>')
+        for pi, (x, y) in enumerate(pts):
+            note = NOTES.get((si, pi))
+            o.append(f'<circle cx="{X(x):.1f}" cy="{Y(y):.1f}" r="4" fill="{col}" stroke="var(--paper)" stroke-width="2" data-s="{E(lab)}" data-xl="{E(xlab)}" data-x="{E(xfmt(x))}" data-yl="{E(ylab)}" data-y="{E(yfmt(y))}"' + (f' data-n="{E(note)}"' if note else "") + '/>')
         o.append(f'<text class="small" x="{X(pts[-1][0]) + 10:.1f}" y="{ly[si] + 4:.1f}" fill="var(--ink)">{E(lab)}</text>')
     o.append("</svg>")
     return f'<figure id="figure-{num}">{"".join(o)}<figcaption>Figure {num}. {cap}</figcaption></figure>'

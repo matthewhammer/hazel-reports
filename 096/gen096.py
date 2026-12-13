@@ -140,16 +140,31 @@ def fig_ratio(num, what):
                 xticks=[n for n, _ in SIZES], xfmt=lambda n: f"{n:,}", yfmt=lambda v: f"{v:.2f}×", ymin=0, legend_right=190)
 
 def fig_cross(num, n, k):
+    """(Matthew, 2026-12-13: "let's show speedup numbers --- each language compares to itself, but the baseline OCaml sort
+    compares to the baseline Rust sort"; "speedup numbers in the hover over") each point's bubble gives its speedup: a DCG
+    point against its own language's plain sort after as many edits; a plain-sort point, OCaml's against Rust's"""
     ser, edits = [], list(range(0, 11))
+    plain = {a: cell("demand", a, n, k, "all")["plain"] for a in ("rust", "ocaml") if cell("demand", a, n, k, "all")}
+    name = {"rust": "Rust", "ocaml": "OCaml"}
     for a in ("rust", "ocaml"):
         for d in ("one", "all"):
             c = cell("demand", a, n, k, d)
-            if c: ser.append((f"{SB(a)}, {LAB[d]}", COL[a], "" if d == "all" else "3 3", [(e, c["build"] + e * c["repair"]) for e in edits]))
-        c = cell("demand", a, n, k, "all")
-        if c: ser.append((f"{SB(a)}, plain sort", COL[a], "8 4", [(e, e * c["plain"]) for e in edits]))
+            if c:
+                pts = []
+                for e in edits:
+                    tot = c["build"] + e * c["repair"]
+                    note = (f"speedup: {e * plain[a] / tot:.2f}× {name[a]}’s plain sort after {e} edit{'s' if e != 1 else ''} (per edit: {plain[a] / c['repair']:.1f}×)"
+                            if e and a in plain else "the first run, before any edit")
+                    pts.append((e, tot, note))
+                ser.append((f"{SB(a)}, {LAB[d]}", COL[a], "" if d == "all" else "3 3", pts))
+        if a in plain:
+            r = plain["ocaml"] / plain["rust"] if len(plain) == 2 else None
+            note = (f"OCaml’s plain sort takes {r:.2f}× Rust’s" if r else None)
+            ser.append((f"{SB(a)}, plain sort", COL[a], "8 4", [(e, e * plain[a], note) for e in edits]))
     cap = (f"Builds 1 and 2, {n:,} elements, K = {k}: total time against edits. A solid or dotted line is the first run with a DCG, then a repair per edit "
            f"(the whole output, #all, or the first chunk, #one); the dashed line is the language's own plain sort after every edit. Where a language's DCG line "
-           f"crosses its plain-sort line is its crossover. Medians from run {RUN_ID}; hover a point for its numbers.")
+           f"crosses its plain-sort line is its crossover. Hover a point for its numbers and its speedup: a DCG point’s against its own language’s plain sort "
+           f"after as many edits, a plain-sort point’s OCaml against Rust. Medians from run {RUN_ID}.")
     return plot(num, f"Crossovers at {n:,} elements, K = {k}", ser, "edits", "total time (ms)", cap, xticks=[0, 2, 4, 6, 8, 10], legend_right=170)
 
 def fig_k(num):
@@ -433,6 +448,8 @@ EXTRA = G92[G92.index('EXTRA = """') + 11: G92.index('"""', G92.index('EXTRA = "
 s35 = open(os.path.join(ROOT, "035", "index.html")).read(); CSS = s35[s35.index("<style>") + 7: s35.index("</style>")]
 BUBBLE = open(os.path.join(ROOT, "091", "gen091.py")).read()
 BUBBLE = BUBBLE[BUBBLE.index('BUBBLE = """') + 12: BUBBLE.index('</script>"""') + 9]
+BUBBLE = BUBBLE.replace("""b.hidden = false; var x""", """if (d.n) { var nl = document.createElement("div"); nl.className = "note"; nl.textContent = d.n; b.appendChild(nl); }
+      b.hidden = false; var x""")
 MORE = """
 .subtitle { color: var(--muted); margin-top: -0.4rem; }
 .main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
