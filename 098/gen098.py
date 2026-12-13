@@ -128,9 +128,26 @@ def tab_stat(n):
                  f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}): synthetic programs of 100 and 400 definitions, one edit to a definition’s literal at the start, middle or end, keeping its type or changing it; the definitions re-analyzed, and the time against the whole program’s statics. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
 
 def tab_trie(n):
-    return table(["definitions", "edit", "where", "re-analyzed, list", "re-analyzed, trie", "list", "trie", "whole program"],
-                 [[f"{d}", e, w, f"{rl}", f"<b>{rt}</b>", f"{lm} ms", f"{tm} ms", f"{wm} ms"] for d, e, w, rl, rt, lm, tm, wm in TRIE],
-                 f"The experiment again, the context an Adapton hash trie (hazelgrove/hazel #3248 at 72144d2f, vendoring Adapton/adapton-ml #3; CI run {TR_RUN}), beside the association list re-run in the same job: the definitions re-analyzed and the times, in whole milliseconds.", n)
+    # two zones, the association list and the trie, each its re-analyzed count and its time (with its share of the
+    # whole program's time); a list cell is tinted where the list is far above the trie
+    def pct(ms, whole): return f'{ms} ms <span class="pct">({100 * ms / whole:.0f}%)</span>'
+    def hot(lst, tri, strong, mild):
+        r = lst / tri
+        return " hot2" if r >= strong else " hot1" if r >= mild else ""
+    t = [f'<p class="tcap" id="table-{n}"><b>Table {n}.</b> The experiment again, the context an Adapton hash trie (hazelgrove/hazel #3248 at 72144d2f, vendoring Adapton/adapton-ml #3; CI run {TR_RUN}), beside the association list re-run in the same job: for each, the definitions re-analyzed and the time in whole milliseconds, with its share of the whole program’s time in parentheses. Tinted list cells: the list far above the trie, '
+         '<span class="key hot2">10× or more</span> or <span class="key hot1">1.3× or more</span>; hover a tinted cell for the ratio.</p>'
+         '<div class="wrap"><table class="zones"><tr><th colspan="3"></th><th colspan="2" class="z-l zh">Association list</th>'
+         '<th colspan="2" class="z-t zh">Hash trie</th><th rowspan="2">whole program</th></tr>'
+         '<tr><th>definitions</th><th>edit</th><th>where</th><th class="z-l">re-analyzed</th><th class="z-l">time</th>'
+         '<th class="z-t">re-analyzed</th><th class="z-t">time</th></tr>']
+    for d, e, w, rl, rt, lm, tm, wm in TRIE:
+        hc, hm = hot(rl, rt, 10, 1.3), hot(lm, tm, 10, 1.3)
+        tc = f' title="{rl / rt:.0f}× the trie’s re-analyses"' if hc else ""
+        tmt = f' title="{lm / tm:.1f}× the trie’s time"' if hm else ""
+        t.append(f'<tr><td>{d}</td><td>{e}</td><td>{w}</td>'
+                 f'<td class="z-l{hc}"{tc}>{rl}</td><td class="z-l{hm}"{tmt}>{pct(lm, wm)}</td>'
+                 f'<td class="z-t"><b>{rt}</b></td><td class="z-t">{pct(tm, wm)}</td><td>{wm} ms</td></tr>')
+    return "".join(t) + "</table></div>"
 
 def tab_compare(n):
     return table(["", "dev’s reuse pass", "the Adapton standard"], [
@@ -252,6 +269,17 @@ MORE = """
 .main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
 ul.findings li { margin: 0.25rem 0; }
 .wrap { overflow-x: auto; max-width: 100%; }
+table.zones td, table.zones th { text-align: right; }
+table.zones td:nth-child(-n+3), table.zones tr:nth-child(2) th:nth-child(-n+3) { text-align: left; }
+table.zones .zh { text-align: center; font-weight: 700; }
+table.zones .z-l { background: color-mix(in srgb, var(--warn) 9%, var(--paper)); }
+table.zones .z-t { background: color-mix(in srgb, var(--accent) 9%, var(--paper)); }
+table.zones .z-l.hot1, .key.hot1 { background: color-mix(in srgb, var(--bad) 22%, var(--paper)); }
+table.zones .z-l.hot2, .key.hot2 { background: color-mix(in srgb, var(--bad) 45%, var(--paper)); font-weight: 700; }
+.key { padding: 0 0.3em; border-radius: 3px; }
+table.zones .pct { color: var(--muted); font-size: 0.88em; }
+table.zones td:nth-child(4), table.zones td:nth-child(6), table.zones th.zh, table.zones tr:nth-child(2) th:nth-child(4), table.zones tr:nth-child(2) th:nth-child(6) { border-left: 2px solid var(--muted); }
+table.zones td:nth-child(8), table.zones th[rowspan] { border-left: 2px solid var(--muted); }
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + MORE + "</style>\n</head>\n")
