@@ -122,9 +122,17 @@ def tab_ids(n):
         ["opens a program from text (a committed <code>.hz</code> file, a share link, crash recovery)", "all new: parsing mints them", "<code>PersistentZipper.of_text</code>"],
     ], f"How the editor assigns ids in dev (<code>{DEV}</code>), read from the code. A term’s id is its first tile’s; elaboration keeps the user’s ids (a property test, Test_Statics_Properties, checks it), except for a few nodes made up for malformed input.", n)
 
+def where(w):
+    # the word, and a small box in three parts with the edited part filled: start, middle or end of the program
+    i = {"start": 0, "middle": 1, "end": 2}[w]
+    cells = "".join(f'<rect x="{1 + 10 * k}" y="1" width="10" height="9" fill="{"var(--accent)" if k == i else "none"}"/>' for k in range(3))
+    return (f'<span class="where"><svg width="32" height="11" viewBox="0 0 32 11" aria-hidden="true">{cells}'
+            f'<rect x="1" y="1" width="30" height="9" fill="none" stroke="var(--muted)" stroke-width="1"/>'
+            f'<path d="M11 1V10M21 1V10" stroke="var(--muted)" stroke-width="0.6"/></svg> {w}</span>')
+
 def tab_stat(n):
     return table(["definitions", "edit", "where", "re-analyzed", "adapton-ml", "whole program", "whole ÷ adapton-ml"],
-                 [[f"{d}", e, w, f"<b>{r}</b>", f"{a} ms", f"{h} ms", f"{h / a:.1f}×"] for d, e, w, r, a, h in STAT],
+                 [[f"{d}", e, where(w), f"<b>{r}</b>", f"{a} ms", f"{h} ms", f"{h / a:.1f}×"] for d, e, w, r, a, h in STAT],
                  f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}): synthetic programs of 100 and 400 definitions, one edit to a definition’s literal at the start, middle or end, keeping its type or changing it; the definitions re-analyzed, and the time against the whole program’s statics. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
 
 def tab_trie(n):
@@ -144,7 +152,7 @@ def tab_trie(n):
         hc, hm = hot(rl, rt, 10, 1.3), hot(lm, tm, 10, 1.3)
         tc = f' title="{rl / rt:.0f}× the trie’s re-analyses"' if hc else ""
         tmt = f' title="{lm / tm:.1f}× the trie’s time"' if hm else ""
-        t.append(f'<tr><td>{d}</td><td>{e}</td><td>{w}</td>'
+        t.append(f'<tr><td>{d}</td><td>{e}</td><td>{where(w)}</td>'
                  f'<td class="z-l{hc}"{tc}>{rl}</td><td class="z-l{hm}"{tmt}>{pct(lm, wm)}</td>'
                  f'<td class="z-t"><b>{rt}</b></td><td class="z-t">{pct(tm, wm)}</td><td>{wm} ms</td></tr>')
     return "".join(t) + "</table></div>"
@@ -277,6 +285,8 @@ table.zones .z-t { background: color-mix(in srgb, var(--accent) 9%, var(--paper)
 table.zones .z-l.hot1, .key.hot1 { background: color-mix(in srgb, var(--bad) 22%, var(--paper)); }
 table.zones .z-l.hot2, .key.hot2 { background: color-mix(in srgb, var(--bad) 45%, var(--paper)); font-weight: 700; }
 .key { padding: 0 0.3em; border-radius: 3px; }
+.where { white-space: nowrap; }
+.where svg { vertical-align: -1px; margin-right: 0.25em; }
 table.zones .pct { color: var(--muted); font-size: 0.88em; }
 table.zones td:nth-child(4), table.zones td:nth-child(6), table.zones th.zh, table.zones tr:nth-child(2) th:nth-child(4), table.zones tr:nth-child(2) th:nth-child(6) { border-left: 2px solid var(--muted); }
 table.zones td:nth-child(8), table.zones th[rowspan] { border-left: 2px solid var(--muted); }
