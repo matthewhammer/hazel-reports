@@ -1,0 +1,1289 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adapton in Lean: a Formal Semantics That Runs, and a Fourth Member of the Consensus</title>
+<meta name="description" content="adapton-lean states Adapton&#x27;s graphical semantics in Lean 4: a core calculus whose evaluator runs, building a derivation tree from which the history is read. Its merge sort agrees with adapton-consensus&#x27;s standard item for item, making it the fourth member; balanced trees, not lists, let it run at scale.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  ol.discussion > li { margin: 0.9em 0; }
+  .response { margin: 0.45em 0 0; padding: 0.35em 0 0.35em 0.8em; border-left: 3px solid var(--line); }
+  .response .who { color: var(--muted); }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+.subtitle { color: var(--muted); margin-top: -0.4rem; }
+.main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+ul.findings li { margin: 0.25rem 0; }
+.wrap { overflow-x: auto; max-width: 100%; }
+pre.plain { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: color-mix(in srgb, var(--ink) 5%, var(--paper)); border: 1px solid var(--line); border-radius: 6px; padding: 0.7rem 0.9rem; overflow-x: auto; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>97<b>)</b></code> · Adapton, formal semantics · 2026-12-13, revised 2026-12-13 13:01 MST · <span class="wip">work in progress</span> · <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1066"><code class="ref"><b>^ticket(</b>1066<b>)</b></code></a>, after <a href="../096/"><code class="ref"><b>^report(</b>96<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Adapton in Lean: a Formal Semantics That Runs, and a Fourth Member of the Consensus</h1>
+<p class="subtitle">Matthew, 2026-12-13: “please create a WIP report about the Lean implementation”.</p>
+<p class="main-idea"><b>The main idea.</b> Adapton now has four members that must log the same history for the same program: Fumola, adapton-rs, adapton-ml, and adapton-lean, which states Adapton’s graphical semantics in Lean 4. Lean’s evaluator runs, so it is checked against the others like any member, and it builds a derivation tree as it goes, so its histories are something Lean can reason about.</p>
+<ul class="findings">
+<li><b>It agrees:</b> the standard’s merge sort, written in Lean’s core calculus, logs the standard’s 21,536 events, 2,772 nodes and 10,957 edges, item for item, on its first full run (<a href="#agree">5</a>).</li>
+<li><b>Histories come from derivations:</b> the run’s derivation has 4.1 million rule instances, 6,479 of them graphical; the history is read off it (<a href="#derivations">5</a>).</li>
+<li><b>Fumola’s pinned tests are theorems</b> the Lean kernel checks (<a href="#role">2</a>).</li>
+<li><b>Maps matter where the graph is big:</b> trees run the probe 57×–52× faster than lists, but the merge sort only 1.2×, its time going to evaluation (<a href="#maps">6</a>).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#consensus">adapton-consensus: one standard, four members</a></li>
+<li>2. <a href="#role">The role of Lean</a></li>
+<li>3. <a href="#syntax">A tour of the core calculus</a></li>
+<li>4. <a href="#rules">A tour of the evaluation rules</a></li>
+<li>5. <a href="#derivations">Derivations, histories, and the standard experiment</a></li>
+<li>6. <a href="#maps">Lists and maps: running at the consensus’s scale</a></li>
+<li>7. <a href="#next">What next</a></li>
+<li>8. <a href="#method">How this was put together</a></li>
+</ol>
+
+<h2 id="consensus">1. adapton-consensus: one standard, four members<a class="anchor" href="#consensus" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="consensus" title="copy this section's address">copy link</button></h2>
+<p><b>Adapton’s semantics is whatever its members agree on, and the agreement is checked, item for item, on every change.</b> <a href="https://github.com/Adapton/adapton-consensus">adapton-consensus</a> holds a shared experiment (<a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a>’s lazy incremental merge sort: 300 elements, chunk level K = 3, 20 removals, each repaired) and the history its members agreed on, the <i>standard</i>. A history is every event, node version and edge, in order, with Fumola’s identities: a node is its name, its time and the meta-time of its version; edges are numbered from 1001. Agreement means the same items in the same order, up to how each language prints values and functions.</p>
+<figure id="figure-1"><svg class="ill" viewBox="0 0 900 300" role="img" aria-label="Four members, one standard"><rect x="350" y="105" width="200" height="86" rx="10" fill="none" stroke="var(--accent)" stroke-width="2.2"/><text class="lbl" x="450" y="132" text-anchor="middle" font-weight="700">the standard</text><text class="small" x="450" y="152" text-anchor="middle">standard/mergesort.json, v1</text><text class="small" x="450" y="170" text-anchor="middle">21,536 events · 2,772 nodes</text><text class="small" x="450" y="185" text-anchor="middle">10,957 edges</text><rect x="25" y="32" width="190" height="56" rx="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.2"/><text class="lbl" x="120" y="56" text-anchor="middle" font-weight="700">Fumola</text><text class="small" x="120" y="74" text-anchor="middle">a language, in Rust</text><path d="M215 60 L350 130" stroke="var(--muted)" stroke-width="1.4" fill="none" stroke-dasharray="0"/><text class="small" x="282.5" y="89.0" text-anchor="middle">agrees</text><rect x="25" y="202" width="190" height="56" rx="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.2"/><text class="lbl" x="120" y="226" text-anchor="middle" font-weight="700">adapton-rs</text><text class="small" x="120" y="244" text-anchor="middle">a Rust library</text><path d="M215 230 L350 170" stroke="var(--muted)" stroke-width="1.4" fill="none" stroke-dasharray="0"/><text class="small" x="282.5" y="194.0" text-anchor="middle">agrees</text><rect x="685" y="32" width="190" height="56" rx="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="1.2"/><text class="lbl" x="780" y="56" text-anchor="middle" font-weight="700">adapton-ml</text><text class="small" x="780" y="74" text-anchor="middle">an OCaml library</text><path d="M685 60 L550 130" stroke="var(--muted)" stroke-width="1.4" fill="none" stroke-dasharray="0"/><text class="small" x="617.5" y="89.0" text-anchor="middle">agrees</text><rect x="685" y="202" width="190" height="56" rx="8" fill="color-mix(in srgb, var(--accent) 12%, var(--paper))" stroke="var(--ink)" stroke-width="2"/><text class="lbl" x="780" y="226" text-anchor="middle" font-weight="700">adapton-lean</text><text class="small" x="780" y="244" text-anchor="middle">a formalization, in Lean 4</text><path d="M685 230 L550 170" stroke="var(--muted)" stroke-width="1.4" fill="none" stroke-dasharray="0"/><text class="small" x="617.5" y="194.0" text-anchor="middle">agrees</text><text class="small" x="450" y="232" text-anchor="middle">A change of semantics: any member proposes a new standard;</text><text class="small" x="450" y="250" text-anchor="middle">it is adopted at four of four, every pull request merged together.</text></svg><figcaption>Figure 1. adapton-consensus: four members, one standard. Each member runs the same experiment and must log the same history, item for item; none is canonical, adapton-lean included. A member that drifts is made to agree again; a member that wants new semantics proposes them, and they are adopted when all four reproduce them.</figcaption></figure>
+<p><b>Every member keeps to it, and any member may change it.</b> A pull request to a member runs the experiment and compares with the standard. A change that drifts fails, says where, and agrees again before it merges. A change of semantics goes the other way: the proposer opens a pull request to adapton-consensus that updates the standard and says what changes and why, the others follow with analogous changes, and it is adopted only when all four reproduce it, every pull request merging together. No member is canonical. The first decision made this way was how a thunk is compared: by the variables its body names, not by everything in scope.</p>
+
+<h2 id="role">2. The role of Lean<a class="anchor" href="#role" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="role" title="copy this section's address">copy link</button></h2>
+<p><b>adapton-lean is a formalization that runs: a fourth point of agreement that can also be reasoned about.</b> Fumola, adapton-rs and adapton-ml are implementations, written to be used. adapton-lean is written to be read and proved about. It states Adapton’s graphical semantics in Lean 4, as Fumola’s graphical engine in history mode does it, over a small core calculus with Adapton’s primitives. Its evaluator runs, to give concrete histories for testing, so the consensus checks it like any member. It is an equal member: it counts in the four of four, and its output is no more canonical than the others’.</p>
+<p><b>What it proves today is small, and checked by the kernel.</b> Fumola’s own pinned histories (its <code>test_events</code>, and the poke tests adapton-rs and adapton-ml share) are theorems about the evaluator, decided by Lean’s kernel with <code>decide +kernel</code>, so no compiled code is trusted:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-com">-- Fumola: force (1 := thunk { force (2 := thunk { 44 }) })</span>
+<span class="sx sx-kw">def</span> testEventsProg : <span class="sx sx-ty">Exp</span> <span class="sx sx-op">:=</span> force (put (nat <span class="sx sx-num">1</span>) (thunk (force (put (nat <span class="sx sx-num">2</span>) (thunk (nat <span class="sx sx-num">44</span>))))))
+
+<span class="sx sx-kw">theorem</span> test_events :
+    eventsOf testEventsProg = <span class="sx sx-kw">some</span>
+      [ (<span class="sx sx-num">1</span>, .addNode (n <span class="sx sx-num">1</span> <span class="sx sx-num">1</span>)), (<span class="sx sx-num">1</span>, .addEdge <span class="sx sx-num">1001</span>), (<span class="sx sx-num">2</span>, .addEdge <span class="sx sx-num">1002</span>), (<span class="sx sx-num">2</span>, .forceBegin <span class="sx sx-num">1002</span> <span class="sx sx-kw">none</span>),
+        (<span class="sx sx-num">3</span>, .addNode (n <span class="sx sx-num">2</span> <span class="sx sx-num">3</span>)), (<span class="sx sx-num">3</span>, .addEdge <span class="sx sx-num">1003</span>), (<span class="sx sx-num">4</span>, .addEdge <span class="sx sx-num">1004</span>), (<span class="sx sx-num">4</span>, .forceBegin <span class="sx sx-num">1004</span> <span class="sx sx-kw">none</span>),
+        (<span class="sx sx-num">5</span>, .forceEnd <span class="sx sx-num">1004</span>), (<span class="sx sx-num">5</span>, .updateEdge <span class="sx sx-num">1004</span>), (<span class="sx sx-num">6</span>, .forceEnd <span class="sx sx-num">1002</span>), (<span class="sx sx-num">6</span>, .updateEdge <span class="sx sx-num">1002</span>) ] <span class="sx sx-op">:=</span> <span class="sx sx-kw">by</span>
+  decide +kernel</pre>
+<p>Later, for Lean to agree to a change of semantics, its theorems about from-scratch consistency (that a repaired result equals a from-scratch run’s) will be redone for the new semantics too. That is the point of having a formal member: a proposed change must not only reproduce the new standard but keep its proofs.</p>
+
+<h2 id="syntax">3. A tour of the core calculus<a class="anchor" href="#syntax" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="syntax" title="copy this section's address">copy link</button></h2>
+<p><b>The calculus is Fumola’s core: Adapton’s primitives, names, and just enough lambda calculus and data to write the standard’s merge sort.</b> Every form is a constructor of one inductive type:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-kw">inductive</span> <span class="sx sx-ty">Exp</span> <span class="sx sx-kw">where</span>
+  <span class="sx sx-com">-- Adapton's primitives</span>
+  | put (name e : <span class="sx sx-ty">Exp</span>)          <span class="sx sx-com">-- n := e</span>
+  | <span class="sx sx-fn">get</span> (p : <span class="sx sx-ty">Exp</span>)               <span class="sx sx-com">-- @p</span>
+  | force (p : <span class="sx sx-ty">Exp</span>)             <span class="sx sx-com">-- force p</span>
+  | thunk (e : <span class="sx sx-ty">Exp</span>)             <span class="sx sx-com">-- thunk { e }</span>
+  | poke (p e : <span class="sx sx-ty">Exp</span>)            <span class="sx sx-com">-- A.poke(p, e)</span>
+  | peek (p dflt : <span class="sx sx-ty">Exp</span>)         <span class="sx sx-com">-- A.peek(p)</span>
+  | within (s e : <span class="sx sx-ty">Exp</span>)          <span class="sx sx-com">-- do within space s { e }</span>
+  <span class="sx sx-com">-- names</span>
+  | sym (s : <span class="sx sx-ty">Sym</span>) | symCall (f a : <span class="sx sx-ty">Exp</span>) | symTag (s t : <span class="sx sx-ty">Exp</span>) | symOf (e : <span class="sx sx-ty">Exp</span>) | symLevel (s : <span class="sx sx-ty">Exp</span>)
+  <span class="sx sx-com">-- the lambda calculus</span>
+  | var (x : <span class="sx sx-ty">String</span>) | lam (x : <span class="sx sx-ty">String</span>) (e : <span class="sx sx-ty">Exp</span>) | app (f a : <span class="sx sx-ty">Exp</span>)
+  | fix (f x : <span class="sx sx-ty">String</span>) (e : <span class="sx sx-ty">Exp</span>) | lett (x : <span class="sx sx-ty">String</span>) (e₁ e₂ : <span class="sx sx-ty">Exp</span>)
+  <span class="sx sx-com">-- data</span>
+  | nat (n : <span class="sx sx-ty">Nat</span>) | bool (b : <span class="sx sx-ty">Bool</span>) | unit | prim (op : <span class="sx sx-ty">Prim</span>) (a b : <span class="sx sx-ty">Exp</span>) | ite (c t e : <span class="sx sx-ty">Exp</span>)
+  | pair (a b : <span class="sx sx-ty">Exp</span>) | fst (e : <span class="sx sx-ty">Exp</span>) | snd (e : <span class="sx sx-ty">Exp</span>)
+  | nil | cons (h t : <span class="sx sx-ty">Exp</span>) | caseList (e enil : <span class="sx sx-ty">Exp</span>) (h t : <span class="sx sx-ty">String</span>) (econs : <span class="sx sx-ty">Exp</span>)
+  | <span class="sx sx-kw">none</span> | <span class="sx sx-kw">some</span> (e : <span class="sx sx-ty">Exp</span>) | caseOpt (e enone : <span class="sx sx-ty">Exp</span>) (x : <span class="sx sx-ty">String</span>) (esome : <span class="sx sx-ty">Exp</span>)</pre>
+<p class="tcap" id="table-1"><b>Table 1.</b> The core calculus: Adapton’s primitives first, then the lambda calculus and data it needs. Every form is a constructor of <code>Exp</code> (AdaptonLean/Syntax.lean).</p><div class="wrap"><table><tr><th>form</th><th>Fumola</th><th>what it does</th></tr><tr><td><code>put n e</code></td><td><code>n := e</code></td><td>put the value of <code>e</code> under the name <code>n</code>, in the current space: a cell, or a thunk node when <code>e</code> is a thunk; its value is the pointer</td></tr><tr><td><code>get p</code></td><td><code>@p</code></td><td>read the cell <code>p</code> points to, recording a get edge</td></tr><tr><td><code>force p</code></td><td><code>force p</code></td><td>demand the thunk <code>p</code> points to: its cached result, repaired if need be, or its body run; recording a force edge</td></tr><tr><td><code>thunk e</code></td><td><code>thunk { e }</code></td><td>suspend <code>e</code>, capturing only the variables it names (Fumola’s rule since <a href="https://github.com/Adapton/fumola/pull/162">Adapton/fumola#162</a>)</td></tr><tr><td><code>poke p e</code></td><td><code>A.poke(p, e)</code></td><td>write a cell with no allocation edge, as a counter is written; still signals its readers</td></tr><tr><td><code>peek p d</code></td><td><code>A.peek(p)</code></td><td>read a cell with no edge (or <code>d</code> if there is none)</td></tr><tr><td><code>within s e</code></td><td><code>do within space s { e }</code></td><td>evaluate <code>e</code> with names taken inside the space <code>s</code>: <code>s(n)</code></td></tr><tr><td><code>sym</code>, <code>symCall</code>, <code>symTag</code>, <code>symOf</code>, <code>symLevel</code></td><td><code>`n</code>, <code>s(t)</code>, <code>s-`t</code>, <code>3</code>, <code>prim "symbolLevel"</code></td><td>names, and a name’s level (SipHash-1-3 over its printed form, as every member computes it)</td></tr><tr><td><code>var</code>, <code>lam</code>, <code>app</code>, <code>fix</code>, <code>lett</code></td><td><code>x</code>, <code>func</code>, application, recursion, <code>let</code></td><td>the lambda calculus: closures capture only the variables their body names, as thunks do</td></tr><tr><td><code>nat</code>, <code>bool</code>, <code>prim</code>, <code>ite</code>; <code>pair</code>, lists, options</td><td>literals, operators, <code>if</code>; records and variants</td><td>data, as nested pairs: a list cell is (element, symbol, next cell)</td></tr></table></div>
+<p><b>The primitives are the graph’s; the rest is ordinary.</b> <code>put</code>, <code>get</code> and <code>force</code> are the three actions an edge can record, and <code>thunk</code> makes what <code>force</code> demands. Names are first-class symbols, and <code>within</code> puts every name made inside a space under that space, as <code>cmerge(cut)</code> holds a merge’s rests. <code>poke</code> and <code>peek</code> are the two ways around the graph’s bookkeeping that the experiment needs: counters are poked, and the sticky level is peeked.</p>
+<p><b>A thunk’s identity is its body and the variables it names.</b> Whether a put matches what is already under its name decides whether a thunk keeps its result, so it must be decided as the other members decide it. adapton-ml compares a thunk’s function and argument; Fumola, since <a href="https://github.com/Adapton/fumola/pull/162">Adapton/fumola#162</a>, the variables its body names. Lean captures exactly those variables, and writes every memoized call as <code>f(arg)</code>, so the two coincide:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-com">/-- `force (name := thunk { f(arg) })`: a memoized call, the thunk naming only `f` and its argument -/</span>
+<span class="sx sx-kw">def</span> memo (name : <span class="sx sx-ty">Exp</span>) (f : <span class="sx sx-ty">String</span>) (arg : <span class="sx sx-ty">Exp</span>) : <span class="sx sx-ty">Exp</span> <span class="sx sx-op">:=</span>
+  lett <span class="sx sx-str">"$a"</span> arg (force (put name (thunk (app (v f) (v <span class="sx sx-str">"$a"</span>)))))
+
+(<span class="sx sx-str">"left"</span>,  memo (symCall (v <span class="sx sx-str">"cut"</span>) (txt <span class="sx sx-str">"CL"</span>)) <span class="sx sx-str">"bcr"</span> (pair (bool <span class="sx sx-kw">false</span>) (tup [v <span class="sx sx-str">"xs"</span>, v <span class="sx sx-str">"best"</span>, v <span class="sx sx-str">"kk"</span>, v <span class="sx sx-str">"le"</span>, v <span class="sx sx-str">"nil"</span>]))),
+(<span class="sx sx-str">"right"</span>, memo (symCall (v <span class="sx sx-str">"cut"</span>) (txt <span class="sx sx-str">"CR"</span>)) <span class="sx sx-str">"bcr"</span> (pair (bool <span class="sx sx-kw">true</span>) (tup [v <span class="sx sx-str">"bestCell"</span>, v <span class="sx sx-str">"k"</span>, v <span class="sx sx-str">"best"</span>, v <span class="sx sx-str">"kk"</span>, v <span class="sx sx-str">"le"</span>, v <span class="sx sx-str">"nil"</span>])))</pre>
+<p>Closures (<code>lam</code>, <code>fix</code>) capture the same way, so a function passed inside a thunk’s argument (the merge sort’s comparison, <code>le</code>) compares equal from run to run, as a top-level OCaml function does.</p>
+
+<h2 id="rules">4. A tour of the evaluation rules<a class="anchor" href="#rules" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="rules" title="copy this section's address">copy link</button></h2>
+<p><b>The evaluator is a set of mutually recursive functions, one per rule, each logging what Fumola’s graphical engine logs at that step.</b> An expression has a rule per form (E-var, E-app, E-put, …); the graph has the rules below, which the expression rules for <code>put</code>, <code>get</code>, <code>force</code> and <code>poke</code> call into.</p>
+<p class="tcap" id="table-2"><b>Table 2.</b> The graphical rules: each is a function of the evaluator (AdaptonLean/Engine.lean), and an instance of each in the derivation the run builds. Every step ticks the meta-time as Fumola’s graphical engine does.</p><div class="wrap"><table><tr><th>rule</th><th>when</th><th>what it logs</th></tr><tr><td>Put-new</td><td>a put whose name holds nothing, or something different</td><td>addNode (pokeNode for a poke), then addEdge for the put; if something was there, Signal</td></tr><tr><td>Put-match</td><td>a put of exactly what the name holds</td><td>addEdge for the put; nothing else changes</td></tr><tr><td>Poke-new, Poke-match</td><td>a poke</td><td>as the puts, with no allocation edge</td></tr><tr><td>Signal</td><td>a changed node with a reader that could be marked</td><td>signalingBegin; edgeSignaled for each misaligned reader, then up through forces only; signalingEnd</td></tr><tr><td>Force-miss</td><td>a thunk with no result</td><td>addEdge for the force, forceBegin (cacheMiss), then Evaluate</td></tr><tr><td>Force-hit</td><td>a cached result, its trace clean</td><td>forceBegin (cacheHit), forceEnd</td></tr><tr><td>Force-repair</td><td>a cached result, a signaled edge in its trace</td><td>forceBegin (cacheHit), repairBegin, then Repair-aligned or Repair-reevaluated</td></tr><tr><td>Repair-aligned</td><td>every signaled edge in the trace still holds</td><td>edgeAligned for each (forcing a forced thunk on the edge’s behalf), repairEnd aligned, forceEnd</td></tr><tr><td>Repair-reevaluated</td><td>some edge no longer holds</td><td>removeEdge for the old trace, addNode for a new version, repairEnd reevaluated, then Evaluate</td></tr><tr><td>Evaluate</td><td>running a thunk’s body</td><td>its edges become its trace; forceEnd, updateEdge for the demand edge</td></tr></table></div>
+<p><b>A force is three rules, chosen by the thunk’s state.</b> With no result, it is a miss and the body runs. With a result and a clean trace, it is a hit. With a signaled edge in its trace, it is a repair: Algorithm 1 of “Incremental computation with names” (OOPSLA 2015), walking the trace in order, forcing each forced thunk on its edge’s behalf, until every edge realigns or one does not and the thunk runs again:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-kw">def</span> <span class="sx sx-fn">forceNamed</span> : <span class="sx sx-ty">Nat</span> → <span class="sx sx-ty">Option</span> <span class="sx sx-ty">Nat</span> → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">M</span> σ <span class="sx sx-ty">Value</span>
+  | <span class="sx sx-num">0</span>, _, _ <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">throw</span> <span class="sx sx-str">"out of fuel"</span>
+  | f + <span class="sx sx-num">1</span>, repairing, id <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">do</span>
+    <span class="sx sx-fn">tick</span>
+    <span class="sx sx-kw">let</span> t ← thunkNode id
+    <span class="sx sx-kw">let</span> rule : <span class="sx sx-ty">Rule</span> <span class="sx sx-op">:=</span> <span class="sx sx-kw">match</span> t.result <span class="sx sx-kw">with</span>
+      | <span class="sx sx-kw">some</span> _ <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">if</span> thunkDirty (← <span class="sx sx-fn">get</span>) id <span class="sx sx-kw">then</span> .forceRepair id <span class="sx sx-kw">else</span> .forceHit id
+      | <span class="sx sx-kw">none</span> <span class="sx sx-op">=&gt;</span> .forceMiss id
+    <span class="sx sx-fn">withRule</span> rule &lt;|
+    <span class="sx sx-kw">match</span> t.result <span class="sx sx-kw">with</span>
+    | <span class="sx sx-kw">some</span> (rm, r) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">do</span>
+      <span class="sx sx-kw">let</span> eid ← <span class="sx sx-kw">match</span> repairing <span class="sx sx-kw">with</span>
+        | <span class="sx sx-kw">some</span> x <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">pure</span> x
+        | <span class="sx sx-kw">none</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-fn">newEdge</span> id m (.force (<span class="sx sx-kw">some</span> r))     <span class="sx sx-com">-- (no addEdge event, as Fumola's)</span>
+      <span class="sx sx-fn">ev</span> (.forceBegin eid (<span class="sx sx-kw">some</span> rm))
+      <span class="sx sx-kw">if</span> !thunkDirty (← <span class="sx sx-fn">get</span>) id <span class="sx sx-kw">then</span>
+        <span class="sx sx-fn">ev</span> (.forceEnd eid); <span class="sx sx-kw">pure</span> r                    <span class="sx sx-com">-- Force-hit</span>
+      <span class="sx sx-kw">else</span>
+        <span class="sx sx-fn">ev</span> (.repairBegin (nodeId (← <span class="sx sx-fn">get</span>) id))
+        <span class="sx sx-fn">repair</span> f id nid eid t.trace                   <span class="sx sx-com">-- Force-repair</span>
+    | <span class="sx sx-kw">none</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">do</span>
+      <span class="sx sx-kw">let</span> eid ← ... <span class="sx sx-fn">newEdge</span> id m (.force <span class="sx sx-kw">none</span>); <span class="sx sx-fn">ev</span> (.addEdge x) ...
+      <span class="sx sx-fn">ev</span> (.forceBegin eid <span class="sx sx-kw">none</span>)
+      <span class="sx sx-fn">evaluate</span> f id eid                               <span class="sx sx-com">-- Force-miss</span></pre>
+<p><b>Every function takes fuel, so every function is total.</b> Each recursive call spends one, structurally, so Lean accepts the definitions without a termination proof and the kernel can evaluate them; running out is an error, never a wrong answer.</p>
+<figure id="figure-2"><svg class="ill" viewBox="0 0 900 300" role="img" aria-label="The graph of Fumola&apos;s poke test, before and after the poke"><defs><marker id="f-poke-get" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-poke-force" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-poke-put" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#008877"/></marker><marker id="f-poke-putForce" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#aaaaaa"/></marker><marker id="f-poke-get-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-poke-force-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-poke-put-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker><marker id="f-poke-putForce-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker></defs><text class="lbl" x="20" y="24" font-weight="600">After the first force: 8 read 1</text><path d="M84.0 80.0 L286.0 190.0" fill="none" stroke="#008877" stroke-width="1.5" marker-end="url(#f-poke-put)"/><path d="M85.0 64.0 Q185.0 50.0 285.0 64.0" fill="none" stroke="#008877" stroke-width="1.5" marker-end="url(#f-poke-put)"/><path d="M85.0 74.0 Q185.0 84.0 285.0 74.0" fill="none" stroke="#0088aa" stroke-width="3.4" stroke-opacity=".75" marker-end="url(#f-poke-force)"/><path d="M300.0 83.0 L300.0 186.0" fill="none" stroke="#0088aa" stroke-width="1.5" marker-end="url(#f-poke-get)"/><circle cx="70" cy="70" r="12" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/><text class="small" x="70" y="100" text-anchor="middle">the top level</text><circle cx="300.0" cy="70.0" r="11" fill="#4488aa"/><circle cx="296.7" cy="66.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="317.0" y="74.0">8 := thunk { @p }</text><rect x="290.0" y="190.0" width="20" height="20" fill="#55aa44"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="316.0" y="204.0">7 := 1</text><text class="small" x="170" y="58">1002 put</text><text class="small" x="170" y="104">1003 force</text><text class="small" x="120" y="160">1001 put</text><text class="small" x="306" y="140">1004 get</text><text class="lbl" x="480" y="24" font-weight="600">After the poke: 1004, then 1003, signaled</text><path d="M544.0 80.0 L746.0 190.0" fill="none" stroke="#008877" stroke-width="1.5" marker-end="url(#f-poke-put)"/><path d="M545.0 64.0 Q645.0 50.0 745.0 64.0" fill="none" stroke="#008877" stroke-width="1.5" marker-end="url(#f-poke-put)"/><path d="M545.0 74.0 Q645.0 84.0 745.0 74.0" fill="none" stroke="#f06ecb" stroke-width="3.4" marker-end="url(#f-poke-force-sig)"/><path d="M760.0 83.0 L760.0 186.0" fill="none" stroke="#f06ecb" stroke-width="1.5" marker-end="url(#f-poke-get-sig)"/><circle cx="530" cy="70" r="12" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/><text class="small" x="530" y="100" text-anchor="middle">the top level</text><circle cx="760.0" cy="70.0" r="11" fill="#4488aa"/><circle cx="756.7" cy="66.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="777.0" y="74.0">8 := thunk { @p }</text><rect x="750.0" y="190.0" width="20" height="20" fill="#55aa44"/><rect x="746.0" y="186.0" width="28" height="28" fill="none" stroke="#f06ecb" stroke-width="2"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="776.0" y="204.0">7 := 2 (poked)</text><text class="small" x="630" y="58">1002 put</text><text class="small" x="630" y="104">1003 force</text><text class="small" x="580" y="160">1001 put</text><text class="small" x="766" y="140">1004 get</text><text class="small" x="20" y="270">Forcing 8 again repairs it: its get saw 1, the cell holds 2, so 8 is re-evaluated (Repair-reevaluated), edge 1004 leaves</text><text class="small" x="20" y="288">the graph, a new get (1006) records 2, and the force returns 2.</text></svg><figcaption>Figure 2. Fumola’s pinned poke test, in Replayground’s colours and arrowheads (a thunk a blue circle, a cell a green square; puts teal with two heads, the force thick blue, the get thin blue; signaled edges magenta). The numbers are the edges’ ids, as the history logs them.</figcaption></figure>
+<p>The example in Figure 2 is Fumola’s pinned poke test, run to its repair. Its derivation, with the expression rules left out, is the rules and the events each logs, nested as they ran:</p>
+<pre class="plain">Top
+  Put-new 7
+    · 1 &quot;type&quot;: &quot;addNode&quot;, &quot;nodeId&quot;: [&quot;7&quot;,&quot;Now&quot;,&quot;1&quot;]
+    · 1 &quot;type&quot;: &quot;addEdge&quot;, &quot;edgeId&quot;: &quot;1001&quot;
+  Put-new 8
+    · 2 &quot;type&quot;: &quot;addNode&quot;, &quot;nodeId&quot;: [&quot;8&quot;,&quot;Now&quot;,&quot;2&quot;]
+    · 2 &quot;type&quot;: &quot;addEdge&quot;, &quot;edgeId&quot;: &quot;1002&quot;
+  Force-miss 8
+    · 3 &quot;type&quot;: &quot;addEdge&quot;, &quot;edgeId&quot;: &quot;1003&quot;
+    · 3 &quot;type&quot;: &quot;forceBegin&quot;, &quot;edgeId&quot;: &quot;1003&quot;, &quot;cacheMiss&quot;: true
+    Evaluate 8
+      · 4 &quot;type&quot;: &quot;addEdge&quot;, &quot;edgeId&quot;: &quot;1004&quot;
+      · 5 &quot;type&quot;: &quot;forceEnd&quot;, &quot;edgeId&quot;: &quot;1003&quot;
+      · 5 &quot;type&quot;: &quot;updateEdge&quot;, &quot;edgeId&quot;: &quot;1003&quot;
+  Poke-new 7
+    · 6 &quot;type&quot;: &quot;pokeNode&quot;, &quot;nodeId&quot;: [&quot;7&quot;,&quot;Now&quot;,&quot;6&quot;]
+    Signal 7
+      · 6 &quot;type&quot;: &quot;signalingBegin&quot;, &quot;nodeId&quot;: [&quot;7&quot;,&quot;Now&quot;,&quot;6&quot;]
+      · 6 &quot;type&quot;: &quot;edgeSignaled&quot;, &quot;edgeId&quot;: &quot;1004&quot;
+      · 6 &quot;type&quot;: &quot;edgeSignaled&quot;, &quot;edgeId&quot;: &quot;1003&quot;
+      · 6 &quot;type&quot;: &quot;signalingEnd&quot;, &quot;nodeId&quot;: [&quot;7&quot;,&quot;Now&quot;,&quot;6&quot;]
+  Force-repair 8
+    · 7 &quot;type&quot;: &quot;forceBegin&quot;, &quot;edgeId&quot;: &quot;1005&quot;, &quot;cacheHit&quot;: 5
+    · 7 &quot;type&quot;: &quot;repairBegin&quot;, &quot;nodeId&quot;: [&quot;8&quot;,&quot;Now&quot;,&quot;2&quot;]
+    Repair-reevaluated 8
+      · 7 &quot;type&quot;: &quot;removeEdge&quot;, &quot;edgeId&quot;: &quot;1004&quot;
+      · 8 &quot;type&quot;: &quot;addNode&quot;, &quot;nodeId&quot;: [&quot;8&quot;,&quot;Now&quot;,&quot;8&quot;]
+      · 8 &quot;type&quot;: &quot;repairEnd&quot;, &quot;nodeId&quot;: [&quot;8&quot;,&quot;Now&quot;,&quot;2&quot;], &quot;outcome&quot;: &quot;reevaluated&quot;
+      Evaluate 8
+        · 9 &quot;type&quot;: &quot;addEdge&quot;, &quot;edgeId&quot;: &quot;1006&quot;
+        · 10 &quot;type&quot;: &quot;forceEnd&quot;, &quot;edgeId&quot;: &quot;1005&quot;
+        · 10 &quot;type&quot;: &quot;updateEdge&quot;, &quot;edgeId&quot;: &quot;1005&quot;</pre>
+
+<h2 id="derivations">5. Derivations, histories, and the standard experiment<a class="anchor" href="#derivations" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="derivations" title="copy this section's address">copy link</button></h2>
+<p id="agree"><b>A derivation is data, and the history is read off it.</b> The evaluator builds the derivation as it runs: each rule instance is a node whose body is, in order, the entries its own step logs and the derivations of its premises. The state keeps no other log, so every history the evaluator reports is, by definition, a derivation’s:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-kw">inductive</span> <span class="sx sx-ty">Deriv</span> <span class="sx sx-kw">where</span>
+  | node (rule : <span class="sx sx-ty">Rule</span>) (body : <span class="sx sx-ty">List</span> <span class="sx sx-ty">Item</span>)    <span class="sx sx-com">-- a rule instance</span>
+<span class="sx sx-kw">inductive</span> <span class="sx sx-ty">Item</span> <span class="sx sx-kw">where</span>
+  | log (e : <span class="sx sx-ty">Entry</span>)                          <span class="sx sx-com">-- an entry its own step logs</span>
+  | sub (d : <span class="sx sx-ty">Deriv</span>)                          <span class="sx sx-com">-- the derivation of a premise</span>
+
+<span class="sx sx-kw">def</span> <span class="sx sx-ty">Deriv</span>.history (d : <span class="sx sx-ty">Deriv</span>) : <span class="sx sx-ty">History</span> <span class="sx sx-op">:=</span> historyOfEntries d.entries
+<span class="sx sx-kw">def</span> <span class="sx sx-ty">State</span>.history (s : <span class="sx sx-ty">State</span> σ) : <span class="sx sx-ty">History</span> <span class="sx sx-op">:=</span> s.deriv.history   <span class="sx sx-com">-- the state keeps no other log</span></pre>
+<p><b>The standard’s merge sort runs in the calculus and agrees with the standard on its first full run.</b> <code>AdaptonLean/MergeSort.lean</code> writes <a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a>’s balanced chunk sort in the calculus, following adapton-ml’s port effect for effect: the same names for every cell and thunk, the same effects in the same order. Chunks are lists, and a merge accumulates cons cells and reverses them, as the OCaml port’s list version does. Its history agrees with <code>standard/mergesort.json</code> item for item: 21,536 events, 2,772 nodes and 10,957 edges, and all 21 outputs are right. Under adapton-consensus’s runner, Lean and adapton-ml agree on all three parts, edge statuses included.</p>
+<p class="tcap" id="table-3"><b>Table 3.</b> The derivation of the standard’s merge sort (300 elements, K = 3, 20 removals), counted by rule. adapton-lean <code>b9acadb</code>, one run.</p><div class="wrap"><table><tr><th>graphical rule</th><th>instances</th><th>expression rule (the ten most)</th><th>instances</th></tr><tr><td>Put-new</td><td>885</td><td>E-var</td><td>1,563,730</td></tr><tr><td>Put-match</td><td>495</td><td>E-app</td><td>564,920</td></tr><tr><td>Poke-new</td><td>762</td><td>E-prim</td><td>462,692</td></tr><tr><td>Signal</td><td>381</td><td>E-nat</td><td>440,001</td></tr><tr><td>Force-miss</td><td>725</td><td>E-caseCons</td><td>293,659</td></tr><tr><td>Force-hit</td><td>712</td><td>E-lam</td><td>246,741</td></tr><tr><td>Force-repair</td><td>797</td><td>E-ifFalse</td><td>156,602</td></tr><tr><td>Repair-aligned</td><td>597</td><td>E-fst</td><td>70,719</td></tr><tr><td>Repair-reevaluated</td><td>200</td><td>E-let</td><td>64,599</td></tr><tr><td>Evaluate</td><td>925</td><td>E-snd</td><td>46,495</td></tr><tr><td><b>all graphical rules</b></td><td><b>6,479</b></td><td><b>all rules</b></td><td><b>4,105,460</b></td></tr></table></div>
+<p><b>The derivation is big, and almost all of it is evaluation.</b> 4.1 million rule instances, 1.6 million of them a variable’s lookup; the graphical rules are 6,479. Printed in full, its outline is 2.9 GB, most of it indentation. The graphical part alone, with the expression rules between them flattened, is 28,016 lines, nested up to 36 deep, and is <a href="https://github.com/Adapton/adapton-lean/blob/main/examples/mergesort/derivation-engine.txt">kept in the repository</a>.</p>
+
+<h2 id="maps">6. Lists and maps: running at the consensus’s scale<a class="anchor" href="#maps" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="maps" title="copy this section's address">copy link</button></h2>
+<p><b>The graph’s storage is a parameter: association lists, which the kernel can evaluate, for the theorems; balanced trees for runs.</b> The first version kept nodes, edges and versions in association lists, which read as a specification and which the kernel can evaluate, but where every lookup scans and a run grows quadratically with its graph. Lean’s maps (<code>Std.TreeMap</code>, <code>Lean.RBMap</code>) cannot replace them outright: the kernel cannot evaluate either, not even the derived comparison on symbols, so the theorems would be lost. So the engine is written once against an interface, with two instances:</p>
+<pre class="code" data-lang="lean"><span class="sx sx-kw">class</span> <span class="sx sx-ty">Store</span> (σ : <span class="sx sx-ty">Type</span>) <span class="sx sx-kw">where</span>
+  empty : σ
+  getNode : σ → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">Option</span> <span class="sx sx-ty">Node</span>
+  setNode : σ → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">Node</span> → σ
+  getEdge : σ → <span class="sx sx-ty">Nat</span> → <span class="sx sx-ty">Option</span> <span class="sx sx-ty">Edge</span>
+  setEdge : σ → <span class="sx sx-ty">Nat</span> → <span class="sx sx-ty">Edge</span> → σ          <span class="sx sx-com">-- a new edge, or a new state of one</span>
+  eraseEdge : σ → <span class="sx sx-ty">Nat</span> → σ
+  readers : σ → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">List</span> <span class="sx sx-ty">Nat</span>          <span class="sx sx-com">-- the live edges into a node, in id order</span>
+  edgeCount : σ → <span class="sx sx-ty">Nat</span>
+  getVersion : σ → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">Option</span> <span class="sx sx-ty">Nat</span>
+  setVersion : σ → <span class="sx sx-ty">Sym</span> → <span class="sx sx-ty">Nat</span> → σ
+
+<span class="sx sx-kw">instance</span> : <span class="sx sx-ty">Store</span> <span class="sx sx-ty">ListGraph</span> <span class="sx sx-op">:=</span> ...   <span class="sx sx-com">-- association lists: the specification, which the kernel evaluates</span>
+<span class="sx sx-kw">instance</span> : <span class="sx sx-ty">Store</span> <span class="sx sx-ty">TreeGraph</span> <span class="sx sx-op">:=</span> ...   <span class="sx sx-com">-- balanced trees and a readers index: for runs of real size</span></pre>
+<p>The two are not yet proved equivalent; on every program tried (the probe at three sizes) they give the same history, compared in Lean. A proof is planned (<a href="#next">7</a>).</p>
+<figure id="figure-3"><svg class="viz" viewBox="0 0 900 400" width="100%" role="img" aria-label="Time per history event against the live graph&#x27;s size, list storage and tree storage"><line x1="74" y1="332.8" x2="780" y2="332.8" stroke="var(--line)"/><text class="small" x="66" y="336.8" text-anchor="end">1.0 µs</text><line x1="74" y1="295.3" x2="780" y2="295.3" stroke="var(--line)"/><text class="small" x="66" y="299.3" text-anchor="end">2.0 µs</text><line x1="74" y1="245.7" x2="780" y2="245.7" stroke="var(--line)"/><text class="small" x="66" y="249.7" text-anchor="end">5.0 µs</text><line x1="74" y1="208.2" x2="780" y2="208.2" stroke="var(--line)"/><text class="small" x="66" y="212.2" text-anchor="end">10 µs</text><line x1="74" y1="170.7" x2="780" y2="170.7" stroke="var(--line)"/><text class="small" x="66" y="174.7" text-anchor="end">20 µs</text><line x1="74" y1="121.1" x2="780" y2="121.1" stroke="var(--line)"/><text class="small" x="66" y="125.1" text-anchor="end">50 µs</text><line x1="74" y1="83.6" x2="780" y2="83.6" stroke="var(--line)"/><text class="small" x="66" y="87.6" text-anchor="end">100 µs</text><line x1="74" y1="46.1" x2="780" y2="46.1" stroke="var(--line)"/><text class="small" x="66" y="50.1" text-anchor="end">200 µs</text><line x1="100.3" y1="346" x2="100.3" y2="351" stroke="var(--muted)"/><text class="small" x="100.3" y="365" text-anchor="middle">500</text><line x1="207.8" y1="346" x2="207.8" y2="351" stroke="var(--muted)"/><text class="small" x="207.8" y="365" text-anchor="middle">1,000</text><line x1="422.8" y1="346" x2="422.8" y2="351" stroke="var(--muted)"/><text class="small" x="422.8" y="365" text-anchor="middle">4,000</text><line x1="593.2" y1="346" x2="593.2" y2="351" stroke="var(--muted)"/><text class="small" x="593.2" y="365" text-anchor="middle">12,000</text><line x1="779.9" y1="346" x2="779.9" y2="351" stroke="var(--muted)"/><text class="small" x="779.9" y="365" text-anchor="middle">40,000</text><text class="small" x="427" y="388" text-anchor="middle">live edges at the end of the run (log scale)</text><text class="small" transform="translate(16 185) rotate(-90)" text-anchor="middle">time per history event (log scale)</text><path d="M74.0,244.7 L238.9,190.8 L423.7,121.2 L430.4,108.5 L593.5,38.2" fill="none" stroke="#b45309" stroke-width="2"/><circle cx="74.0" cy="244.7" r="4" fill="#b45309" stroke="var(--paper)" stroke-width="2" data-s="lists" data-xl="live edges at the end of the run (log scale)" data-x="422" data-yl="time per history event (log scale)" data-y="5.1 µs"/><circle cx="238.9" cy="190.8" r="4" fill="#b45309" stroke="var(--paper)" stroke-width="2" data-s="lists" data-xl="live edges at the end of the run (log scale)" data-x="1,222" data-yl="time per history event (log scale)" data-y="14 µs"/><circle cx="423.7" cy="121.2" r="4" fill="#b45309" stroke="var(--paper)" stroke-width="2" data-s="lists" data-xl="live edges at the end of the run (log scale)" data-x="4,022" data-yl="time per history event (log scale)" data-y="50 µs"/><circle cx="430.4" cy="108.5" r="4" fill="#b45309" stroke="var(--paper)" stroke-width="2" data-s="lists" data-xl="live edges at the end of the run (log scale)" data-x="4,202" data-yl="time per history event (log scale)" data-y="63 µs"/><circle cx="593.5" cy="38.2" r="4" fill="#b45309" stroke="var(--paper)" stroke-width="2" data-s="lists" data-xl="live edges at the end of the run (log scale)" data-x="12,022" data-yl="time per history event (log scale)" data-y="232 µs"/><text class="small" x="603.5" y="42.2" fill="var(--ink)">lists</text><path d="M74.0,331.8 L238.9,313.4 L423.7,301.4 L430.4,322.5 L593.5,257.4 L780.0,186.9" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="74.0" cy="331.8" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="422" data-yl="time per history event (log scale)" data-y="1.0 µs"/><circle cx="238.9" cy="313.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="1,222" data-yl="time per history event (log scale)" data-y="1.4 µs"/><circle cx="423.7" cy="301.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="4,022" data-yl="time per history event (log scale)" data-y="1.8 µs"/><circle cx="430.4" cy="322.5" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="4,202" data-yl="time per history event (log scale)" data-y="1.2 µs"/><circle cx="593.5" cy="257.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="12,022" data-yl="time per history event (log scale)" data-y="4.0 µs"/><circle cx="780.0" cy="186.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="trees" data-xl="live edges at the end of the run (log scale)" data-x="40,022" data-yl="time per history event (log scale)" data-y="15 µs"/><text class="small" x="790.0" y="190.9" fill="var(--ink)">trees</text></svg><figcaption>Figure 3. A run’s time per event in its history, against the size of its live graph, for the probe’s six runs: with the specification’s storage (association lists, orange) and with balanced trees (blue). Medians of three runs on the laptop, adapton-lean <code>6ef7b0680b</code>. The tree’s last point is the 10,000-deep chain, whose forces each check the stack (section 6). Hover a point for its numbers.</figcaption></figure>
+<p class="tcap" id="table-4"><b>Table 4.</b> Lists against trees: a run’s time (the evaluation, not the start-up), medians of three on the laptop, adapton-lean <code>6ef7b0680b</code>. Memory is the process’s peak, the same for both to within 1%. The probe at 10,000 × 20 was not run with lists.</p><div class="wrap"><table><tr><th>run</th><th>events</th><th>live edges at the end</th><th>lists</th><th>trees</th><th>lists ÷ trees</th><th>memory (trees)</th></tr><tr><td>probe, 100 × 20</td><td>5,886</td><td>422</td><td>30 ms</td><td>6 ms</td><td>5.0×</td><td>16 MB</td></tr><tr><td>probe, 300 × 20</td><td>7,686</td><td>1,222</td><td>106 ms</td><td>11 ms</td><td>9.6×</td><td>16 MB</td></tr><tr><td>probe, 1,000 × 20</td><td>13,986</td><td>4,022</td><td>698 ms</td><td>25 ms</td><td>27.9×</td><td>25 MB</td></tr><tr><td>probe, 3,000 × 20</td><td>31,986</td><td>12,022</td><td>7.41 s</td><td>129 ms</td><td>57.4×</td><td>51 MB</td></tr><tr><td>probe, 1,000 × 200</td><td>310,806</td><td>4,202</td><td>19.62 s</td><td>376 ms</td><td>52.2×</td><td>174 MB</td></tr><tr><td>probe, 10,000 × 20</td><td>94,986</td><td>40,022</td><td>—</td><td>1.41 s</td><td>—</td><td>125 MB</td></tr><tr><td>merge sort (the standard)</td><td>21,536</td><td>—</td><td>3.10 s</td><td>2.50 s</td><td>1.2×</td><td>380 MB</td></tr></table></div>
+<p><b>Trees win where the graph is big: 57× on the probe at 32,000 events (7.41 s against 129 ms), and 52× at 311,000 (19.62 s against 376 ms).</b> The probe is a chain of N thunks over N cells, each the sum of its cell and the next thunk, with pokes and repairs; its graph holds thousands of live edges, and every put, get and signal looks one up. <b>On the merge sort itself the difference is 1.2× (3.10 s against 2.50 s, Table 4).</b> Its live graph stays small while its derivation is large: the time goes to evaluating 4.1 million expression rules, not to finding edges. Lists would have done for the standard as it is; trees are for what comes next, more experiments and bigger ones. Memory is the same with either, to within 1%.</p>
+<p><b>Two smaller costs were in the derivation, not the storage, and are gone.</b> Reading a derivation’s entries, or its rules, by appending each node’s list to its siblings’ is quadratic in the derivation’s depth; both now build their lists with an accumulator, which took reading the probe’s history at 32,000 events from 1.8 s to 7 ms. And the probe’s largest size grows faster than its size for a reason of its own: its chain is 10,000 forces deep, and each force checks the stack for itself. Merge sort’s stack is logarithmic.</p>
+
+<h2 id="next">7. What next<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<ol>
+<li>Merge <a href="https://github.com/Adapton/adapton-consensus/pull/1">Adapton/adapton-consensus#1</a>, so the consensus’s CI runs Lean beside the other three on every change.</li>
+<li>Give adapton-lean its own <code>consensus</code> check, as the other members have: its pull requests checked against the standard.</li>
+<li>Add each rule instance’s judgment (the state it reads and writes) and a validity predicate on derivations; prove the evaluator’s derivations valid, and a program’s valid derivation unique.</li>
+<li>Prove from-scratch consistency: after any edits, a demanded thunk’s repaired result equals a from-scratch evaluation’s. This is what Lean will redo to agree to a change of semantics.</li>
+<li>Prove the two storages equivalent: for every program and fuel, the same value and the same derivation (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-1067"><code class="ref"><b>^ticket(</b>1067<b>)</b></code></a>).</li>
+<li>Compare, inside Lean, the evaluator with the graph and one without: the same program from scratch at every edit, the same answers, and the cost of each.</li>
+</ol>
+
+<h2 id="method">8. How this was put together<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p>The Lean code is adapton-lean; the numbers in sections 5 and 6 are its own runs, on the laptop. The storage comparison is the median of three rounds, each running the probe at six sizes and the merge sort, with lists and with trees, its driver’s own report line and the process’s peak memory kept for each run.</p>
+<p class="tcap" id="table-5"><b>Table 5.</b> Where the numbers come from.</p><div class="wrap"><table><tr><th></th><th></th></tr><tr><td>adapton-lean</td><td><a href="https://github.com/Adapton/adapton-lean">Adapton/adapton-lean</a> at <code>6ef7b0680b</code> (the report’s runs); the merge sort’s agreement first at <code>b9acadb</code></td></tr><tr><td>the consensus</td><td><a href="https://github.com/Adapton/adapton-consensus">Adapton/adapton-consensus</a>; Lean joins in <a href="https://github.com/Adapton/adapton-consensus/pull/1">Adapton/adapton-consensus#1</a> (HISTORY entry 5)</td></tr><tr><td>storage runs</td><td><a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/097/data">097/data/runs.jsonl</a>: each run’s own report line (events, nodes, edges, run time) and /usr/bin/time’s peak memory and wall time</td></tr><tr><td>machine</td><td>the laptop: 2 cores (taskset -c 0-1), nice 10, Lean 4.36.0, compiled with Lake’s defaults</td></tr></table></div>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/097/data"><code>097/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"Adapton/adapton-consensus#1": {"author": "matthewhammer", "comments": 0, "created": "2026-12-13T19:30:16Z", "kind": "pull", "state": "open", "title": "A fourth point of consensus: adapton-lean", "updated": "2026-12-13T20:00:25Z", "base": "main"}, "Adapton/fumola#162": {"author": "matthewhammer", "comments": 0, "created": "2026-12-13T13:52:14Z", "kind": "pull", "state": "merged", "title": "History for the three-way check: a pokeNode event, and signaling that counts a thunk's allocation", "updated": "2026-12-13T16:15:56Z", "base": "main"}}, BUILT = "2026-12-13";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"s16atg":["e40c0185-1413-4eb9-9b39-91bfff6f0d8c"],"lloge2":["a07e83c6-0309-445c-928f-c778e958c481"],"rl4h4":["7a9de357-2507-48a2-a5f5-35397b4b2d26"],"q2btdt":["b896b730-c1bf-48a1-84e1-556dbdc2867c"],"1rwg6af":["cd117b95-0ceb-483a-adbf-ac69523d6a3a"],"8ywf6j":["e95f6447-b6aa-4461-b4c9-cab838d4b254"],"7ahz21":["7d732f3d-23d6-4ca9-b116-7d3fb9650ec8"],"1sapjac":["817f3372-03ab-4e2c-b459-4b1886023f8d"],"trn27x":["c951a47f-7f87-46d1-8223-cc57f2d7f73f"],"19hmrz5":["51c24c19-8f25-4e35-b0a7-52c33be19a86"],"18k8fsz":["1f18e244-5417-46e3-b4ba-4645736c8d08"],"101x4w4":["cbf919d6-6655-4c50-adf6-1baad2f8c45b"],"byc9jt":["26189acb-8ff6-4c25-8891-9ff56b77dda0"],"10led6f":["5d7f3f8e-3e23-4b41-9325-15f35ef49570"],"111zeg9":["377d1218-56da-4308-9524-e80df3d88f26"],"18wzahm":["9a4a4522-8972-49a5-a201-7d2c1f21208d"],"482ujz":["d741d020-5ecd-4379-b108-69c163f2a4da"],"131qzp":["809cc488-338d-4d68-a13e-208419b3418b"],"g1qm0a":["799b3d33-48a8-4513-baee-b4f293bb1e18"],"18x5lhk":["21748370-0785-4882-a927-1f954912e108"],"1t63sdc":["e3323c04-0a0e-4990-b1a4-68a73b83ee64"],"10mkmdn":["327f9bc5-3451-4d06-9eb7-43d1c86dd554"],"zxpyb7":["f2e6685b-f534-40da-a201-c413769e8234"],"1wqe39m":["b5929ad8-616a-4093-8296-20551fb6b844"],"1ejptra":["d660790b-db0f-4ebe-a6f3-b4ef169eb0ce"],"1ali0fx":["01378344-a4e2-468a-9531-724f6412ef57"],"1rh2se8":["cb7aff8b-34d5-4ccc-a4bb-e13d34db9e59"],"5d2age":["023ce150-6bea-45fe-9403-a559b5773aa3"],"1ad2l2z":["b1e64d49-2a73-43b6-be26-73ca4aa0c535"],"a338dj":["f17f2f89-1cab-4c44-b942-ea51be3f8ba9"],"1pgmc8l":["99d9750d-8fbb-4bf9-a07a-8e599001aaea"],"1s278mh":["3b7e2ded-cc51-4b8f-b432-4ab635aeaa30"],"1hyxxhe":["dee1ccbc-b203-4bbc-9722-31f7412bbaa5"],"q3l0r8":["f352ea77-8c8a-4b82-9df4-7484813e9ee9"],"11j7on8":["2c7c1ba4-2cff-4866-b51c-7d22685008f6"],"bvzliu":["7ab41b62-f3e8-4a8e-b369-4d3f63795f67"],"q2k6dr":["0fdc074d-d3de-48cb-aa12-f76c64e582c8"],"3m8amm":["b1604524-f673-4e18-a37e-1a562e978b14"],"iytxqn":["ee2f18db-ebae-4763-826b-fc83c7ac436b"],"6x9t1":["f137243c-e98b-4dbd-a4dd-3329d45da088"],"1i0q8gb":["535f7424-ecc9-4224-9b2e-d2524f1533a3"],"34c8xq":["1a336ebc-98bc-4754-aae4-ce2ffa7110f9"],"1udw5wm":["eeea98c8-364c-4204-85bc-b9116085bc8d"],"1fzwd3v":["0b0d3758-2406-4c9f-b7c8-65d84a68ceb8"],"19zf4gk":["dd85f800-1925-48be-ba0a-05dd480d2838"],"kjpbhz":["3eba07d2-0a0c-46d1-ad32-35b3ee116d91"],"1q3v37f":["e3c20930-09a1-4f4e-b4c5-0cd9797381e6"],"rijrxq":["4df2f34d-0efd-408c-af2f-67010ac1b74e"],"13sxulm":["fb7cb27d-2ad2-411c-8cff-3453c4cf5c86"],"x9utfh":["361701a5-1449-4bf9-a871-52109aba0955"],"huqptz":["9ff27006-971c-4f81-8d87-6a70a445a0e4"],"4egqdv":["7fe887d4-5b2c-4e38-a179-5a82c7879e73"],"opmu5":["26e8b889-9bb5-4470-9c88-324be2e85d68"],"12djh5f":["e7c6bda1-fb1c-467f-87f0-69e4dc60394d"],"2sqwg9":["6c25f739-af35-4cfe-a43f-68f2c475f76f"],"hqgrz8":["0f3ca9fb-ee36-4d36-92e1-1a62bf69462c"],"kifepr":["91ca2b9c-4b5c-4f5e-aee7-8353727d8458"],"qvbzzx":["d61f9338-67c0-419f-97f7-4f1acd4cfaf7"],"oxeq9z":["74fad2dd-bf3f-4aaa-aca7-595f5d2360e2"],"ksid3o":["ec9fca18-ee9a-4bbe-9c54-2e1358ef8cb8","0194498a-cb84-450f-93dd-1ce0441a9fa2"],"1okhnw1":["2425eb75-cab6-4798-8662-667ad1bec3c0"],"ii2168":["77d066f7-3cea-496c-a2b0-cc8bc28e340f"],"ustmju":["0bbffc65-395f-4d33-8bd8-97f7865d0c78"],"7n664d":["e388c856-4cd8-4efe-bcd4-a5796bfb7006"],"1tzrnv7":["aaf1f972-547d-48a0-a4e5-40f9d57821d8"],"56wqzx":["826c3713-8ba5-444a-8971-8af94334c486"],"qqx7m7":["522df740-e8df-4dba-a4ef-924ff18bf2a2"],"1chmjyy":["40919048-ab69-4437-9608-2a9633948cd9"],"s3sm2w":["4da44142-42f0-49ec-b254-d9a822db7814"],"1oyd7yt":["d686f958-5d1f-40cd-b597-9956558b916f"],"1tlrow":["8a289864-8a07-4d5e-af32-986fc62b91ac"],"1lalkvl":["457f0ab1-a74d-4208-b37d-92e32c9c541f"],"15s91ks":["8660ff82-0d73-4859-b8d7-eb3d42df6a99"],"10xf6rv":["b1fbb06b-d11f-41c3-ba3b-3b147d3b33f8"],"8lm3pq":["f9ba8cbc-f079-4a02-b3ed-4dc387bc99b9"],"1yad00h":["905be01e-9338-44e0-8b5d-5f54e6da2b13"],"g9stsp":["8330d7c3-0067-475d-bd46-8b221018570e"],"140i2nc":["8b12b6c1-af3a-4f86-a4ea-3a9d27c2a32e"],"1gcbw55":["27271342-ddf7-4461-a3ad-fd4cd361f274"],"c2cbfa":["aa299cad-c978-4c5c-9c14-abdf62928d40"],"tedbjp":["f96ddef5-5267-4773-a6b8-7ddad401c425"],"p2bchk":["b2d79306-2ea6-4e28-a95a-4cfb60ee86cc"],"36gmrg":["cc28485d-a8d7-4085-b62c-984b3cbe84fb"],"1fbra4d":["5166ae4b-7570-45a7-8ce3-355fe6466e9c"],"heiyku":["deefb6a1-8d1c-4fe9-bea0-cee552427544"],"di921f":["f52e3b25-5722-4b75-a0d7-e36bcee6943f"],"5ek2ue":["f0168a5e-d5c1-447b-ae46-c9c7dad38ae9"],"hw2hin":["6fe21990-2d22-45e7-96d6-0c6639483d0c"],"j80jqk":["ffcd2687-742b-46aa-9a13-400ba95a28e2"],"1ab3skn":["15d12a98-f71e-42e0-9998-26f5f58d7590"],"1ipqaex":["adabb745-e025-4099-b940-50c4f9f4847e"],"1pb1ye9":["838c35ec-9c0a-467a-a189-60afdce7f338"],"ja800k":["80239b9a-d233-4d17-a1fb-0d48acd0410d"],"1xyyndf":["19c963f4-b5e2-4b6d-b0e3-23926fb11f56"],"zd8bh5":["992e676a-4b98-4ae7-9ea3-d9cedc00a7bd"],"14tm9nv":["515fb7fd-3489-43f3-a9ee-9eaa36a2485f"],"i7qj39":["b1c73911-ed06-45c2-bd0f-98e44d35a5ae","7be7091e-7f4d-43a5-a15f-011591206daf"],"utqwxf":["427b5fe1-1706-4888-b5e4-b4b2e9d0c4f0"],"1buypte":["3cc1de0b-cf18-4d7a-a7b7-5506fb3c41d6"],"1bpb5mq":["abeeb959-6074-4ff4-adaf-6c4ad8a97993","0df1f3ad-5d3f-4ea2-bcec-dd1a6140250e"],"1upl6zc":["f34b8560-471b-439c-a9bb-e639f78a095c"],"1hqr8u8":["11cc3417-92b7-4eec-9905-b55353088774"],"nzj2he":["b8cc3db3-8fb6-4e12-99b2-fd483baac51f"],"7hz989":["8a162f4f-d99b-49c1-8c7c-84c6aef9b15b"],"1oorq74":["5c2f4e93-f571-47fb-987c-d1fddcc1e1d4"],"d9inmx":["5310249f-0bf2-46e3-b04a-e3d2f4ad6d1d","28d69f49-3fd5-412a-b5ca-4420dab2bb43"],"hbsjt9":["2a3fd408-0b59-4936-9c36-1f12be3f479f"],"aha7ja":["86c4f64d-c593-4dbf-9f87-685446343b75"],"1odkjkv":["4ebcc832-5079-4a8a-8a09-15fb94feb6ca","1b81f46d-de17-41f9-95fb-18655a2e9798"],"8yvrr8":["7d592808-ef7e-47b3-aaa2-25e200f46562"],"63fi1b":["7d3cf405-507e-48c1-94db-8e109a597f9f"],"7lno5o":["df6e9775-3138-4592-b4ae-dd49dcc717d5","199b6968-ce21-4dcc-a45c-8d03ccde05f0"],"1ey22ur":["13677c69-3845-4f67-91f3-3316a203e3b5"],"1jhoput":["2f15d2d4-f479-403b-b452-2ccdba10791c"],"1ggqvq2":["a07f9f49-aeb3-4974-b07b-099bf078cccf","da42819e-e6d5-4123-bc21-bec240f4a3b9"],"31rxis":["3177292a-0d5e-4f41-b7fc-3d2ce6272f57"],"3c3v8z":["a65f7e25-5a8c-49de-b6f8-4872de3bdf6f"],"4epco1":["85ece181-9d09-42d7-83ac-58fedc4e6adc","c0a0aefb-580e-4de3-a53a-a44425fdd882"],"k0bzo7":["1debba29-1d21-4019-862c-409dc0802c61"],"kloy3y":["935eb737-f206-464e-ae12-162f69729d29"],"y4hyp3":["225bb62b-ee66-4734-a527-fd38c0ea0509","95d710b4-3886-45ea-a3d9-868e19eb60c8"],"tmvnvc":["28359594-6551-45ed-87ee-d6d7e0757408"],"1khsxkv":["4939a86c-ee6f-4ccd-b8fc-6c86212acad2"],"19bqv56":["e4ae8aac-b144-4304-8b9f-237045cd4d79","736313bb-dbcb-44e7-b38c-14fe4e441dff"],"e4qfbt":["caaf9076-e137-4100-adfc-392164e9f95f"],"1g14lao":["7d31824f-ae69-49dc-9ab2-daf1e44faa32"],"1x5vyyj":["fbbdab97-2ee8-4de7-9639-a7a4f9ecb975"],"1kp5hex":["7c3f25ee-7f21-44a4-bf0b-5800f7b281b8"],"1c2o7f8":["726aacf1-b40f-4bde-a0f9-f83cf0ed1e89"],"2z23b9":["75375e92-6fb8-4c06-9611-d200c058f105"],"d5vn3z":["eefce299-e9fd-499b-a291-f8f221073c9f"],"13peqa1":["3a878fd5-d0a5-4b58-81fb-bc5a02a45f8e"],"1vi2i7":["c547629f-bff7-489b-9252-10d8b44f7762"],"i037f4":["deb62664-8a48-441d-8495-ecbac4d887c3"],"5ghfg4":["3803664f-9ba6-4789-922b-725e4379ce7d"],"16769ot":["dd37d665-6bd1-4da7-b149-ee3a08e2348e"],"28ajqw":["4143ec45-8a39-4826-9291-f87c00a9913e"],"sa8xv9":["c4c90e2e-a284-49d4-89e6-df0b05f39ad4"],"4qkiwq":["fb11f681-a4ae-4042-b19d-6f9e5e727286"],"1ehwo5m":["d3b8253a-2e6f-4910-9e89-7e5c330c52e2"],"1rb0oi4":["ae421927-4b92-413f-8d34-1dea51ca11eb"],"xzlvim":["95adac9e-852e-4225-8cb0-1391ba4d6f8a"],"4tqazq":["3f8d352f-37ec-4134-af20-df1a88370e0f"],"k3t68t":["60404724-56bc-41ed-9b00-904a7977c1c2"],"1r1b7q4":["d43be82d-a725-4951-92a4-45d9f7e789b5"],"1f6aabt":["744088af-0007-45a4-bf19-8f3e98456d50"],"1t7m5t0":["4fc5d1b5-3701-4dd3-949a-da81ca75965e"],"1qs377":["6af9ae9e-a190-4ccf-9075-47fcc30c3955","0410f60c-f37a-4730-9810-4f3f1c87dc31"],"1017fzb":["c15e2445-46f9-4458-8039-d4fa80a481e7"],"k65yx4":["94a4aa76-e3d2-4c7e-a321-54cc0898dea5"],"i2sgfg":["5a9295cd-93e9-4ebb-bc1f-d63f7cde2d68"],"1d72dki":["7d208a9b-60eb-4de5-8477-e7eb07abd8fe"],"1d6jy0x":["da9af068-c879-463b-9d71-c92d24c45c37"],"egefsi":["29afda8a-9c11-4142-bc07-ef69e9be8085"],"1gycbwz":["3a537b74-a213-47e0-a290-32d29498589a"],"143fa2b":["71913371-f133-4758-b88f-2b8a1c9cf740"],"11dpeuu":["d0b058f2-c1df-4444-863a-9250945ee6dc"],"rvrgaj":["4690fc47-53db-40e7-bfb5-958e8e15d46e"],"7ioj5e":["46707b8d-de1e-432a-9977-ecbee29791a1"],"1nhi33h":["b17d8fa9-1ed3-4efe-bf38-816baa481084"],"116pige":["2af662d4-591e-43a0-a447-689447467d93"],"cye1r4":["e2c06fd2-d33b-4dcb-b873-204c364b6ba9"],"75bjuj":["74ac3918-006e-40db-8874-b9d872eae92e"],"5x0puu":["c3338b2b-17c2-422b-a4cf-09faa2859746"],"miid1p":["9e7e86de-2bba-48ea-8f79-a6b933ce5314"],"1469pw5":["3892fef5-8b68-423b-bdb6-bd086cbf5e14"],"ir3tp3":["ba78e05f-2a43-4bc1-aca9-7bab9b0adfca"],"1mlu8n5":["15e09b83-f841-418a-8277-8ba16d2680ca"],"178ws4e":["c7ab6a9e-334d-4452-806a-2dea9a2f98d5"],"zb5kkn":["ef27d7b3-8b65-448e-b2f1-2a5dd8b8aa10"],"zznwx3":["6b3bc1fa-30d5-4d6f-9d6a-7d35f8740db4"],"1i0nir8":["d10ec0cf-166a-4816-8130-de43ef5b17c5"],"31bky4":["2111af62-9c5e-44e6-8866-2f21a5fd2aa7"],"1oyt49d":["ecb7778a-b011-446b-9e21-68b6ba51eb89"],"1icts2l":["2f02a874-97d5-4193-b065-511367075a9a"],"p57anc":["621805e9-3430-4ade-85d9-277910845dff"],"safsf6":["fc3fe6bf-8377-4766-abf5-22fb48949b30"],"1ldrfwl":["10e209ba-ddf9-4cef-90f1-d0bd8d65b489"],"x0q4o6":["4a6fd0b0-6162-4512-8158-38c2d1d91be6"],"13cdfd9":["b048e4c7-0978-4884-8905-a94f59c71ac1"],"1j4imfa":["645d5b66-7cb6-4646-bfca-284aee459958"],"1x68zw1":["8d2ecdab-3434-473f-bab0-87bef80ddd7c"],"1gbdw43":["9e968308-d991-423b-85db-ad3df60ff66f"],"rxydot":["3cfc4880-38d5-4d39-82ed-9ee35e551385"],"1o4o0iv":["8a20ff4e-3579-421e-9df0-ea390a7471c3"],"vdreqd":["0e56a468-b21a-44da-97cb-3feabd88e65f"],"16bilj1":["a792e96f-4c67-4295-be9d-ea60b3060431"],"1lmq4en":["1a4b211a-26f8-4626-95d2-e3e8e4494b89"],"pjzhzj":["08e4bad8-3960-4479-a5cd-3636ab753865"],"w1nso4":["b57312f0-b02a-4c80-8c40-e6436ed61e5f"],"vs86y":["2ddf1b89-47c1-4ef8-8734-16519c01b48c"],"qljydx":["749145ed-5b36-40ab-8abf-a51c232f965d"],"u5syw3":["23150798-e81e-4ef2-adba-876434e0a496"],"1f3dl9a":["14c5b614-a1b6-4564-9eda-be1b2af53568"],"1rgwhea":["f6e735d4-f7cc-417c-ad20-4be39a8521c4"],"118unp1":["6e47be75-198a-48e4-bcb1-ef7ff827575a"],"1vqxnx5":["b9f96df9-07b6-4661-ba08-b3a2e08c9305"],"1smxtu6":["be111df3-3e60-4c62-93ee-a2e1164cccab"],"qak4of":["fe8d60c9-8083-403a-86c0-7dd87781e3b9"],"1rksg0f":["7105e357-b598-4816-8c1d-021c31226961"],"118ecgd":["0327d9bb-e874-4296-94b0-52d9bb286f5e"],"5otrty":["5074e4e8-d00e-455a-a608-f283a03b58bc"],"1viifo1":["e1d8f015-fd7b-4b79-8b3b-f2ab1615f02b"],"bvjc22":["f9151db3-feec-41e0-a6d4-80ea902d747d"],"589chw":["137f0df1-38fe-4fc7-9562-f271bb576ea0"],"gv3830":["4ee1e159-81c1-4275-bfc3-845039a1be11"],"r3nncm":["00ca71ac-137b-4d4d-97ca-47643f328d08"],"6p4nki":["a51748f0-9f0d-4fa0-9263-e125cbbd7117"],"1sa6s8q":["d684bdbc-8d77-4918-9829-eebf877954b3"],"rqw5di":["72e8ddad-8030-47d2-a851-8c675114eece"],"1eeyqwx":["7f36dc64-3649-488a-9586-57dccbd70049"],"1hq9c5i":["57486529-1359-4a42-95c6-8185e243115a"],"17bxpcz":["715d0eb0-5fa9-4a79-8262-5077ebc6b8b1"],"1hr878q":["b7505c22-2aaf-4493-958f-374d01dd997b"],"r9ghtf":["7b20c9bf-1918-44cf-806b-cac5e787294d"],"176iror":["76d676e6-924b-484f-bcd8-fe7d97fdfa2b"],"7dxod1":["b40bd7a6-2638-4a0f-9e10-d166aa60b0cb","c7aab93c-d436-4d2b-a561-370476a5564b"],"82ptz7":["eb4d60ae-434d-426a-9cbb-2c1a207317e1"],"o6y1hu":["385f8d8c-403b-449d-a1e1-706c26ecf822"],"18n6zl6":["3c207642-df5b-4cbb-8a15-2a937e09170f"],"1j7x76y":["76c37dc3-c8c3-4caf-9ef7-2a3e3fb70e6b"],"8odsch":["96dd02a2-05bd-482e-9c09-507b1972f796"],"1e2fs7h":["bc04f9c5-e9d4-405c-bfcd-7f4a136bf32c"],"1t47fjp":["50b0f2da-57b9-4be1-908d-814bee7000f0"],"1ulfgnw":["b50c2143-7794-4133-a4df-523e0501bcd6"],"1icx913":["c794671e-33f3-43fc-b9ac-2c4d5571a0a5"],"17qades":["e191b3c1-233a-444c-8f34-9d62e9022092"],"1ujvl9o":["df8f012d-f897-4d9a-a9bf-d6c40d043d9e"],"1maj4ek":["ccd3f89c-2914-4c56-8190-3c49f1227fe8"],"9144a7":["c99c2a0c-2ebb-4b94-8f9b-a39aed16c576"],"1fcmczz":["fb59f60f-aa0a-448b-9c40-5b6b2121944f"],"1ubjqe0":["325bd2f1-0f45-45c8-96be-094544976cf1"],"1pz2aq2":["daa2ab7f-46b7-4949-a94e-a1ad5f590c41"],"i0gebe":["af7b3f73-5163-4593-98b6-977922fd0b8c"],"1kgbd1v":["18f7f4b3-b2a8-420b-a315-b92186c8ac75"],"1qohbaw":["7b97add0-d546-48e0-9e23-d696fe8a1797"],"tascve":["776d9bca-d332-43d8-9604-f593882327a3"],"1etud27":["c8d3915e-ccaa-4d90-8261-48e0e2e33a3d"],"1jxneh5":["1ed320a5-d796-4d30-b868-06d95ea23566"],"3n093z":["471a64d2-b70e-472c-9e62-77388598dce8"],"1xwbgea":["e074ce6e-2bf1-416f-ada2-e7df76a99c22"],"ufre9h":["5475021f-f32e-4ac0-969e-fba8f12487fc"],"1iigeob":["f6c27886-a6dc-40ac-9d5a-e4cd99b403e2"],"qiar5y":["b9e9535b-b7f3-48b0-87c1-1a134f6be08d"],"2iqou5":["ce5d1af0-86e1-4180-b1f3-19cf888f77ac"],"rlla69":["e393bf4d-6769-4d9a-a0ba-677de5c0911b"],"oudvct":["83fd1542-9a64-45d0-a4a8-8b0fbec1998a"],"16oefn8":["42120ae7-73db-4b3e-aa01-54e746106179"],"1rmz5xg":["b90c8a45-1a70-4e4c-802c-718a0f993cbe"],"ymb704":["e7a458d3-74a3-458a-a66e-f9481be60433"],"sb6g7a":["768aa75d-d94f-469f-a278-59f0acac1a23"],"p686uk":["b54b1916-ae4a-4544-a376-0e28a0114158"],"16t0dkd":["efe493ae-dbcb-4e1d-b222-1eb0baae84de"],"lnl401":["7dbf1b07-5866-4b4f-9b7a-bf5638091f09"],"j4gjvl":["524b68c9-68ac-4929-952a-64b6057a9391"],"xl818f":["18a73f35-f5b0-43be-90dd-d5bf08098790"],"1kon9cz":["6928b46b-ab71-4225-8efe-850eae11dfe4"],"gw92ez":["8c2923a6-7f89-4bef-9155-37072138a4e2"],"x07k2x":["26eb7610-93ae-4a41-bf8f-af4cb4907ebf"],"k8vyjj":["b5b17c2c-ff85-42db-8eac-d2826ddfa004"],"5jrtrw":["92f6d44d-f526-4aa9-a8ac-084679ebb524"],"i1tcq8":["2a35c81d-c6b3-493a-b259-d65d863b476c"],"1nxhhby":["c359a716-cbbe-431b-ae8c-faf17a2d0f47"],"1mtn1h3":["a81629b3-169a-4f37-b600-f916aaf8f87e"],"o637aa":["e06a9bb5-fc3e-4981-b1b0-14bf4662390b"],"emqdf7":["222dcec9-ccd0-49d4-9f57-3d9afa44b7d7"],"emd8mi":["631e564e-0885-4ce7-96b2-9299c80b89bf"],"1qrp4qn":["4a96d9b7-e108-4b74-bd06-02e85317752c"],"91k9ws":["aaddb43a-66f2-4c5d-af8f-51838adcf3aa"],"x8qkhe":["c7702414-107d-47a0-a265-2ccb1fba3fbb"],"ye18cw":["dfe1299a-3090-4563-b7fc-fd0502c0c336"],"18npjwk":["313a5be4-affa-48e7-a15f-bbd42d5feb85"],"1q19tfg":["0bd7eb10-60ac-439b-95f0-b8505ffcd8e4"],"1y7dtcu":["3f672a96-b896-4e53-b0a5-4b102b1928db"],"1i52sxe":["5e5f1a47-9894-4321-bc22-dc8c759bde8b"],"1wijg8d":["9fef218a-514a-4637-b8bc-05e740622e15"],"y4r80t":["998a353a-8864-40de-8d00-42a7df90a5e4"],"16yuibt":["65ad8c6c-fb96-43d1-a828-a2aab88fd4af"],"yk0zqn":["a16df82f-44a0-4755-bf46-8ba7029db156"],"sxdf6g":["47a87a37-d014-4825-a6d1-6c57d06958bb"],"1xzd3xc":["becdb045-12c1-4f0d-9aa7-e8a53432b4bf"],"148xbzs":["e5df2fc9-4ab7-4571-9b7a-e0cf46f73100"],"1qflbvy":["03f41d00-cdee-4354-8c54-75b99f24ec77"],"19eu9a9":["73e05b18-c7fa-4469-a42e-4e4ea8183556"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 97,
+ "title": "Adapton in Lean: a Formal Semantics That Runs, and a Fourth Member of the Consensus",
+ "blurb": "adapton-lean states Adapton's graphical semantics in Lean 4: a core calculus whose evaluator runs, building a derivation tree from which the history is read. Its merge sort agrees with adapton-consensus's standard item for item, making it the fourth member; balanced trees, not lists, let it run at scale.",
+ "versions": {
+  "adapton-lean": "6ef7b0680b",
+  "lean": "4.36.0"
+ },
+ "runs": "097/data/runs.jsonl: three rounds; probe (stress N EDITS) and mergesort, list and tree storage",
+ "measures": {
+  "run_ms": "the evaluation's time in ms, from the driver",
+  "rss": "peak resident memory in KB (/usr/bin/time)",
+  "events/nodes/edges": "the history's sizes"
+ },
+ "files": [
+  "data/derivation-poke.txt",
+  "data/meta.json",
+  "data/runs.jsonl",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "3. A tour of the core calculus#copy link",
+   "section_id": "syntax",
+   "columns": [
+    "form",
+    "Fumola",
+    "what it does"
+   ],
+   "rows": [
+    [
+     "put n e",
+     "n := e",
+     "put the value of e under the name n, in the current space: a cell, or a thunk node when e is a thunk; its value is the pointer"
+    ],
+    [
+     "get p",
+     "@p",
+     "read the cell p points to, recording a get edge"
+    ],
+    [
+     "force p",
+     "force p",
+     "demand the thunk p points to: its cached result, repaired if need be, or its body run; recording a force edge"
+    ],
+    [
+     "thunk e",
+     "thunk { e }",
+     "suspend e, capturing only the variables it names (Fumola’s rule since Adapton/fumola#162)"
+    ],
+    [
+     "poke p e",
+     "A.poke(p, e)",
+     "write a cell with no allocation edge, as a counter is written; still signals its readers"
+    ],
+    [
+     "peek p d",
+     "A.peek(p)",
+     "read a cell with no edge (or d if there is none)"
+    ],
+    [
+     "within s e",
+     "do within space s { e }",
+     "evaluate e with names taken inside the space s: s(n)"
+    ],
+    [
+     "sym, symCall, symTag, symOf, symLevel",
+     "`n, s(t), s-`t, 3, prim \"symbolLevel\"",
+     "names, and a name’s level (SipHash-1-3 over its printed form, as every member computes it)"
+    ],
+    [
+     "var, lam, app, fix, lett",
+     "x, func, application, recursion, let",
+     "the lambda calculus: closures capture only the variables their body names, as thunks do"
+    ],
+    [
+     "nat, bool, prim, ite; pair, lists, options",
+     "literals, operators, if; records and variants",
+     "data, as nested pairs: a list cell is (element, symbol, next cell)"
+    ]
+   ]
+  },
+  {
+   "section": "4. A tour of the evaluation rules#copy link",
+   "section_id": "rules",
+   "columns": [
+    "rule",
+    "when",
+    "what it logs"
+   ],
+   "rows": [
+    [
+     "Put-new",
+     "a put whose name holds nothing, or something different",
+     "addNode (pokeNode for a poke), then addEdge for the put; if something was there, Signal"
+    ],
+    [
+     "Put-match",
+     "a put of exactly what the name holds",
+     "addEdge for the put; nothing else changes"
+    ],
+    [
+     "Poke-new, Poke-match",
+     "a poke",
+     "as the puts, with no allocation edge"
+    ],
+    [
+     "Signal",
+     "a changed node with a reader that could be marked",
+     "signalingBegin; edgeSignaled for each misaligned reader, then up through forces only; signalingEnd"
+    ],
+    [
+     "Force-miss",
+     "a thunk with no result",
+     "addEdge for the force, forceBegin (cacheMiss), then Evaluate"
+    ],
+    [
+     "Force-hit",
+     "a cached result, its trace clean",
+     "forceBegin (cacheHit), forceEnd"
+    ],
+    [
+     "Force-repair",
+     "a cached result, a signaled edge in its trace",
+     "forceBegin (cacheHit), repairBegin, then Repair-aligned or Repair-reevaluated"
+    ],
+    [
+     "Repair-aligned",
+     "every signaled edge in the trace still holds",
+     "edgeAligned for each (forcing a forced thunk on the edge’s behalf), repairEnd aligned, forceEnd"
+    ],
+    [
+     "Repair-reevaluated",
+     "some edge no longer holds",
+     "removeEdge for the old trace, addNode for a new version, repairEnd reevaluated, then Evaluate"
+    ],
+    [
+     "Evaluate",
+     "running a thunk’s body",
+     "its edges become its trace; forceEnd, updateEdge for the demand edge"
+    ]
+   ]
+  },
+  {
+   "section": "5. Derivations, histories, and the standard experiment#copy link",
+   "section_id": "derivations",
+   "columns": [
+    "graphical rule",
+    "instances",
+    "expression rule (the ten most)",
+    "instances"
+   ],
+   "rows": [
+    [
+     "Put-new",
+     "885",
+     "E-var",
+     "1,563,730"
+    ],
+    [
+     "Put-match",
+     "495",
+     "E-app",
+     "564,920"
+    ],
+    [
+     "Poke-new",
+     "762",
+     "E-prim",
+     "462,692"
+    ],
+    [
+     "Signal",
+     "381",
+     "E-nat",
+     "440,001"
+    ],
+    [
+     "Force-miss",
+     "725",
+     "E-caseCons",
+     "293,659"
+    ],
+    [
+     "Force-hit",
+     "712",
+     "E-lam",
+     "246,741"
+    ],
+    [
+     "Force-repair",
+     "797",
+     "E-ifFalse",
+     "156,602"
+    ],
+    [
+     "Repair-aligned",
+     "597",
+     "E-fst",
+     "70,719"
+    ],
+    [
+     "Repair-reevaluated",
+     "200",
+     "E-let",
+     "64,599"
+    ],
+    [
+     "Evaluate",
+     "925",
+     "E-snd",
+     "46,495"
+    ],
+    [
+     "all graphical rules",
+     "6,479",
+     "all rules",
+     "4,105,460"
+    ]
+   ]
+  },
+  {
+   "section": "6. Lists and maps: running at the consensus’s scale#copy link",
+   "section_id": "maps",
+   "columns": [
+    "run",
+    "events",
+    "live edges at the end",
+    "lists",
+    "trees",
+    "lists ÷ trees",
+    "memory (trees)"
+   ],
+   "rows": [
+    [
+     "probe, 100 × 20",
+     "5,886",
+     "422",
+     "30 ms",
+     "6 ms",
+     "5.0×",
+     "16 MB"
+    ],
+    [
+     "probe, 300 × 20",
+     "7,686",
+     "1,222",
+     "106 ms",
+     "11 ms",
+     "9.6×",
+     "16 MB"
+    ],
+    [
+     "probe, 1,000 × 20",
+     "13,986",
+     "4,022",
+     "698 ms",
+     "25 ms",
+     "27.9×",
+     "25 MB"
+    ],
+    [
+     "probe, 3,000 × 20",
+     "31,986",
+     "12,022",
+     "7.41 s",
+     "129 ms",
+     "57.4×",
+     "51 MB"
+    ],
+    [
+     "probe, 1,000 × 200",
+     "310,806",
+     "4,202",
+     "19.62 s",
+     "376 ms",
+     "52.2×",
+     "174 MB"
+    ],
+    [
+     "probe, 10,000 × 20",
+     "94,986",
+     "40,022",
+     "—",
+     "1.41 s",
+     "—",
+     "125 MB"
+    ],
+    [
+     "merge sort (the standard)",
+     "21,536",
+     "—",
+     "3.10 s",
+     "2.50 s",
+     "1.2×",
+     "380 MB"
+    ]
+   ]
+  },
+  {
+   "section": "8. How this was put together#copy link",
+   "section_id": "method",
+   "columns": [
+    "",
+    ""
+   ],
+   "rows": [
+    [
+     "adapton-lean",
+     "Adapton/adapton-lean at 6ef7b0680b (the report’s runs); the merge sort’s agreement first at b9acadb"
+    ],
+    [
+     "the consensus",
+     "Adapton/adapton-consensus; Lean joins in Adapton/adapton-consensus#1 (HISTORY entry 5)"
+    ],
+    [
+     "storage runs",
+     "097/data/runs.jsonl: each run’s own report line (events, nodes, edges, run time) and /usr/bin/time’s peak memory and wall time"
+    ],
+    [
+     "machine",
+     "the laptop: 2 cores (taskset -c 0-1), nice 10, Lean 4.36.0, compiled with Lake’s defaults"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/097/data"
+}
+</script>
+<!-- report-data: end -->
+</body>
