@@ -4,7 +4,7 @@
 
 The storage measurements are data/runs.jsonl: adapton-lean's `stress` probe and `mergesort` driver, lists against trees,
 three rounds on the laptop (2 cores, nice). The other numbers are from adapton-lean's own runs, named where used."""
-import html, json, os, re, statistics as st, subprocess, sys
+import html, json, math, os, re, statistics as st, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "096")); sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ill096
@@ -113,6 +113,97 @@ def fig_storage():
                     f"<code>{LEAN_SHA}</code>. The tree’s last point is the 10,000-deep chain, whose forces each check the stack (section 6). Hover a point for its numbers.", xlog=True, ylog=True,
                     xticks=[500, 1000, 4000, 12000, 40000], xfmt=lambda v: f"{v:,.0f}", yfmt=lambda v: f"{v:,.1f} µs" if v < 10 else f"{v:,.0f} µs", legend_right=120)
     return f
+
+
+# ---------------------------------------------------------------- Appendix A: the small tests, drawn from Lean's own histories
+TESTS = os.path.join(HERE, "data", "tests")
+def mt(x): return int(x[0] if isinstance(x, list) else x)
+def state_at(h, M):
+    """the graph after every item at meta-time <= M: each name's latest version, each live edge as it last stood"""
+    nodes, edges = {}, {}
+    for it in h["nodes"]:
+        if mt(it["metaTime"]) <= M: nodes[it["nodeId"][0]] = it["node"]
+    for it in h["edges"]:
+        if mt(it["metaTime"]) <= M: edges[int(it["edgeId"])] = it["edge"]
+    gone = {int(e["edgeId"]) for e in h["events"] if e["type"] == "removeEdge" and mt(e["metaTime"]) <= M}
+    return nodes, {i: e for i, e in edges.items() if i not in gone}
+def layout(h):
+    """columns by distance from the top level, over every edge the run ever made; thunks above cells in a column"""
+    succ = {}
+    for it in h["edges"]:
+        e = it["edge"]; succ.setdefault(e["source"][0], set()).add(e["target"][0])
+    depth, frontier = {"Here": 0}, ["Here"]
+    while frontier:
+        nxt = []
+        for a in frontier:
+            for b in sorted(succ.get(a, ())):
+                if b not in depth: depth[b] = depth[a] + 1; nxt.append(b)
+        frontier = nxt
+    order = []
+    for it in h["nodes"]:
+        nm = it["nodeId"][0]
+        if nm not in order: order.append(nm)
+    kind = {it["nodeId"][0]: it["node"]["type"] for it in h["nodes"]}
+    cols = {}
+    for nm in order:
+        cols.setdefault(depth.get(nm, 1), []).append(nm)
+    for d in cols: cols[d].sort(key=lambda nm: (kind[nm] != "thunk", order.index(nm)))
+    pos = {"Here": (0, 0)}
+    for d, nms in cols.items():
+        for i, nm in enumerate(nms): pos[nm] = (d, i)
+    return pos, max(len(v) for v in cols.values()) if cols else 1, max(cols) if cols else 1
+def panel(h, M, title, ox, pos, pw, p, rows, oy=0):
+    nodes, edges = state_at(h, M)
+    dx = min(210, (pw - 110) / max(1, max(c for c, _ in pos.values())))
+    P = {nm: (ox + 50 + c * dx, oy + 80 + r * 105) for nm, (c, r) in pos.items()}
+    o = [f'<text class="lbl" x="{ox + 10}" y="{oy + 26}" font-weight="600">{E(title)}</text>']
+    live = [(i, e) for i, e in sorted(edges.items()) if e["source"][0] in P and e["target"][0] in P]
+    count = {}
+    for _, e in live: count[(e["source"][0], e["target"][0])] = count.get((e["source"][0], e["target"][0]), 0) + 1
+    SPREAD = {1: [0], 2: [-28, 28], 3: [-34, 0, 34], 4: [-40, -14, 14, 40]}
+    seen = {}
+    for i, e in live:
+        a, b = e["source"][0], e["target"][0]
+        k = {"forceBegin": "force"}.get(e["action"]["type"], e["action"]["type"])
+        n = seen.get((a, b), 0); seen[(a, b)] = n + 1
+        curve = SPREAD[min(count[(a, b)], 4)][min(n, 3)]
+        (x1, y1), (x2, y2) = P[a], P[b]
+        L = math.hypot(x2 - x1, y2 - y1) or 1
+        ux, uy = (x2 - x1) / L, (y2 - y1) / L
+        o.append(D.edge(p, x1 + ux * 14, y1 + uy * 14, x2 - ux * 15, y2 - uy * 15, k, "signaled" if e.get("status") == "signaled" else None, curve=curve))
+        # (the label at the curve's apex, a little beyond it; a straight edge's above its middle)
+        off = curve * 0.5 + (9 if curve > 0 else -9 if curve < 0 else -9)
+        mx, my = (x1 + x2) / 2 - uy * off, (y1 + y2) / 2 + ux * off
+        under = "…" if e["action"]["type"] == "forceBegin" else ""
+        o.append(f'<text class="small"{D.HALO} x="{mx:.0f}" y="{my + 3:.0f}" text-anchor="middle">{i} {k}{under}</text>')
+    hx, hy = P["Here"]
+    o.append(f'<circle cx="{hx}" cy="{hy}" r="12" fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="3 2"/>'
+             f'<text class="small" x="{hx}" y="{hy + 30}" text-anchor="middle">the top level</text>')
+    for nm, nd in nodes.items():
+        x, y = P[nm]
+        if nd["type"] == "thunk":
+            res = nd.get("result")
+            o.append(D.thunk(x, y, f"{nm}" + (f" ⇒ {res[1]}" if res else "")))
+        else:
+            o.append(D.cell(x, y, f"{nm} = {nd['value']}"))
+    return "".join(o)
+def fig_test(name, panels, cap):
+    h = json.load(open(os.path.join(TESTS, f"{name}.json")))
+    pos, rows, cols = layout(h)
+    # (side by side when each panel has room, else one above the other, each the figure's width)
+    stack = cols * 190 + 110 > 900 / len(panels)
+    W = 900; ph = 80 + rows * 105 + 20; pw = W if stack else W / len(panels); H = ph * len(panels) if stack else ph
+    p = f"f-{name}"
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H:.0f}" role="img" aria-label="{E(name)}: its graph at {len(panels)} moments">', D.defs(p)]
+    for j, (M, title) in enumerate(panels):
+        if stack:
+            o.append(panel(h, M, title, 0, pos, pw, p, rows, oy=j * ph))
+            if j: o.append(f'<line x1="10" y1="{j * ph:.0f}" x2="{W - 10}" y2="{j * ph:.0f}" stroke="var(--line)"/>')
+        else:
+            o.append(panel(h, M, title, j * pw, pos, pw, p, rows))
+            if j: o.append(f'<line x1="{j * pw:.0f}" y1="10" x2="{j * pw:.0f}" y2="{H - 10:.0f}" stroke="var(--line)"/>')
+    o.append("</svg>")
+    return fig("".join(o), f"<code>{name}</code>, drawn from adapton-lean’s own history of it (data/tests/{name}.json): " + cap)
 
 # ---------------------------------------------------------------- tables
 def tab_syntax(n):
@@ -297,6 +388,7 @@ body = f'''<body><main>
 <li>6. <a href="#maps">Lists and maps: running at the consensus’s scale</a></li>
 <li>7. <a href="#next">What next</a></li>
 <li>8. <a href="#method">How this was put together</a></li>
+<li>Appendix A. <a href="#appendix-a">The small tests, drawn</a></li>
 </ol>
 
 <h2 id="consensus">1. adapton-consensus: one standard, four members</h2>
@@ -358,6 +450,18 @@ body = f'''<body><main>
 <h2 id="method">8. How this was put together</h2>
 <p>The Lean code is adapton-lean; the numbers in sections 5 and 6 are its own runs, on the laptop. The storage comparison is the median of three rounds, each running the probe at six sizes and the merge sort, with lists and with trees, its driver’s own report line and the process’s peak memory kept for each run.</p>
 {tab_where(5)}
+<h2 id="appendix-a">Appendix A. The small tests, drawn</h2>
+<p><b>Each small test of the suite, before and after, drawn from adapton-lean’s own history of it.</b> The figures are not drawn by hand: the report’s generator reads each test’s history (events, node versions, edges, as JSON), rebuilds the graph at the meta-times named, the live nodes and edges and each edge’s state, and draws it in Replayground’s colours and arrowheads. An edge is labelled with its id, as the history numbers it; a thunk with its result, once it has one; a cell with its value. A force still under way (its thunk’s body running) ends its label with “…”.</p>
+{fig_test("test_events", [(2, "Meta-time 2: 1 put, its force under way"), (6, "Meta-time 6: both forces done")],
+  "Fumola’s <code>test_events</code>, <code>force (1 := thunk { force (2 := thunk { 44 }) })</code>. At meta-time 2 the top level has put thunk 1 (edge 1001) and is forcing it (1002). Inside, 1 puts thunk 2 (1003) and forces it (1004); both forces end with 44.")}
+{fig_test("test_poke_events", [(1, "After poke 7 := 1"), (2, "After poke 7 := 1 again"), (3, "After poke 7 := 2")],
+  "Fumola’s poke test: a poke makes no edge; poking an equal value changes nothing (the cell keeps its version from meta-time 1), and a different value makes a new version (meta-time 3).")}
+{fig_test("test_poke_signals_repair", [(5, "After the first force: 8 read 1"), (6, "After the poke: 1004, then 1003, signaled")],
+  "Fumola’s <code>test_poke_signals</code>: the same picture as Figure 2, now drawn from the history. The poke signals the get that saw 1, and through its source the top level’s force.")}
+{fig_test("test_poke_signals_repair", [(6, "Before the second force"), (10, "After it: 8 re-evaluated, 2")],
+  "The repair after the poke (<code>test_poke_signals_repair</code>). Forcing 8 again makes a new force edge (1005), finds a signaled edge in 8’s trace, and re-evaluates 8: its old get (1004) leaves the graph, a new get (1006) records 2, and 8’s result is 2.")}
+{fig_test("sum_doubles", [(6, "Meta-time 6: three forces under way"), (9, "Meta-time 9: all three done")],
+  "<code>sum_doubles</code>, a recursive function over the list [1, 2, 3] that sums each element’s double, the sum of each suffix a thunk named by the suffix’s length. With no edit, its two moments are during the evaluation and after it: each thunk is put and forced by the one before, and 12 comes back.")}
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
