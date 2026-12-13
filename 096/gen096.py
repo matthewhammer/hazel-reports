@@ -443,16 +443,7 @@ head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<met
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + MORE + "</style>\n</head>\n")
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.replace("</main></body>", "</main>" + BUBBLE + "</body>"))
 
-# the series card's thumbnail: OCaml ÷ Rust, repair, the whole output, by size
-os.makedirs(os.path.join(HERE, "img"), exist_ok=True)
-pts = [(n, cell("demand", "ocaml", n, ks[0], "all")["repair"] / cell("demand", "rust", n, ks[0], "all")["repair"]) for n, ks in SIZES if cell("demand", "ocaml", n, ks[0], "all")]
-hi = max(v for _, v in pts) * 1.15
-barsvg = "".join(f'<rect x="{40 + i * 66}" y="{180 - v / hi * 110:.0f}" width="44" height="{v / hi * 110:.0f}" rx="3" fill="#2563eb"/>'
-                 f'<text class="m" x="{62 + i * 66}" y="{174 - v / hi * 110:.0f}" text-anchor="middle">{v:.1f}×</text>' for i, (n, v) in enumerate(pts))
-th = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200"><style>.t{font:700 15px system-ui,sans-serif;fill:#1f2328}.m{font:10px system-ui,sans-serif;fill:#5b6470}'
-      '@media (prefers-color-scheme: dark) {.t{fill:#e8e6e3}.m{fill:#a2a9b3}}</style>'
-      '<text class="t" x="16" y="28">Adapton: OCaml ÷ Rust</text><text class="m" x="16" y="44">a repair of the whole output, by size</text>' + barsvg + "</svg>\n")
-open(os.path.join(HERE, "img", "thumb.svg"), "w").write(th)
+# (the series card's thumbnail is drawn by tools/thumb_art.py 096, in build.sh: the camel, the bonsai and the gears)
 os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
 json.dump({"title": TITLE, "blurb": BLURB, "builds": {a: NAME[a] for a in ARMS}, "versions": VERS, "runs": f"Adapton/adapton-ml run {RUN_ID}",
            "same_work": f"{same} of {tot}", "files": ["gen096.py", "ill096.py", "fetch096.py", "data/text.json", "ci/"]},
