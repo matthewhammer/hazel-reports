@@ -98,6 +98,19 @@ def tab_dev(n):
         ["type checking", "<b>not incremental</b>: the statics run over the whole program after each edit", f'<a href="{GH}src/haz3lcore/derived/CachedStatics.re">CachedStatics.re</a>, <code>Statics.mk</code>'],
     ], f"Hazel’s incremental evaluation as dev runs it (origin/dev at <code>{DEV}</code>), read from the code.", n)
 
+def tab_ids(n):
+    return table(["what the user does", "the tile’s id", "where"], [
+        ["types into a token (<code>5</code> → <code>56</code>, <code>x</code> → <code>xs</code>)", "<b>kept</b>: the token is rewritten under its own id", "<code>Insert.replace_shard</code>, taking <code>adjacent_monotile_or_new_id</code>"],
+        ["deletes a character inside a token", "<b>kept</b>, the same way", "<code>Destruct</code>, through <code>replace_shard</code>"],
+        ["deletes a whole token or form", "<b>handed to the hole</b> left in its place (when no other shard of the form keeps it)", "<code>Destruct.capture</code>"],
+        ["types into a hole", "<b>the hole’s</b>: the new token takes the id of the hole it fills", "<code>Insert.preserve_grout_id</code>"],
+        ["edits inside a form (<code>let … = … in …</code>, <code>fun</code>, <code>case</code>)", "<b>kept</b>: a form with several shards is one tile, whatever its children do", "the tile’s <code>id</code>"],
+        ["pastes over a construct, or an agent rewrites a definition", "<b>kept for every unchanged piece</b> (matched as a common prefix and suffix, recursively); a changed construct gets the parser’s new id", "<code>EditIdentity.reuse</code>"],
+        ["types a new token where there was nothing", "a new id", "<code>Id.mk</code>"],
+        ["saves and reloads the document", "<b>kept</b>: the saved zipper carries its ids", "<code>PersistentZipper.persist</code> (an S-expression)"],
+        ["opens a program from text (a committed <code>.hz</code> file, a share link, crash recovery)", "all new: parsing mints them", "<code>PersistentZipper.of_text</code>"],
+    ], f"How the editor assigns ids in dev (<code>{DEV}</code>), read from the code. A term’s id is its first tile’s; elaboration keeps the user’s ids (a property test, Test_Statics_Properties, checks it), except for a few nodes made up for malformed input.", n)
+
 def tab_compare(n):
     return table(["", "dev’s reuse pass", "the Adapton standard"], [
         ["what changes", "the program, by any edit", "the program’s inputs: puts and pokes to named cells, the program fixed"],
@@ -115,12 +128,13 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 098 · Hazel, incremental computation · 2026-12-13, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1068), after <a href="../096/">report 096</a> and <a href="../097/">report 097</a></p>
 <h1>{TITLE}</h1>
 <p class="subtitle">Matthew, 2026-12-13: compare Hazel’s incremental-evaluation work with the Adapton standard, ask what adapton-ml could do inside Hazel’s type checking and evaluation, and say whether what has been written about that work is what dev runs.</p>
-<p class="main-idea"><b>The main idea.</b> Hazel’s dev already re-uses evaluation across edits to the program, keyed by the editor’s ids and steered by clean and dirty flags, but only outside function calls, and its type checker starts over at every edit. Adapton re-uses across changes to data, compares results so that an unchanged one stops the work, and caches inside recursion. They cover different kinds of change, and they compose: adapton-ml is OCaml, as Hazel is, so the pieces dev lacks (incremental type checking, re-use inside calls) are where it could help first.</p>
+<p class="main-idea"><b>The main idea.</b> Hazel’s dev already re-uses evaluation across edits to the program, keyed by the editor’s ids and steered by clean and dirty flags, but only outside function calls, and its type checker starts over at every edit. Adapton re-uses across changes to data, compares results so that an unchanged one stops the work, and caches inside recursion. They cover different kinds of change, and they compose: adapton-ml is OCaml, as Hazel is, so the pieces dev lacks (incremental type checking, re-use inside calls) are where it could help first. And the names Adapton needs are already there: the editor keeps a node’s id when the node is edited, so a tile’s id names a place in the program, which is what an Adapton name is.</p>
 <ul class="findings">
 <li><b>Dev’s evaluator</b> caches by expression id, outside calls only, with provenance and flags for variables; its type checking is not incremental (<a href="#dev">2</a>).</li>
 <li><b>The design written about it</b> goes further than dev in two places: re-use inside calls, and dirtiness tracked for parts of values (<a href="#reflects">3</a>).</li>
 <li><b>The two designs differ</b> in what changes (the program, the data), how a change travels, and whether values are compared (<a href="#compare">4</a>).</li>
-<li><b>Adapton could lend</b> early cutoff to type checking and re-use inside calls to evaluation; the costs are bookkeeping per node, compiled to JavaScript (<a href="#lend">5</a>).</li>
+<li><b>The names are the editor’s ids:</b> editing a node keeps its id; deleting it hands the id to the hole, and filling the hole takes it back; only new syntax, and programs opened from text, get new ids (<a href="#names">5</a>).</li>
+<li><b>Adapton could lend</b> early cutoff to type checking and re-use inside calls to evaluation; the costs are bookkeeping per node, compiled to JavaScript (<a href="#lend">6</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
@@ -128,14 +142,15 @@ body = f'''<body><main>
 <li>2. <a href="#dev">What dev runs today</a></li>
 <li>3. <a href="#reflects">Does the written design match dev?</a></li>
 <li>4. <a href="#compare">Two designs, compared</a></li>
-<li>5. <a href="#lend">What Adapton could lend Hazel’s core</a></li>
-<li>6. <a href="#experiment">A first experiment</a></li>
-<li>7. <a href="#next">What next</a></li>
-<li>8. <a href="#method">How this was put together</a></li>
+<li>5. <a href="#names">What the names should be</a></li>
+<li>6. <a href="#lend">What Adapton could lend Hazel’s core</a></li>
+<li>7. <a href="#experiment">A first experiment</a></li>
+<li>8. <a href="#next">What next</a></li>
+<li>9. <a href="#method">How this was put together</a></li>
 </ol>
 
 <h2 id="question">1. The question</h2>
-<p><b>Hazel re-runs a program on every edit, so how much of that work can be kept, and could Adapton keep more of it?</b> Hazel’s team has built incremental evaluation into dev: after an edit, parts of the program whose inputs have not changed are not re-evaluated. Separately, the Adapton standard (<a href="../097/">report 097</a>) holds four members to one semantics of incremental computation. This report sets the two side by side, without the specifics of any unpublished paper: what dev runs is read from its public code.</p>
+<p><b>Hazel re-runs a program on every edit, so how much of that work can be kept, and could Adapton keep more of it?</b> Hazel’s team has built incremental evaluation into dev: after an edit, parts of the program whose inputs have not changed are not re-evaluated. Separately, the Adapton standard (<a href="../097/">report 097</a>) holds four members to one semantics of incremental computation. This report sets the two side by side, without the specifics of any unpublished paper: what dev runs is read from its public code. A third question follows from the second: Adapton needs names that survive an edit, so what in Hazel could they be?</p>
 
 <h2 id="dev">2. What dev runs today</h2>
 <p><b>Dev’s evaluator keeps a cache from one run to the next, keyed by expression id, and re-uses an entry when the expression and the provenance of its free variables are unchanged; it caches nothing inside a function call, and the type checker is not incremental.</b> The ids are the editor’s: tylr keeps a tile’s id as the user edits around it, so an unedited expression keeps its id from run to run.</p>
@@ -154,28 +169,36 @@ body = f'''<body><main>
 <p><b>The deepest difference is the early cutoff.</b> Dev never compares values, so a re-run whose result is the same as last time still marks everything downstream dirty. Adapton compares each recorded value with the new one, and an unchanged result stops the repair. Avoiding comparison is what lets dev handle closures and keep probes simple; comparing is what lets Adapton stop early. The two meet in the middle on closures: both treat two closures as equal when the variables their bodies use are equal.</p>
 <p><b>They also differ in demand.</b> Dev’s pass is eager: it walks the whole program and skips what is clean. Adapton is lazy: a thunk runs only when something forces it, so a view that shows a program’s first screenful never computes the rest.</p>
 
-<h2 id="lend">5. What Adapton could lend Hazel’s core</h2>
+<h2 id="names">5. What the names should be</h2>
+<p><b>The editor’s tile ids. An edited node keeps its id, so a tile’s id names a place in the program, not what is written there, and that is what an Adapton name is.</b> In Adapton a name outlives its contents: putting new contents under an old name makes a new version of the same node, and the edges that read the old version are signaled. An edit in Hazel would be exactly that: the same id, new syntax, a new version, and only the analyses and evaluations that read it in question.</p>
+{tab_ids(3)}
+<p><b>Ids are sticky.</b> Typing into a token or deleting a character from it keeps its id. Even deleting a whole token and typing a new one usually keeps the id: the deletion hands the id to the hole left behind, and the new token takes the hole’s id. A form such as <code>let … in</code> is one tile, so its id holds through any edit to its parts. Only syntax typed where there was none gets a new id, and a paste or an agent’s rewrite keeps the ids of everything it leaves unchanged.</p>
+<p><b>Two limits.</b> A program opened from text gets new ids everywhere, so a graph cannot survive opening a file (a saved document keeps them, so reloading the page is fine). And a node an edit changes into a different construct (a token that becomes a keyword and starts a form) is new syntax, with a new id; its readers are signaled through the hole or the parent that held it.</p>
+<p><b>A name is more than an id inside a function.</b> One piece of syntax evaluates many times, once per call, so for evaluation inside calls a name must also say which call: the tile’s id within a space for the call, as Fumola’s <code>within space</code> names a merge’s rests by the cut that made them. For type checking, a definition’s tile id within its module is enough, since a definition is checked once per context it is defined in.</p>
+
+<h2 id="lend">6. What Adapton could lend Hazel’s core</h2>
 <p><b>adapton-ml is OCaml, as Hazel is, so it links into Hazel’s core with no port; the first places it could help are the two dev lacks.</b></p>
-<p><b>Type checking, with early cutoff.</b> Make each definition’s analysis a thunk named by its tiles’ id (within a space for its context), reading its tiles and forcing the analyses of what it uses. An edit to a definition’s body re-checks it; if its type comes out the same, the repair stops there and its callers are not re-checked. That is the common case in live programming, editing an implementation and not its interface, and it is where dev pays most today, the whole program re-analyzed per keystroke.</p>
+<p><b>Type checking, with early cutoff.</b> Make each definition’s analysis a thunk named by its tile’s id (section 5), reading its tiles and forcing the analyses of what it uses. An edit to a definition’s body re-checks it; if its type comes out the same, the repair stops there and its callers are not re-checked. That is the common case in live programming, editing an implementation and not its interface, and it is where dev pays most today, the whole program re-analyzed per keystroke.</p>
 {fig_statics()}
-<p><b>Evaluation inside calls.</b> Dev’s boundary at function bodies is where Adapton’s named thunks are meant to work: a recursive function whose calls are named (by the call’s tile id within a space for its caller, as Fumola’s <code>within space</code> does) re-runs only the calls whose inputs changed. Combined with dev’s pass, the editor’s ids would decide what is the same code, and Adapton would decide, inside calls, what is the same computation.</p>
+<p><b>Evaluation inside calls.</b> Dev’s boundary at function bodies is where Adapton’s named thunks are meant to work: a recursive function whose calls are named (the call’s tile id within a space for its caller, section 5) re-runs only the calls whose inputs changed. Combined with dev’s pass, the editor’s ids would decide what is the same code, and Adapton would decide, inside calls, what is the same computation.</p>
 <p><b>Demand.</b> Probes and the visible part of a result are natural demands: only what is shown would be forced.</p>
 <p><b>A test, from the consensus.</b> An Adapton engine inside Hazel could log its history in the standard’s format and be checked against Fumola, adapton-rs, adapton-ml and adapton-lean on the shared experiments.</p>
 <p><b>What it would cost.</b> Bookkeeping per node, which report 096 measures for adapton-ml natively, and which compiling to JavaScript would add to; comparing large values (types are small, evaluation’s values may not be); choosing names well; and keeping probes right where results are re-used rather than re-run.</p>
 
-<h2 id="experiment">6. A first experiment</h2>
-<p><b>Memoize the statics per top-level definition with adapton-ml, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs.</p>
+<h2 id="experiment">7. A first experiment</h2>
+<p><b>Memoize the statics per top-level definition with adapton-ml, each named by its tile’s id, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs. Before it, a property test should confirm Table 3 from the editor’s side: drive random edit sequences through the zipper and check that every tile the edits do not create keeps its id.</p>
 
-<h2 id="next">7. What next</h2>
+<h2 id="next">8. What next</h2>
 <ol>
 <li>Ask the incremental evaluator’s author whether re-use inside calls and finer-grained flags were built, and where.</li>
-<li>Run section 6’s experiment on a branch of dev, statics only, and report it here.</li>
+<li>Write the property test of section 7: random edits through the zipper, and every tile not created by them keeps its id.</li>
+<li>Run section 7’s experiment on a branch of dev, statics only, and report it here.</li>
 <li>Sketch re-use inside calls with named thunks behind dev’s pass, beside <code>caches_here</code>, and measure it on recursive programs.</li>
 <li>Log a history from Hazel’s incremental runs in the consensus’s format, to check one experiment against the four members.</li>
 </ol>
 
-<h2 id="method">8. How this was put together</h2>
-<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward). The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). Nothing here is measured yet: section 6 says what will be. The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
+<h2 id="method">9. How this was put together</h2>
+<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward); how ids are assigned, from Insert.re, Destruct.re, Zipper.re, EditIdentity.re and PersistentZipper.re, read, not yet tested. The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). Nothing here is measured yet: section 7 says what will be. The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
