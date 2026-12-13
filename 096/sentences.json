@@ -1,0 +1,1926 @@
+[
+{
+"id": "bcc68209-cbfa-4cec-9e58-aafa85eedf8b",
+"t": "Matthew, 2026-12-13: “please create a report that compares the OCaml version of Adapton to the Rust version”."
+},
+{
+"id": "ae82e7d6-1c92-47a9-b541-26543ebe7194",
+"t": "The main idea. adapton-ml and adapton-rs do the same work, thunk for thunk, so every difference in time is the cost of the language."
+},
+{
+"id": "d0e4c2f4-7cca-4776-aa69-d2a722015ebb",
+"t": "OCaml loses on bulk array work, sorting and merging chunks, not on the graph's bookkeeping: its plain array sort is about three times slower than Rust's, and its incremental repairs are 1.4 to 7 times slower, the gap growing with the chunks."
+},
+{
+"id": "d413346b-a2e2-4186-9cea-43a245876df9",
+"t": "The same work: in 396 of 396 runs the OCaml builds did exactly Rust's work, repair by repair (3.2)."
+},
+{
+"id": "34007b32-0be1-40f2-ac3b-0e5913812461",
+"t": "Repairs: OCaml is 2.9–7.0× slower for the whole output and 1.4–4.4× for the first chunk; first runs 1.6–3.9× (3.3)."
+},
+{
+"id": "ddce8abf-248e-4fbb-8cf1-356df2b3efbe",
+"t": "The gap is in the chunks: at small chunks (K = 6) OCaml's first-chunk repair is faster than Rust's (0.7×); at K = 16 it is 3.7× (3.5)."
+},
+{
+"id": "f9c7dff4-7860-41e9-a613-80f7419ef094",
+"t": "Against its own baseline OCaml pays sooner: a whole-output repair at 100,000 elements crosses over OCaml's plain sort after 1.17 edits, Rust's after 2.03 (3.4)."
+},
+{
+"id": "3c51f745-0cec-44f1-b2e1-aacac61547c9",
+"t": "The garbage collector matters at big chunks (a 16× minor heap brings 1,000,000 elements at K = 16 from 7.01× of Rust's time to 4.02×); flambda changes nothing (3.6)."
+},
+{
+"id": "c375d315-c924-4a39-a845-ac7985529f26",
+"t": "Memory: OCaml's resident memory grows up to 10.38 MB an edit at 1,000,000 elements, but its live heap stays flat (+0.05 MB an edit): the collector keeps space, not data (3.7)."
+},
+{
+"id": "7e4111f6-f768-4ff9-82bd-704f6898c3e3",
+"t": "1."
+},
+{
+"id": "6066bdc7-86f1-4196-bd69-c4c6bbf4aeaa",
+"t": "Two ports of one semantics"
+},
+{
+"id": "d1d21ba1-3226-475c-a23c-bb5e26884204",
+"t": "2."
+},
+{
+"id": "d1f4398f-a693-496b-9504-3f1f9526c29b",
+"t": "Background"
+},
+{
+"id": "c46ec718-33f8-4993-abce-0630849e312d",
+"t": "2.1 What the two share"
+},
+{
+"id": "7145507f-1c63-44e6-b792-e36fe7b251a1",
+"t": "2.2 How they keep the graph"
+},
+{
+"id": "e13854db-1925-445f-ba58-246099af36f6",
+"t": "3."
+},
+{
+"id": "e20b9e1e-2e0d-4c18-be53-c882c7ed081c",
+"t": "Experiments"
+},
+{
+"id": "7fa1e1df-ce04-482f-bacc-57aca95f11f9",
+"t": "3.1 Setup"
+},
+{
+"id": "80aa4d71-28da-4297-93d6-d6430b48a7e6",
+"t": "3.2 The same work"
+},
+{
+"id": "d82e65c7-30aa-47ce-b8f1-1c954443a230",
+"t": "3.3 First runs and repairs, by size"
+},
+{
+"id": "a5c5bfd8-0245-459a-bb6f-dc422669784a",
+"t": "3.4 Crossovers"
+},
+{
+"id": "eb7f2ea7-9249-43a5-9947-73db1a41d211",
+"t": "3.5 The chunk level"
+},
+{
+"id": "cb1ae12c-f1df-492d-a7ac-925af61d0e40",
+"t": "3.6 The garbage collector and flambda"
+},
+{
+"id": "4a9efba0-c8be-40c6-8011-c760e406d4df",
+"t": "3.7 Memory"
+},
+{
+"id": "15907547-3a5c-48ef-9f6b-fa3f05eb4459",
+"t": "3.8 Where the time goes"
+},
+{
+"id": "804ef4c9-cae5-4c3e-b055-b9aafc66fc27",
+"t": "4."
+},
+{
+"id": "d29a3006-998a-44c6-91d3-6c5dd064cdcd",
+"t": "Why OCaml is slower"
+},
+{
+"id": "453869d6-a7b7-4e1e-8750-715a1e561f21",
+"t": "5."
+},
+{
+"id": "3291bffc-f719-48c5-9b87-61cbeb13c318",
+"t": "What next"
+},
+{
+"id": "e46fe2a1-fdf6-47f9-8ba6-560ebb765f08",
+"t": "Appendix A."
+},
+{
+"id": "a5ce73af-ae79-4ed9-87a0-014d837dd573",
+"t": "Measuring it again"
+},
+{
+"id": "b30d5b77-aaf6-436e-9a66-da24faa020f0",
+"t": "adapton-ml and adapton-rs are two ports of one semantics, so any difference in their speed is the cost of the language they are written in, not of the algorithm. adapton-rs is Adapton as a Rust library (^report(94) measured it); adapton-ml is the same library ported to OCaml, the language Hazel is written in."
+},
+{
+"id": "66745064-ebb4-4ace-a283-0d4036bf9ca9",
+"t": "Both run ^report(92)'s lazy, incremental, chunked merge sort with the same names and the same thunks."
+},
+{
+"id": "3368c1aa-9f07-402c-89c6-8b19d3580397",
+"t": "In history mode, both log the same history as Fumola's, item for item: adapton-consensus checks this on every change to each of the three implementations."
+},
+{
+"id": "b29ae880-21d4-46ee-8111-bc1ee96e0906",
+"t": "This report measures what that same work costs in each language: the first run with a DCG, a repair after one removal, the crossovers against each language's own plain sort, memory over kept edits, and where each spends a repair's time."
+},
+{
+"id": "7843765c-0ff0-45ce-a460-b162e204e02c",
+"t": "Two OCaml variants test two guesses about OCaml's cost: a bigger minor heap (garbage collection) and flambda (inlining)."
+},
+{
+"id": "ddadd720-75fa-4c6a-9f5d-7544260209e1",
+"t": "The two ports build the same demanded computation graph, node for node and edge for edge."
+},
+{
+"id": "f6b05707-48bb-402a-a77b-5637ffa05eb6",
+"t": "A program puts values in named cells and suspends computations as named thunks."
+},
+{
+"id": "def11f04-e02c-41e2-83b8-081b8bb98e5f",
+"t": "Forcing a thunk runs it and records each read and force as an edge."
+},
+{
+"id": "1871c7f5-3f49-4592-9984-d9d266a81c00",
+"t": "An edit marks the edges that observed the old value; the next force repairs only what was marked, reusing the rest (Figure 1)."
+},
+{
+"id": "b9acebba-5b9d-4b44-9b03-8f437fde727d",
+"t": "Figure 1."
+},
+{
+"id": "965de932-ef7a-45df-b50d-a56a50d38847",
+"t": "The demanded computation graph of a lazy merge sort of four chunks, as both ports build it (made up, not measured; drawn for ^report(95))."
+},
+{
+"id": "278303c7-90ff-434a-a3e9-e64f690870ae",
+"t": "Thunks are rounded and named; cells are square."
+},
+{
+"id": "059efee6-8951-4728-9409-12e59a4519fd",
+"t": "Each thunk records the edges it made, in order, and each edge the value it saw. adapton-rs and adapton-ml make the same nodes under the same names, and the same edges in the same order."
+},
+{
+"id": "9712f726-c5f1-4288-a59b-372d062465c3",
+"t": "The sort is the same program in both: the input cut into chunks at symbol level K, a level tree's balanced cut deciding the merges, each leaf chunk sorted once, and each merge lazy, its rest a thunk named by the symbol that starts the next chunk."
+},
+{
+"id": "0481c4df-aca1-4119-95a3-74439694cb51",
+"t": "A demand (#one, the first chunk; #fraction 0.1; #all) says how much of the sorted stream a program forces."
+},
+{
+"id": "efe32797-8bd6-4ef5-8288-a81410c33e40",
+"t": "Symbols hash the same way in both, so the same input gives the same chunks, levels and trees."
+},
+{
+"id": "a717a07a-2c80-4b91-9acc-d7a3a94d198c",
+"t": "What differs is how each language stores the graph and compares what it holds (Table 2)."
+},
+{
+"id": "0ae51665-9afd-42e4-b2f4-fc5cf353ebd4",
+"t": "Rust keeps the graph in hash array mapped tries and its values behind reference counts; OCaml keeps it in balanced binary trees and leaves memory to a garbage collector."
+},
+{
+"id": "d80b4f5c-3c83-4c56-b28b-b10000bdb7aa",
+"t": "Both use persistent maps, which is what makes scratch (undoing an edit and its repair) free, but they pay for a write differently (Figure 2)."
+},
+{
+"id": "a7c568a3-4c55-4fc6-b342-c9f87d6808b0",
+"t": "Table 2."
+},
+{
+"id": "e24da5af-5b9a-41ee-863b-5261e855be87",
+"t": "How the two ports keep the same graph."
+},
+{
+"id": "474a394f-9b89-4baa-b3ab-1611ae111b49",
+"t": "adapton-rs (Rust)"
+},
+{
+"id": "9f6f0594-5078-4adc-af4e-cbd632cdf395",
+"t": "adapton-ml (OCaml)"
+},
+{
+"id": "d1c7100d-051b-4a4b-ab0c-a8905dae4fb8",
+"t": "the graph's maps"
+},
+{
+"id": "f8178095-0f50-4833-b3a2-3de74c6bf4ef",
+"t": "im-rc's persistent hash array mapped tries (32-way nodes)"
+},
+{
+"id": "ef1fcc19-e17e-4c60-87a6-7f567c4efbcb",
+"t": "OCaml's Map and Set: persistent balanced binary trees"
+},
+{
+"id": "ef2ca5cb-f4ef-47b5-a0bd-51deef6020d1",
+"t": "a value"
+},
+{
+"id": "f4fd7cc2-4bf4-4045-bdd6-d08609155e6f",
+"t": "Rc<dyn DynVal>: reference-counted, typed at run time by a downcast"
+},
+{
+"id": "d90505c7-d7ff-47e2-9790-b494082ee987",
+"t": "Obj.t: any OCaml value, untyped"
+},
+{
+"id": "05715d87-c6ab-41d1-830b-f794c98260b6",
+"t": "is it the same value?"
+},
+{
+"id": "49caf289-f1b5-4b1e-a2c7-147d54a48836",
+"t": "the type's own Eq, through eq_dyn"
+},
+{
+"id": "ec1b7189-d9a8-4313-b0f1-e77b943ff243",
+"t": "OCaml's structural compare, which stops at physically equal parts"
+},
+{
+"id": "948f9232-216f-4202-bbb9-335809797c50",
+"t": "a thunk"
+},
+{
+"id": "086a5011-ced1-4b0e-bb56-590d6f963751",
+"t": "a function pointer and its arguments"
+},
+{
+"id": "56bae5ca-2223-49c4-9270-c5626b755b4f",
+"t": "a function (physically) and its argument"
+},
+{
+"id": "836ec3a5-b144-45a6-a753-f38f6f7497b2",
+"t": "memory"
+},
+{
+"id": "83c14e28-130a-45ac-80c7-ddbb9655b5cc",
+"t": "freed when the last reference goes (reference counts)"
+},
+{
+"id": "d0c0e8a2-62e7-46da-bfd1-d220d2a9842d",
+"t": "a generational garbage collector"
+},
+{
+"id": "36491ebd-01b8-41bf-884e-bc09c53ff57b",
+"t": "the merge sort, the names, the levels"
+},
+{
+"id": "5f2894c8-27e1-40c4-9d42-90621da99f23",
+"t": "the same, item for item (adapton-consensus)"
+},
+{
+"id": "da7da0d0-aba8-42f2-8946-ee569b9da924",
+"t": "the same, item for item (adapton-consensus)"
+},
+{
+"id": "b61c62e9-f12f-46b1-96ad-6ef1e5bd2795",
+"t": "Figure 2."
+},
+{
+"id": "e4e87d1a-b3f4-4a3b-89e1-85969010b895",
+"t": "What recording one edge writes in each port’s persistent maps (made up, not measured: 100,000 nodes, as in the sort at 100,000 elements and K = 12)."
+},
+{
+"id": "c2d039cf-1974-4017-aa29-23f97a4199cf",
+"t": "Both maps copy the path from the root to what changed and share the rest, which is what makes scratch free. adapton-rs’s trie copies a few wide nodes; adapton-ml’s tree copies many small ones."
+},
+{
+"id": "940bdfef-2a66-4c3b-ac7a-a4934edbbad5",
+"t": "A new edge writes three such maps (the edges, the target’s readers, and the engine’s record of both)."
+},
+{
+"id": "32c6cab0-4722-4bcb-ac62-0dca4517456d",
+"t": "Each edge recorded writes three persistent maps (the edges, the readers of its target, and the engine's state), so the graph's maps are where a repair's bookkeeping goes."
+},
+{
+"id": "11f41daa-1cc1-459f-87d5-b98b9a6490a9",
+"t": "A balanced tree over n entries copies about log₂ n small nodes per write, each a new allocation; a 32-way trie copies about log₃₂ n wide ones."
+},
+{
+"id": "afa7d0e9-bdd0-4cca-9c93-d25b8d2ac1b8",
+"t": "And where Rust compares two values with the type's own equality, OCaml's polymorphic compare walks both values' structure, field by field, in C."
+},
+{
+"id": "a1528a8a-9e2f-4f06-bced-8b3e7c092d65",
+"t": "Everything was measured on one GitHub runner in one job (Table 1), the four builds interleaved within each round, so that every ratio compares runs made minutes apart on the same machine."
+},
+{
+"id": "d5e06f9e-d704-4d32-adb9-39cdd01891d3",
+"t": "The bench is ^report(92)'s, in each language."
+},
+{
+"id": "b1f77548-fb72-48ab-8545-10e4bdfe9dd1",
+"t": "Each run builds the graph from scratch (the first run), then makes 30 removals at random positions, each repaired in scratch from the first run."
+},
+{
+"id": "57ccfa63-fed1-4b50-9a3c-bdee33f7c2dd",
+"t": "Sizes: 50,000 to 1,000,000 elements, each at two chunk levels K; demands #one, #fraction 0.1 and #all, and the minimum element."
+},
+{
+"id": "6b3d2780-19b8-4098-aae1-e19308358f2f",
+"t": "3 rounds."
+},
+{
+"id": "4c00fcda-8830-40c0-ac3c-ed509ab93466",
+"t": "Every result is checked against a sort from scratch of the edited input, outside the clock: all 588 runs are right."
+},
+{
+"id": "e4f7252a-7bdb-4f2d-901e-88298fee4a89",
+"t": "Table 1."
+},
+{
+"id": "72a6c11a-410c-4fcb-84c5-3654a33bd763",
+"t": "The four builds, all run on one runner (AMD EPYC 9V74 80-Core Processor), interleaved within each round."
+},
+{
+"id": "c2cb30e1-c47d-4745-983f-08a531924289",
+"t": "build"
+},
+{
+"id": "df25a1a5-3b8b-47dc-8fb3-281e8f008ca3",
+"t": "what"
+},
+{
+"id": "b899ba1d-2d55-4847-9ef5-730170507a99",
+"t": "how"
+},
+{
+"id": "50bbd2e7-10d5-4330-ad16-3fe32055db6f",
+"t": "1 · Rust"
+},
+{
+"id": "60135736-4458-4835-9bde-112836673803",
+"t": "adapton-rs at c5726d657f"
+},
+{
+"id": "781d72bd-a6d7-4332-8af2-4d0e756d9379",
+"t": "rustc 1.100.1 (20ddd0171 2026-11-25), release profile"
+},
+{
+"id": "487423e1-8696-4add-b053-a809ae70e391",
+"t": "2 · OCaml"
+},
+{
+"id": "230be356-1514-42b4-8a81-e0c18cab9aa4",
+"t": "adapton-ml at f4df1eb784"
+},
+{
+"id": "b86c891d-bf0d-4eed-b529-5b56cfad1689",
+"t": "OCaml 5.2.1, dune's release profile (no flambda)"
+},
+{
+"id": "4ff55cee-55ed-4d41-8de0-f2e5a6effa83",
+"t": "3 · OCaml, 4M-word minor heap"
+},
+{
+"id": "8c601ff1-9a67-4741-a679-822b51649abc",
+"t": "build 2's binary"
+},
+{
+"id": "120ba5d1-e3dd-4f08-8786-04cbc340dd53",
+"t": "run with OCAMLRUNPARAM=s=4M: a minor heap of 4M words (32 MB), sixteen times the default"
+},
+{
+"id": "07e64784-cc4a-4262-b745-024008c8fcdc",
+"t": "4 · OCaml, flambda -O3"
+},
+{
+"id": "204b2b6b-3cdf-4766-9fd8-dc51dd21b064",
+"t": "adapton-ml, the same commit"
+},
+{
+"id": "0a25c4e3-4ebd-4241-8e51-fca87f656285",
+"t": "OCaml 5.2.0 with flambda, -O3"
+},
+{
+"id": "8f17cbda-3b00-45ae-8d84-e916292146a4",
+"t": "In 396 of 396 runs, every OCaml build did exactly the work Rust did: the same thunks run fresh, the same re-evaluated, the same elements sorted in leaves and merged, for every removal, and the same chunks and graph nodes."
+},
+{
+"id": "c507367d-7ede-4f44-ad3e-e3dd69ddfa7e",
+"t": "The time each language takes is the cost of that same work."
+},
+{
+"id": "469aa364-b095-4f14-8587-3938401dd334",
+"t": "OCaml's repairs are 2.9–7.0× slower than Rust's for the whole output (median 3.9×), and 1.4–4.4× for the first chunk (median 2.4×); its first runs 1.6–3.9× and 1.9–2.7× (Figures 3 and 4, Table 3; build 2 against build 1, each size at its first K)."
+},
+{
+"id": "d6278f41-0fe5-44a5-ba52-b46be978ea10",
+"t": "For the whole output the gap grows with the input: 2.90× at 50,000 elements, 3.28× at 100,000, 4.24× at 500,000 and 5.08× at 1,000,000."
+},
+{
+"id": "3f6b9a01-dcf1-46ae-aeb1-5db400ea994f",
+"t": "For the first chunk it does not: 1.84×, 2.43×, 1.71×, 1.43×."
+},
+{
+"id": "9798233c-19a3-4f73-92bb-7ea7e7414d2e",
+"t": "Figure 3."
+},
+{
+"id": "d2f38455-74dd-406b-a82a-b094a199ac0a",
+"t": "Builds 2, 3 and 4 against build 1: a repair in each OCaml build ÷ the same in Rust, against the input's size, each size at its first K, for the first chunk (#one) and the whole output (#all); medians over every removal and round."
+},
+{
+"id": "2e442f6c-c169-40d3-a8b2-57a777b13377",
+"t": "1.00× would be Rust's time."
+},
+{
+"id": "1ab8d5d1-0362-415c-9a14-297c666cebd2",
+"t": "Run 49136744672; hover a point for its numbers."
+},
+{
+"id": "1636f0c8-03ea-4683-af2c-3ffee4b37dda",
+"t": "Figure 4."
+},
+{
+"id": "1ddfe59f-8e9f-4fd2-886b-371ff5bc80a7",
+"t": "Builds 2, 3 and 4 against build 1: the first run with a DCG in each OCaml build ÷ the same in Rust, against the input's size, each size at its first K, for the first chunk (#one) and the whole output (#all); medians over every removal and round."
+},
+{
+"id": "d902f0d7-1f26-48e4-9700-c11eb0ccd91c",
+"t": "1.00× would be Rust's time."
+},
+{
+"id": "9d198e62-cce5-4a5d-b0b9-95bed569d337",
+"t": "Run 49136744672; hover a point for its numbers."
+},
+{
+"id": "f8a02def-1cbc-4a18-a17b-9f5979e91ee1",
+"t": "The baseline tells the same story from the other side (Table 4): each language's own array merge sort, from scratch, is 2.59× slower in OCaml at 50,000 elements and 3.07× at 1,000,000."
+},
+{
+"id": "25ed74ae-91e2-4775-8fb9-8fba0a7fe7ca",
+"t": "That sort is nothing but array work, and it is about as far behind as the whole-output repairs are."
+},
+{
+"id": "d886ab20-ed13-47f5-97e6-ba4447c16193",
+"t": "A repair of the whole output re-merges many chunks of the output; a repair of the first chunk does little array work and much graph bookkeeping, and there OCaml is closest."
+},
+{
+"id": "fa4eaf6f-70cb-4560-973a-6d38888710c2",
+"t": "Table 3."
+},
+{
+"id": "c2e94ce8-413f-4978-a050-33712a5471b7",
+"t": "Each size at its first K: the first run with a DCG and a repair (medians over every removal and round), each OCaml build with its ratio to Rust's."
+},
+{
+"id": "3ad270be-614c-4f6d-8560-84daaa83b998",
+"t": "The CI's demand sweep, run 49136744672."
+},
+{
+"id": "b3059d4f-2606-4671-bad6-7d743d210c77",
+"t": "elements"
+},
+{
+"id": "15c72001-6217-41a7-a11e-763386baf44b",
+"t": "K"
+},
+{
+"id": "c2f3db60-801f-4c3f-8198-243a90ddb0ce",
+"t": "demand"
+},
+{
+"id": "2b862362-ed8d-415b-8b21-e2fc97ef727a",
+"t": "first run, build 1"
+},
+{
+"id": "7177f6cb-6559-4976-acf4-26e83090fe05",
+"t": "repair, build 1"
+},
+{
+"id": "43e90a46-2c07-4df2-82cc-f46f0d582f4d",
+"t": "first run, build 2"
+},
+{
+"id": "ad9fa5c1-9ba8-4bea-b2ed-0791a06c6ede",
+"t": "repair, build 2"
+},
+{
+"id": "edf11fa0-a231-4e56-b4be-6c6e7d46900b",
+"t": "first run, build 3"
+},
+{
+"id": "2ca7ae3e-daf2-47b2-a3f5-6ae263dae01c",
+"t": "repair, build 3"
+},
+{
+"id": "2780a1d8-c75a-4727-8597-e41d614a3e3f",
+"t": "first run, build 4"
+},
+{
+"id": "f478c2cb-c5d7-4185-abde-2f0810599444",
+"t": "repair, build 4"
+},
+{
+"id": "9de6cd04-b557-4aa3-9f1e-1068d410a634",
+"t": "50,000"
+},
+{
+"id": "6cde4354-4edc-4817-a673-842cc1c5706b",
+"t": "10"
+},
+{
+"id": "1f4de387-a736-4ee4-af2f-d9452c7a0d39",
+"t": "#one"
+},
+{
+"id": "b8609204-a1bc-4641-9cc3-e424215769f4",
+"t": "9.6 ms"
+},
+{
+"id": "b180725e-886a-4aed-bc06-02669e6e60fe",
+"t": "615 µs"
+},
+{
+"id": "b710aa69-7a0e-435c-afc9-5eaa562dfb79",
+"t": "17.9 ms (1.87×)"
+},
+{
+"id": "dbcc0df0-e59a-4d45-84a6-ca952afc50eb",
+"t": "1.1 ms (1.84×)"
+},
+{
+"id": "01d1c7e8-0d0d-4bcb-b211-73cc1eb31fb9",
+"t": "18.5 ms (1.93×)"
+},
+{
+"id": "fe87c3e3-eb22-48d5-b9e3-4b1b4f9235f9",
+"t": "1.3 ms (2.07×)"
+},
+{
+"id": "305a9f43-02ef-4b8e-b178-98795a5ee74f",
+"t": "17.8 ms (1.86×)"
+},
+{
+"id": "ac0e7ab2-9178-481d-ac52-d7d0eb302945",
+"t": "1.1 ms (1.83×)"
+},
+{
+"id": "e22e6359-52cf-40f2-9132-ca18c26ff810",
+"t": "50,000"
+},
+{
+"id": "62085049-ff96-4b28-8f8d-2a6dabc7fee9",
+"t": "10"
+},
+{
+"id": "7c1806aa-8586-41b0-894a-33b5dc7ca5f2",
+"t": "#all"
+},
+{
+"id": "9117036c-c6e1-4f9c-b10e-b87560413c88",
+"t": "17.5 ms"
+},
+{
+"id": "7520c490-4efc-459c-a9f4-096e8e8d7dbd",
+"t": "1.1 ms"
+},
+{
+"id": "1c10026c-e1c8-4517-b8f2-7a04a5e21039",
+"t": "27.3 ms (1.56×)"
+},
+{
+"id": "30dd7c11-4245-40ff-a4df-55c35a6de10f",
+"t": "3.1 ms (2.90×)"
+},
+{
+"id": "127f7628-7525-4011-82d4-d5f447dab051",
+"t": "29.5 ms (1.69×)"
+},
+{
+"id": "c28a9fa1-536f-4ede-9c6f-318fedc64284",
+"t": "3.1 ms (2.96×)"
+},
+{
+"id": "f72dc11a-85d5-4398-9390-89dff1e3e607",
+"t": "27.1 ms (1.55×)"
+},
+{
+"id": "044866e7-aed9-48b9-b60e-e2465c022614",
+"t": "2.9 ms (2.76×)"
+},
+{
+"id": "4d94466a-02f4-4e82-9f17-ae1f4dd8f9ce",
+"t": "50,000"
+},
+{
+"id": "a9e1d0ec-863c-45a6-ba09-bb0489d9dce9",
+"t": "10"
+},
+{
+"id": "3df609ea-48d2-4306-b08e-bcf63a0e6088",
+"t": "minimum"
+},
+{
+"id": "6af2731c-98fa-450b-904a-b7d889a3b593",
+"t": "3.9 ms"
+},
+{
+"id": "7347042a-5e04-44a8-af80-264af427bc05",
+"t": "206 µs"
+},
+{
+"id": "b3468eed-8225-4596-9c79-b23ec184dd05",
+"t": "5.6 ms (1.45×)"
+},
+{
+"id": "3b5bdb99-67c8-42ef-8f7d-6073f7fc5905",
+"t": "417 µs (2.02×)"
+},
+{
+"id": "1e43f0fc-c25a-4b3e-8986-bca26cbe92dd",
+"t": "5.6 ms (1.45×)"
+},
+{
+"id": "b510a36c-b3d9-449b-84c7-b96cfae39d8c",
+"t": "353 µs (1.71×)"
+},
+{
+"id": "36dd25a4-1249-4ca4-8b9c-e6c14c777aca",
+"t": "5.1 ms (1.33×)"
+},
+{
+"id": "4a8fad0f-2981-450c-bb31-d37f7dc6dbaf",
+"t": "339 µs (1.65×)"
+},
+{
+"id": "64602467-eeac-49df-b9d4-3b5258189256",
+"t": "100,000"
+},
+{
+"id": "5e33e0bf-b2cc-45d8-9433-09cb07fb13c3",
+"t": "12"
+},
+{
+"id": "9a17c5d0-f2e5-4fea-9f85-ec6d26471c2b",
+"t": "#one"
+},
+{
+"id": "42461f6f-f4bc-4fc5-a06d-0dc7499383da",
+"t": "16.5 ms"
+},
+{
+"id": "d34d6e93-6420-4189-923c-15d32c935285",
+"t": "1.0 ms"
+},
+{
+"id": "5341ed1c-180c-4197-bf6a-d40d0c9d219b",
+"t": "32.4 ms (1.97×)"
+},
+{
+"id": "2e6a8db9-6272-449a-80dd-9589bc0f3a57",
+"t": "2.4 ms (2.43×)"
+},
+{
+"id": "bf1a5d0b-c44f-4005-b475-5cb453256484",
+"t": "34.9 ms (2.12×)"
+},
+{
+"id": "84368685-9886-4d8d-a9c9-ee94423d9e23",
+"t": "2.8 ms (2.81×)"
+},
+{
+"id": "3a200d06-ff1a-4c44-a4e4-6c1c3cddd4d8",
+"t": "32.3 ms (1.96×)"
+},
+{
+"id": "55985ed9-9164-4363-aa1c-9cdcd0cd74f7",
+"t": "2.3 ms (2.32×)"
+},
+{
+"id": "7a2643b1-05bd-4af8-87d0-aab8fd69f1c4",
+"t": "100,000"
+},
+{
+"id": "8d61718d-4020-443e-a031-3686a15a96ea",
+"t": "12"
+},
+{
+"id": "9d3a4202-84a4-4141-bb17-06ce09a4b0c0",
+"t": "#all"
+},
+{
+"id": "d7a89d0d-376f-41f2-a497-c9786b15926a",
+"t": "27.0 ms"
+},
+{
+"id": "ba02b6e0-d2d8-42b0-9d8f-bebe955409ec",
+"t": "1.9 ms"
+},
+{
+"id": "b98c16ae-fcc9-44dc-9930-236bc8e3331e",
+"t": "52.4 ms (1.94×)"
+},
+{
+"id": "3b08f3c8-ed66-4f86-a3cb-8bde44d4b6c7",
+"t": "6.1 ms (3.28×)"
+},
+{
+"id": "2e3ea19b-30cb-442a-92af-36731a4896f7",
+"t": "49.1 ms (1.82×)"
+},
+{
+"id": "c0fb6716-b508-4142-b90b-df7354f4a827",
+"t": "6.3 ms (3.37×)"
+},
+{
+"id": "cb399217-fa07-4c2d-a4ae-f6cf78756e78",
+"t": "52.1 ms (1.93×)"
+},
+{
+"id": "05732b27-1bf5-4ea1-9c99-faa971d66d45",
+"t": "6.3 ms (3.40×)"
+},
+{
+"id": "1db298f9-423d-4e31-a4cf-5c5c6530eebc",
+"t": "100,000"
+},
+{
+"id": "57445341-6edb-4474-afdd-9ef92647dd5f",
+"t": "12"
+},
+{
+"id": "85d90026-8049-444b-9865-bfb55812524a",
+"t": "minimum"
+},
+{
+"id": "b2bb65cb-8e4c-4414-b344-078999fd62b3",
+"t": "6.4 ms"
+},
+{
+"id": "10ae0f18-c6f4-4573-a561-25e72424eee0",
+"t": "235 µs"
+},
+{
+"id": "5dbbc54e-598a-4151-9812-7dada67373a9",
+"t": "8.5 ms (1.32×)"
+},
+{
+"id": "dd4f71c9-cd4a-41db-8a42-eefe7e800d1b",
+"t": "529 µs (2.25×)"
+},
+{
+"id": "76cbd942-ac71-403d-adaf-e35c2c179502",
+"t": "9.3 ms (1.45×)"
+},
+{
+"id": "f924caa6-6e0b-49a2-9136-c6c8afe3a2ff",
+"t": "572 µs (2.43×)"
+},
+{
+"id": "c7d06bab-0943-4dd7-bff9-e99de8cc84fd",
+"t": "8.3 ms (1.29×)"
+},
+{
+"id": "4efb96d9-50fd-4f16-beb3-7504fa8eecfe",
+"t": "456 µs (1.94×)"
+},
+{
+"id": "4a1f9870-4445-446f-b127-1fd0ff79a1ed",
+"t": "500,000"
+},
+{
+"id": "05b84a40-49a3-4c89-83f8-27736a17baaf",
+"t": "12"
+},
+{
+"id": "7a655b99-e4c2-4c5a-9e93-fedce17fa8f6",
+"t": "#one"
+},
+{
+"id": "7ad65413-0120-413f-b24a-e704bb851ec7",
+"t": "94.5 ms"
+},
+{
+"id": "065acba2-c360-42a5-a5fa-519113486dc1",
+"t": "3.3 ms"
+},
+{
+"id": "5b85d86c-6646-46e5-aab6-b85b3107435c",
+"t": "202 ms (2.14×)"
+},
+{
+"id": "c5b8a1c8-3f5b-4d7e-a191-95d0b6a6ed4d",
+"t": "5.7 ms (1.71×)"
+},
+{
+"id": "b5dd894c-7670-4f0e-8574-3a99978d789e",
+"t": "183 ms (1.94×)"
+},
+{
+"id": "abbd5f3e-68cb-438d-9aac-1e33751a7cd9",
+"t": "7.5 ms (2.26×)"
+},
+{
+"id": "7b162cc7-fa64-4fe5-a3fb-84959b60807c",
+"t": "204 ms (2.16×)"
+},
+{
+"id": "88206bd7-4648-411f-90d6-13526bead94d",
+"t": "5.4 ms (1.65×)"
+},
+{
+"id": "00969cb8-9cd2-470e-b280-d3d2f8cc8c4c",
+"t": "500,000"
+},
+{
+"id": "3d5c4520-44b1-4072-b211-efd804e190e7",
+"t": "12"
+},
+{
+"id": "98dce5f6-a9c0-4ea9-91ce-966db887991e",
+"t": "#all"
+},
+{
+"id": "b64ac95e-05ff-4c12-b3ce-20d39c3d82e4",
+"t": "194 ms"
+},
+{
+"id": "83b9e014-7bd3-4866-b535-c52d37c1971c",
+"t": "7.0 ms"
+},
+{
+"id": "cc1a7e9d-c766-46f0-9655-d958c541e412",
+"t": "449 ms (2.31×)"
+},
+{
+"id": "feab6f8d-f6ff-4b91-8d80-015af375a320",
+"t": "29.9 ms (4.24×)"
+},
+{
+"id": "30ef5a5a-d170-4857-8f69-d21f8207505d",
+"t": "401 ms (2.06×)"
+},
+{
+"id": "111bebbd-cbcf-42ab-83d7-87e35449f5d6",
+"t": "29.3 ms (4.16×)"
+},
+{
+"id": "a14f60bf-e6d5-46d8-9252-baeb42f34aa2",
+"t": "446 ms (2.29×)"
+},
+{
+"id": "78512151-b8b1-42c1-998d-ccf46c211db6",
+"t": "29.8 ms (4.24×)"
+},
+{
+"id": "6eb90452-61af-445a-84c4-5de8a1926583",
+"t": "500,000"
+},
+{
+"id": "7eff73f3-7fbd-445b-9e02-01e01f8b160f",
+"t": "12"
+},
+{
+"id": "d7b01827-d73b-490a-9810-3b3487beb2dd",
+"t": "minimum"
+},
+{
+"id": "82d93b7c-910e-4ee3-bd03-62cd3b676906",
+"t": "34.3 ms"
+},
+{
+"id": "fef82a40-1a70-4fbd-bf18-b6c8204bed70",
+"t": "1.2 ms"
+},
+{
+"id": "6af23814-6cd5-4b1a-958b-3151034402d8",
+"t": "50.9 ms (1.48×)"
+},
+{
+"id": "c12bd96d-0fb0-4d17-8577-2d62006a4889",
+"t": "1.8 ms (1.50×)"
+},
+{
+"id": "f15090f4-6fd7-4242-8017-ac7fa49c0e89",
+"t": "48.6 ms (1.41×)"
+},
+{
+"id": "97bb3c1b-2709-4478-aa64-fc26e71e4406",
+"t": "1.6 ms (1.32×)"
+},
+{
+"id": "4a00baaf-e30f-4bed-b8b6-22c571461e93",
+"t": "49.8 ms (1.45×)"
+},
+{
+"id": "a95fe700-1279-4008-8305-fab11f29cd64",
+"t": "1.6 ms (1.36×)"
+},
+{
+"id": "50f6df48-bd63-4ec9-a657-be5633d88fc9",
+"t": "1,000,000"
+},
+{
+"id": "55ed0eb1-fe28-4c9b-96f6-5ef7337fbe55",
+"t": "12"
+},
+{
+"id": "b1d26b0f-eda3-48ef-9c85-7562cd3d1d92",
+"t": "#one"
+},
+{
+"id": "e4ea6d5c-3b70-4e8b-b021-d73f52d5a71c",
+"t": "190 ms"
+},
+{
+"id": "06907e69-4a40-441d-866d-9e9897c49ad2",
+"t": "6.0 ms"
+},
+{
+"id": "8de693c2-8d57-45d5-a958-412a34b9e210",
+"t": "386 ms (2.03×)"
+},
+{
+"id": "d6cc7392-bfa1-457a-ba35-3218acd498b7",
+"t": "8.5 ms (1.43×)"
+},
+{
+"id": "414e47ea-e698-4cce-a6f1-23d7eae52405",
+"t": "398 ms (2.10×)"
+},
+{
+"id": "7da5dae8-0418-455b-8624-8c9bcaca624a",
+"t": "7.4 ms (1.24×)"
+},
+{
+"id": "ad873a5c-2428-4da2-b570-fe32db30fec5",
+"t": "399 ms (2.10×)"
+},
+{
+"id": "fbab1952-7e7b-4f68-89d8-d37e78306d31",
+"t": "7.6 ms (1.28×)"
+},
+{
+"id": "cc723390-af09-4c70-8e11-ec069aa5b164",
+"t": "1,000,000"
+},
+{
+"id": "3ccda614-909b-408a-9de6-8e3731043058",
+"t": "12"
+},
+{
+"id": "e3a2fba7-522e-4d48-bd94-01e091c1abe0",
+"t": "#all"
+},
+{
+"id": "1b7ac758-32bd-4899-9b48-5d75565a3a7e",
+"t": "422 ms"
+},
+{
+"id": "8ba762e4-9c34-4e8b-8c7a-80f217de8017",
+"t": "9.9 ms"
+},
+{
+"id": "bba8eeb1-e847-44ed-a8da-19fb5e350f38",
+"t": "1,095 ms (2.59×)"
+},
+{
+"id": "4ab0c874-c926-4b97-83fb-1115c6782901",
+"t": "50.3 ms (5.08×)"
+},
+{
+"id": "d20d0fb1-ab88-45b0-af05-869a81162b5f",
+"t": "956 ms (2.26×)"
+},
+{
+"id": "ab19e6a3-8db2-4155-b38d-5325ddcb7292",
+"t": "48.8 ms (4.92×)"
+},
+{
+"id": "107584e1-1142-4ea2-a54e-ab9ee68ab508",
+"t": "1,108 ms (2.63×)"
+},
+{
+"id": "27e92ae0-e592-42fb-8bda-d2faf785e757",
+"t": "50.5 ms (5.10×)"
+},
+{
+"id": "0db41755-30ec-493e-bdf7-7056abd485b2",
+"t": "1,000,000"
+},
+{
+"id": "7702cd85-ac9a-4a57-8af0-3c992126f915",
+"t": "12"
+},
+{
+"id": "3678dfbd-b8cb-42d5-9b75-bdb5fa7c7490",
+"t": "minimum"
+},
+{
+"id": "ec71c03c-3328-4706-a3d0-fa63369b2d2f",
+"t": "68.0 ms"
+},
+{
+"id": "57cc2794-2a2d-419a-b2e2-4535e5e0024f",
+"t": "2.5 ms"
+},
+{
+"id": "50fa17d8-b547-4026-a49f-aaf2d93601f7",
+"t": "96.0 ms (1.41×)"
+},
+{
+"id": "7182e392-b6f3-432f-a721-67783ed84072",
+"t": "3.1 ms (1.24×)"
+},
+{
+"id": "90848641-6198-4890-a04a-cb8ccea9f26f",
+"t": "105 ms (1.54×)"
+},
+{
+"id": "b28a83d8-df53-458e-b547-559ddaa3beae",
+"t": "4.2 ms (1.67×)"
+},
+{
+"id": "ed998ba5-8cef-49da-acd0-bd6c2bf61704",
+"t": "92.7 ms (1.36×)"
+},
+{
+"id": "1d272064-5ddd-46a0-98b8-57b4dfe6a894",
+"t": "2.7 ms (1.08×)"
+},
+{
+"id": "3b459367-af57-4d3a-9a69-b6f1505298e5",
+"t": "Table 4."
+},
+{
+"id": "2163ea7d-2194-43e8-8602-5b61be3ee54c",
+"t": "The baseline, each language's own array merge sort from scratch (medians over every run at the size)."
+},
+{
+"id": "b1de2b6e-f867-4cfc-b31a-50299062671a",
+"t": "elements"
+},
+{
+"id": "03683782-8ed8-4b9e-ab8c-fb48141bf2c5",
+"t": "plain sort, build 1 (Rust)"
+},
+{
+"id": "d2b82b75-81e9-4b9d-a500-1df1d290ac58",
+"t": "plain sort, build 2 (OCaml)"
+},
+{
+"id": "007f60ba-751c-4f25-af7c-51d77fcdd0fa",
+"t": "OCaml ÷ Rust"
+},
+{
+"id": "b43b0801-918c-4722-803b-42d9c5b3007a",
+"t": "50,000"
+},
+{
+"id": "4461519c-e532-476b-9104-3ce84badbcb7",
+"t": "5.0 ms"
+},
+{
+"id": "4421235b-ccef-481f-944e-f8b4db617112",
+"t": "13.0 ms"
+},
+{
+"id": "1440893b-8276-4108-8828-48d16fa65d97",
+"t": "2.59×"
+},
+{
+"id": "459fb1a1-f6a9-4b9a-871e-b0553b404359",
+"t": "100,000"
+},
+{
+"id": "87fefc09-dd77-41bb-9f75-76fab7d73a97",
+"t": "10.2 ms"
+},
+{
+"id": "66485838-90d8-44a3-b16a-efd2d7d7b6e7",
+"t": "27.5 ms"
+},
+{
+"id": "c04cc869-1c7d-47fa-b56a-dc21ccc26b19",
+"t": "2.71×"
+},
+{
+"id": "624772e7-d5a4-4521-bd32-b83210605633",
+"t": "500,000"
+},
+{
+"id": "7590fa1b-2395-4d5c-b43e-12be6a4c8e96",
+"t": "50.9 ms"
+},
+{
+"id": "a5ba42cd-f1b3-45b9-a693-eff976e50a0d",
+"t": "144 ms"
+},
+{
+"id": "b36a92d0-9b65-4fb0-a570-78b496a21c94",
+"t": "2.82×"
+},
+{
+"id": "954dca19-1ca6-47d8-bb0b-23dbffeda37f",
+"t": "1,000,000"
+},
+{
+"id": "2bbde62a-6643-4b82-8d4c-f24f4ca47933",
+"t": "103 ms"
+},
+{
+"id": "8c4ee141-6587-402f-ab8f-36d32e169f05",
+"t": "315 ms"
+},
+{
+"id": "bd8c8221-8eae-4137-ab8d-bdd6bc91b275",
+"t": "3.07×"
+},
+{
+"id": "3f85e9ea-b555-4ef7-9a0c-7b1174595339",
+"t": "Measured against its own plain sort, OCaml's DCG pays for itself sooner than Rust's."
+},
+{
+"id": "7fd7d03a-9ff3-4bec-81be-6f39ec2fcd7f",
+"t": "At 100,000 elements, K = 12 (Figure 5), OCaml's first run with a DCG costs 1.91 plain sorts and Rust's 2.66; a whole-output repair per edit crosses over after 1.17 edits in OCaml and 2.03 in Rust, and a first-chunk repair after 0.20 and 0.67."
+},
+{
+"id": "e8521f6a-a2f5-42d0-8303-67577cd9fb7c",
+"t": "At 1,000,000 elements (Figure 6) the whole output crosses after 2.95 and 3.45 edits."
+},
+{
+"id": "4f73e7e9-a430-463b-a53f-28abe7e86791",
+"t": "OCaml's plain sort is further behind Rust's than its DCG bookkeeping is, so its DCG has less to make up."
+},
+{
+"id": "f849172c-5fa6-482f-b7fd-e75e547ded40",
+"t": "In absolute time Rust stays ahead: the solid lines (first run, then a repair per edit) start lower and climb more slowly in Rust."
+},
+{
+"id": "3b4fbb59-cbc0-4ff5-b541-2e196227cf88",
+"t": "Figure 5."
+},
+{
+"id": "3aeed4ad-ffb3-4510-9289-07a8f1308ef4",
+"t": "Builds 1 and 2, 100,000 elements, K = 12: total time against edits."
+},
+{
+"id": "7dd0e3fc-83b6-45d9-b357-9c4dddd77586",
+"t": "A solid or dotted line is the first run with a DCG, then a repair per edit (the whole output, #all, or the first chunk, #one); the dashed line is the language's own plain sort after every edit."
+},
+{
+"id": "bf5a0a3d-c59e-480d-900d-55665e90f9d3",
+"t": "Where a language's DCG line crosses its plain-sort line is its crossover."
+},
+{
+"id": "0f4470d7-6907-4ef3-aa7b-bf5c82e442b8",
+"t": "Medians from run 49136744672; hover a point for its numbers."
+},
+{
+"id": "d33142e5-5bc3-4a2c-94cb-a9f692d9fa7c",
+"t": "Figure 6."
+},
+{
+"id": "2524d56c-c0b7-4b75-9574-c8bebfaedbdb",
+"t": "Builds 1 and 2, 1,000,000 elements, K = 12: total time against edits."
+},
+{
+"id": "eb731d7c-6b63-46be-9dcd-1a9da8907b4b",
+"t": "A solid or dotted line is the first run with a DCG, then a repair per edit (the whole output, #all, or the first chunk, #one); the dashed line is the language's own plain sort after every edit."
+},
+{
+"id": "bc987236-a331-4ac3-a104-09b07e742800",
+"t": "Where a language's DCG line crosses its plain-sort line is its crossover."
+},
+{
+"id": "47c9ea59-c451-4281-8eb8-d536e67c8eac",
+"t": "Medians from run 49136744672; hover a point for its numbers."
+},
+{
+"id": "b9efcdc7-3153-4ea1-a5f9-ffa9e3003b4b",
+"t": "The gap follows the chunk size (Figure 7; 100,000 elements, K from 6 to 16; a chunk holds about 2K elements)."
+},
+{
+"id": "0e021d00-3119-4bba-9f0b-fc51bfcf4811",
+"t": "With the smallest chunks, K = 6, OCaml repairs the first chunk in 11.9 ms and Rust in 16.5 ms (0.7×), and the whole output 1.2×: the graph is at its largest and each chunk's array work at its smallest."
+},
+{
+"id": "d7258e13-d35f-4dd9-8415-2d47e64090b2",
+"t": "The ratio then climbs with K: 1.2× at K = 8, 1.6× at K = 10, 2.6× at K = 12, 3.5× at 14 and 3.7× at 16 for the first chunk; 4.1× at K = 16 for the whole output."
+},
+{
+"id": "d9657fbb-ab74-46d6-bfd9-90428a4696d4",
+"t": "Rust's own repairs are slowest at K = 6 (16.5 ms for the first chunk against 2.4 ms at K = 8), as ^report(95) found for adapton-rs at small chunks; OCaml's persistent trees do comparatively well there."
+},
+{
+"id": "a36cfdde-3ab8-4e4e-9ef0-c70219feef5d",
+"t": "Figure 7."
+},
+{
+"id": "d3a65673-4c4e-45dc-9bfe-5e567a72d991",
+"t": "Builds 1, 2 and 4, 100,000 elements: a repair against the chunk level K (a chunk holds about 2K elements), for the first chunk (dotted) and the whole output (solid); log scale."
+},
+{
+"id": "b9a0f92e-c1cb-4264-9ec5-63a4478a86d3",
+"t": "Medians over every removal and round of the K sweep, run 49136744672; hover a point for its numbers."
+},
+{
+"id": "9778deee-79f9-476e-a3f7-7878047cec4d",
+"t": "A bigger minor heap helps where repairs allocate big arrays, and flambda does not help at all (Figures 3 and 4, Table 5)."
+},
+{
+"id": "24ca7b23-048d-47ac-ae29-b4d0799ed7ae",
+"t": "A repair at 1,000,000 elements, K = 16, allocates 20.5 million words and promotes 12.2 million of them out of the minor heap, in 81 minor collections; with a minor heap of 4M words instead of 256k the repair goes from 7.01× of Rust's time to 4.02×."
+},
+{
+"id": "f8267f68-c00c-4547-85bc-05ed2007de25",
+"t": "At K = 12, with chunks a sixteenth the size, the bigger heap makes little difference, and at the smallest sizes it costs a little. flambda at -O3 stays within a few percent of the plain compiler everywhere: inlining is not where OCaml's time goes."
+},
+{
+"id": "00775da7-42e7-45e9-9024-5a042bdf4794",
+"t": "Table 5."
+},
+{
+"id": "6770ea3d-830c-4ad3-b557-9a56b1e48428",
+"t": "OCaml's garbage collector in a repair (medians over removals): what a repair allocates and promotes, its minor collections at the default minor heap (256k words) and at 4M words, and what the bigger heap does to the repair's time."
+},
+{
+"id": "1c99b677-3463-4db4-b21b-95da9f0d797a",
+"t": "elements"
+},
+{
+"id": "6f2eb463-993c-4610-a7df-1506df46be71",
+"t": "K"
+},
+{
+"id": "d5d66636-8516-421a-83e9-bb63d32cbc61",
+"t": "demand"
+},
+{
+"id": "4fd53e8b-973c-4897-978c-f1ef8ad212ae",
+"t": "words allocated a repair"
+},
+{
+"id": "cf5e2b55-9f44-4b14-9e18-d5092206c73b",
+"t": "words promoted a repair"
+},
+{
+"id": "b9a9cb5d-7d79-4b05-bfe2-f1b750ababc2",
+"t": "minor collections a repair, build 2"
+},
+{
+"id": "5b14caa8-7f8d-4fac-ac22-7e14350c175e",
+"t": "the same, build 3"
+},
+{
+"id": "30649ed6-174d-41d5-a556-5e3aaad35ee8",
+"t": "repair, build 3 ÷ build 2"
+},
+{
+"id": "91241100-129f-4574-b88b-3a7e89e70d5c",
+"t": "50,000"
+},
+{
+"id": "7f9d3d49-f82e-4a41-98c3-b7d93c1b9531",
+"t": "10"
+},
+{
+"id": "ca45a615-3a1e-45e2-b6eb-cd3c05f8ae28",
+"t": "#one"
+},
+{
+"id": "7f7c7127-bf1c-4256-b9a0-92f22446aeff",
+"t": "706,491"
+},
+{
+"id": "109de6ce-75c1-47fb-ba53-860a10d056c9",
+"t": "264,135"
+},
+{
+"id": "cb3b52ce-fde8-4c90-86b3-2a6af30b9c6c",
+"t": "3"
+},
+{
+"id": "2c48eb58-9bcf-4198-92cb-f2880c4a762a",
+"t": "1"
+},
+{
+"id": "29f7eda7-9d16-48da-8a19-2afd36cd21f2",
+"t": "1.12×"
+},
+{
+"id": "f16ab9ba-a4cc-4c45-8f67-f698e847804b",
+"t": "50,000"
+},
+{
+"id": "150b62fc-5b29-4392-8e6b-d8fe15e43505",
+"t": "10"
+},
+{
+"id": "e357d5c0-5c99-4282-a9d0-bc7283028814",
+"t": "#all"
+},
+{
+"id": "3b8ee0f2-2ba6-4e31-ae1f-368f6a2856d3",
+"t": "907,457"
+},
+{
+"id": "271edc61-88e2-4580-9560-0e91aa15b1a7",
+"t": "206,359"
+},
+{
+"id": "7dbebb38-618e-49ca-9b8d-67753455d762",
+"t": "5"
+},
+{
+"id": "df567b60-796c-4e38-83c2-e9eb213d3e46",
+"t": "1"
+},
+{
+"id": "820eb94a-18b5-43f6-8450-b8cb305b69ae",
+"t": "1.02×"
+},
+{
+"id": "c45809bc-3177-459c-a009-4b1edf7733a9",
+"t": "100,000"
+},
+{
+"id": "35a32db5-70d3-49c2-a2c0-aa4f39cd824d",
+"t": "12"
+},
+{
+"id": "5588ff29-ec77-4310-b648-271976b8fc6a",
+"t": "#one"
+},
+{
+"id": "86e64c97-f68e-4fce-93fc-fffba8b1a991",
+"t": "1,245,552"
+},
+{
+"id": "7928c8da-31d2-47a2-8ed6-94b2d17b40a1",
+"t": "569,857"
+},
+{
+"id": "ce3deb50-e469-407f-9a0b-080c7869fd12",
+"t": "6"
+},
+{
+"id": "ccedca66-4570-45ea-8c51-5871f357240a",
+"t": "2"
+},
+{
+"id": "404536c8-157f-4bd2-9962-37baf4e11b3c",
+"t": "1.16×"
+},
+{
+"id": "efb113da-6001-4f80-989e-1c5ece5c40a3",
+"t": "100,000"
+},
+{
+"id": "4e5a5f19-799e-4937-b6fa-531b8bf344f7",
+"t": "12"
+},
+{
+"id": "e84923c3-3049-4c87-af09-cfbc63025e5e",
+"t": "#all"
+},
+{
+"id": "8477babf-50ab-49ff-bbc6-df4b5a2ba38c",
+"t": "1,624,195"
+},
+{
+"id": "63af9938-deeb-4603-b511-bbee96db7e82",
+"t": "614,909"
+},
+{
+"id": "a57ac3fd-d8b0-45df-bf7f-f26cf6241e01",
+"t": "7"
+},
+{
+"id": "8a81cf35-9fc7-4f66-abe2-126764ac4707",
+"t": "2"
+},
+{
+"id": "160286d8-6de4-49fe-b893-3702bc1bafd5",
+"t": "1.03×"
+},
+{
+"id": "fca9bcd4-5a51-41b1-8375-2bc4b218eae0",
+"t": "500,000"
+},
+{
+"id": "deede384-58bb-49ea-91f5-c2b1eff2dfa4",
+"t": "12"
+},
+{
+"id": "39d5a263-158d-46f3-9707-06931e8df4e6",
+"t": "#one"
+},
+{
+"id": "039b391d-01af-4ba8-89cf-b2f5f8c41f49",
+"t": "5,406,744"
+},
+{
+"id": "2fff714d-6555-4a98-b81c-e72a5f5d8639",
+"t": "3,007,179"
+},
+{
+"id": "cb6c45b1-0872-4e10-873e-729377048645",
+"t": "22"
+},
+{
+"id": "9b880159-6b6b-40e3-a23d-016679c24ae1",
+"t": "3"
+},
+{
+"id": "299b4ee3-f9a9-4df5-9ea8-548169342224",
+"t": "1.32×"
+},
+{
+"id": "48ca6edd-b22c-4264-b69b-876dd0d12961",
+"t": "500,000"
+},
+{
+"id": "8855ca9a-74de-4cad-aa89-0844d1cc60be",
+"t": "12"
+},
+{
+"id": "f5a995e9-9da2-4cb5-96bb-f42fe1827055",
+"t": "#all"
+},
+{
+"id": "306ba8c7-3a50-408b-9d60-7e2e1ec437dd",
+"t": "6,503,338"
+},
+{
+"id": "0792bc4b-0869-40ed-862d-56882fe91a56",
+"t": "3,199,355"
+},
+{
+"id": "68922f4f-58cc-4486-bdb2-22d2baf5bde3",
+"t": "26"
+},
+{
+"id": "797dcec8-541f-49fe-bb42-80abd804c825",
+"t": "3"
+},
+{
+"id": "b319fed4-601c-4d10-bc59-65b92e350bb1",
+"t": "0.98×"
+},
+{
+"id": "5b48eda0-2396-4d14-a929-316f4e560487",
+"t": "1,000,000"
+},
+{
+"id": "b1a3c786-0bf4-43d9-8079-93c8669a400c",
+"t": "12"
+},
+{
+"id": "2fa9aa1f-a973-480a-91ec-a11fc1e2a245",
+"t": "#one"
+},
+{
+"id": "7c020baa-57fa-4223-915c-2492e77b57c7",
+"t": "10,448,993"
+},
+{
+"id": "b77f3866-87fa-441e-8936-e62a16e2692c",
+"t": "6,042,789"
+},
+{
+"id": "2b880c2e-0085-4e74-a407-1e133701fd9f",
+"t": "41"
+},
+{
+"id": "a7d6a061-b26c-42c3-ad1a-df2f82f3e04e",
+"t": "4"
+},
+{
+"id": "4acf96d4-cd8c-4365-83be-887310027c8d",
+"t": "0.87×"
+},
+{
+"id": "6c662827-df0b-4e92-a9ff-3c1561ba8757",
+"t": "1,000,000"
+},
+{
+"id": "277405c4-6cfa-4090-a889-49db1904cd35",
+"t": "12"
+},
+{
+"id": "151b0e5d-44be-48d1-ba6c-66a97132f96f",
+"t": "#all"
+},
+{
+"id": "abacff3d-5aa6-4bc9-8a02-ed1329268e87",
+"t": "11,887,421"
+},
+{
+"id": "c7c65d9c-5317-4437-a541-8f2266bfa900",
+"t": "6,213,173"
+},
+{
+"id": "c7c3c641-2031-4acf-abf9-b1b795d1ee55",
+"t": "46"
+},
+{
+"id": "8fa47d25-00bf-4ace-bd6d-ec56957522b0",
+"t": "4"
+},
+{
+"id": "20f360dd-bac2-4e72-b166-e06b8327c567",
+"t": "0.97×"
+},
+{
+"id": "f4a1b313-0ae3-45a0-a23a-b4f11884fc7c",
+"t": "OCaml's resident memory grows ten times faster than Rust's over kept edits, but its live data does not grow (Figure 8, Table 6)."
+},
+{
+"id": "c4cc50ea-4f87-44fc-ae91-abbce69c672b",
+"t": "Over 100 kept removals at 1,000,000 elements, K = 12, resident memory grows 10.38 MB an edit in OCaml and 0.96 in Rust for the whole output (7.37 and 0.12 for the first chunk)."
+},
+{
+"id": "cb65c309-9948-4cf3-8dc9-9fb3bcae2d0d",
+"t": "The live heap, measured after a full major collection outside the clock, changes by +0.05 MB an edit for the whole output and -0.28 for the first chunk: the graph holds no more data, and the growth is the collector's free space, which OCaml's major heap keeps rather than returning to the system."
+},
+{
+"id": "3d00e356-51aa-417c-85cb-a7554b489587",
+"t": "Rust frees each node when its last reference goes."
+},
+{
+"id": "6345f2c8-e48c-48d6-bcb3-c55d9818bdc8",
+"t": "Figure 8."
+},
+{
+"id": "40090e8e-063c-4669-934a-c78d38f111c0",
+"t": "Builds 1, 2 and 4: resident memory's growth an edit over 100 kept removals (no scratch), at 100,000 and 1,000,000 elements, K = 12, for the first chunk and the whole output."
+},
+{
+"id": "03346b19-3d9e-439b-94c2-2d63cc413f32",
+"t": "OCaml's live heap over the same edits is flat (Table 6)."
+},
+{
+"id": "ea1de9a4-352d-4fa5-8b35-97005a6c5845",
+"t": "Medians over rounds, run 49136744672."
+},
+{
+"id": "3f1f1b79-e039-4afe-9d97-9076e406f254",
+"t": "Table 6."
+},
+{
+"id": "11fd8f58-7631-43e0-9e99-ea38301ec114",
+"t": "Memory over 100 kept removals (no scratch): resident memory's growth an edit in each build, and OCaml's live heap's (after a full major collection, outside the clock)."
+},
+{
+"id": "7011430e-d69d-4489-8371-c80b7a961f19",
+"t": "elements"
+},
+{
+"id": "d6f3b9f7-822e-432e-8190-54e239c2cfea",
+"t": "K"
+},
+{
+"id": "56394f53-05b8-45a6-a637-8952d2ba1423",
+"t": "arm"
+},
+{
+"id": "b86dd3ea-263d-4d4e-8709-4fc0afcf7424",
+"t": "RSS MB an edit, build 1"
+},
+{
+"id": "87aeae56-1653-4089-8c97-1563df38ad03",
+"t": "RSS MB an edit, build 2"
+},
+{
+"id": "abb17513-71fb-4218-a536-62f5c915db5d",
+"t": "RSS MB an edit, build 3"
+},
+{
+"id": "0cbc2c54-e59b-4f23-b2cb-493de27469f9",
+"t": "RSS MB an edit, build 4"
+},
+{
+"id": "2c3e064d-3850-49c7-9953-44c039237cb6",
+"t": "OCaml live heap MB an edit, build 2"
+},
+{
+"id": "1f340755-dabd-42a9-8802-b4030140629f",
+"t": "100,000"
+},
+{
+"id": "ce05ade2-c47e-42cb-9cfd-c059b04a69ba",
+"t": "12"
+},
+{
+"id": "ae074fbc-f6e5-46e8-b816-92b95f976416",
+"t": "plain"
+},
+{
+"id": "372f6822-ff66-4257-8725-b3869c99d2f0",
+"t": "0.038"
+},
+{
+"id": "0f77ccea-67d3-4291-a529-7ea4d13158ac",
+"t": "0.259"
+},
+{
+"id": "82345448-de35-4678-943a-d4eea66bec84",
+"t": "0.243"
+},
+{
+"id": "dd043a6e-fcbe-47c0-aa23-cc49c4174065",
+"t": "0.292"
+},
+{
+"id": "54aec673-c858-4891-a2a1-61987741e01f",
+"t": "-0.084"
+},
+{
+"id": "5983beb3-1310-498a-a6c6-f4ce2c7d5f02",
+"t": "100,000"
+},
+{
+"id": "9ac24847-2c8d-4f77-bb4f-bdb1cfb2c438",
+"t": "12"
+},
+{
+"id": "e19e103e-c466-4acd-b1f8-663e1a4a53db",
+"t": "#one"
+},
+{
+"id": "5c496ec8-7b3e-4259-993b-9e903bd1f461",
+"t": "0.024"
+},
+{
+"id": "1f6fd450-1225-4207-a3e2-1f121c8cb27b",
+"t": "0.848"
+},
+{
+"id": "0fb9ef5c-6590-4812-987c-0d7eab419d91",
+"t": "0.798"
+},
+{
+"id": "f687b065-6927-4b55-8d96-dbe78be76603",
+"t": "0.842"
+},
+{
+"id": "d8b3aefe-0ef4-4330-b003-726e9ee0636a",
+"t": "-0.027"
+},
+{
+"id": "dfd5d03b-c09f-40fc-b612-70b8d3d61a8d",
+"t": "100,000"
+},
+{
+"id": "7e05b3e6-da1c-441c-916d-ccf677d3511d",
+"t": "12"
+},
+{
+"id": "ef89344e-0648-4b9f-a978-cfa65d184bf6",
+"t": "#all"
+},
+{
+"id": "4149b9df-e1e0-437f-b32c-89c8122edaa6",
+"t": "0.088"
+},
+{
+"id": "3d1bddba-d308-4246-9dcc-de8545feac35",
+"t": "0.901"
+},
+{
+"id": "98314542-5496-4cb3-be47-d8b1281f3fd9",
+"t": "0.868"
+},
+{
+"id": "a7d25977-4e49-4207-a264-7ae85fcce25c",
+"t": "1.034"
+},
+{
+"id": "572d3ff4-0dc8-47c2-b683-f24cd4df3143",
+"t": "0.013"
+},
+{
+"id": "c93cc09e-85b3-49b1-96b0-b514eab9f9a9",
+"t": "1,000,000"
+},
+{
+"id": "955b9c16-d5a5-4ed9-8bfc-d0c032cea722",
+"t": "12"
+},
+{
+"id": "54e5365f-4728-41b1-9cbf-1c4bdbf1fa6e",
+"t": "#one"
+},
+{
+"id": "27151885-3783-444d-822c-e1ae5f31b27b",
+"t": "0.120"
+},
+{
+"id": "c0b24ea2-bf39-4099-a448-362128a594b9",
+"t": "7.373"
+},
+{
+"id": "d4dad02f-a1d1-4b3c-a987-7ed5c5e5c08f",
+"t": "8.303"
+},
+{
+"id": "5e344ba9-3682-4603-8e45-782a08407b31",
+"t": "7.355"
+},
+{
+"id": "dda5699d-100b-40e8-8e9a-b949d192caed",
+"t": "-0.284"
+},
+{
+"id": "ebb9ea89-47f1-4ef0-93a9-7394c912eede",
+"t": "1,000,000"
+},
+{
+"id": "26363338-3518-4487-a52f-78507d629327",
+"t": "12"
+},
+{
+"id": "5ede45d5-d48d-4c25-9d50-3e97cbd2900a",
+"t": "#all"
+},
+{
+"id": "91d069ac-c9fc-4dfa-82e8-ab1be99c61ac",
+"t": "0.961"
+},
+{
+"id": "e551d88e-5215-4ec9-bd27-fe4fe0706a63",
+"t": "10.384"
+},
+{
+"id": "71d1b808-290c-49f6-9886-4c2caccef908",
+"t": "9.916"
+},
+{
+"id": "b8866504-2e82-45f7-be9f-41e0309f2a1e",
+"t": "10.285"
+},
+{
+"id": "1f6f4116-f73d-4472-9e50-52b727c84b70",
+"t": "0.046"
+},
+{
+"id": "b00f002b-b59c-4627-ba68-e2752ac3ac7a",
+"t": "Nearly nine tenths of an OCaml repair is array work: the merge's loop (53%), the leaf sort (21%), calls of the comparator closure (9%) and lists made into arrays (5%)."
+},
+{
+"id": "3f568adb-5afb-4dfb-9991-c3dd88647b4c",
+"t": "The graph's maps and sets take 7%, symbols 2% (Figure 9; 1,806 samples in the timed part of 600 repairs at 100,000 elements, K = 12, the whole output). flambda's profile is the same to a point or two."
+},
+{
+"id": "3cee0c77-1e41-4837-be38-9a0b0f772051",
+"t": "The persistent trees that Figure 2 drew as OCaml's expected cost are a small part of its time."
+},
+{
+"id": "325ca187-bccd-4fe1-ab67-082f12f47c2c",
+"t": "Rust's profile caught no samples in its repairs (315 samples in all), so the two cannot yet be set side by side; making it work is the first step in section 5."
+},
+{
+"id": "975de6d3-d1e3-4c6b-ad61-d5e5bd0afd5f",
+"t": "Figure 9."
+},
+{
+"id": "8824098a-9813-4542-b64d-1ada2cfdb758",
+"t": "Builds 2 and 4 (build 1's profile caught no samples in its repairs): where a repair's time goes, as shares of the samples taken in the timed part of a repair (under the removal or the force of the output; not the bench's check or the read-back), each counted for the function it was in, grouped by kind of work. perf at 999 Hz, full call stacks, 100,000 elements, K = 12, the whole output, 600 removals; run 49143177116."
+},
+{
+"id": "3f818a0a-96c7-4a38-9831-93edc8413a09",
+"t": "Our guess: OCaml's chunk work is generic where Rust's is specialized, and it builds lists where Rust fills arrays."
+},
+{
+"id": "20e5bbb8-31d2-4c77-97b4-8f924b75ed56",
+"t": "This is speculation from the profile and the code, not yet tested."
+},
+{
+"id": "130a6669-9e1d-4d0d-9b72-3d35a0ed2124",
+"t": "The comparator is a closure."
+},
+{
+"id": "e538d208-881c-4056-9b5f-a61e08cf121b",
+"t": "The sort is polymorphic, le passed as an argument, so each comparison is an indirect call through caml_apply2 that OCaml cannot inline (9% on its own, and inside both the merge and the sort)."
+},
+{
+"id": "a059e656-2cf1-47f6-be73-e695504fa4cf",
+"t": "Rust compiles a copy of the sort for each element type and inlines nat_le into it."
+},
+{
+"id": "0128e281-d065-44af-bd8a-e660b7412e53",
+"t": "The leaf sort compares through a wrapper that may call le twice (once each way, to tell equal from less), over an array of boxed tuples (element and symbol), so each comparison chases two pointers before it compares two integers."
+},
+{
+"id": "85576e73-7865-47d3-9757-39dfa275ec48",
+"t": "The merge accumulates a list, one cons cell per element, then reverses it and copies it into an array: three passes and an allocation per element where Rust pushes into a vector."
+},
+{
+"id": "1acf761f-5191-4d45-9c12-92ae03bebfe5",
+"t": "Its state lives in references the loop's closure captures, so each update is a heap write."
+},
+{
+"id": "728839db-382b-41f8-87f9-4d0c8b1d40a1",
+"t": "Big chunks are promoted."
+},
+{
+"id": "859ab486-4f9e-4627-aa80-bb852b979d87",
+"t": "A chunk's array outlives the minor heap's few collections, so it is copied to the major heap; at K = 16 that is millions of words a repair, which is why the bigger minor heap helps there (3.6)."
+},
+{
+"id": "14056c1b-502e-4b6b-96f1-eb895672c2c8",
+"t": "Each of these is a cost per element, which is why the gap grows with the chunk size and with how much of the output a repair re-merges, and why it nearly vanishes at small chunks, where the work per repair is mostly per node."
+},
+{
+"id": "ef7a0e8d-2ddf-4dab-9af5-4b46c1b4134f",
+"t": "The graph's bookkeeping, per node, is where OCaml is competitive: its persistent trees and untyped values cost about what Rust's tries and reference counts do."
+},
+{
+"id": "896afed4-218b-4513-a689-e85b234ad60d",
+"t": "Make Rust's profile work (its bench runs in a thread with a 1 GB stack, which may defeat perf's unwinding), so the two languages' repairs can be compared function by function."
+},
+{
+"id": "9ad290c1-f33c-41d9-8964-355094434ee7",
+"t": "Specialize OCaml's chunk work: a merge into a preallocated array rather than a list, and a sort and merge over the element type (a functor over the comparison, or a separate path for integers), then measure again; the guess in section 4 predicts most of the gap closes."
+},
+{
+"id": "2751eb61-948b-42ec-80ad-1fd453ba6869",
+"t": "Set the minor heap from the program (Gc.set) when chunks are large, since the environment variable helped by up to 40% at K = 16."
+},
+{
+"id": "dac037aa-3348-46eb-98e8-6b3a47157d76",
+"t": "Compact or bound OCaml's major heap over long edit sessions (Gc.compact, space_overhead), if resident memory matters to a host such as Hazel."
+},
+{
+"id": "83b78a13-6d38-424e-862b-7520a8a25cb3",
+"t": "Measure under js_of_ocaml, which is how Hazel runs OCaml, since native OCaml's costs need not carry over to the browser."
+},
+{
+"id": "0661e3ce-cdba-4935-b24e-0873db334b2a",
+"t": "The measurements come from adapton-ml's report96.yml, dispatched by hand (tools/report96/run.py; the repair profile is tools/report96/profile.py)."
+},
+{
+"id": "18f645e1-570d-49fe-b8d4-a143249deb0d",
+"t": "To measure again: dispatch that workflow, then python3 096/fetch096.py RUN_ID and sh 096/build.sh here."
+},
+{
+"id": "771bfc96-eb37-465b-aee3-f03ae935c6c1",
+"t": "The data is embedded at the end of this page and kept in 096/ci."
+},
+{
+"id": "dc02c6c1-bcc1-4303-8b52-8248ee8a8bf7",
+"t": "Table 7."
+},
+{
+"id": "99f39c3f-7049-45cf-9276-5f0b7051b463",
+"t": "Where the numbers come from."
+},
+{
+"id": "61707e7d-a79e-4d3b-a5f2-9faec12fab92",
+"t": "data"
+},
+{
+"id": "d9b91d3d-ef5f-49a6-9faa-f27a1b611ea8",
+"t": "Adapton/adapton-ml run 49136744672, the report96 artifact (copied in 096/ci)"
+},
+{
+"id": "f9d24084-60a9-4eac-80fe-36bc8590a609",
+"t": "code"
+},
+{
+"id": "9b6d9409-b07c-4277-9931-c6137c2904cb",
+"t": "adapton-ml f4df1eb784, adapton-rs c5726d657f"
+},
+{
+"id": "529cf579-781f-41e9-990a-4ace1233141c",
+"t": "runner"
+},
+{
+"id": "666a31e6-b0e1-4710-8e02-b0465960dd8f",
+"t": "AMD EPYC 9V74 80-Core Processor"
+},
+{
+"id": "eab508ca-2267-4d80-9c0e-125a7433d93d",
+"t": "rounds"
+},
+{
+"id": "58e88759-a847-4da4-a75d-65b97875f386",
+"t": "3 rounds; 30 removals a run, each repaired in scratch from the first run; 100 kept removals in the memory runs"
+},
+{
+"id": "9730c97f-3e86-4e7d-8eb2-f84c2c44bf36",
+"t": "results checked"
+},
+{
+"id": "979724df-5216-436d-a0aa-ee28491ff799",
+"t": "588 runs, every result compared with a sort from scratch: all right"
+}
+]
