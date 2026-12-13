@@ -12,7 +12,25 @@ updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=
 TITLE = "Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other"
 BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("098", "")
 DEV = "895813ef50"
-ID_RUN = "49170813260"; ST_RUN = "49170817981"; TR_RUN = "49173989726"
+ID_RUN = "49170813260"; ST_RUN = "49170817981"; TR_RUN = "49173989726"; TR_SHA = "72144d2f"
+def load_trie_run(path):
+    # the experiment's own log lines (CI run TR_RUN): one row per size and edit, the association list where it ran
+    import re
+    kv = lambda line: dict(re.findall(r"(\w+)=(\S+)", line))
+    lst, rows = {}, []
+    for line in open(path):
+        if line.startswith("STATICS-ADAPTON n="):
+            d = kv(line); lst[(d["defs"], d["edit"], d["k"])] = (int(d["reanalyzed"]), float(d["incr_ms"]))
+    for line in open(path):
+        if line.startswith("STATICS-ADAPTON-TRIE "):
+            d = kv(line); n = int(d["n"]); k = int(d["k"])
+            where = "start" if k == 0 else "end" if k == n - 1 else "middle"
+            rl, lm = lst.get((d["defs"], d["edit"], d["k"]), (None, None))
+            rows.append((int(d["defs"]), d["edit"].replace("-", " "), where, rl, int(d["reanalyzed"]), lm,
+                         float(d["trie_ms"]), float(d["dev_ms"]), float(d["dev_again_ms"])))
+    order = {"same type": 0, "new type": 1}; wo = {"start": 0, "middle": 1, "end": 2}
+    return sorted(rows, key=lambda r: (r[0], order[r[1]], wo[r[2]]))
+TRIE5 = load_trie_run(os.path.join(HERE, "data", "trie-run.log")) if os.path.exists(os.path.join(HERE, "data", "trie-run.log")) else None
 TRIE = [  # (definitions, edit, where, re-analyzed list, re-analyzed trie, list ms, trie ms, whole ms): CI run TR_RUN
     (100, "same type", "start", 1, 1, 3, 4, 6), (100, "same type", "middle", 1, 1, 1, 4, 6), (100, "same type", "end", 1, 1, 1, 4, 5),
     (100, "new type", "start", 100, 2, 8, 8, 5), (100, "new type", "middle", 50, 2, 3, 6, 6), (100, "new type", "end", 2, 2, 1, 6, 4),
@@ -72,6 +90,49 @@ def fig_axes():
                "Right: Adapton after a cell changes, in Replayground’s colours and arrowheads (a thunk a blue circle, a cell a green square, a signaled edge magenta, a repair ringed brown).")
 
 # ---------------------------------------------------------------- Figure 2: statics as a graph, an edit that keeps a type
+def fig_loop():
+    # a loop of seven steps as a level tree of thunks (made-up symbols, s4 the highest level); step s3's input edited
+    p = "f-loop"; W, H = 900, 470
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="A loop of seven steps as a level tree of thunks: an edit to one step signals two paths to the root, and the repair walks only those">', D.defs(p)]
+    xs = [110 + 113 * i for i in range(7)]          # the steps, in order
+    NODE = {3: (xs[3], 60), 1: (xs[1], 135), 5: (xs[5], 135), 0: (xs[0], 210), 2: (xs[2], 210), 4: (xs[4], 210), 6: (xs[6], 210)}
+    KIDS = {3: (1, 5), 1: (0, 2), 5: (4, 6)}
+    STEP = [(x, 300) for x in xs]; VAL = [(x, 390) for x in xs]; INIT = (40, 390)
+    def e(a, b, kind, r0=13, r1=15, **kw):
+        (x1, y1), (x2, y2) = a, b
+        dx, dy = x2 - x1, y2 - y1; L = math.hypot(dx, dy)
+        return D.edge(p, x1 + dx / L * r0, y1 + dy / L * r0, x2 - dx / L * r1, y2 - dy / L * r1, kind, **kw)
+    sig_nodes = {3, 1, 2}          # node(s3) is under node(s2) under node(s4): the paths from steps s3 and s4 to the root
+    # the tree: each node forces its left subtree, its own step, its right subtree
+    for n, (l, r) in KIDS.items():
+        for c in (l, r):
+            o.append(e(NODE[n], NODE[c], "force", state="signaled" if (n, c) in {(3, 1), (1, 2)} else None))
+    for n in NODE:
+        o.append(e(NODE[n], STEP[n], "force", state="signaled" if n in (2, 3) else None, r1=14))
+    # each step gets the value before it and puts its own
+    for i in range(7):
+        before = INIT if i == 0 else VAL[i - 1]
+        o.append(e(STEP[i], before, "get", r0=13, r1=13, state="signaled" if i == 3 else None))
+        o.append(e(STEP[i], VAL[i], "put", r0=13, r1=13))
+    # nodes, steps, cells
+    for n, xy in NODE.items():
+        o.append(D.thunk(*xy, f"node(s{n + 1})", side=True, state="repair" if n in sig_nodes else None))
+    for i, xy in enumerate(STEP):
+        o.append(D.thunk(*xy, "", state="repair" if i in (2, 3) else None))
+        o.append(f'<text class="small"{D.HALO} x="{xy[0] + 17}" y="{xy[1] - 10}">step s{i + 1}</text>')
+    for i, xy in enumerate(VAL):
+        o.append(D.cell(*xy, f"v{i + 1}", state="changed" if i == 2 else None))
+    o.append(D.cell(*INIT, "init"))
+    o.append(f'<text class="small" x="{xs[2]}" y="{340}" text-anchor="middle" font-style="italic">input edited</text>')
+    o.append(f'<text class="small" x="{xs[3]}" y="{432}" text-anchor="middle" font-style="italic">s4 re-runs; v4 unchanged</text>')
+    o.append(f'<text class="small" x="{xs[5]}" y="{455}" text-anchor="middle" font-style="italic">never visited: steps s1, s2, s5–s7; nodes s1, s5–s7</text>')
+    o.append(D.legend(p, 20, 20, kinds=("force", "put", "get"), step=22, signaled=True))
+    o.append('</svg>')
+    return fig("".join(o), "A loop as a level tree of thunks (made up: seven steps whose symbols’ levels put <i>s4</i> at the root). Each node thunk forces its left subtree, its own step, then its right subtree, so the steps run in order. Each step gets the value before it from a cell and puts its own into a cell named by its symbol, returning nothing. "
+               "Here step <i>s3</i>’s input is edited. Its thunk is put again, which signals the force edges up from it, node(<i>s3</i>), node(<i>s2</i>), node(<i>s4</i>), to the root. Re-run, it writes a new <i>v3</i>, which signals <i>s4</i>’s get, and so the force edge from node(<i>s4</i>) to its step. "
+               "Forcing the root repairs (brown rings) only those two paths: <i>s4</i> re-runs, writes a <i>v4</i> equal to the old one (a matched put, which signals nothing), and the repair stops. Steps <i>s5</i>–<i>s7</i> and their nodes are never visited. "
+               "In Hazel’s experiment the steps are the top-level definitions, and the value passed is the context’s trie version. That version is named by its let and never changes, so a definition depends on what it looks up in the trie (projected gets), not on the value cell.")
+
 def fig_statics():
     W, H = 900, 300; p = "f-stat"
     o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="Type checking as a demanded computation graph: an edit that keeps a definition&apos;s type">', D.defs(p)]
@@ -130,31 +191,44 @@ def where(w):
             f'<rect x="1" y="1" width="30" height="9" fill="none" stroke="var(--muted)" stroke-width="1"/>'
             f'<path d="M11 1V10M21 1V10" stroke="var(--muted)" stroke-width="0.6"/></svg> {w}</span>')
 
+def vs_dev(a, h):
+    # adapton-ml's time against dev's: faster, or slower (tinted)
+    return f"{h / a:.1f}× faster" if h >= a else f'<span class="slow">{a / h:.1f}× slower</span>'
+
 def tab_stat(n):
-    return table(["definitions", "edit", "where", "re-analyzed", "adapton-ml", "whole program", "whole ÷ adapton-ml"],
-                 [[f"{d}", e, where(w), f"<b>{r}</b>", f"{a} ms", f"{h} ms", f"{h / a:.1f}×"] for d, e, w, r, a, h in STAT],
-                 f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}): synthetic programs of 100 and 400 definitions, one edit to a definition’s literal at the start, middle or end, keeping its type or changing it; the definitions re-analyzed, and the time against the whole program’s statics. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
+    return table(["definitions", "edit", "where", "re-analyzed", "adapton-ml", "dev (no Adapton)", "adapton-ml against dev"],
+                 [[f"{d}", e, where(w), f"<b>{r}</b>", f"{a} ms", f"{h} ms", vs_dev(a, h)] for d, e, w, r, a, h in STAT],
+                 f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}), its labels as in the list above: for each program and edit, the definitions adapton-ml re-analyzed, its time to bring the statics up to date, dev’s time to analyze the whole edited program, and the two compared. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
 
 def tab_trie(n):
-    # two zones, the association list and the trie, each its re-analyzed count and its time (with its share of the
-    # whole program's time); a list cell is tinted where the list is far above the trie
-    def pct(ms, whole): return f'{ms} ms <span class="pct">({100 * ms / whole:.0f}%)</span>'
+    # three zones: the association list (up to 400 definitions), the hash trie, and dev's own path (Statics.mk), each
+    # Adapton time with its share of dev's in parentheses; a list cell tinted where the list is far above the trie
+    rows = TRIE5 or [(d, e, w, rl, rt, lm, tm, wm, None) for d, e, w, rl, rt, lm, tm, wm in TRIE]
+    def ms(x): return f"{x:.0f} ms"
+    def pct(x, dev): return f'{ms(x)} <span class="pct">({100 * x / dev:.0f}%)</span>' if dev else ms(x)
     def hot(lst, tri, strong, mild):
-        r = lst / tri
+        r = lst / max(tri, 0.5)
         return " hot2" if r >= strong else " hot1" if r >= mild else ""
-    t = [f'<p class="tcap" id="table-{n}"><b>Table {n}.</b> The experiment again, the context an Adapton hash trie (hazelgrove/hazel #3248 at 72144d2f, vendoring Adapton/adapton-ml #3; CI run {TR_RUN}), beside the association list re-run in the same job: for each, the definitions re-analyzed and the time in whole milliseconds, with its share of the whole program’s time in parentheses. Tinted list cells: the list far above the trie, '
-         '<span class="key hot2">10× or more</span> or <span class="key hot1">1.3× or more</span>; hover a tinted cell for the ratio.</p>'
+    t = [f'<p class="tcap" id="table-{n}"><b>Table {n}.</b> Table 4’s programs and edits, and larger ones, in three zones. '
+         '<b>Association list</b>: as in Table 4 (run up to 400 definitions only). <b>Hash trie</b>: the context an Adapton hash trie, each definition’s thunk adding its own bindings, and after an edit only the edited definition’s thunk put again, the rest forced. '
+         '<b>dev</b>: dev’s own statics, <code>Statics.mk</code>, which analyzes every definition after any edit, then answers the unchanged program from its memo (its only incremental step). '
+         'Each Adapton time has its share of dev’s time after the edit in parentheses: under 100% is faster than dev. Tinted list cells: the list far above the trie, '
+         '<span class="key hot2">10× or more</span> or <span class="key hot1">1.3× or more</span>; hover for the ratio. One run each, in the JavaScript build, the timer in whole milliseconds. (hazelgrove/hazel #3248 at ' + TR_SHA + ', vendoring Adapton/adapton-ml #3; CI run ' + TR_RUN + '.)</p>'
          '<div class="wrap"><table class="zones"><tr><th colspan="3"></th><th colspan="2" class="z-l zh">Association list</th>'
-         '<th colspan="2" class="z-t zh">Hash trie</th><th rowspan="2">whole program</th></tr>'
+         '<th colspan="2" class="z-t zh">Hash trie</th><th colspan="3" class="z-d zh">dev (no Adapton)</th></tr>'
          '<tr><th>definitions</th><th>edit</th><th>where</th><th class="z-l">re-analyzed</th><th class="z-l">time</th>'
-         '<th class="z-t">re-analyzed</th><th class="z-t">time</th></tr>']
-    for d, e, w, rl, rt, lm, tm, wm in TRIE:
-        hc, hm = hot(rl, rt, 10, 1.3), hot(lm, tm, 10, 1.3)
-        tc = f' title="{rl / rt:.0f}× the trie’s re-analyses"' if hc else ""
-        tmt = f' title="{lm / tm:.1f}× the trie’s time"' if hm else ""
-        t.append(f'<tr><td>{d}</td><td>{e}</td><td>{where(w)}</td>'
-                 f'<td class="z-l{hc}"{tc}>{rl}</td><td class="z-l{hm}"{tmt}>{pct(lm, wm)}</td>'
-                 f'<td class="z-t"><b>{rt}</b></td><td class="z-t">{pct(tm, wm)}</td><td>{wm} ms</td></tr>')
+         '<th class="z-t">re-analyzed</th><th class="z-t">time</th><th class="z-d">re-analyzed</th><th class="z-d">after the edit</th><th class="z-d">unchanged, again</th></tr>']
+    for d, e, w, rl, rt, lm, tm, dm, da in rows:
+        if rl is None:
+            lc = '<td class="z-l na">—</td><td class="z-l na">—</td>'
+        else:
+            hc, hm = hot(rl, rt, 10, 1.3), hot(lm, tm, 10, 1.3)
+            tc = f' title="{rl / rt:.0f}× the trie’s re-analyses"' if hc else ""
+            tmt = f' title="{lm / max(tm, 0.5):.1f}× the trie’s time"' if hm else ""
+            lc = f'<td class="z-l{hc}"{tc}>{rl}</td><td class="z-l{hm}"{tmt}>{pct(lm, dm)}</td>'
+        t.append(f'<tr><td>{d:,}</td><td>{e}</td><td>{where(w)}</td>{lc}'
+                 f'<td class="z-t"><b>{rt}</b></td><td class="z-t">{pct(tm, dm)}</td>'
+                 f'<td class="z-d">all {d:,}</td><td class="z-d">{ms(dm)}</td><td class="z-d">{ms(da) if da is not None else "—"}</td></tr>')
     return "".join(t) + "</table></div>"
 
 def tab_compare(n):
@@ -236,9 +310,18 @@ body = f'''<body><main>
 <p><b>What it would cost.</b> Bookkeeping per node, which report 096 measures for adapton-ml natively, and which compiling to JavaScript would add to; comparing large values (types are small, evaluation’s values may not be); choosing names well; and keeping probes right where results are re-used rather than re-run.</p>
 
 <h2 id="experiment">7. The first experiment: statics per definition</h2>
-<p><b>An edit that keeps a definition’s type re-analyzes that definition alone and runs 3–4× faster than the whole program; an edit that changes a type re-analyzes everything after it and costs up to 2.6× the whole program.</b> adapton-ml, vendored into a branch of dev, memoizes each top-level definition’s statics: one thunk per <code>let</code>, named by its tile’s id, its argument the context coming in (an association list, Ctx.t as it is) and the definition, run outside the statics, so Statics.re is unchanged. The context going out is equal after an edit that keeps a type, so every later thunk is put with an equal argument and keeps its result.</p>
+<p><b>An edit that keeps a definition’s type re-analyzes that definition alone and runs 3–4× faster than dev; an edit that changes a type re-analyzes everything after it and, near the start of the program, runs up to 2.6× slower than dev.</b> adapton-ml, vendored into a branch of dev, memoizes each top-level definition’s statics: one thunk per <code>let</code>, named by its tile’s id, its argument the context coming in (an association list, Ctx.t as it is) and the definition, run outside the statics, so Statics.re is unchanged. The context going out is equal after an edit that keeps a type, so every later thunk is put with an equal argument and keeps its result.</p>
+<p><b>The setup, and what each label in Tables 4 and 5 means:</b></p>
+<ul>
+<li><b>The program</b> is synthetic: <i>n</i> pairs of definitions, <code>let a<sub>i</sub> = i in let b<sub>i</sub> = a<sub>i</sub> + b<sub>i−1</sub> in …</code>, ending in the last <code>b</code>. <b>definitions</b>: 100 or 400 (<i>n</i> = 50 or 200).</li>
+<li><b>The edit</b> replaces one literal, <code>a<sub>k</sub></code>’s, in place, keeping its tile’s id as the editor does. <b>same type</b>: the literal becomes <code>k + 1000</code>, so <code>a<sub>k</sub></code> stays an Int. <b>new type</b>: it becomes <code>1.5</code>, so <code>a<sub>k</sub></code> becomes a Float and its entry in the context changes. Its one user, <code>b<sub>k</sub> = a<sub>k</sub> + b<sub>k−1</sub></code>, is still an Int (Hazel marks the error at <code>a<sub>k</sub></code>), so no other type changes.</li>
+<li><b>where</b> is which <code>a<sub>k</sub></code>: <b>start</b> <i>k</i> = 0, <b>middle</b> <i>k</i> = <i>n</i>/2, <b>end</b> <i>k</i> = <i>n</i> − 1. The box shows the part of the program edited.</li>
+<li><b>re-analyzed</b>: the definitions whose statics ran again to bring the program up to date. The least possible is 1 for a same-type edit (<code>a<sub>k</sub></code>) and 2 for a new-type edit (<code>a<sub>k</sub></code> and <code>b<sub>k</sub></code>).</li>
+<li><b>adapton-ml</b>: the time for that update with Adapton, each definition a thunk whose argument is the whole context coming in, an association list.</li>
+<li><b>dev (no Adapton)</b>: Hazel’s statics run on the whole edited program from scratch (<code>Statics.uexp_to_info_map</code> on the full term), which is what dev does after every edit: its statics are not incremental. Every definition is analyzed.</li>
+</ul>
 {tab_stat(4)}
-<p><b>The new-type case is the over-dirtying of an association list.</b> The whole context is each thunk’s argument, so a change to one binding’s type makes every later definition’s argument differ, whether or not it uses that binding, and each is analyzed again, now with the bookkeeping on top. The fix is section 8’s map.</p>
+<p><b>The slowdowns are type changes early in the program: Adapton re-analyzes nearly as many definitions as dev, one at a time, with its bookkeeping on top.</b> Each thunk’s argument is the whole context, so a change to <code>a<sub>k</sub></code>’s type changes the argument of every later definition, used or not, and each runs again. Each runs as its own call to the statics, and for each, Adapton compares its argument with the last one (a context of up to 400 entries, compared entry by entry up to the first difference) and stores its result. Nothing in that is cheaper than dev’s one pass over the program, so a change at the start, re-running all 400, costs 2.6× dev; at the end, re-running 2, it is 4.5× faster. (Not yet profiled: the comparisons, growing with the context, are the likely reason the cost grows faster than the count.) This over-dirtying is what section 8’s map removes.</p>
 <p>The experiment as first planned:</p>
 <p><b>Memoize the statics per top-level definition with adapton-ml, each named by its tile’s id, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs. Before it, a property test should confirm Table 3 from the editor’s side: drive random edit sequences through the zipper and check that every tile the edits do not create keeps its id.</p>
 
@@ -253,13 +336,20 @@ body = f'''<body><main>
 </ul>
 <p><b>Built and measured: with the trie as the context, a type change re-analyzes 2 definitions, not every one after it; the time is no better yet.</b> Adapton/adapton-ml #3 adds the trie; #3248 keys it by variable name, one version per binding, and gives each definition’s thunk the trie in place of the context: it looks up the names its definition mentions, analyzes the definition in the builtins and what it found, and returns what its pattern binds.</p>
 {tab_trie(5)}
-<p><b>The time goes to bookkeeping.</b> A force edge is always signaled, since its thunk’s new result is not known yet, so one change marks every later version’s nodes and every definition that looked anything up; each repair then checks its edges and finds them unchanged, about 40 µs a definition in the JavaScript build, near what analyzing these one-line definitions costs. The trie’s fixed cost at 400 definitions is about 15 ms against the whole program’s 20–26 ms. Signaling less, and definitions that cost more to analyze, are what would turn the counts into time.</p>
+<p><b>Where the trie is slower than dev, the time goes to Adapton’s bookkeeping, not to analysis: the trie analyzes 2 definitions where dev analyzes 400.</b> Two costs add up:</p>
+<ul>
+<li><b>A walk over every definition.</b> After any edit, the experiment’s driver goes through all the definitions again: it puts each thunk back (comparing its argument with the last), forces it (finding it clean) and adds what it binds to a new version of the trie. At 400 definitions that walk is the trie’s 15–17 ms after a same-type edit, when 1 definition is analyzed: about 40 µs a definition in the JavaScript build, more than analyzing one of these one-line definitions.</li>
+<li><b>Marking, after a type change.</b> The changed entry is part of the argument of its trie version’s root node, so that node is replaced, and replacing a thunk signals everything that forced it: a force edge is always signaled, because the thunk’s new result is not known yet. Every later version’s root forced the one before, and every definition’s lookups start at a root, so one type change marks all of them, and each is repaired: its edges checked one by one and found unchanged. That is the rest of the time, up to 31 ms at the start.</li>
+</ul>
+<p>Section 9 says how to remove both: keep the values in cells, so that a type change signals only the lookups of that one name, and visit only the definitions an edit touched.</p>
+<p><b>Visiting only what an edit touched: a loop as a level tree.</b> Walking the definitions after every edit costs time in proportion to the program. Instead, Adapton/adapton-ml #3’s <code>Loop</code> expands a loop into a level tree of thunks over its steps (Figure 3), each step named by its symbol (here, its let’s id). The tree’s shape comes from the symbols’ levels, as a level tree’s does, so an insertion or a deletion changes only its own path. Each step passes a value to the next by destination: it reads the value before it from a cell and writes its own to a cell named by its symbol. A step’s result is then nothing, and what a later step depends on is its get of that cell, which signals only when the value really changed. After an edit, forcing the root repairs the paths the edit marked, O(log <i>n</i>) thunks each, and visits nothing else.</p>
+{fig_loop()}
 
 <h2 id="next">9. What next</h2>
 <ol>
 <li>Ask the incremental evaluator’s author whether re-use inside calls and finer-grained flags were built, and where.</li>
 <li>Look at the 31 edits that changed one token and gave it a new id.</li>
-<li>Make the trie’s time follow its counts: signal less after a change, and skip the walk over unchanged definitions.</li>
+<li>Make the trie’s time follow its counts. First, structure in thunks and values in cells: each binding’s value in a cell named by its version, the trie’s nodes holding the cells’ handles, so a type change is a put to one cell, and signaling, which follows a cell’s gets precisely, reaches only the lookups of that name and the definitions that made them. Second, visit only the definitions an edit touched, starting from the editor’s changed tile ids, instead of walking them all.</li>
 <li>Add projected edges to the standard, with a standard way to write records and arrays as values, and a standard experiment that uses the hash-trie map (type checking or running a program of lets), for all four members.</li>
 <li>Sketch re-use inside calls with named thunks behind dev’s pass, beside <code>caches_here</code>, and measure it on recursive programs.</li>
 <li>Log a history from Hazel’s incremental runs in the consensus’s format, to check one experiment against the four members.</li>
@@ -289,7 +379,10 @@ table.zones .z-l.hot2, .key.hot2 { background: color-mix(in srgb, var(--bad) 45%
 .where svg { vertical-align: -1px; margin-right: 0.25em; }
 table.zones .pct { color: var(--muted); font-size: 0.88em; }
 table.zones td:nth-child(4), table.zones td:nth-child(6), table.zones th.zh, table.zones tr:nth-child(2) th:nth-child(4), table.zones tr:nth-child(2) th:nth-child(6) { border-left: 2px solid var(--muted); }
-table.zones td:nth-child(8), table.zones th[rowspan] { border-left: 2px solid var(--muted); }
+table.zones .z-d { background: color-mix(in srgb, var(--muted) 10%, var(--paper)); }
+table.zones td:nth-child(8), table.zones tr:nth-child(2) th:nth-child(8) { border-left: 2px solid var(--muted); }
+table.zones .na { color: var(--muted); text-align: center; }
+.slow { color: var(--bad); font-weight: 600; }
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + MORE + "</style>\n</head>\n")
