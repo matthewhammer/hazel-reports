@@ -18,6 +18,9 @@ STYLE = B + """<style>
 pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
 pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
 pre.code .sx-fn { color: var(--sx-fn); }
+code[data-lang] .sx-kw { color: var(--sx-kw); font-weight: 600; } code[data-lang] .sx-ty { color: var(--sx-ty); } code[data-lang] .sx-num { color: var(--sx-num); }
+code[data-lang] .sx-str { color: var(--sx-str); } code[data-lang] .sx-com { color: var(--sx-com); font-style: italic; } code[data-lang] .sx-op { color: var(--sx-op); }
+code[data-lang] .sx-fn { color: var(--sx-fn); }
 svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
 svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
 </style>""" + E
@@ -45,7 +48,10 @@ SH_FN = set("clone checkout run build open".split())
 # (2026-12-13, ^report(97)) Lean 4, by data-lang only: "--" to the line's end and /- ... -/ are comments
 LN_KW = set(("def theorem inductive structure where match with fun let in if then else do mutual end namespace open import "
              "deriving by instance class abbrev partial for return pure throw true false some none").split())
-LN_FN = set("eval forceNamed repair evaluate walk putNode signal newEdge setSignaled tick ev withRule".split())
+LN_FN = set(("eval forceNamed repair evaluate walk putNode signal newEdge setSignaled tick ev withRule "
+             # (adapton-lean's Exp constructors, so a form reads the same in a listing and in a table)
+             "put get force thunk poke peek within sym symCall symTag symOf symLevel var lam app fix lett nat bool unit prim ite "
+             "pair fst snd nil cons caseList caseOpt").split())
 OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
 
 def tokens(text, lang):
@@ -115,6 +121,11 @@ def add(path):
         for l in (langs if not fixed else {lang_of(m.group(1), "")}): n[l] = n.get(l, 0) + 1
         return m.group(1) + "".join(out) + m.group(3)
     s = PRE.sub(one, s)
+    # (2026-12-13, ^report(97)'s tables: inline code with a data-lang is coloured in that language, as a listing is)
+    def inline(m):
+        lang = lang_of(m.group(1), ""); n[lang] = n.get(lang, 0) + 1
+        return m.group(1) + colour(OURS.sub(r"\1", m.group(2)), lang) + m.group(3)
+    s = re.sub(r'(<code\b[^>]*\bdata-lang="\w+"[^>]*>)(.*?)(</code>)', inline, s, flags=re.S)
     nf = [0]
     def fig(m):
         svg = m.group(0); texts = TXT.findall(svg)

@@ -110,7 +110,7 @@ def fig_storage():
                     "time per history event (log scale)",
                     "A run’s time per event in its history, against the size of its live graph, for the probe’s six runs: with the specification’s storage (association lists, orange) "
                     "and with balanced trees (blue). Medians of three runs on the laptop, adapton-lean "
-                    f"<code>{LEAN_SHA}</code>. The tree’s last point is the 10,000-deep chain, whose forces each check the stack (section 6). Hover a point for its numbers.", xlog=True, ylog=True,
+                    f"<code>{LEAN_SHA}</code>. The tree’s last point is the 10,000-deep chain, whose forces each check the stack (section 7). Hover a point for its numbers.", xlog=True, ylog=True,
                     xticks=[500, 1000, 4000, 12000, 40000], xfmt=lambda v: f"{v:,.0f}", yfmt=lambda v: f"{v:,.1f} µs" if v < 10 else f"{v:,.0f} µs", legend_right=120)
     return f
 
@@ -205,6 +205,47 @@ def fig_test(name, panels, cap):
     o.append("</svg>")
     return fig("".join(o), f"<code>{name}</code>, drawn from adapton-lean’s own history of it (data/tests/{name}.json): " + cap)
 
+
+# ---------------------------------------------------------------- section 3: the four cores, by size
+CORE = json.load(open(os.path.join(HERE, "data", "core-size.json")))
+COMPLEX = {
+    "Fumola": (7, "the engine of a whole language: names with symbolic space and time, the archivist and editor roles, regions that delegate the graph’s operations, undelay, and its history handed to programs as values"),
+    "adapton-rs": (5, "Adapton’s algorithm (signal, then repair; the double-use check) in two modes, performance and history, over persistent tries, with Rust’s ownership and typing to thread through"),
+    "adapton-ml": (4, "the same algorithm and the same two modes; a garbage collector and structural comparison take away most of the plumbing"),
+    "adapton-lean": (4, "the same algorithm in history mode alone, as total functions on fuel, plus the calculus’s expression rules, two storages behind one interface, and the derivation it builds"),
+}
+LANG = {"rust": "Rust", "ocaml": "OCaml", "lean": "Lean 4"}
+def fig_core():
+    W, H = 900, 250; x0, scale = 170, 440 / max(r["engine_lines"] + r["history_lines"] for r in CORE)
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="Each member&apos;s core semantics in lines of code">']
+    for i, r in enumerate(CORE):
+        y = 30 + i * 50
+        e, h = r["engine_lines"] * scale, r["history_lines"] * scale
+        o.append(f'<text class="lbl" x="{x0 - 10}" y="{y + 15}" text-anchor="end" font-weight="600">{r["system"]}</text>'
+                 f'<text class="small" x="{x0 - 10}" y="{y + 30}" text-anchor="end">{LANG[r["language"]]}</text>'
+                 f'<rect x="{x0}" y="{y}" width="{e:.1f}" height="24" rx="3" fill="#2563eb"/>'
+                 f'<rect x="{x0 + e + 2:.1f}" y="{y}" width="{h:.1f}" height="24" rx="3" fill="#0e7490" fill-opacity=".7"/>'
+                 f'<text class="small" x="{x0 + e + h + 10:.1f}" y="{y + 16}">{r["engine_lines"]:,} + {r["history_lines"]:,} lines · complexity {COMPLEX[r["system"]][0]}/10</text>')
+    o.append(f'<rect x="{x0}" y="{H - 26}" width="14" height="10" fill="#2563eb"/><text class="small" x="{x0 + 20}" y="{H - 17}">the engine</text>'
+             f'<rect x="{x0 + 110}" y="{H - 26}" width="14" height="10" fill="#0e7490" fill-opacity=".7"/><text class="small" x="{x0 + 130}" y="{H - 17}">its history: types, and how it is handed out</text>')
+    o.append("</svg>")
+    return fig("".join(o), "Each member’s core semantics, in lines of code without comments or blank lines, at the commit adapton-consensus pins: the engine (blue), and its history (teal). "
+               "The complexity is a judgment, on a scale where 10 is a protocol like distributed consensus (Table 1).")
+def tab_core(n):
+    body = []
+    for r in CORE:
+        body.append([f"<b>{r['system']}</b><br><code>{r['commit']}</code>", LANG[r["language"]],
+                     "<br>".join(f"<code>{os.path.basename(os.path.dirname(f)) + '/' if 'graphical' in f else ''}{os.path.basename(f)}</code>" for f in r["engine_files"]),
+                     f"{r['engine_lines']:,} lines<br>{r['engine_chars']:,} chars",
+                     "<br>".join(f"<code>{os.path.basename(f)}</code>" for f in r["history_files"]),
+                     f"{r['history_lines']:,} lines<br>{r['history_chars']:,} chars",
+                     f"<b>{r['engine_lines'] + r['history_lines']:,}</b> lines<br>{r['engine_chars'] + r['history_chars']:,} chars",
+                     f"<b>{COMPLEX[r['system']][0]}</b>: {COMPLEX[r['system']][1]}"])
+    return table(["member", "language", "engine", "", "history", "", "core", "complexity (1–10)"], body,
+                 "The four cores. Lines are those with code once comments and blank lines are gone; characters are their non-whitespace characters (count_core.py; data/core-size.json). "
+                 "Fumola’s history is its handing to Fumola programs (peek_value.rs), since its JSON writer is written in Fumola; the others’ history files include their JSON writers. "
+                 "Lean’s engine includes its calculus’s expression rules and its two storages. The complexity is a judgment, not a measurement: 1 is a memo table, 5 Adapton’s algorithm itself, 10 a protocol like distributed consensus.", n)
+
 # ---------------------------------------------------------------- tables
 def tab_syntax(n):
     rows = [
@@ -219,6 +260,7 @@ def tab_syntax(n):
         ["<code>var</code>, <code>lam</code>, <code>app</code>, <code>fix</code>, <code>lett</code>", "<code>x</code>, <code>func</code>, application, recursion, <code>let</code>", "the lambda calculus: closures capture only the variables their body names, as thunks do"],
         ["<code>nat</code>, <code>bool</code>, <code>prim</code>, <code>ite</code>; <code>pair</code>, lists, options", "literals, operators, <code>if</code>; records and variants", "data, as nested pairs: a list cell is (element, symbol, next cell)"],
     ]
+    rows = [[r[0].replace("<code>", '<code data-lang="lean">'), r[1].replace("<code>", '<code data-lang="fumola">'), r[2]] for r in rows]
     return table(["form", "Fumola", "what it does"], rows, "The core calculus: Adapton’s primitives first, then the lambda calculus and data it needs. Every form is a constructor of <code>Exp</code> (AdaptonLean/Syntax.lean).", n)
 
 def tab_rules(n):
@@ -373,21 +415,23 @@ body = f'''<body><main>
 <p class="subtitle">Matthew, 2026-12-13: “please create a WIP report about the Lean implementation”.</p>
 <p class="main-idea"><b>The main idea.</b> Adapton now has four members that must log the same history for the same program: Fumola, adapton-rs, adapton-ml, and adapton-lean, which states Adapton’s graphical semantics in Lean 4. Lean’s evaluator runs, so it is checked against the others like any member, and it builds a derivation tree as it goes, so its histories are something Lean can reason about.</p>
 <ul class="findings">
-<li><b>It agrees:</b> the standard’s merge sort, written in Lean’s core calculus, logs the standard’s 21,536 events, 2,772 nodes and 10,957 edges, item for item, on its first full run (<a href="#agree">5</a>).</li>
-<li><b>Histories come from derivations:</b> the run’s derivation has 4.1 million rule instances, 6,479 of them graphical; the history is read off it (<a href="#derivations">5</a>).</li>
+<li><b>It agrees:</b> the standard’s merge sort, written in Lean’s core calculus, logs the standard’s 21,536 events, 2,772 nodes and 10,957 edges, item for item, on its first full run (<a href="#agree">6</a>).</li>
+<li><b>Histories come from derivations:</b> the run’s derivation has 4.1 million rule instances, 6,479 of them graphical; the history is read off it (<a href="#derivations">6</a>).</li>
+<li><b>Four cores:</b> the same semantics in 600 lines of OCaml, 760 of Lean, 1,080 of Rust as a library and 2,200 of Rust as a language’s engine (<a href="#cores">3</a>).</li>
 <li><b>Fumola’s pinned tests are theorems</b> the Lean kernel checks (<a href="#role">2</a>).</li>
-<li><b>Maps matter where the graph is big:</b> trees run the probe {N["r1"]}–{N["r2"]} faster than lists, but the merge sort only {N["rm"]}, its time going to evaluation (<a href="#maps">6</a>).</li>
+<li><b>Maps matter where the graph is big:</b> trees run the probe {N["r1"]}–{N["r2"]} faster than lists, but the merge sort only {N["rm"]}, its time going to evaluation (<a href="#maps">7</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#consensus">adapton-consensus: one standard, four members</a></li>
 <li>2. <a href="#role">The role of Lean</a></li>
-<li>3. <a href="#syntax">A tour of the core calculus</a></li>
-<li>4. <a href="#rules">A tour of the evaluation rules</a></li>
-<li>5. <a href="#derivations">Derivations, histories, and the standard experiment</a></li>
-<li>6. <a href="#maps">Lists and maps: running at the consensus’s scale</a></li>
-<li>7. <a href="#next">What next</a></li>
-<li>8. <a href="#method">How this was put together</a></li>
+<li>3. <a href="#cores">Four cores, compared</a></li>
+<li>4. <a href="#syntax">A tour of the core calculus</a></li>
+<li>5. <a href="#rules">A tour of the evaluation rules</a></li>
+<li>6. <a href="#derivations">Derivations, histories, and the standard experiment</a></li>
+<li>7. <a href="#maps">Lists and maps: running at the consensus’s scale</a></li>
+<li>8. <a href="#next">What next</a></li>
+<li>9. <a href="#method">How this was put together</a></li>
 <li>Appendix A. <a href="#appendix-a">The small tests, drawn</a></li>
 </ol>
 
@@ -403,18 +447,24 @@ body = f'''<body><main>
 {code(TEST)}
 <p>Later, for Lean to agree to a change of semantics, its theorems about from-scratch consistency (that a repaired result equals a from-scratch run’s) will be redone for the new semantics too. That is the point of having a formal member: a proposed change must not only reproduce the new standard but keep its proofs.</p>
 
-<h2 id="syntax">3. A tour of the core calculus</h2>
+<h2 id="cores">3. Four cores, compared</h2>
+<p><b>The same semantics takes 600 lines of OCaml, 760 of Lean, 1,080 of Rust as a library, and 2,200 of Rust as a language’s engine.</b> Each member’s core is its engine (put, get, force, signal, repair, evaluation) and its history, counted without comments or blank lines, at the commit the consensus pins. They agree item for item on the standard’s 21,536 events; what differs is what each must carry besides the algorithm.</p>
+{fig_core()}
+{tab_core(1)}
+<p><b>OCaml is the smallest, and Lean is close behind despite carrying more.</b> A garbage collector and structural comparison spare adapton-ml the ownership and type plumbing adapton-rs threads through the same two modes. adapton-lean has one mode but must make everything total and explicit: fuel, the state as data, two storages, the derivation, and the expression rules its own calculus needs. Fumola’s engine is the largest because it serves a language: symbolic time, its two roles, regions, and histories as values all live there. None of this changes the algorithm, whose complexity sits in the middle of the scale for all four: signaling and demand-driven repair, with the double-use check, are subtle but far from a distributed protocol.</p>
+
+<h2 id="syntax">4. A tour of the core calculus</h2>
 <p><b>The calculus is Fumola’s core: Adapton’s primitives, names, and just enough lambda calculus and data to write the standard’s merge sort.</b> Every form is a constructor of one inductive type:</p>
 {code(EXP)}
-{tab_syntax(1)}
+{tab_syntax(2)}
 <p><b>The primitives are the graph’s; the rest is ordinary.</b> <code>put</code>, <code>get</code> and <code>force</code> are the three actions an edge can record, and <code>thunk</code> makes what <code>force</code> demands. Names are first-class symbols, and <code>within</code> puts every name made inside a space under that space, as <code>cmerge(cut)</code> holds a merge’s rests. <code>poke</code> and <code>peek</code> are the two ways around the graph’s bookkeeping that the experiment needs: counters are poked, and the sticky level is peeked.</p>
 <p><b>A thunk’s identity is its body and the variables it names.</b> Whether a put matches what is already under its name decides whether a thunk keeps its result, so it must be decided as the other members decide it. adapton-ml compares a thunk’s function and argument; Fumola, since Adapton/fumola#162, the variables its body names. Lean captures exactly those variables, and writes every memoized call as <code>f(arg)</code>, so the two coincide:</p>
 {code(MEMO)}
 <p>Closures (<code>lam</code>, <code>fix</code>) capture the same way, so a function passed inside a thunk’s argument (the merge sort’s comparison, <code>le</code>) compares equal from run to run, as a top-level OCaml function does.</p>
 
-<h2 id="rules">4. A tour of the evaluation rules</h2>
+<h2 id="rules">5. A tour of the evaluation rules</h2>
 <p><b>The evaluator is a set of mutually recursive functions, one per rule, each logging what Fumola’s graphical engine logs at that step.</b> An expression has a rule per form (E-var, E-app, E-put, …); the graph has the rules below, which the expression rules for <code>put</code>, <code>get</code>, <code>force</code> and <code>poke</code> call into.</p>
-{tab_rules(2)}
+{tab_rules(3)}
 <p><b>A force is three rules, chosen by the thunk’s state.</b> With no result, it is a miss and the body runs. With a result and a clean trace, it is a hit. With a signaled edge in its trace, it is a repair: Algorithm 1 of “Incremental computation with names” (OOPSLA 2015), walking the trace in order, forcing each forced thunk on its edge’s behalf, until every edge realigns or one does not and the thunk runs again:</p>
 {code(FORCE)}
 <p><b>Every function takes fuel, so every function is total.</b> Each recursive call spends one, structurally, so Lean accepts the definitions without a termination proof and the kernel can evaluate them; running out is an error, never a wrong answer.</p>
@@ -422,23 +472,23 @@ body = f'''<body><main>
 <p>The example in Figure {FIG[0]} is Fumola’s pinned poke test, run to its repair. Its derivation, with the expression rules left out, is the rules and the events each logs, nested as they ran:</p>
 {plain(DERIV_OUT)}
 
-<h2 id="derivations">5. Derivations, histories, and the standard experiment</h2>
+<h2 id="derivations">6. Derivations, histories, and the standard experiment</h2>
 <p id="agree"><b>A derivation is data, and the history is read off it.</b> The evaluator builds the derivation as it runs: each rule instance is a node whose body is, in order, the entries its own step logs and the derivations of its premises. The state keeps no other log, so every history the evaluator reports is, by definition, a derivation’s:</p>
 {code(DERIV)}
 <p><b>The standard’s merge sort runs in the calculus and agrees with the standard on its first full run.</b> <code>AdaptonLean/MergeSort.lean</code> writes report 092’s balanced chunk sort in the calculus, following adapton-ml’s port effect for effect: the same names for every cell and thunk, the same effects in the same order. Chunks are lists, and a merge accumulates cons cells and reverses them, as the OCaml port’s list version does. Its history agrees with <code>standard/mergesort.json</code> item for item: 21,536 events, 2,772 nodes and 10,957 edges, and all 21 outputs are right. Under adapton-consensus’s runner, Lean and adapton-ml agree on all three parts, edge statuses included.</p>
-{tab_counts(3)}
+{tab_counts(4)}
 <p><b>The derivation is big, and almost all of it is evaluation.</b> 4.1 million rule instances, 1.6 million of them a variable’s lookup; the graphical rules are 6,479. Printed in full, its outline is 2.9 GB, most of it indentation. The graphical part alone, with the expression rules between them flattened, is 28,016 lines, nested up to 36 deep, and is <a href="{LEAN}/blob/main/examples/mergesort/derivation-engine.txt">kept in the repository</a>.</p>
 
-<h2 id="maps">6. Lists and maps: running at the consensus’s scale</h2>
+<h2 id="maps">7. Lists and maps: running at the consensus’s scale</h2>
 <p><b>The graph’s storage is a parameter: association lists, which the kernel can evaluate, for the theorems; balanced trees for runs.</b> The first version kept nodes, edges and versions in association lists, which read as a specification and which the kernel can evaluate, but where every lookup scans and a run grows quadratically with its graph. Lean’s maps (<code>Std.TreeMap</code>, <code>Lean.RBMap</code>) cannot replace them outright: the kernel cannot evaluate either, not even the derived comparison on symbols, so the theorems would be lost. So the engine is written once against an interface, with two instances:</p>
 {code(STORE)}
-<p>The two are not yet proved equivalent; on every program tried (the probe at three sizes) they give the same history, compared in Lean. A proof is planned (<a href="#next">7</a>).</p>
+<p>The two are not yet proved equivalent; on every program tried (the probe at three sizes) they give the same history, compared in Lean. A proof is planned (<a href="#next">8</a>).</p>
 {fig_storage()}
-{tab_storage(4)}
-<p><b>Trees win where the graph is big: {N["r1"]} on the probe at 32,000 events ({N["l1"]} against {N["t1"]}), and {N["r2"]} at 311,000 ({N["l2"]} against {N["t2"]}).</b> The probe is a chain of N thunks over N cells, each the sum of its cell and the next thunk, with pokes and repairs; its graph holds thousands of live edges, and every put, get and signal looks one up. <b>On the merge sort itself the difference is {N["rm"]} ({N["lm"]} against {N["tm"]}, Table 4).</b> Its live graph stays small while its derivation is large: the time goes to evaluating 4.1 million expression rules, not to finding edges. Lists would have done for the standard as it is; trees are for what comes next, more experiments and bigger ones. Memory is the same with either, to within 1%.</p>
+{tab_storage(5)}
+<p><b>Trees win where the graph is big: {N["r1"]} on the probe at 32,000 events ({N["l1"]} against {N["t1"]}), and {N["r2"]} at 311,000 ({N["l2"]} against {N["t2"]}).</b> The probe is a chain of N thunks over N cells, each the sum of its cell and the next thunk, with pokes and repairs; its graph holds thousands of live edges, and every put, get and signal looks one up. <b>On the merge sort itself the difference is {N["rm"]} ({N["lm"]} against {N["tm"]}, Table 5).</b> Its live graph stays small while its derivation is large: the time goes to evaluating 4.1 million expression rules, not to finding edges. Lists would have done for the standard as it is; trees are for what comes next, more experiments and bigger ones. Memory is the same with either, to within 1%.</p>
 <p><b>Two smaller costs were in the derivation, not the storage, and are gone.</b> Reading a derivation’s entries, or its rules, by appending each node’s list to its siblings’ is quadratic in the derivation’s depth; both now build their lists with an accumulator, which took reading the probe’s history at 32,000 events from 1.8 s to 7 ms. And the probe’s largest size grows faster than its size for a reason of its own: its chain is 10,000 forces deep, and each force checks the stack for itself. Merge sort’s stack is logarithmic.</p>
 
-<h2 id="next">7. What next</h2>
+<h2 id="next">8. What next</h2>
 <ol>
 <li>Give adapton-lean its own <code>consensus</code> check, as the other members have: its pull requests checked against the standard.</li>
 <li>Add each rule instance’s judgment (the state it reads and writes) and a validity predicate on derivations; prove the evaluator’s derivations valid, and a program’s valid derivation unique.</li>
@@ -447,9 +497,9 @@ body = f'''<body><main>
 <li>Compare, inside Lean, the evaluator with the graph and one without: the same program from scratch at every edit, the same answers, and the cost of each.</li>
 </ol>
 
-<h2 id="method">8. How this was put together</h2>
-<p>The Lean code is adapton-lean; the numbers in sections 5 and 6 are its own runs, on the laptop. The storage comparison is the median of three rounds, each running the probe at six sizes and the merge sort, with lists and with trees, its driver’s own report line and the process’s peak memory kept for each run.</p>
-{tab_where(5)}
+<h2 id="method">9. How this was put together</h2>
+<p>The Lean code is adapton-lean; the numbers in sections 6 and 7 are its own runs, on the laptop. The storage comparison is the median of three rounds, each running the probe at six sizes and the merge sort, with lists and with trees, its driver’s own report line and the process’s peak memory kept for each run.</p>
+{tab_where(6)}
 <h2 id="appendix-a">Appendix A. The small tests, drawn</h2>
 <p><b>Each small test of the suite, before and after, drawn from adapton-lean’s own history of it.</b> The figures are not drawn by hand: the report’s generator reads each test’s history (events, node versions, edges, as JSON), rebuilds the graph at the meta-times named, the live nodes and edges and each edge’s state, and draws it in Replayground’s colours and arrowheads. An edge is labelled with its id, as the history numbers it; a thunk with its result, once it has one; a cell with its value. A force still under way (its thunk’s body running) ends its label with “…”.</p>
 {fig_test("test_events", [(2, "Meta-time 2: 1 put, its force under way"), (6, "Meta-time 6: both forces done")],
@@ -457,7 +507,7 @@ body = f'''<body><main>
 {fig_test("test_poke_events", [(1, "After poke 7 := 1"), (2, "After poke 7 := 1 again"), (3, "After poke 7 := 2")],
   "Fumola’s poke test: a poke makes no edge; poking an equal value changes nothing (the cell keeps its version from meta-time 1), and a different value makes a new version (meta-time 3).")}
 {fig_test("test_poke_signals_repair", [(5, "After the first force: 8 read 1"), (6, "After the poke: 1004, then 1003, signaled")],
-  "Fumola’s <code>test_poke_signals</code>: the same picture as Figure 2, now drawn from the history. The poke signals the get that saw 1, and through its source the top level’s force.")}
+  "Fumola’s <code>test_poke_signals</code>: the same picture as Figure 3, now drawn from the history. The poke signals the get that saw 1, and through its source the top level’s force.")}
 {fig_test("test_poke_signals_repair", [(6, "Before the second force"), (10, "After it: 8 re-evaluated, 2")],
   "The repair after the poke (<code>test_poke_signals_repair</code>). Forcing 8 again makes a new force edge (1005), finds a signaled edge in 8’s trace, and re-evaluates 8: its old get (1004) leaves the graph, a new get (1006) records 2, and 8’s result is 2.")}
 {fig_test("sum_doubles", [(6, "Meta-time 6: three forces under way"), (9, "Meta-time 9: all three done")],
