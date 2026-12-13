@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An Incremental, Lazy Merge Sort in Salsa and in adapton-rs</title>
+<meta name="description" content="salsa against adapton-rs on report 92&#x27;s lazy incremental merge sort, each tuned for itself, every result checked: salsa&#x27;s pull-only checking repairs a small prefix as fast or faster; adapton-rs&#x27;s marked edges repair the whole output two to three times faster, with less memory. Checking found three repair bugs, none salsa&#x27;s.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  ol.discussion > li { margin: 0.9em 0; }
+  .response { margin: 0.45em 0 0; padding: 0.35em 0 0.35em 0.8em; border-left: 3px solid var(--line); }
+  .response .who { color: var(--muted); }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>95<b>)</b></code> · Rust, incremental computation · 2026-12-12, revised 2026-12-12 17:32 MST · <span class="wip">work in progress</span> · <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1047"><code class="ref"><b>^ticket(</b>1047<b>)</b></code></a>, after <a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>An Incremental, Lazy Merge Sort in Salsa and in adapton-rs</h1>
+<h2 id="abstract">Abstract<a class="anchor" href="#abstract" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="abstract" title="copy this section's address">copy link</button></h2>
+<p class="main-idea"><b>Main idea. <a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a>’s challenge, a merge sort that is both incremental and lazy, written once in salsa, the Rust system rust-analyzer is built on, and once in adapton-rs: the same input, chunks, demand and removals, each system tuned for itself, every result checked against a sort from scratch. Both meet it. salsa’s pull-only checking repairs a small prefix as cheaply or more cheaply; adapton-rs’s marked edges repair the whole output two to three times faster and keep less memory.</b></p>
+<ul class="findings">
+<li><b>The first chunk:</b> at 100,000 elements and K = 12 a repair takes 1.1 ms in adapton-rs and 912 µs in salsa; at small chunks salsa is faster (230 µs against 656 µs at K = 8, 50,000) (section 2.4).</li>
+<li><b>The whole output:</b> 1.9 ms against 5.5 ms at K = 12, 100,000 (section 2.4).</li>
+<li><b>The first run:</b> salsa’s costs less than sorting the array when little is demanded (0.73 of it at K = 12, 100,000; adapton-rs 0.97) (section 2.2).</li>
+<li><b>Memory over kept edits:</b> 695 KiB an edit in adapton-rs and 3,938 KiB in salsa for the whole output, partly this port’s choice (section 2.5).</li>
+<li><b>Checking every result</b> found a lost-element bug in adapton-rs 0.1.0 and two in Fumola, all now fixed; salsa was right throughout (section 2.6).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#intro">Introduction: the challenge, and two ways to meet it</a></li>
+<li>2. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#tuning">Each system’s own level</a></li><li>2.3 <a href="#crossovers">Crossovers, at 50,000 and 100,000 elements</a></li><li>2.4 <a href="#same-k">The same level for both</a></li><li>2.5 <a href="#memory">Memory</a></li><li>2.6 <a href="#correctness">What checking every result found</a></li><li>2.7 <a href="#summary">Summary</a></li></ol></li>
+<li>3. <a href="#improve">What adapton-rs should take from this</a></li>
+<li>4. <a href="#conclusion">Conclusion and next steps</a></li>
+<li>Appendix A. <a href="#appendix-a">Measuring it again</a></li>
+</ol>
+<h2 id="intro">1. Introduction: the challenge, and two ways to meet it<a class="anchor" href="#intro" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="intro" title="copy this section's address">copy link</button></h2>
+<p><b>The challenge.</b> <a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a> sorts a list incrementally and lazily: a merge sort over chunks of about 2<sup>K</sup> elements whose output is a stream of sorted chunks, each rest computed only when something reaches it, so that a program demanding a prefix (the first chunk, a fraction, or all of it) pays only for that prefix, and an edit to the input repairs only the merges near it. Adapton meets it with <em>names</em>: each run of the sort, each rest of each merge, and each node of the demanded tree is a thunk named by a symbol from the input, so that after an edit the same names find the same computations. <a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a> measured that program in Rust over adapton-rs, Fumola’s Adapton as a library.</p>
+<p><b>The question.</b> Matthew asked for a report on <a href="https://github.com/salsa-rs/salsa">salsa</a>, the incremental-computation framework behind rust-analyzer, against adapton-rs, “along the challenge of ‘incremental mergeSort’ that is lazy”, and for the report to drive how adapton-rs improves. The two share a goal and a vocabulary of memoized functions over inputs, and differ in how they find what an edit invalidated (table 1).</p>
+<p class="tcap" id="table-1"><b>Table 1.</b> The two systems, part by part.</p><div class="wrap"><table><tr><th></th><th>adapton-rs</th><th>salsa</th></tr><tr><td>an input</td><td>a cell, named: <code>cell(name, v)</code>; edited by <code>put</code></td><td>an input struct’s field; edited by a setter on <code>&amp;mut db</code>, which starts a new revision</td></tr><tr><td>a computation</td><td>a thunk: a function pointer and its arguments, <b>named</b>; <code>memo(name, f, args)</code></td><td>a tracked function, keyed by its arguments (interned together), or by a salsa struct</td></tr><tr><td>identity across runs</td><td>the name: a thunk put again under its name with equal arguments is kept, with its result</td><td>the key: equal arguments are the same memo; a tracked struct’s identity fields act like a name</td></tr><tr><td>after an edit</td><td><b>push then pull</b>: the edit marks the edges that observed the old value, up through their forcers; a later force repairs marked edges, in order</td><td><b>pull only</b>: the revision advances; a later call verifies its memo’s inputs (red-green), re-executing what changed</td></tr><tr><td>early cutoff</td><td>an edge records the value it saw; a repair that recomputes an equal value realigns its readers</td><td>backdating: a re-executed function whose value is equal keeps its old changed-at revision</td></tr><tr><td>allocation</td><td>allocation edges, marked and checked (since 0.1.1)</td><td>a tracked struct is created inside a function and matched across runs by its identity</td></tr><tr><td>skipping whole subgraphs</td><td>no</td><td>durability: a function that read only high-durability inputs skips verification when only low ones changed</td></tr><tr><td>forgetting</td><td>nothing is collected yet</td><td>LRU or SIEVE eviction per function; interned values collected after unused revisions, unless immortal</td></tr><tr><td>threads</td><td>one, a thread-local engine</td><td>parallel queries; the database is <code>Sync</code></td></tr></table></div>
+<p>The difference that matters most here is the last-but-five row. adapton-rs <em>pushes</em>: an edit walks from the changed cell up through the edges that observed it, marking them, and a later force repairs only marked edges. salsa <em>pulls</em>: an edit only advances the revision, and a later call checks its memo’s inputs revision by revision, re-executing what changed, with backdating to stop early. Pushing does work at the edit in proportion to what observed it; pulling does work at the demand in proportion to what is asked for. A lazy sort with a small demand is where that difference should show.</p>
+<p>All measurements, plots and per-run tables come from <a href="https://github.com/Adapton/report95">Adapton/report95</a>’s CI, published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a>; this page inlines those figures, sums the data up, and discusses it.</p>
+<h2 id="experiments">2. Experiments<a class="anchor" href="#experiments" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="experiments" title="copy this section's address">copy link</button></h2>
+<h3 id="setup">2.1 Setup<a class="anchor" href="#setup" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="setup" title="copy this section's address">copy link</button></h3>
+<p><b>One program, two systems.</b> The input is <a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a>’s: natural numbers named by symbols whose hash gives each a level, with sticky placeholders at level K + 8, cut into chunks at level K; the same <code>generate_random_input</code> and symbols in both, so both cut, sort and stop at the same places. adapton-rs runs its own <code>level_tree</code> (<a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a>’s program). The salsa version keeps that program’s shape: the input list is a linked list of salsa inputs, one per chunk, edited by setters as adapton-rs puts cells; each run of the sort is a tracked function of its first cell and its length, cut by the same balanced cut; the rest of each merge is an interned key (the two streams and positions) with a tracked function of it; the demanded tree is built by a tracked function of a stream cell and a level bound.</p>
+<ul>
+<li><b>Edits:</b> 30 removals at <a href="../092/"><code class="ref"><b>^report(</b>92<b>)</b></code></a>’s positions, <b>kept</b>, one after another (salsa has no scratch copy to undo into), each followed by the demanded tree computed again. 3 rounds.</li>
+<li><b>Baselines</b> with no incremental system: the array plain sort (the whole output, from scratch) and the lazy plain sort (the same algorithm with call-by-need cells, stopped at the demanded prefix, from scratch), as in <a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a>’s 2 × 2.</li>
+<li><b>Checked:</b> every result, after its clock stops, against a sort from scratch of the edited input; 246 rows, all right. <b>Runner:</b> GitHub’s ubuntu-latest, release builds, salsa 0.28.7 and adapton-rs 0.1.3.</li>
+</ul>
+<p>The rest of a merge in salsa: an interned key, and the tracked function of it that the consumer calls when it reaches the end of a chunk (<a href="https://github.com/Adapton/report95/blob/65a633b987c1ba66a35be04755b8c4ee3048afe9/src/salsa_sort.rs">src/salsa_sort.rs</a>):</p>
+<pre class="code" data-lang="rust"><span class="sx sx-com">/// The rest of a merge, run when something forces it (adapton-rs: the thunk named by the next chunk's first symbol).</span>
+#[salsa<span class="sx sx-op">::</span>tracked(returns(clone))]
+<span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> merge(db: &amp;dyn salsa<span class="sx sx-op">::</span><span class="sx sx-ty">Database</span>, r: <span class="sx sx-ty">Rest</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Stream</span> {
+    merge_from(db, r.x(db), r.i(db), r.y(db), r.j(db), r.k(db))
+}
+
+<span class="sx sx-com">/// Two sorted streams merged a chunk at a time: when the next element starts a chunk (its level K or above), the chunk</span>
+<span class="sx sx-com">/// so far goes out and the rest becomes a [`Rest`] (adapton-rs: `chunk_merge_by`).</span>
+<span class="sx sx-kw">fn</span> merge_from(db: &amp;dyn salsa<span class="sx sx-op">::</span><span class="sx sx-ty">Database</span>, <span class="sx sx-kw">mut</span> xc: <span class="sx sx-ty">Stream</span>, <span class="sx sx-kw">mut</span> i: u32, <span class="sx sx-kw">mut</span> yc: <span class="sx sx-ty">Stream</span>, <span class="sx sx-kw">mut</span> j: u32, k: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Stream</span> {</pre>
+<p>and where a merge hands the rest over, when the next element starts a chunk:</p>
+<pre class="code" data-lang="rust">        <span class="sx sx-kw">if</span> !acc.is_empty() <span class="sx sx-op">&amp;&amp;</span> e.<span class="sx sx-num">2</span> <span class="sx sx-op">&gt;=</span> k * <span class="sx sx-ty">LEVEL_UNIT</span> {
+            <span class="sx sx-kw">let</span> (name, lvl) = (acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">1</span>, acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">2</span>);
+            <span class="sx sx-kw">let</span> <span class="sx sx-fn">next</span> = <span class="sx sx-ty">Rest</span><span class="sx sx-op">::</span>new(db, xc, i, yc, j, k);
+            <span class="sx sx-kw">return</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">SCell</span> { chunk: <span class="sx sx-ty">Arc</span><span class="sx sx-op">::</span>new(acc), name, lvl, <span class="sx sx-fn">next</span>: <span class="sx sx-kw">Some</span>(<span class="sx sx-fn">next</span>) });
+        }</pre>
+<p>adapton-rs does the same with a thunk named by the element that starts the next chunk, so the name stays put while its arguments change (<a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a>’s code page). In salsa the key <em>is</em> the arguments: equal arguments find the same memo, different ones make a new one. The salsa port needed two choices adapton-rs does not: a key with no database lifetime, so a stream cell can hold it (<code>interned(unsafe(no_lifetime))</code>), and with it <code>revisions = usize::MAX</code>, which makes those keys immortal (section 2.5).</p>
+<h3 id="tuning">2.2 Each system’s own level<a class="anchor" href="#tuning" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="tuning" title="copy this section's address">copy link</button></h3>
+<p><b>Answer: salsa prefers bigger chunks than adapton-rs, and its first run is cheaper when little is demanded.</b> Each system swept K at the first chunk and the whole output and took, by <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>’s criteria with the whole output demanded, the level that repairs fastest and the level that pays soonest (table 2; the CI’s own tables have every level).</p>
+<ul>
+<li><b>Levels:</b> adapton-rs repairs fastest at K = 10 (50,000) and K = 12 (100,000); salsa at K = 14 and K = 12. At 50,000, salsa’s best is only 3 chunks.</li>
+<li><b>The first run</b> at the first chunk costs salsa 0.73 of an array plain sort at K = 12, 100,000, and adapton-rs 0.97: salsa’s first run of a small demand beats sorting the whole array, so its crossover against that baseline comes at once.</li>
+<li><b>Against the lazy plain sort</b>, the baseline that also stops at the prefix, salsa’s first chunk pays after 0.70 edits at K = 12, 100,000 and adapton-rs’s after 1.39.</li>
+</ul>
+<p class="tcap" id="table-2"><b>Table 2.</b> Each system at the level that repairs fastest for it (its own K sweep, <a href="../088/"><code class="ref"><b>^report(</b>88<b>)</b></code></a>’s criterion with the whole output demanded): the crossovers against the array plain sort and against the lazy plain sort to the same prefix, both from scratch after each edit.</p><div class="wrap"><table><tr><th>elements</th><th>system</th><th>K, its fastest repair</th><th>first run, #one</th><th>first run, #all</th><th>repair, #one</th><th>repair, #all</th><th>crossover vs array sort, #one</th><th>crossover vs array sort, #all</th><th>crossover vs lazy sort, #one</th><th>crossover vs lazy sort, #all</th></tr><tr><td>50,000</td><td>adapton-rs</td><td>10 (soonest: 14)</td><td>6.8 ms</td><td>13.6 ms</td><td>636 µs</td><td>1.2 ms</td><td>0.14</td><td>1.59</td><td>1.35</td><td>1.28</td></tr><tr><td>50,000</td><td>salsa</td><td>14</td><td>4.0 ms</td><td>5.1 ms</td><td>1.7 ms</td><td>2.7 ms</td><td>at once</td><td>at once</td><td>0.69</td><td>4.60</td></tr><tr><td>100,000</td><td>adapton-rs</td><td>12 (soonest: 14)</td><td>11.9 ms</td><td>22.3 ms</td><td>1.0 ms</td><td>1.9 ms</td><td>at once</td><td>0.95</td><td>1.39</td><td>0.92</td></tr><tr><td>100,000</td><td>salsa</td><td>12 (soonest: 14)</td><td>9.1 ms</td><td>24.9 ms</td><td>914 µs</td><td>5.5 ms</td><td>at once</td><td>1.84</td><td>0.70</td><td>1.72</td></tr></table></div>
+<h3 id="crossovers">2.3 Crossovers, at 50,000 and 100,000 elements<a class="anchor" href="#crossovers" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="crossovers" title="copy this section's address">copy link</button></h3>
+<p><b>Answer: at the first chunk both systems pay at once against the array sort and within about one to two edits against the lazy sort; at the whole output adapton-rs’s cheaper repairs pull ahead with each edit.</b> In each figure, each system runs at its own fastest-repairing level; the dashed lines sort again from scratch after every edit, the array plain sort and the lazy plain sort to the same prefix.</p>
+<figure id="figure-2"><svg class="viz" viewBox="0 0 960 538" width="100%" role="img" aria-label="Figure 1. Total time against edits, 50,000 elements, demand #one: each system&#x27;s first run, then one kept removal and the demanded tree computed again per edit, at its fastest-repairing K; dashed, the array plain sort and the lazy plain sort to the same prefix, from scratch after every edit. Where a solid line crosses a dashed one is that system&#x27;s crossover against that baseline. (cross-n50000-one.svg)"><line x1="80" y1="14" x2="114" y2="14" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#6b7280"/><text class="lbl" x="122" y="18">array plain sort, again each edit</text><line x1="393.6" y1="14" x2="427.6" y2="14" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="410.6" cy="14" r="3.2" fill="#a16207"/><text class="lbl" x="435.6" y="18">lazy plain sort to #one, again each edit</text><line x1="80" y1="36" x2="114" y2="36" stroke="#2563eb" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#2563eb"/><text class="lbl" x="122" y="40">adapton-rs, K = 10</text><line x1="285.6" y1="36" x2="319.6" y2="36" stroke="#c2410c" stroke-width="2"/><circle cx="302.6" cy="36" r="3.2" fill="#c2410c"/><text class="lbl" x="327.6" y="40">salsa, K = 14</text><text class="lbl" x="80" y="88" font-weight="600">50,000 elements, demand #one</text><line class="grid" x1="80" x2="780" y1="478.0" y2="478.0"/><text x="74" y="482.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="414.7" y2="414.7"/><text x="74" y="418.7" text-anchor="end">10 ms</text><line class="grid" x1="80" x2="780" y1="351.3" y2="351.3"/><text x="74" y="355.3" text-anchor="end">20 ms</text><line class="grid" x1="80" x2="780" y1="288.0" y2="288.0"/><text x="74" y="292.0" text-anchor="end">30 ms</text><line class="grid" x1="80" x2="780" y1="224.7" y2="224.7"/><text x="74" y="228.7" text-anchor="end">40 ms</text><line class="grid" x1="80" x2="780" y1="161.3" y2="161.3"/><text x="74" y="165.3" text-anchor="end">50 ms</text><line class="grid" x1="80" x2="780" y1="98.0" y2="98.0"/><text x="74" y="102.0" text-anchor="end">60 ms</text><text x="80.0" y="494" text-anchor="middle">0</text><text x="167.5" y="494" text-anchor="middle">1</text><text x="255.0" y="494" text-anchor="middle">2</text><text x="342.5" y="494" text-anchor="middle">3</text><text x="430.0" y="494" text-anchor="middle">4</text><text x="517.5" y="494" text-anchor="middle">5</text><text x="605.0" y="494" text-anchor="middle">6</text><text x="692.5" y="494" text-anchor="middle">7</text><text x="780.0" y="494" text-anchor="middle">8</text><text x="430.0" y="510" text-anchor="middle">edits (kept removals)</text><polyline points="80.0,440.2 167.5,402.4 255.0,364.6 342.5,326.8 430.0,289.1 517.5,251.3 605.0,213.5 692.5,175.7 780.0,137.9" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="440.2" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="167.5" cy="402.4" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="255.0" cy="364.6" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="2" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="342.5" cy="326.8" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="3" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="430.0" cy="289.1" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="4" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="517.5" cy="251.3" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="5" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="605.0" cy="213.5" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="6" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="692.5" cy="175.7" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="7" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="780.0" cy="137.9" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · array plain sort, again each edit" data-x="8" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><polyline points="80.0,458.0 167.5,438.0 255.0,418.0 342.5,397.9 430.0,377.9 517.5,357.9 605.0,337.9 692.5,317.9 780.0,297.9" fill="none" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="458.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="0" data-y="0.00 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="167.5" cy="438.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="255.0" cy="418.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="342.5" cy="397.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="430.0" cy="377.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="4" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="517.5" cy="357.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="5" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="605.0" cy="337.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="6" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="692.5" cy="317.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="7" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="780.0" cy="297.9" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="8" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><polyline points="80.0,435.1 167.5,431.0 255.0,427.0 342.5,423.0 430.0,419.0 517.5,414.9 605.0,410.9 692.5,406.9 780.0,402.9" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="80.0" cy="435.1" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="167.5" cy="431.0" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="255.0" cy="427.0" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="342.5" cy="423.0" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="430.0" cy="419.0" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="4" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="517.5" cy="414.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="5" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="605.0" cy="410.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="6" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="692.5" cy="406.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="7" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="780.0" cy="402.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · adapton-rs, K = 10" data-x="8" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><polyline points="80.0,452.7 167.5,441.7 255.0,430.6 342.5,419.5 430.0,408.5 517.5,397.4 605.0,386.4 692.5,375.3 780.0,364.2" fill="none" stroke="#c2410c" stroke-width="2"/><circle cx="80.0" cy="452.7" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="0" data-y="0.00 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="441.7" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="430.6" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="419.5" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="408.5" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="4" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="397.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="5" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="386.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="6" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="375.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="7" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="364.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #one · salsa, K = 14" data-x="8" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><text class="lbl" x="788.0" y="141.9">array plain sort</text><text class="lbl" x="788.0" y="301.9">lazy plain sort</text><text class="lbl" x="788.0" y="368.2">salsa</text><text class="lbl" x="788.0" y="406.9">adapton-rs</text></svg><figcaption>Figure 2. 50,000 elements, the first chunk demanded. Made by the CI (Adapton/report95 run 49044465794, <code>cross-n50000-one.svg</code>); hover a point for its numbers.</figcaption></figure>
+<figure id="figure-3"><svg class="viz" viewBox="0 0 960 538" width="100%" role="img" aria-label="Figure 3. Total time against edits, 50,000 elements, demand #all: each system&#x27;s first run, then one kept removal and the demanded tree computed again per edit, at its fastest-repairing K; dashed, the array plain sort and the lazy plain sort to the same prefix, from scratch after every edit. Where a solid line crosses a dashed one is that system&#x27;s crossover against that baseline. (cross-n50000-all.svg)"><line x1="80" y1="14" x2="114" y2="14" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#6b7280"/><text class="lbl" x="122" y="18">array plain sort, again each edit</text><line x1="393.6" y1="14" x2="427.6" y2="14" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="410.6" cy="14" r="3.2" fill="#a16207"/><text class="lbl" x="435.6" y="18">lazy plain sort to #all, again each edit</text><line x1="80" y1="36" x2="114" y2="36" stroke="#2563eb" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#2563eb"/><text class="lbl" x="122" y="40">adapton-rs, K = 10</text><line x1="285.6" y1="36" x2="319.6" y2="36" stroke="#c2410c" stroke-width="2"/><circle cx="302.6" cy="36" r="3.2" fill="#c2410c"/><text class="lbl" x="327.6" y="40">salsa, K = 14</text><text class="lbl" x="80" y="88" font-weight="600">50,000 elements, demand #all</text><line class="grid" x1="80" x2="780" y1="478.0" y2="478.0"/><text x="74" y="482.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="414.7" y2="414.7"/><text x="74" y="418.7" text-anchor="end">10 ms</text><line class="grid" x1="80" x2="780" y1="351.3" y2="351.3"/><text x="74" y="355.3" text-anchor="end">20 ms</text><line class="grid" x1="80" x2="780" y1="288.0" y2="288.0"/><text x="74" y="292.0" text-anchor="end">30 ms</text><line class="grid" x1="80" x2="780" y1="224.7" y2="224.7"/><text x="74" y="228.7" text-anchor="end">40 ms</text><line class="grid" x1="80" x2="780" y1="161.3" y2="161.3"/><text x="74" y="165.3" text-anchor="end">50 ms</text><line class="grid" x1="80" x2="780" y1="98.0" y2="98.0"/><text x="74" y="102.0" text-anchor="end">60 ms</text><text x="80.0" y="494" text-anchor="middle">0</text><text x="167.5" y="494" text-anchor="middle">1</text><text x="255.0" y="494" text-anchor="middle">2</text><text x="342.5" y="494" text-anchor="middle">3</text><text x="430.0" y="494" text-anchor="middle">4</text><text x="517.5" y="494" text-anchor="middle">5</text><text x="605.0" y="494" text-anchor="middle">6</text><text x="692.5" y="494" text-anchor="middle">7</text><text x="780.0" y="494" text-anchor="middle">8</text><text x="430.0" y="510" text-anchor="middle">edits (kept removals)</text><polyline points="80.0,440.2 167.5,402.4 255.0,364.6 342.5,326.8 430.0,289.0 517.5,251.2 605.0,213.4 692.5,175.6 780.0,137.8" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="440.2" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="167.5" cy="402.4" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="255.0" cy="364.6" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="2" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="342.5" cy="326.8" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="3" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="430.0" cy="289.0" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="4" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="517.5" cy="251.2" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="5" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="605.0" cy="213.4" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="6" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="692.5" cy="175.6" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="7" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="780.0" cy="137.8" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · array plain sort, again each edit" data-x="8" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><polyline points="80.0,447.0 167.5,416.0 255.0,385.0 342.5,354.1 430.0,323.1 517.5,292.1 605.0,261.1 692.5,230.1 780.0,199.1" fill="none" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="447.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="0" data-y="0.00 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="167.5" cy="416.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="255.0" cy="385.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="342.5" cy="354.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="3" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="430.0" cy="323.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="4" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="517.5" cy="292.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="5" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="605.0" cy="261.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="6" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="692.5" cy="230.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="7" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="780.0" cy="199.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="8" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><polyline points="80.0,391.8 167.5,384.1 255.0,376.5 342.5,368.8 430.0,361.1 517.5,353.4 605.0,345.8 692.5,338.1 780.0,330.4" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="80.0" cy="391.8" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="167.5" cy="384.1" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="255.0" cy="376.5" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="2" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="342.5" cy="368.8" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="3" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="430.0" cy="361.1" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="4" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="517.5" cy="353.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="5" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="605.0" cy="345.8" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="6" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="692.5" cy="338.1" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="7" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="780.0" cy="330.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · adapton-rs, K = 10" data-x="8" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><polyline points="80.0,445.8 167.5,428.6 255.0,411.5 342.5,394.4 430.0,377.2 517.5,360.1 605.0,343.0 692.5,325.8 780.0,308.7" fill="none" stroke="#c2410c" stroke-width="2"/><circle cx="80.0" cy="445.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="428.6" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="411.5" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="394.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="377.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="4" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="360.1" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="5" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="343.0" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="6" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="325.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="7" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="308.7" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="50,000 elements, demand #all · salsa, K = 14" data-x="8" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><text class="lbl" x="788.0" y="141.8">array plain sort</text><text class="lbl" x="788.0" y="203.1">lazy plain sort</text><text class="lbl" x="788.0" y="312.7">salsa</text><text class="lbl" x="788.0" y="334.4">adapton-rs</text></svg><figcaption>Figure 3. 50,000 elements, the whole output demanded. Made by the CI (Adapton/report95 run 49044465794, <code>cross-n50000-all.svg</code>); hover a point for its numbers.</figcaption></figure>
+<figure id="figure-4"><svg class="viz" viewBox="0 0 960 538" width="100%" role="img" aria-label="Figure 4. Total time against edits, 100,000 elements, demand #one: each system&#x27;s first run, then one kept removal and the demanded tree computed again per edit, at its fastest-repairing K; dashed, the array plain sort and the lazy plain sort to the same prefix, from scratch after every edit. Where a solid line crosses a dashed one is that system&#x27;s crossover against that baseline. (cross-n100000-one.svg)"><line x1="80" y1="14" x2="114" y2="14" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#6b7280"/><text class="lbl" x="122" y="18">array plain sort, again each edit</text><line x1="393.6" y1="14" x2="427.6" y2="14" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="410.6" cy="14" r="3.2" fill="#a16207"/><text class="lbl" x="435.6" y="18">lazy plain sort to #one, again each edit</text><line x1="80" y1="36" x2="114" y2="36" stroke="#2563eb" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#2563eb"/><text class="lbl" x="122" y="40">adapton-rs, K = 12</text><line x1="285.6" y1="36" x2="319.6" y2="36" stroke="#c2410c" stroke-width="2"/><circle cx="302.6" cy="36" r="3.2" fill="#c2410c"/><text class="lbl" x="327.6" y="40">salsa, K = 12</text><text class="lbl" x="80" y="88" font-weight="600">100,000 elements, demand #one</text><line class="grid" x1="80" x2="780" y1="478.0" y2="478.0"/><text x="74" y="482.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="414.7" y2="414.7"/><text x="74" y="418.7" text-anchor="end">20 ms</text><line class="grid" x1="80" x2="780" y1="351.3" y2="351.3"/><text x="74" y="355.3" text-anchor="end">40 ms</text><line class="grid" x1="80" x2="780" y1="288.0" y2="288.0"/><text x="74" y="292.0" text-anchor="end">60 ms</text><line class="grid" x1="80" x2="780" y1="224.7" y2="224.7"/><text x="74" y="228.7" text-anchor="end">80 ms</text><line class="grid" x1="80" x2="780" y1="161.3" y2="161.3"/><text x="74" y="165.3" text-anchor="end">100 ms</text><line class="grid" x1="80" x2="780" y1="98.0" y2="98.0"/><text x="74" y="102.0" text-anchor="end">120 ms</text><text x="80.0" y="494" text-anchor="middle">0</text><text x="167.5" y="494" text-anchor="middle">1</text><text x="255.0" y="494" text-anchor="middle">2</text><text x="342.5" y="494" text-anchor="middle">3</text><text x="430.0" y="494" text-anchor="middle">4</text><text x="517.5" y="494" text-anchor="middle">5</text><text x="605.0" y="494" text-anchor="middle">6</text><text x="692.5" y="494" text-anchor="middle">7</text><text x="780.0" y="494" text-anchor="middle">8</text><text x="430.0" y="510" text-anchor="middle">edits (kept removals)</text><polyline points="80.0,438.9 167.5,399.7 255.0,360.6 342.5,321.4 430.0,282.3 517.5,243.1 605.0,204.0 692.5,164.8 780.0,125.7" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="438.9" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="167.5" cy="399.7" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="1" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="255.0" cy="360.6" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="2" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="342.5" cy="321.4" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="3" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="430.0" cy="282.3" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="4" data-y="0.06 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="517.5" cy="243.1" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="5" data-y="0.07 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="605.0" cy="204.0" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="6" data-y="0.09 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="692.5" cy="164.8" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="7" data-y="0.10 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="780.0" cy="125.7" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · array plain sort, again each edit" data-x="8" data-y="0.11 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><polyline points="80.0,460.1 167.5,442.2 255.0,424.3 342.5,406.4 430.0,388.4 517.5,370.5 605.0,352.6 692.5,334.7 780.0,316.8" fill="none" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="460.1" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="167.5" cy="442.2" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="255.0" cy="424.3" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="2" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="342.5" cy="406.4" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="3" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="430.0" cy="388.4" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="4" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="517.5" cy="370.5" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="5" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="605.0" cy="352.6" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="6" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="692.5" cy="334.7" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="7" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="780.0" cy="316.8" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · lazy plain sort to #one, again each edit" data-x="8" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><polyline points="80.0,440.3 167.5,437.1 255.0,433.9 342.5,430.6 430.0,427.4 517.5,424.2 605.0,420.9 692.5,417.7 780.0,414.4" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="80.0" cy="440.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="167.5" cy="437.1" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="255.0" cy="433.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="342.5" cy="430.6" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="430.0" cy="427.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="4" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="517.5" cy="424.2" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="5" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="605.0" cy="420.9" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="6" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="692.5" cy="417.7" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="7" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="780.0" cy="414.4" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · adapton-rs, K = 12" data-x="8" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><polyline points="80.0,449.2 167.5,446.3 255.0,443.4 342.5,440.5 430.0,437.6 517.5,434.7 605.0,431.8 692.5,428.9 780.0,426.0" fill="none" stroke="#c2410c" stroke-width="2"/><circle cx="80.0" cy="449.2" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="446.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="1" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="443.4" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="2" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="440.5" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="3" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="437.6" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="4" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="434.7" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="5" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="431.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="6" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="428.9" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="7" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="426.0" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #one · salsa, K = 12" data-x="8" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><text class="lbl" x="788.0" y="129.7">array plain sort</text><text class="lbl" x="788.0" y="320.8">lazy plain sort</text><text class="lbl" x="788.0" y="418.4">adapton-rs</text><text class="lbl" x="788.0" y="434.4">salsa</text></svg><figcaption>Figure 4. 100,000 elements, the first chunk demanded. Made by the CI (Adapton/report95 run 49044465794, <code>cross-n100000-one.svg</code>); hover a point for its numbers.</figcaption></figure>
+<figure id="figure-5"><svg class="viz" viewBox="0 0 960 538" width="100%" role="img" aria-label="Figure 6. Total time against edits, 100,000 elements, demand #all: each system&#x27;s first run, then one kept removal and the demanded tree computed again per edit, at its fastest-repairing K; dashed, the array plain sort and the lazy plain sort to the same prefix, from scratch after every edit. Where a solid line crosses a dashed one is that system&#x27;s crossover against that baseline. (cross-n100000-all.svg)"><line x1="80" y1="14" x2="114" y2="14" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="97" cy="14" r="3.2" fill="#6b7280"/><text class="lbl" x="122" y="18">array plain sort, again each edit</text><line x1="393.6" y1="14" x2="427.6" y2="14" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="410.6" cy="14" r="3.2" fill="#a16207"/><text class="lbl" x="435.6" y="18">lazy plain sort to #all, again each edit</text><line x1="80" y1="36" x2="114" y2="36" stroke="#2563eb" stroke-width="2"/><circle cx="97" cy="36" r="3.2" fill="#2563eb"/><text class="lbl" x="122" y="40">adapton-rs, K = 12</text><line x1="285.6" y1="36" x2="319.6" y2="36" stroke="#c2410c" stroke-width="2"/><circle cx="302.6" cy="36" r="3.2" fill="#c2410c"/><text class="lbl" x="327.6" y="40">salsa, K = 12</text><text class="lbl" x="80" y="88" font-weight="600">100,000 elements, demand #all</text><line class="grid" x1="80" x2="780" y1="478.0" y2="478.0"/><text x="74" y="482.0" text-anchor="end">0 ms</text><line class="grid" x1="80" x2="780" y1="414.7" y2="414.7"/><text x="74" y="418.7" text-anchor="end">20 ms</text><line class="grid" x1="80" x2="780" y1="351.3" y2="351.3"/><text x="74" y="355.3" text-anchor="end">40 ms</text><line class="grid" x1="80" x2="780" y1="288.0" y2="288.0"/><text x="74" y="292.0" text-anchor="end">60 ms</text><line class="grid" x1="80" x2="780" y1="224.7" y2="224.7"/><text x="74" y="228.7" text-anchor="end">80 ms</text><line class="grid" x1="80" x2="780" y1="161.3" y2="161.3"/><text x="74" y="165.3" text-anchor="end">100 ms</text><line class="grid" x1="80" x2="780" y1="98.0" y2="98.0"/><text x="74" y="102.0" text-anchor="end">120 ms</text><text x="80.0" y="494" text-anchor="middle">0</text><text x="167.5" y="494" text-anchor="middle">1</text><text x="255.0" y="494" text-anchor="middle">2</text><text x="342.5" y="494" text-anchor="middle">3</text><text x="430.0" y="494" text-anchor="middle">4</text><text x="517.5" y="494" text-anchor="middle">5</text><text x="605.0" y="494" text-anchor="middle">6</text><text x="692.5" y="494" text-anchor="middle">7</text><text x="780.0" y="494" text-anchor="middle">8</text><text x="430.0" y="510" text-anchor="middle">edits (kept removals)</text><polyline points="80.0,438.9 167.5,399.8 255.0,360.7 342.5,321.5 430.0,282.4 517.5,243.3 605.0,204.2 692.5,165.1 780.0,126.0" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="438.9" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="167.5" cy="399.8" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="1" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="255.0" cy="360.7" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="2" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="342.5" cy="321.5" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="3" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="430.0" cy="282.4" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="4" data-y="0.06 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="517.5" cy="243.3" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="5" data-y="0.07 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="605.0" cy="204.2" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="6" data-y="0.09 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="692.5" cy="165.1" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="7" data-y="0.10 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><circle cx="780.0" cy="126.0" r="4" fill="#6b7280" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · array plain sort, again each edit" data-x="8" data-y="0.11 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#6b7280"></circle><polyline points="80.0,438.2 167.5,398.4 255.0,358.6 342.5,318.8 430.0,279.0 517.5,239.2 605.0,199.4 692.5,159.5 780.0,119.7" fill="none" stroke="#a16207" stroke-width="2" stroke-dasharray="6 4"/><circle cx="80.0" cy="438.2" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="0" data-y="0.01 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="167.5" cy="398.4" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="1" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="255.0" cy="358.6" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="2" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="342.5" cy="318.8" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="3" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="430.0" cy="279.0" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="4" data-y="0.06 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="517.5" cy="239.2" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="5" data-y="0.08 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="605.0" cy="199.4" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="6" data-y="0.09 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="692.5" cy="159.5" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="7" data-y="0.10 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><circle cx="780.0" cy="119.7" r="4" fill="#a16207" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · lazy plain sort to #all, again each edit" data-x="8" data-y="0.11 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#a16207"></circle><polyline points="80.0,407.3 167.5,401.3 255.0,395.3 342.5,389.3 430.0,383.3 517.5,377.3 605.0,371.3 692.5,365.3 780.0,359.2" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="80.0" cy="407.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="0" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="167.5" cy="401.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="1" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="255.0" cy="395.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="2" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="342.5" cy="389.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="3" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="430.0" cy="383.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="4" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="517.5" cy="377.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="5" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="605.0" cy="371.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="6" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="692.5" cy="365.3" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="7" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><circle cx="780.0" cy="359.2" r="4" fill="#2563eb" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · adapton-rs, K = 12" data-x="8" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#2563eb"></circle><polyline points="80.0,399.3 167.5,381.8 255.0,364.3 342.5,346.8 430.0,329.3 517.5,311.8 605.0,294.3 692.5,276.8 780.0,259.3" fill="none" stroke="#c2410c" stroke-width="2"/><circle cx="80.0" cy="399.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="0" data-y="0.02 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="167.5" cy="381.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="1" data-y="0.03 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="255.0" cy="364.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="2" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="342.5" cy="346.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="3" data-y="0.04 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="430.0" cy="329.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="4" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="517.5" cy="311.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="5" data-y="0.05 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="605.0" cy="294.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="6" data-y="0.06 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="692.5" cy="276.8" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="7" data-y="0.06 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><circle cx="780.0" cy="259.3" r="4" fill="#c2410c" stroke="var(--paper)" stroke-width="2" data-s="100,000 elements, demand #all · salsa, K = 12" data-x="8" data-y="0.07 s" data-xl="edits (kept removals)" data-yl="total time" data-c="#c2410c"></circle><text class="lbl" x="788.0" y="123.7">lazy plain sort</text><text class="lbl" x="788.0" y="139.7">array plain sort</text><text class="lbl" x="788.0" y="263.3">salsa</text><text class="lbl" x="788.0" y="363.2">adapton-rs</text></svg><figcaption>Figure 5. 100,000 elements, the whole output demanded. Made by the CI (Adapton/report95 run 49044465794, <code>cross-n100000-all.svg</code>); hover a point for its numbers.</figcaption></figure>
+<h3 id="same-k">2.4 The same level for both<a class="anchor" href="#same-k" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="same-k" title="copy this section's address">copy link</button></h3>
+<p><b>Answer: at the same level, salsa repairs a small prefix as fast as adapton-rs or faster, and the whole output two to three times slower.</b> Tables 3 and 4 put both systems at one level, the CI’s data pooled (K sweep and demand sweep).</p>
+<ul>
+<li><b>The first chunk:</b> 912 µs in salsa against 1.1 ms in adapton-rs at K = 12, 100,000; at K = 8, 50,000, 230 µs against 656 µs. A removal in salsa only advances the revision; the next call checks the first chunk’s inputs and nothing more. In adapton-rs the removal first marks every path up from the edited cell, whatever is demanded, and the smaller the chunks the more paths there are.</li>
+<li><b>The whole output:</b> 1.9 ms in adapton-rs against 5.5 ms in salsa at K = 12, 100,000; 1.4 ms against 4.0 ms at K = 8, 50,000. With all of it demanded, salsa verifies every memo the demand reaches, edge by edge; adapton-rs’s marks have already said which ones changed.</li>
+<li><b>These are hypotheses</b> from the two designs, not yet measured apart: counting the work each system does per repair (its verifications, re-executions and marks) is the next step (section 4).</li>
+</ul>
+<p class="tcap" id="table-3"><b>Table 3.</b> The same level for both, K = 12, 100,000 elements: the first run, a repair (median over the kept removals and rounds), and resident memory’s growth an edit. Medians over every run at this level in the CI’s data (K sweep and demand sweep).</p><div class="wrap"><table><tr><th>demand</th><th>elements held</th><th>first run, adapton-rs</th><th>first run, salsa</th><th>repair, adapton-rs</th><th>repair, salsa</th><th>salsa ÷ adapton-rs, repair</th><th>memory an edit, adapton-rs</th><th>memory an edit, salsa</th></tr><tr><td><b>#one</b></td><td>1,656</td><td>11.9 ms</td><td>9.1 ms</td><td>1.0 ms</td><td>913 µs</td><td><b>0.9×</b></td><td>215 KiB</td><td>545 KiB</td></tr><tr><td><b>#fraction 0.25</b></td><td>17,958</td><td>13.9 ms</td><td>12.0 ms</td><td>1.2 ms</td><td>2.4 ms</td><td><b>2.0×</b></td><td>306 KiB</td><td>1,408 KiB</td></tr><tr><td><b>#all</b></td><td>100,000</td><td>22.2 ms</td><td>24.9 ms</td><td>1.9 ms</td><td>5.5 ms</td><td><b>2.9×</b></td><td>695 KiB</td><td>3,938 KiB</td></tr></table></div>
+<p class="tcap" id="table-4"><b>Table 4.</b> The same level for both, K = 8, 50,000 elements: the first run, a repair (median over the kept removals and rounds), and resident memory’s growth an edit. Medians over every run at this level in the CI’s data (K sweep and demand sweep).</p><div class="wrap"><table><tr><th>demand</th><th>elements held</th><th>first run, adapton-rs</th><th>first run, salsa</th><th>repair, adapton-rs</th><th>repair, salsa</th><th>salsa ÷ adapton-rs, repair</th><th>memory an edit, adapton-rs</th><th>memory an edit, salsa</th></tr><tr><td><b>#one</b></td><td>232</td><td>9.4 ms</td><td>6.3 ms</td><td>656 µs</td><td>230 µs</td><td><b>0.4×</b></td><td>258 KiB</td><td>273 KiB</td></tr><tr><td><b>#all</b></td><td>50,000</td><td>24.0 ms</td><td>21.7 ms</td><td>1.4 ms</td><td>4.0 ms</td><td><b>2.9×</b></td><td>777 KiB</td><td>2,576 KiB</td></tr></table></div>
+<h3 id="memory">2.5 Memory<a class="anchor" href="#memory" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="memory" title="copy this section's address">copy link</button></h3>
+<p><b>Answer: over kept edits salsa’s resident memory grows several times faster than adapton-rs’s, and part of that is this port’s choice.</b> At K = 12, 100,000, for the whole output: 695 KiB an edit in adapton-rs, 3,938 KiB in salsa; for the first chunk, 215 KiB and 544 KiB (the CI’s table 4).</p>
+<ul>
+<li><b>Immortal keys:</b> each rest of a merge is an interned key holding the two streams’ current chunks, and this port makes those keys immortal (section 2.1), so every edit’s new keys stay. salsa can collect interned values unused for some revisions, but a key with a database lifetime cannot sit inside a stream cell that outlives a revision; a port that kept salsa’s collection would need another shape (a tracked struct per rest, say).</li>
+<li><b>adapton-rs collects nothing yet either:</b> a thunk no longer reached keeps its result. Its growth is smaller because its names are reused: an edit puts the same names again, overwriting, where salsa’s keys are new values.</li>
+</ul>
+<h3 id="correctness">2.6 What checking every result found<a class="anchor" href="#correctness" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="correctness" title="copy this section's address">copy link</button></h3>
+<p><b>Answer: checking every result against a sort from scratch found three bugs, none of them salsa’s.</b> This repository’s test that both programs agree with a sort from scratch after each of a series of kept removals failed for adapton-rs 0.1.0 after 258 removals, and the search for the smallest failure found two removals at 60 elements. <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1048"><code class="ref"><b>^ticket(</b>1048<b>)</b></code></a> has the history.</p>
+<ul>
+<li><b>adapton-rs 0.1.0 recorded no allocation edges:</b> a thunk that allocated a name and returned a handle to it was never re-checked when another thunk allocated that name with other arguments, which a lazy merge does whenever an edit moves a chunk boundary. 0.1.1 records them, marks them and checks them, as Nominal Adapton’s semantics does.</li>
+<li><b>Fumola</b>, adapton-rs’s reference, had a gap in the same rule and a second bug: a thunk dirtied while it ran, by a later re-evaluation re-allocating a name it had used, kept a stale result behind a clean edge. Both are fixed (<a href="https://github.com/Adapton/fumola/pull/159">Adapton/fumola#159</a>), and adapton-rs 0.1.3 has the same rule; reports 92, 93 and 94 were measured again with every result checked.</li>
+<li><b>salsa needed nothing:</b> its keys are its arguments, so there is no name to move between allocators; the same property is what makes its keys new values on every edit (section 2.5).</li>
+</ul>
+<h3 id="summary">2.7 Summary<a class="anchor" href="#summary" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="summary" title="copy this section's address">copy link</button></h3>
+<ul>
+<li><b>Both systems meet the challenge:</b> a lazy merge sort whose first run and repairs cost about what the demand asks for, and both pay for themselves within a few edits against the lazy plain sort.</li>
+<li><b>Small demands favor salsa’s pull:</b> a first run cheaper than an array sort, and repairs of the first chunk as fast or faster, fastest of all at small chunks.</li>
+<li><b>Large demands favor adapton-rs’s push:</b> repairs of the whole output two to three times faster, at every level.</li>
+<li><b>Memory favors adapton-rs’s names</b>, with this port’s immortal keys as a confound.</li>
+<li><b>Confounding factors.</b> (a) Kept edits only (no scratch), 30 a round, 3 rounds, shared runners. (b) The salsa port is one way of meeting the challenge in salsa, written to keep adapton-rs’s shape; another shape (tracked structs as names) might fare differently. (c) salsa runs single-threaded here, its parallel queries unused. (d) adapton-rs 0.1.3’s rules are a few hours old.</li>
+</ul>
+<h2 id="improve">3. What adapton-rs should take from this<a class="anchor" href="#improve" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="improve" title="copy this section's address">copy link</button></h2>
+<p>Each of these becomes a ticket for adapton-rs.</p>
+<ol>
+<li><b>Mark less when little is demanded.</b> adapton-rs marks every path up from an edit before anything is forced; salsa does nothing until asked. A lazier marking (mark only to the first edge already marked, as now, but also stop at thunks no demand has reached since the last edit), or a pull-only mode for small demands, would bring the first chunk’s repair down at small chunks, where salsa is twice as fast.</li>
+<li><b>A cheaper first run.</b> salsa’s first run of a small demand costs less than sorting the array; adapton-rs’s about as much. adapton-rs’s per-node bookkeeping is the gap (persistent maps, boxed values, symbols hashed as they are built, and now an allocation edge per put): ordinary hash maps with an undo log for <code>scratch</code>, interned symbols, fewer clones.</li>
+<li><b>Interned arguments.</b> salsa compares keys as integers; adapton-rs compares a thunk’s arguments by value each time it is put again, a whole chunk for a merge’s rest. Interning argument values, or comparing them by a hash first, would make a put again cheaper.</li>
+<li><b>Collection.</b> Neither system here collects the computations an edit leaves behind; Fumola collects unreached nodes after a change propagation in its performance mode. adapton-rs should too, and could offer salsa’s eviction (a per-function capacity, least recently used).</li>
+<li><b>Durability.</b> salsa skips verifying a function that read only inputs of high durability when only low-durability inputs changed. adapton-rs’s marking already skips what an edit did not reach, so this matters less, but a whole input known not to change (a library) could be marked so once.</li>
+<li><b>Threads.</b> salsa’s database is shared across threads; adapton-rs’s engine is thread-local. Not needed for this program, but for a language server it would be.</li>
+</ol>
+<h2 id="conclusion">4. Conclusion and next steps<a class="anchor" href="#conclusion" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="conclusion" title="copy this section's address">copy link</button></h2>
+<p><b>Conclusion.</b> salsa and adapton-rs both meet the challenge of an incremental, lazy merge sort, by different routes: salsa’s keys are the arguments and its checking is pulled by demand; adapton-rs’s computations are named and an edit pushes marks up its graph. The data follow the routes: salsa is at its best when little is demanded, adapton-rs when much is, and adapton-rs keeps less memory. Measuring them side by side also found three repair bugs, in adapton-rs and in Fumola, by checking every result.</p>
+<p><b>Next steps.</b></p>
+<ol>
+<li><b>Count the work</b> each system does per repair (salsa’s verifications and re-executions, adapton-rs’s marks and repairs), to test section 2.4’s explanation (<a href="https://matthewhammer.org/hazel/dashboard/#ticket-1037"><code class="ref"><b>^ticket(</b>1037<b>)</b></code></a>).</li>
+<li><b>Section 3’s improvements</b> to adapton-rs, each measured again here.</li>
+<li><b>A salsa port without immortal keys</b> (tracked structs as the merge’s names), for memory.</li>
+<li><b>Larger inputs</b> (500,000 and 1,000,000, as <a href="../094/"><code class="ref"><b>^report(</b>94<b>)</b></code></a>) and edits that change values and insert.</li>
+</ol>
+<h2 id="appendix-a">Appendix A. Measuring it again<a class="anchor" href="#appendix-a" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="appendix-a" title="copy this section's address">copy link</button></h2>
+<p>On any machine with Rust and Python 3:</p>
+<pre class="code" data-lang="bash"><span class="sx sx-kw">git</span> <span class="sx sx-fn">clone</span> https://github.com/<span class="sx sx-ty">Adapton</span>/report95 <span class="sx sx-op">&amp;&amp;</span> <span class="sx sx-kw">cd</span> report95
+<span class="sx sx-kw">python3</span> tools/<span class="sx sx-fn">run</span>.py --quick     <span class="sx sx-com"># 5,000 elements, a minute or two</span>
+<span class="sx sx-kw">python3</span> tools/<span class="sx sx-fn">run</span>.py             <span class="sx sx-com"># this report's sizes</span></pre>
+<p>It builds the bench, sweeps K for each system, runs the demand sweeps at each system’s two levels, checks every result, and writes the plots and tables to <code>out/</code>. On GitHub, every push to the repository’s main branch does the same and publishes the page; this report’s data came from the run below, fetched with <code>095/fetch095.py</code>.</p>
+<p class="tcap" id="table-5"><b>Table 5.</b> Where the numbers come from.</p><div class="wrap"><table><tr><th></th><th></th></tr><tr><td>data and figures</td><td><a href="https://github.com/Adapton/report95/actions/runs/49044465794">Adapton/report95 run 49044465794</a>, published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a></td></tr><tr><td>code</td><td><a href="https://github.com/Adapton/report95/commit/65a633b987c1ba66a35be04755b8c4ee3048afe9"><code>65a633b987</code></a>; salsa 0.28.7, adapton-rs 0.1.3</td></tr><tr><td>runner</td><td>AMD EPYC 7763 64-Core Processor, 4 cores, Linux 7.0.0-1020-azure</td></tr><tr><td>rounds</td><td>3 rounds of 30 kept removals</td></tr><tr><td>results checked</td><td>246 rows, every result compared with a sort from scratch: all right</td></tr></table></div>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/095/data"><code>095/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"Adapton/fumola#159": {"author": "matthewhammer", "comments": 0, "created": "2026-12-12T22:58:39Z", "kind": "pull", "state": "merged", "title": "Allocation edges marked and checked; all-clean-out at the end of a force and a repair", "updated": "2026-12-13T00:12:55Z", "base": "main"}}, BUILT = "2026-12-12";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1wnbw7b":["fe5fa772-801b-40b0-a465-9547b4e93edb"],"19kwwny":["d555890a-7243-44fc-bcb4-0bcce9c9252d"],"uwyw1e":["21ad9648-c5f2-4475-a8f4-164e271e55d5"],"1puveca":["72e76080-bf84-4d08-868d-bbb458dbe06f"],"ask934":["9fea2587-09cf-4966-9173-7d1db67ad1f8"],"1mxxxph":["8baba833-ad93-46fb-928e-994910484f01"],"rv4u6s":["6c169925-7ea1-4585-94db-b7e93a6aa9ed"],"pud9ri":["5fa2920a-416e-4bf6-9cc0-3f5e55f65a05"],"9eszau":["cd00c467-f8df-46d6-ac86-1073af71582e"],"1nswqqr":["71c1b2df-5308-4fe1-8289-f8ac824678b2"],"19hmrz5":["f848f8de-e458-42ab-8840-06a8b5365996"],"dxciab":["d4353d60-d599-49e6-b618-d07029497ef7"],"cs1edp":["e84510bb-6487-486b-9c8a-a89e6cd9b29f"],"1noj6sh":["5a8779e3-3364-4627-a81c-b0f20a24a6fb"],"t0aeg":["2be39444-0554-48c8-8cdb-bb268f3c5ad8"],"qwe7ge":["2c62c7c4-2498-4706-aa12-315668aafb3d"],"wems8n":["5e7b0cca-49c1-4b00-8faf-2f9178d84ab0"],"11b34uh":["e9c5419a-ed2f-4fa2-996e-4a210c694f60"],"1mnbhmq":["d9200cd5-6293-45d9-8dd5-76954a7331fa"],"101x4w4":["4c5572aa-fe47-4da5-bb9e-d5b9b56255c9"],"1ss8in8":["a8e3295c-1fde-4af3-9a73-8cabacf355d7"],"10led6f":["9b6d612d-fb53-430e-907d-83f89dabad50"],"zkm3bj":["79ec477e-1c17-47b4-90d3-fdda3c3fa33a"],"s1x5wn":["9921a034-07b0-47c6-af39-b011cd769b07"],"ugt7rh":["5ba7ae28-e30b-42f9-961c-7b357aa15b8a"],"17ixgz7":["429058db-08f0-4515-98a6-162dfc820d2b"],"1l1d86u":["e9ac47fc-a192-4fcc-b4da-ce07b46532ee"],"1jyllc1":["7cd4577d-b513-48a0-99fc-649b99938d2f"],"takhea":["e792dd0f-66eb-4db5-ab3b-0ecb81529655"],"l6fwv3":["d5bff02a-4587-4bf2-9ab7-b2081a825f05"],"20clk1":["642d999d-c4c5-4748-b44c-f3a30097fcd5"],"rijrxq":["2f258f41-1a5e-4057-a258-ffff005180fd"],"n1ysl3":["e1d99ea9-5879-4a08-85a0-7c4a08e76cf6"],"10zq30i":["f246ad45-f932-4e18-b9cf-4c6410b7bc2a","c6693bfa-73cf-48d3-bfa7-e54b19e445bf","6db230da-605d-4b25-8de6-1713871a7df9"],"10ud0rz":["ae24ed9b-aef5-48f5-87ef-cfb7d9c31bde","3c6c0620-93eb-4cd3-8fca-ebfb8c881320","79eed360-26a6-4879-b792-67ee118d2c67"],"yjy97a":["4bf919ac-c71e-4fc2-9d34-edd638162859"],"1wco6k7":["3eeb9468-094d-461f-befc-7dc7ebb3c810"],"dwqtgd":["c51df36d-5310-4ac6-8c8c-adf82362af69"],"lqkaq3":["2707de48-5310-450a-905f-6836416d13a6"],"s5q24c":["a5d8b813-4ddb-4912-9494-48d34518b2d7"],"10dct8p":["7c572974-8c47-4788-bb3e-eed4962ebb2c"],"1hvmu2i":["d02e304b-d87d-4fe1-b3bc-952d5fec5b5c"],"xk7oj3":["da3d9020-ffd7-4881-b604-1c393dfb17af"],"1oy72qv":["15b01c5b-c6b5-42c7-b927-1d6d0e60faf4"],"j1xowk":["f9120080-3b7f-4a36-913d-19928649082b"],"v2zw21":["5821de00-0adf-4585-b986-d1f12918f0f1"],"46l7a3":["949b629a-e860-4c6d-ac77-678aaf40b6d1"],"1ksd7y9":["8b573e82-030d-46c0-acc9-0b5eadb03a35"],"1mz0l8d":["bfdd5bed-52ee-4085-80e1-8f8fde4c764a"],"1h7y5xq":["316c92ef-bd3a-4f75-ab84-4f32a85e95ae"],"t2ejif":["32149046-753c-4de8-b5e7-14ef639bd46e"],"l8477w":["a36bdecd-0a38-4846-b09d-5bd113bb37d7"],"1kxohin":["0edec94e-e7dd-4be0-bab5-9bc25096ffb9"],"15swu9a":["2a26464c-9f83-41fe-ac63-477e22c19189"],"r90oai":["25411e40-246b-4494-8ce5-9cad45983a89"],"30zddd":["e8b87eb4-1e11-4525-bc61-41667da822f5"],"g4za68":["068a79e9-18fd-4cc6-ab9d-099277534baf"],"c8s8o7":["0b22c23b-552b-4510-bf78-fa477ca6ddc0"],"1yijjgv":["a17049db-367a-4968-9bff-80fe4c900b7a"],"39mh46":["eb741173-3853-419e-a4b8-c3716698f912"],"5utfke":["0c54c223-2cb6-4691-952f-a6357b10be37"],"i8atqe":["51b70638-2be5-4d54-b1f7-fa62ada5d2cb"],"1pifwbk":["02169014-1ffb-47b3-853c-30c4b9471684"],"1j8vtwa":["bb91d900-2efe-4670-8e0c-0a91aa930983"],"14h6wri":["7933d468-5b0f-42e1-8f6b-b1852d9c30d1"],"gquy40":["1ba392b5-1fce-4d69-87b3-cb2f8d7ac11a"],"mqz84h":["57655654-0df2-4571-9776-fdc2d993dda8"],"sogu4n":["39b91e96-62bd-4813-a0d2-821446597e89"],"1b81hor":["f563de48-0683-4677-93ac-24b3f4be40f5"],"psfins":["33a38505-71b6-4114-8829-f39c28dd7009"],"zkjysb":["d6b9fd9c-f89a-43ed-98bf-3fd579a076d3"],"wu9i75":["5e73eff9-137d-49ce-9c30-0f8f3e59d78b"],"1pm35rb":["debaf96c-f06a-4832-954d-769234d42af5"],"1g7ijda":["6b520d5d-1312-48a3-bb79-ece4d51d84b0"],"vuhajc":["dc6912a4-a870-415e-aa07-58ff92aebeb6"],"1lup8ui":["fb1e9f27-632b-49af-ac13-35244b7fc7f2"],"18uneqk":["ccf92dce-6cf7-450b-98cf-f659b4356bfb"],"1o3gnvi":["ea0f1d0d-c6a5-45d4-b26b-a0948dd2b8d4"],"1a8q134":["a7d5127e-bd89-4dbd-ae2e-a7cd71dae1c0"],"1xdg2bc":["34e2a25c-0309-415d-a023-29b307f9cc5b"],"1qyqw02":["ce53f612-9511-486c-b0a3-517ddfb97036"],"t7ytjo":["96f870c4-806f-4bee-a53d-6524a6307a5b"],"12t7js8":["bae43177-c441-4df0-b16f-e42467be68b7"],"1a6phqf":["377c300e-21f6-4b06-afea-d8a8cfab671f"],"1oe8g3m":["ed2ca8d6-4211-4daa-b662-12977a52ddc0"],"1ipqaex":["a1b86b40-36cf-46b2-a2ba-e1a52166fcce"],"y5k8ch":["cead2480-a706-4dea-a9ff-9ee870408a26"],"p4sbf0":["95e72e80-5883-46e0-bc43-73cf460f8611"],"kack2k":["0615dfca-0af5-4174-b336-1587d29d4ff1"],"13y4otz":["7243e06b-2ef1-44fe-b464-fbd573f18bb9"],"1fxc3gr":["77b0882b-0045-47dd-a183-80ce23ae3b39"],"1gmvdp4":["f0647186-3b3b-4433-83e9-642b00e4b9f8"],"15aond7":["41e59272-66ce-4e26-a08e-bc4d6c2e619b"],"1607xlk":["99cc0ba8-be79-4720-87f0-fa507aa2c1c9"],"tlh68w":["821e5d59-f002-4957-8209-e5327cbc7fd3"],"1molthj":["b42f583a-c4eb-417b-ae32-80aea4216d95"],"gg1fhp":["155d8b21-06df-48d5-9208-f129b0461b71"],"1v20kq":["e9dd7759-67ce-41fb-974d-f39fe0f63688"],"1sxkou4":["7386d658-be7f-4a4c-ae0a-4eccaf54c078","e811d2d2-7264-4a09-9a54-a8de99ee091a","2fa09d5d-79f0-4638-b736-6403efc3e886"],"17mdyn9":["cfe88f99-ad2f-43d9-a1c5-3b09e2d7d402"],"1e2ztd":["b928de37-6167-48de-b900-7542128c440c"],"1qnw9mv":["f85d74d7-ef69-41df-8da7-8520482cd69b"],"5hrib0":["0f79631f-aeba-4854-b6b3-4fa0754e62cc"],"1lx7s8":["b33ab71e-5150-4f6c-9906-512ac7e49158","1ba7c203-ab16-4de0-b71e-d73c794be258"],"u4in92":["7503f287-503d-4df9-ae88-e41b68a206ad"],"18eldds":["86b35cce-4b25-4add-a04a-ddf2f3aa1971"],"dc2eam":["d293ab45-efa5-40c1-a8e2-bba447abcd32"],"au2tjw":["4468efbb-90a7-451e-b170-507dc6d2013e"],"6mwyd4":["f5dde083-fca2-4f65-916c-4c6d15beeeac"],"1hprcan":["1680fe68-0a30-4c1b-b00d-b46da854261c","fd931ad7-f3bf-4603-b4f1-b8e287718b5b"],"7spkwr":["20d89eff-502d-4f12-a5e4-b306cc219311"],"1pkyh3h":["fa3e6c3e-456b-411d-a587-b1a8ff60fd40"],"1iuv7pi":["2657a60f-059d-4c9f-924e-c2fb86f8c0c4"],"vwzx3t":["58cf7b6b-0f71-4ea4-bc08-8acf8a013f62","883d018c-e8ec-459e-a0e4-304c6e7eed42","da013734-f6e0-45ec-a948-05f6cf04b3fe","277df68a-464d-4bdb-b362-02f62c0a34a8"],"xqmxrm":["d14d1954-7ed4-44a4-9657-06be7b5de8cc"],"1eqd1g9":["318c2074-d5da-4327-811c-3e324596a448"],"11tf3uo":["71f4ddd0-0d46-4afe-8500-f9adc6612dc1","a4cf1194-22d3-4feb-8ac8-e9ce37b99490","ae013655-0f94-4fce-8cf4-8de377f7a4c3"],"11nbeuj":["7b1694a7-2a17-46a6-a868-85d842ce4b2b","cadf9fcf-206e-48c4-aab3-9e6476edb933"],"unvs9m":["6d8689b4-ac5e-42b2-b9dc-2bddbcbc930b","050e9057-aefc-475f-bb36-d962e6e33c9b"],"8svb96":["5e3f3e44-e592-4cf3-b051-da7ae0e2f589"],"dg5vyu":["5449647d-2c7f-47e6-b9a9-dd5bb9e4cb1b","e8fd67c2-9f51-40a8-a5b4-c497a466d91d"],"3sn80n":["6826c8b9-64d6-4c6a-852b-e13df87b3a0f","e02d864e-c39d-49d2-8a82-20ac9d0f5cdc"],"yv3bn5":["4dce029d-f78e-454e-bb07-5f2432604c4b"],"c83ziq":["157d0b3e-9a0e-4db8-a88d-5eebfd84816f"],"z52xc4":["4bb7ae31-7159-4441-a736-ae6b93169581"],"na5ybr":["58234bb7-082e-4978-8632-1b544c80b4e5","bb070074-435d-450b-af15-ef26d130958c"],"1hah3i6":["b2661d9b-019a-41b4-9c95-2c425f3739a5","394e3b34-f5c0-4f23-8e8e-50fcbbe5be74"],"195cqg3":["56d1fafc-6375-45a6-bb91-ddd20adbccec"],"3cso3b":["1c797a7e-47c5-494f-8601-9a5911359856","8502219e-479a-4c99-81ed-7142e7fcade3"],"1cliihm":["182b2125-d79f-4aa3-af58-d1e77062c622"],"ykilck":["1b20b11f-1318-419a-b94c-e671f3e74d7c"],"170h1wz":["80c29405-b90e-45ec-9ef3-7d106a9cf248"],"1jsk33c":["12cb138b-45cf-4344-a123-bd5783babee5"],"1a4hlnb":["091c7d55-1e86-4708-a3bc-d1c8ea81c8a1"],"1vi2i7":["fd043e4a-f701-42ba-9e9c-e38d2689684f"],"do60v7":["15131f9c-e511-4776-9d21-82e2c2aad573"],"184w5se":["c58e09ba-8968-4c31-a6db-d7991e010eed"],"1rgwhea":["33a3552c-5ee5-48a6-b6e1-50a2104c41f0"],"kj638k":["93b08f37-910f-4ef5-8e00-cc0ce904bc98"],"12a7a0n":["0c25b73c-ad18-42d1-a9e0-eccf502fff01"],"1s1jyvt":["3044da87-2549-4068-a5a5-e239b212fd4a"],"1pszpqf":["b41b2604-1f2b-4025-b835-15830262cc03"],"qah0f8":["9f4cb706-7919-41d1-a255-b9fefedb60a5"],"10ujrek":["b997a772-d727-49ef-8187-f431a26aca97"],"19vpbuw":["57bc6ed3-197a-43cc-a90e-be4d32377cb4"],"1lqj3yd":["5e1337d6-b9d6-43ca-82a2-5e689188bd8b"],"5i1jsz":["42a5c4d9-b49d-4375-b417-6051a927b1d8"],"1vjtbjz":["d06a084f-8f4c-4eb8-bbe7-d1908d5d550b"],"cmb9pc":["8e190afe-a04b-4f15-af4a-945261f88201"],"1mftsjc":["03902504-8b67-4a24-b438-0f529bf088a4"],"f22hkk":["bbdb2b30-f667-44f1-b88b-e6beb9631595"],"9zx00s":["2c7f2a55-4e11-4abd-a520-bc865df33c69"],"scy9z9":["9e6d63be-d203-47af-869c-b2e9f6477695"],"furiye":["2a0a0674-8ee9-4768-9093-5913a8ee7527"],"1r1b7q4":["4e7dc80b-8c18-4563-a6fc-db02295e48dd"],"1i9rkvs":["0868d848-58bd-42ab-8017-19aafb53c5b6"],"ignji3":["3a69d96e-2431-4038-bf52-d4d212a3718e","46555e0e-8e12-4c7a-a33b-5f6d2a3e897e"],"1502bb2":["5062e6aa-2cae-45b0-8845-08c3674fdc7a","6e607903-0d1f-4cea-8b42-b622de77f77b"],"z3imyz":["8a8d278c-849c-476c-af2e-7ae357e8315d","87c7ec59-dec4-450e-a5b3-87ca9015ddc2"],"p438xv":["69b07846-8be0-4511-9933-b550585872a5","05322aa0-9c6b-4bc0-804f-ca28c024f45e"],"cba5yk":["bac007ac-6224-4cbd-ab70-462996f5a225","25b0acc9-ae3e-4210-9861-7e747e4df1f1"],"189py9v":["292b8253-77d1-4258-8a1c-02df4e3b30ed","24905a09-75f5-425c-bc90-b563ee65a140"],"11wabjg":["4bc6976d-e0d5-477a-8ce7-70d041dab881","04572397-9998-4b5f-85d0-444a3a1cd727"],"xf4ddk":["27ae6412-8581-4304-9228-c1e613c6b73e","41e83eaa-8fc5-4ec2-af19-b2cc57b332a4"],"1imx0us":["5b939e6f-f375-4164-b71f-6536f612ebb8","244ee0b6-1b6a-4e8c-9cf9-4ac69d175728"],"1nuefil":["5a9a618b-acbb-4094-9174-b5eb0a253125","6a6b57c2-c61c-40df-9c0b-cb0f1ad92ecc"],"1olszze":["05e0608c-3133-4462-a597-5d97da05a31f","74856ba3-07b9-4e25-a4d9-2f1da8bd9734"],"1hwfp49":["76622421-7f60-464d-b37f-e0451dbe18f1"],"1a0zcvs":["28bb518d-86d2-4ea9-9d22-b65ec6d67b98"],"7o8h9n":["7657397e-935c-48e0-a1c2-66d8d99b2eb0"],"10pdhkl":["fee9a562-b9bd-4778-90ec-3cb6ae8ce25e"],"109wdx":["f0d49b76-0d00-4ec9-8575-38a3fa0b0e16"],"1t7hsov":["5614a2e4-a03e-4f3d-bbae-022205555476"],"9qae9r":["d2cd94d7-2eb2-48c2-8899-56b0a6648a5c"],"1ckioak":["938667b3-67b6-4d66-9c1e-1c73e7114e64"],"1oeplg0":["4a515abb-cd6c-4d87-8ea8-2486fb10c2f1"],"it7fuh":["167a40bb-61b4-44e1-960b-05a5c7f91904"],"gggn7g":["62c08476-3121-4836-9ab9-0e16275fb271"],"1d9xsqm":["64c7d314-ce43-4482-8383-95750a6acdde"],"1gt440i":["031a28e3-d561-409a-98f3-9a50da81d39a"],"1dtvwx5":["167d5e95-3979-4228-a990-add9b26f4b5b","c0a3457b-6afb-4acb-a05f-396efe61e133"],"1h8hrlv":["b851caf8-db9e-4780-9301-0e807739b172"],"kwykel":["59da0f3b-ae99-47c3-b1dd-2c2ab042d5f3","ffd4dfad-66f4-4aa9-bea9-2dfb07cb43a7"],"1k1etfd":["6484a001-91ae-4363-8921-1f8331101a6b"],"13akhxk":["f492d2a8-8679-48fe-8480-d3309243561a"],"1rksg0f":["ec564a29-3869-4968-8835-817db3b64619"],"1fi6zzz":["84d13058-6e5e-4d6d-8423-3f9762a23fd2"],"b2p4yo":["d4296863-675b-42ab-97b5-1b8d0f1be553"],"t0d5uq":["6a6b0b99-481c-45e9-8030-20b40ad7d6b8"],"1pdk4ue":["3d6f2752-1abc-4062-af4c-152b579224ae"],"wcjl8i":["77c671eb-c002-4ddb-b841-078f68ebacf4"],"1b07r36":["3e6c8975-8cad-4f97-8e18-5b95689c00f6"],"kzdqgm":["deaa39dd-9714-4a9f-9fc3-fdc50990f86f"],"1mi3x6u":["11ce1c47-acc2-441b-8c91-4f9a67408919"],"7grze1":["fd603a16-865f-4e0f-b2cd-da3732ea638c"],"1953ban":["2e2917f1-4435-48b8-b74d-7dbecd4c609a"],"1lkvpa5":["bb63cf9a-aa2a-4b2c-a688-bfb1c34a9cd3"],"q2wql6":["4e7bb76b-864c-4a41-a770-fdaa3a2c22fe"],"7mc4a":["3dda9599-bf1b-4cad-a422-17b1aebbc37c"],"1w1q53x":["cce39ddb-9480-4418-b230-052e93367089"],"11hpsno":["f23809cf-ddd4-4bbf-a26c-9ca52cb6b3af"],"14fccn":["c5020155-4638-4684-a041-4a5c79968e36"],"rxsk8h":["0c82137c-9686-4d0e-844f-5a45c62220e5"],"ih20oz":["b22b8813-5f07-4157-9c85-a00e8824a72f"],"2bm8r1":["071e0f82-d90b-4d78-b422-49769071262c"],"1fqv7ln":["ed8f3247-2f8e-41b3-80cd-deb577eb55a9"],"16c33ud":["45519002-28b6-4acf-8bb8-0d1a3782a1cf"],"1x1vg74":["2f9f45b1-2e66-4eeb-9926-694f6273d104"],"1ay0owe":["2f7aa527-5890-4137-9b76-4cdf0ccc3e69"],"1y1ua5c":["c0839f43-4a46-4000-a198-6f71b821ac32"],"11i2yn1":["d9456727-b1f9-4f67-9d30-125db3a4173e"],"1vuwiop":["01e5658e-e885-48d4-a1d2-1ee59835fa8d"],"xu218g":["2a33a26f-0652-4d76-adc1-f7531f458bbf"],"17cyrul":["36cd4895-80d9-4c48-92a8-12fa815c0366"],"1txgoui":["f8f148e9-ff0b-41f2-9806-490cf3d9c5ec"],"hoibd7":["c0299e8d-9275-42af-957f-f5c014dc903f"],"1eenw6n":["241a35d9-57c2-4418-8e12-c622bbd4d008"],"ksry3c":["969f27bf-87d4-4aa9-9976-aa912560571c"],"1drcz1l":["0bf56a16-b5c9-47fd-9c54-7e821d80c95d"],"1b06q5":["fbc75c3f-f4f9-4b07-b791-8a38672d2809"],"8d83d6":["b01e2c80-9e0e-49d1-8e6c-f6b0bf24951d"],"r5yj3i":["3f82cb5b-a1a1-419a-829f-de023cee607b"],"asl1a9":["53c3fe26-5f58-4ed9-bde2-940a7320b426"],"v1q0ps":["b9b7bef6-424f-4b6a-90ee-8e2c26b3a890"],"x9ndql":["ff818992-2355-4cb0-80bc-0ecd2368ecb3"],"1i4esky":["2d310015-e681-4f6e-b27f-c8f7df141a8f"],"dsd634":["f7da1141-77a3-4f43-bdb2-51add8004584"],"1r7ll1q":["323d578e-bd62-496d-8700-703b30f64e2b"],"tlg053":["f8aacef7-1371-4b5e-8d16-b5a13510fa43"],"13eemoy":["7e3e462d-0a80-4ae1-ab1d-060202b2d888"],"pbusgt":["8688e0d5-05fa-4cac-bb20-3754196206c9"],"1m3jmop":["cd51f7e4-40ae-453a-9b7b-2af86447a314"],"s6lz6n":["755dd783-6b96-49ef-95ba-5cb0b1ba266a"],"1gezfdc":["9715e346-4fd3-4335-b06e-a2659eec7300"],"1ps6795":["cecdd773-ccb3-4a0c-ac31-e0c9317de869"],"mqfx2e":["d039ac99-5c37-4465-af83-ef0c7b565ad4"],"qtt8l2":["5a3d93bf-3785-48da-ba6f-1f48890db3a7"],"kd4vcn":["54c787ad-7d11-4126-896b-53209dc6af18"],"836i89":["7d739a36-ca7a-4d79-bc3b-e0140c94581c"],"6temi":["0f918dcd-62da-4130-b48c-e3107fec8c62"],"1i52sxe":["73f2c261-ff82-4086-9487-90b92f4e601d"],"1wijg8d":["16419f99-3df2-41be-929b-4d206ba5c26a"],"6c7wmp":["5f9771a8-6777-4a22-b6de-3c356ea6662a"],"1oq4jt8":["9421865a-493c-4794-9408-0faa238b6438"],"1x54bn8":["6f8c1ef6-a43d-4d6c-b7f9-2e107402b7a7"],"1pnv8iw":["9592d807-3da0-4fe6-9499-5901369f468a"],"w49wwr":["65eeb4f7-e456-47fb-8628-95f101a06c9f"],"i5tbjs":["0483d1fa-3c98-47f3-ba04-f81cd88d7273"],"1ez08rc":["0dd5e179-073d-428f-9a90-d90e6fedefce"],"2lir6e":["6cf263cf-5d0d-42c7-9727-a7d34112b37b"],"yj23c":["9db3358c-ccbc-41c4-8236-10c270c57248"],"lnls8x":["bb53b7c9-a3fd-406b-bf5e-19225e232b98"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 95,
+ "title": "An Incremental, Lazy Merge Sort in Salsa and in adapton-rs",
+ "blurb": "salsa against adapton-rs on report 92's lazy incremental merge sort, each tuned for itself, every result checked: salsa's pull-only checking repairs a small prefix as fast or faster; adapton-rs's marked edges repair the whole output two to three times faster, with less memory. Checking found three repair bugs, none salsa's.",
+ "builds": {
+  "adapton-rs": "0.1.3",
+  "salsa": "0.28.7"
+ },
+ "runs": "Adapton/report95 run 49044465794",
+ "files": [
+  "data/meta.json",
+  "data/tables.json",
+  "data/text.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "1. Introduction: the challenge, and two ways to meet it#copy link",
+   "section_id": "intro",
+   "columns": [
+    "",
+    "adapton-rs",
+    "salsa"
+   ],
+   "rows": [
+    [
+     "an input",
+     "a cell, named: cell(name, v); edited by put",
+     "an input struct’s field; edited by a setter on &mut db, which starts a new revision"
+    ],
+    [
+     "a computation",
+     "a thunk: a function pointer and its arguments, named; memo(name, f, args)",
+     "a tracked function, keyed by its arguments (interned together), or by a salsa struct"
+    ],
+    [
+     "identity across runs",
+     "the name: a thunk put again under its name with equal arguments is kept, with its result",
+     "the key: equal arguments are the same memo; a tracked struct’s identity fields act like a name"
+    ],
+    [
+     "after an edit",
+     "push then pull: the edit marks the edges that observed the old value, up through their forcers; a later force repairs marked edges, in order",
+     "pull only: the revision advances; a later call verifies its memo’s inputs (red-green), re-executing what changed"
+    ],
+    [
+     "early cutoff",
+     "an edge records the value it saw; a repair that recomputes an equal value realigns its readers",
+     "backdating: a re-executed function whose value is equal keeps its old changed-at revision"
+    ],
+    [
+     "allocation",
+     "allocation edges, marked and checked (since 0.1.1)",
+     "a tracked struct is created inside a function and matched across runs by its identity"
+    ],
+    [
+     "skipping whole subgraphs",
+     "no",
+     "durability: a function that read only high-durability inputs skips verification when only low ones changed"
+    ],
+    [
+     "forgetting",
+     "nothing is collected yet",
+     "LRU or SIEVE eviction per function; interned values collected after unused revisions, unless immortal"
+    ],
+    [
+     "threads",
+     "one, a thread-local engine",
+     "parallel queries; the database is Sync"
+    ]
+   ]
+  },
+  {
+   "section": "2.2 Each system’s own level#copy link",
+   "section_id": "tuning",
+   "columns": [
+    "elements",
+    "system",
+    "K, its fastest repair",
+    "first run, #one",
+    "first run, #all",
+    "repair, #one",
+    "repair, #all",
+    "crossover vs array sort, #one",
+    "crossover vs array sort, #all",
+    "crossover vs lazy sort, #one",
+    "crossover vs lazy sort, #all"
+   ],
+   "rows": [
+    [
+     "50,000",
+     "adapton-rs",
+     "10 (soonest: 14)",
+     "6.8 ms",
+     "13.6 ms",
+     "636 µs",
+     "1.2 ms",
+     "0.14",
+     "1.59",
+     "1.35",
+     "1.28"
+    ],
+    [
+     "50,000",
+     "salsa",
+     "14",
+     "4.0 ms",
+     "5.1 ms",
+     "1.7 ms",
+     "2.7 ms",
+     "at once",
+     "at once",
+     "0.69",
+     "4.60"
+    ],
+    [
+     "100,000",
+     "adapton-rs",
+     "12 (soonest: 14)",
+     "11.9 ms",
+     "22.3 ms",
+     "1.0 ms",
+     "1.9 ms",
+     "at once",
+     "0.95",
+     "1.39",
+     "0.92"
+    ],
+    [
+     "100,000",
+     "salsa",
+     "12 (soonest: 14)",
+     "9.1 ms",
+     "24.9 ms",
+     "914 µs",
+     "5.5 ms",
+     "at once",
+     "1.84",
+     "0.70",
+     "1.72"
+    ]
+   ]
+  },
+  {
+   "section": "2.4 The same level for both#copy link",
+   "section_id": "same-k",
+   "columns": [
+    "demand",
+    "elements held",
+    "first run, adapton-rs",
+    "first run, salsa",
+    "repair, adapton-rs",
+    "repair, salsa",
+    "salsa ÷ adapton-rs, repair",
+    "memory an edit, adapton-rs",
+    "memory an edit, salsa"
+   ],
+   "rows": [
+    [
+     "#one",
+     "1,656",
+     "11.9 ms",
+     "9.1 ms",
+     "1.0 ms",
+     "913 µs",
+     "0.9×",
+     "215 KiB",
+     "545 KiB"
+    ],
+    [
+     "#fraction 0.25",
+     "17,958",
+     "13.9 ms",
+     "12.0 ms",
+     "1.2 ms",
+     "2.4 ms",
+     "2.0×",
+     "306 KiB",
+     "1,408 KiB"
+    ],
+    [
+     "#all",
+     "100,000",
+     "22.2 ms",
+     "24.9 ms",
+     "1.9 ms",
+     "5.5 ms",
+     "2.9×",
+     "695 KiB",
+     "3,938 KiB"
+    ]
+   ]
+  },
+  {
+   "section": "2.4 The same level for both#copy link",
+   "section_id": "same-k",
+   "columns": [
+    "demand",
+    "elements held",
+    "first run, adapton-rs",
+    "first run, salsa",
+    "repair, adapton-rs",
+    "repair, salsa",
+    "salsa ÷ adapton-rs, repair",
+    "memory an edit, adapton-rs",
+    "memory an edit, salsa"
+   ],
+   "rows": [
+    [
+     "#one",
+     "232",
+     "9.4 ms",
+     "6.3 ms",
+     "656 µs",
+     "230 µs",
+     "0.4×",
+     "258 KiB",
+     "273 KiB"
+    ],
+    [
+     "#all",
+     "50,000",
+     "24.0 ms",
+     "21.7 ms",
+     "1.4 ms",
+     "4.0 ms",
+     "2.9×",
+     "777 KiB",
+     "2,576 KiB"
+    ]
+   ]
+  },
+  {
+   "section": "Appendix A. Measuring it again#copy link",
+   "section_id": "appendix-a",
+   "columns": [
+    "",
+    ""
+   ],
+   "rows": [
+    [
+     "data and figures",
+     "Adapton/report95 run 49044465794, published at adapton.github.io/report95"
+    ],
+    [
+     "code",
+     "65a633b987; salsa 0.28.7, adapton-rs 0.1.3"
+    ],
+    [
+     "runner",
+     "AMD EPYC 7763 64-Core Processor, 4 cores, Linux 7.0.0-1020-azure"
+    ],
+    [
+     "rounds",
+     "3 rounds of 30 kept removals"
+    ],
+    [
+     "results checked",
+     "246 rows, every result compared with a sort from scratch: all right"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/095/data"
+}
+</script>
+<!-- report-data: end -->
+</body>

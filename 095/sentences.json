@@ -1,0 +1,1142 @@
+[
+{
+"id": "fe5fa772-801b-40b0-a465-9547b4e93edb",
+"t": "Main idea."
+},
+{
+"id": "d555890a-7243-44fc-bcb4-0bcce9c9252d",
+"t": "^report(92)’s challenge, a merge sort that is both incremental and lazy, written once in salsa, the Rust system rust-analyzer is built on, and once in adapton-rs: the same input, chunks, demand and removals, each system tuned for itself, every result checked against a sort from scratch."
+},
+{
+"id": "21ad9648-c5f2-4475-a8f4-164e271e55d5",
+"t": "Both meet it. salsa’s pull-only checking repairs a small prefix as cheaply or more cheaply; adapton-rs’s marked edges repair the whole output two to three times faster and keep less memory."
+},
+{
+"id": "72e76080-bf84-4d08-868d-bbb458dbe06f",
+"t": "The first chunk: at 100,000 elements and K = 12 a repair takes 1.1 ms in adapton-rs and 912 µs in salsa; at small chunks salsa is faster (230 µs against 656 µs at K = 8, 50,000) (section 2.4)."
+},
+{
+"id": "9fea2587-09cf-4966-9173-7d1db67ad1f8",
+"t": "The whole output: 1.9 ms against 5.5 ms at K = 12, 100,000 (section 2.4)."
+},
+{
+"id": "8baba833-ad93-46fb-928e-994910484f01",
+"t": "The first run: salsa’s costs less than sorting the array when little is demanded (0.73 of it at K = 12, 100,000; adapton-rs 0.97) (section 2.2)."
+},
+{
+"id": "6c169925-7ea1-4585-94db-b7e93a6aa9ed",
+"t": "Memory over kept edits: 695 KiB an edit in adapton-rs and 3,938 KiB in salsa for the whole output, partly this port’s choice (section 2.5)."
+},
+{
+"id": "5fa2920a-416e-4bf6-9cc0-3f5e55f65a05",
+"t": "Checking every result found a lost-element bug in adapton-rs 0.1.0 and two in Fumola, all now fixed; salsa was right throughout (section 2.6)."
+},
+{
+"id": "cd00c467-f8df-46d6-ac86-1073af71582e",
+"t": "1."
+},
+{
+"id": "71c1b2df-5308-4fe1-8289-f8ac824678b2",
+"t": "Introduction: the challenge, and two ways to meet it"
+},
+{
+"id": "f848f8de-e458-42ab-8840-06a8b5365996",
+"t": "2."
+},
+{
+"id": "d4353d60-d599-49e6-b618-d07029497ef7",
+"t": "Experiments"
+},
+{
+"id": "e84510bb-6487-486b-9c8a-a89e6cd9b29f",
+"t": "2.1 Setup"
+},
+{
+"id": "5a8779e3-3364-4627-a81c-b0f20a24a6fb",
+"t": "2.2 Each system’s own level"
+},
+{
+"id": "2be39444-0554-48c8-8cdb-bb268f3c5ad8",
+"t": "2.3 Crossovers, at 50,000 and 100,000 elements"
+},
+{
+"id": "2c62c7c4-2498-4706-aa12-315668aafb3d",
+"t": "2.4 The same level for both"
+},
+{
+"id": "5e7b0cca-49c1-4b00-8faf-2f9178d84ab0",
+"t": "2.5 Memory"
+},
+{
+"id": "e9c5419a-ed2f-4fa2-996e-4a210c694f60",
+"t": "2.6 What checking every result found"
+},
+{
+"id": "d9200cd5-6293-45d9-8dd5-76954a7331fa",
+"t": "2.7 Summary"
+},
+{
+"id": "4c5572aa-fe47-4da5-bb9e-d5b9b56255c9",
+"t": "3."
+},
+{
+"id": "a8e3295c-1fde-4af3-9a73-8cabacf355d7",
+"t": "What adapton-rs should take from this"
+},
+{
+"id": "9b6d612d-fb53-430e-907d-83f89dabad50",
+"t": "4."
+},
+{
+"id": "79ec477e-1c17-47b4-90d3-fdda3c3fa33a",
+"t": "Conclusion and next steps"
+},
+{
+"id": "9921a034-07b0-47c6-af39-b011cd769b07",
+"t": "Appendix A."
+},
+{
+"id": "5ba7ae28-e30b-42f9-961c-7b357aa15b8a",
+"t": "Measuring it again"
+},
+{
+"id": "429058db-08f0-4515-98a6-162dfc820d2b",
+"t": "The challenge.^report(92) sorts a list incrementally and lazily: a merge sort over chunks of about 2K elements whose output is a stream of sorted chunks, each rest computed only when something reaches it, so that a program demanding a prefix (the first chunk, a fraction, or all of it) pays only for that prefix, and an edit to the input repairs only the merges near it."
+},
+{
+"id": "e9ac47fc-a192-4fcc-b4da-ce07b46532ee",
+"t": "Adapton meets it with names: each run of the sort, each rest of each merge, and each node of the demanded tree is a thunk named by a symbol from the input, so that after an edit the same names find the same computations."
+},
+{
+"id": "7cd4577d-b513-48a0-99fc-649b99938d2f",
+"t": "^report(94) measured that program in Rust over adapton-rs, Fumola’s Adapton as a library."
+},
+{
+"id": "e792dd0f-66eb-4db5-ab3b-0ecb81529655",
+"t": "The question."
+},
+{
+"id": "d5bff02a-4587-4bf2-9ab7-b2081a825f05",
+"t": "Matthew asked for a report on salsa, the incremental-computation framework behind rust-analyzer, against adapton-rs, “along the challenge of ‘incremental mergeSort’ that is lazy”, and for the report to drive how adapton-rs improves."
+},
+{
+"id": "642d999d-c4c5-4748-b44c-f3a30097fcd5",
+"t": "The two share a goal and a vocabulary of memoized functions over inputs, and differ in how they find what an edit invalidated (table 1)."
+},
+{
+"id": "2f258f41-1a5e-4057-a258-ffff005180fd",
+"t": "Table 1."
+},
+{
+"id": "e1d99ea9-5879-4a08-85a0-7c4a08e76cf6",
+"t": "The two systems, part by part."
+},
+{
+"id": "f246ad45-f932-4e18-b9cf-4c6410b7bc2a",
+"t": "adapton-rs"
+},
+{
+"id": "ae24ed9b-aef5-48f5-87ef-cfb7d9c31bde",
+"t": "salsa"
+},
+{
+"id": "4bf919ac-c71e-4fc2-9d34-edd638162859",
+"t": "an input"
+},
+{
+"id": "3eeb9468-094d-461f-befc-7dc7ebb3c810",
+"t": "a cell, named: cell(name, v); edited by put"
+},
+{
+"id": "c51df36d-5310-4ac6-8c8c-adf82362af69",
+"t": "an input struct’s field; edited by a setter on &mut db, which starts a new revision"
+},
+{
+"id": "2707de48-5310-450a-905f-6836416d13a6",
+"t": "a computation"
+},
+{
+"id": "a5d8b813-4ddb-4912-9494-48d34518b2d7",
+"t": "a thunk: a function pointer and its arguments, named; memo(name, f, args)"
+},
+{
+"id": "7c572974-8c47-4788-bb3e-eed4962ebb2c",
+"t": "a tracked function, keyed by its arguments (interned together), or by a salsa struct"
+},
+{
+"id": "d02e304b-d87d-4fe1-b3bc-952d5fec5b5c",
+"t": "identity across runs"
+},
+{
+"id": "da3d9020-ffd7-4881-b604-1c393dfb17af",
+"t": "the name: a thunk put again under its name with equal arguments is kept, with its result"
+},
+{
+"id": "15b01c5b-c6b5-42c7-b927-1d6d0e60faf4",
+"t": "the key: equal arguments are the same memo; a tracked struct’s identity fields act like a name"
+},
+{
+"id": "f9120080-3b7f-4a36-913d-19928649082b",
+"t": "after an edit"
+},
+{
+"id": "5821de00-0adf-4585-b986-d1f12918f0f1",
+"t": "push then pull: the edit marks the edges that observed the old value, up through their forcers; a later force repairs marked edges, in order"
+},
+{
+"id": "949b629a-e860-4c6d-ac77-678aaf40b6d1",
+"t": "pull only: the revision advances; a later call verifies its memo’s inputs (red-green), re-executing what changed"
+},
+{
+"id": "8b573e82-030d-46c0-acc9-0b5eadb03a35",
+"t": "early cutoff"
+},
+{
+"id": "bfdd5bed-52ee-4085-80e1-8f8fde4c764a",
+"t": "an edge records the value it saw; a repair that recomputes an equal value realigns its readers"
+},
+{
+"id": "316c92ef-bd3a-4f75-ab84-4f32a85e95ae",
+"t": "backdating: a re-executed function whose value is equal keeps its old changed-at revision"
+},
+{
+"id": "32149046-753c-4de8-b5e7-14ef639bd46e",
+"t": "allocation"
+},
+{
+"id": "a36bdecd-0a38-4846-b09d-5bd113bb37d7",
+"t": "allocation edges, marked and checked (since 0.1.1)"
+},
+{
+"id": "0edec94e-e7dd-4be0-bab5-9bc25096ffb9",
+"t": "a tracked struct is created inside a function and matched across runs by its identity"
+},
+{
+"id": "2a26464c-9f83-41fe-ac63-477e22c19189",
+"t": "skipping whole subgraphs"
+},
+{
+"id": "25411e40-246b-4494-8ce5-9cad45983a89",
+"t": "no"
+},
+{
+"id": "e8b87eb4-1e11-4525-bc61-41667da822f5",
+"t": "durability: a function that read only high-durability inputs skips verification when only low ones changed"
+},
+{
+"id": "068a79e9-18fd-4cc6-ab9d-099277534baf",
+"t": "forgetting"
+},
+{
+"id": "0b22c23b-552b-4510-bf78-fa477ca6ddc0",
+"t": "nothing is collected yet"
+},
+{
+"id": "a17049db-367a-4968-9bff-80fe4c900b7a",
+"t": "LRU or SIEVE eviction per function; interned values collected after unused revisions, unless immortal"
+},
+{
+"id": "eb741173-3853-419e-a4b8-c3716698f912",
+"t": "threads"
+},
+{
+"id": "0c54c223-2cb6-4691-952f-a6357b10be37",
+"t": "one, a thread-local engine"
+},
+{
+"id": "51b70638-2be5-4d54-b1f7-fa62ada5d2cb",
+"t": "parallel queries; the database is Sync"
+},
+{
+"id": "02169014-1ffb-47b3-853c-30c4b9471684",
+"t": "The difference that matters most here is the last-but-five row. adapton-rs pushes: an edit walks from the changed cell up through the edges that observed it, marking them, and a later force repairs only marked edges. salsa pulls: an edit only advances the revision, and a later call checks its memo’s inputs revision by revision, re-executing what changed, with backdating to stop early."
+},
+{
+"id": "bb91d900-2efe-4670-8e0c-0a91aa930983",
+"t": "Pushing does work at the edit in proportion to what observed it; pulling does work at the demand in proportion to what is asked for."
+},
+{
+"id": "7933d468-5b0f-42e1-8f6b-b1852d9c30d1",
+"t": "A lazy sort with a small demand is where that difference should show."
+},
+{
+"id": "1ba392b5-1fce-4d69-87b3-cb2f8d7ac11a",
+"t": "All measurements, plots and per-run tables come from Adapton/report95’s CI, published at adapton.github.io/report95; this page inlines those figures, sums the data up, and discusses it."
+},
+{
+"id": "57655654-0df2-4571-9776-fdc2d993dda8",
+"t": "One program, two systems."
+},
+{
+"id": "39b91e96-62bd-4813-a0d2-821446597e89",
+"t": "The input is ^report(92)’s: natural numbers named by symbols whose hash gives each a level, with sticky placeholders at level K + 8, cut into chunks at level K; the same generate_random_input and symbols in both, so both cut, sort and stop at the same places. adapton-rs runs its own level_tree (^report(94)’s program)."
+},
+{
+"id": "f563de48-0683-4677-93ac-24b3f4be40f5",
+"t": "The salsa version keeps that program’s shape: the input list is a linked list of salsa inputs, one per chunk, edited by setters as adapton-rs puts cells; each run of the sort is a tracked function of its first cell and its length, cut by the same balanced cut; the rest of each merge is an interned key (the two streams and positions) with a tracked function of it; the demanded tree is built by a tracked function of a stream cell and a level bound."
+},
+{
+"id": "33a38505-71b6-4114-8829-f39c28dd7009",
+"t": "Edits: 30 removals at ^report(92)’s positions, kept, one after another (salsa has no scratch copy to undo into), each followed by the demanded tree computed again."
+},
+{
+"id": "d6b9fd9c-f89a-43ed-98bf-3fd579a076d3",
+"t": "3 rounds."
+},
+{
+"id": "5e73eff9-137d-49ce-9c30-0f8f3e59d78b",
+"t": "Baselines with no incremental system: the array plain sort (the whole output, from scratch) and the lazy plain sort (the same algorithm with call-by-need cells, stopped at the demanded prefix, from scratch), as in ^report(94)’s 2 × 2."
+},
+{
+"id": "debaf96c-f06a-4832-954d-769234d42af5",
+"t": "Checked: every result, after its clock stops, against a sort from scratch of the edited input; 246 rows, all right."
+},
+{
+"id": "6b520d5d-1312-48a3-bb79-ece4d51d84b0",
+"t": "Runner: GitHub’s ubuntu-latest, release builds, salsa 0.28.7 and adapton-rs 0.1.3."
+},
+{
+"id": "dc6912a4-a870-415e-aa07-58ff92aebeb6",
+"t": "The rest of a merge in salsa: an interned key, and the tracked function of it that the consumer calls when it reaches the end of a chunk (src/salsa_sort.rs):"
+},
+{
+"id": "fb1e9f27-632b-49af-ac13-35244b7fc7f2",
+"t": "and where a merge hands the rest over, when the next element starts a chunk:"
+},
+{
+"id": "ccf92dce-6cf7-450b-98cf-f659b4356bfb",
+"t": "adapton-rs does the same with a thunk named by the element that starts the next chunk, so the name stays put while its arguments change (^report(94)’s code page)."
+},
+{
+"id": "ea0f1d0d-c6a5-45d4-b26b-a0948dd2b8d4",
+"t": "In salsa the key is the arguments: equal arguments find the same memo, different ones make a new one."
+},
+{
+"id": "a7d5127e-bd89-4dbd-ae2e-a7cd71dae1c0",
+"t": "The salsa port needed two choices adapton-rs does not: a key with no database lifetime, so a stream cell can hold it (interned(unsafe(no_lifetime))), and with it revisions = usize::MAX, which makes those keys immortal (section 2.5)."
+},
+{
+"id": "34e2a25c-0309-415d-a023-29b307f9cc5b",
+"t": "Answer: salsa prefers bigger chunks than adapton-rs, and its first run is cheaper when little is demanded."
+},
+{
+"id": "ce53f612-9511-486c-b0a3-517ddfb97036",
+"t": "Each system swept K at the first chunk and the whole output and took, by ^report(88)’s criteria with the whole output demanded, the level that repairs fastest and the level that pays soonest (table 2; the CI’s own tables have every level)."
+},
+{
+"id": "96f870c4-806f-4bee-a53d-6524a6307a5b",
+"t": "Levels: adapton-rs repairs fastest at K = 10 (50,000) and K = 12 (100,000); salsa at K = 14 and K = 12."
+},
+{
+"id": "bae43177-c441-4df0-b16f-e42467be68b7",
+"t": "At 50,000, salsa’s best is only 3 chunks."
+},
+{
+"id": "377c300e-21f6-4b06-afea-d8a8cfab671f",
+"t": "The first run at the first chunk costs salsa 0.73 of an array plain sort at K = 12, 100,000, and adapton-rs 0.97: salsa’s first run of a small demand beats sorting the whole array, so its crossover against that baseline comes at once."
+},
+{
+"id": "ed2ca8d6-4211-4daa-b662-12977a52ddc0",
+"t": "Against the lazy plain sort, the baseline that also stops at the prefix, salsa’s first chunk pays after 0.70 edits at K = 12, 100,000 and adapton-rs’s after 1.39."
+},
+{
+"id": "a1b86b40-36cf-46b2-a2ba-e1a52166fcce",
+"t": "Table 2."
+},
+{
+"id": "cead2480-a706-4dea-a9ff-9ee870408a26",
+"t": "Each system at the level that repairs fastest for it (its own K sweep, ^report(88)’s criterion with the whole output demanded): the crossovers against the array plain sort and against the lazy plain sort to the same prefix, both from scratch after each edit."
+},
+{
+"id": "95e72e80-5883-46e0-bc43-73cf460f8611",
+"t": "elements"
+},
+{
+"id": "0615dfca-0af5-4174-b336-1587d29d4ff1",
+"t": "system"
+},
+{
+"id": "7243e06b-2ef1-44fe-b464-fbd573f18bb9",
+"t": "K, its fastest repair"
+},
+{
+"id": "77b0882b-0045-47dd-a183-80ce23ae3b39",
+"t": "first run, #one"
+},
+{
+"id": "f0647186-3b3b-4433-83e9-642b00e4b9f8",
+"t": "first run, #all"
+},
+{
+"id": "41e59272-66ce-4e26-a08e-bc4d6c2e619b",
+"t": "repair, #one"
+},
+{
+"id": "99cc0ba8-be79-4720-87f0-fa507aa2c1c9",
+"t": "repair, #all"
+},
+{
+"id": "821e5d59-f002-4957-8209-e5327cbc7fd3",
+"t": "crossover vs array sort, #one"
+},
+{
+"id": "b42f583a-c4eb-417b-ae32-80aea4216d95",
+"t": "crossover vs array sort, #all"
+},
+{
+"id": "155d8b21-06df-48d5-9208-f129b0461b71",
+"t": "crossover vs lazy sort, #one"
+},
+{
+"id": "e9dd7759-67ce-41fb-974d-f39fe0f63688",
+"t": "crossover vs lazy sort, #all"
+},
+{
+"id": "7386d658-be7f-4a4c-ae0a-4eccaf54c078",
+"t": "50,000"
+},
+{
+"id": "c6693bfa-73cf-48d3-bfa7-e54b19e445bf",
+"t": "adapton-rs"
+},
+{
+"id": "cfe88f99-ad2f-43d9-a1c5-3b09e2d7d402",
+"t": "10 (soonest: 14)"
+},
+{
+"id": "b928de37-6167-48de-b900-7542128c440c",
+"t": "6.8 ms"
+},
+{
+"id": "f85d74d7-ef69-41df-8da7-8520482cd69b",
+"t": "13.6 ms"
+},
+{
+"id": "0f79631f-aeba-4854-b6b3-4fa0754e62cc",
+"t": "636 µs"
+},
+{
+"id": "b33ab71e-5150-4f6c-9906-512ac7e49158",
+"t": "1.2 ms"
+},
+{
+"id": "7503f287-503d-4df9-ae88-e41b68a206ad",
+"t": "0.14"
+},
+{
+"id": "86b35cce-4b25-4add-a04a-ddf2f3aa1971",
+"t": "1.59"
+},
+{
+"id": "d293ab45-efa5-40c1-a8e2-bba447abcd32",
+"t": "1.35"
+},
+{
+"id": "4468efbb-90a7-451e-b170-507dc6d2013e",
+"t": "1.28"
+},
+{
+"id": "e811d2d2-7264-4a09-9a54-a8de99ee091a",
+"t": "50,000"
+},
+{
+"id": "3c6c0620-93eb-4cd3-8fca-ebfb8c881320",
+"t": "salsa"
+},
+{
+"id": "f5dde083-fca2-4f65-916c-4c6d15beeeac",
+"t": "14"
+},
+{
+"id": "1680fe68-0a30-4c1b-b00d-b46da854261c",
+"t": "4.0 ms"
+},
+{
+"id": "20d89eff-502d-4f12-a5e4-b306cc219311",
+"t": "5.1 ms"
+},
+{
+"id": "fa3e6c3e-456b-411d-a587-b1a8ff60fd40",
+"t": "1.7 ms"
+},
+{
+"id": "2657a60f-059d-4c9f-924e-c2fb86f8c0c4",
+"t": "2.7 ms"
+},
+{
+"id": "58cf7b6b-0f71-4ea4-bc08-8acf8a013f62",
+"t": "at once"
+},
+{
+"id": "883d018c-e8ec-459e-a0e4-304c6e7eed42",
+"t": "at once"
+},
+{
+"id": "d14d1954-7ed4-44a4-9657-06be7b5de8cc",
+"t": "0.69"
+},
+{
+"id": "318c2074-d5da-4327-811c-3e324596a448",
+"t": "4.60"
+},
+{
+"id": "71f4ddd0-0d46-4afe-8500-f9adc6612dc1",
+"t": "100,000"
+},
+{
+"id": "6db230da-605d-4b25-8de6-1713871a7df9",
+"t": "adapton-rs"
+},
+{
+"id": "7b1694a7-2a17-46a6-a868-85d842ce4b2b",
+"t": "12 (soonest: 14)"
+},
+{
+"id": "6d8689b4-ac5e-42b2-b9dc-2bddbcbc930b",
+"t": "11.9 ms"
+},
+{
+"id": "5e3f3e44-e592-4cf3-b051-da7ae0e2f589",
+"t": "22.3 ms"
+},
+{
+"id": "5449647d-2c7f-47e6-b9a9-dd5bb9e4cb1b",
+"t": "1.0 ms"
+},
+{
+"id": "6826c8b9-64d6-4c6a-852b-e13df87b3a0f",
+"t": "1.9 ms"
+},
+{
+"id": "da013734-f6e0-45ec-a948-05f6cf04b3fe",
+"t": "at once"
+},
+{
+"id": "4dce029d-f78e-454e-bb07-5f2432604c4b",
+"t": "0.95"
+},
+{
+"id": "157d0b3e-9a0e-4db8-a88d-5eebfd84816f",
+"t": "1.39"
+},
+{
+"id": "4bb7ae31-7159-4441-a736-ae6b93169581",
+"t": "0.92"
+},
+{
+"id": "a4cf1194-22d3-4feb-8ac8-e9ce37b99490",
+"t": "100,000"
+},
+{
+"id": "79eed360-26a6-4879-b792-67ee118d2c67",
+"t": "salsa"
+},
+{
+"id": "cadf9fcf-206e-48c4-aab3-9e6476edb933",
+"t": "12 (soonest: 14)"
+},
+{
+"id": "58234bb7-082e-4978-8632-1b544c80b4e5",
+"t": "9.1 ms"
+},
+{
+"id": "b2661d9b-019a-41b4-9c95-2c425f3739a5",
+"t": "24.9 ms"
+},
+{
+"id": "56d1fafc-6375-45a6-bb91-ddd20adbccec",
+"t": "914 µs"
+},
+{
+"id": "1c797a7e-47c5-494f-8601-9a5911359856",
+"t": "5.5 ms"
+},
+{
+"id": "277df68a-464d-4bdb-b362-02f62c0a34a8",
+"t": "at once"
+},
+{
+"id": "182b2125-d79f-4aa3-af58-d1e77062c622",
+"t": "1.84"
+},
+{
+"id": "1b20b11f-1318-419a-b94c-e671f3e74d7c",
+"t": "0.70"
+},
+{
+"id": "80c29405-b90e-45ec-9ef3-7d106a9cf248",
+"t": "1.72"
+},
+{
+"id": "12cb138b-45cf-4344-a123-bd5783babee5",
+"t": "Answer: at the first chunk both systems pay at once against the array sort and within about one to two edits against the lazy sort; at the whole output adapton-rs’s cheaper repairs pull ahead with each edit."
+},
+{
+"id": "091c7d55-1e86-4708-a3bc-d1c8ea81c8a1",
+"t": "In each figure, each system runs at its own fastest-repairing level; the dashed lines sort again from scratch after every edit, the array plain sort and the lazy plain sort to the same prefix."
+},
+{
+"id": "fd043e4a-f701-42ba-9e9c-e38d2689684f",
+"t": "Figure 2."
+},
+{
+"id": "15131f9c-e511-4776-9d21-82e2c2aad573",
+"t": "50,000 elements, the first chunk demanded."
+},
+{
+"id": "c58e09ba-8968-4c31-a6db-d7991e010eed",
+"t": "Made by the CI (Adapton/report95 run 49044465794, cross-n50000-one.svg); hover a point for its numbers."
+},
+{
+"id": "33a3552c-5ee5-48a6-b6e1-50a2104c41f0",
+"t": "Figure 3."
+},
+{
+"id": "93b08f37-910f-4ef5-8e00-cc0ce904bc98",
+"t": "50,000 elements, the whole output demanded."
+},
+{
+"id": "0c25b73c-ad18-42d1-a9e0-eccf502fff01",
+"t": "Made by the CI (Adapton/report95 run 49044465794, cross-n50000-all.svg); hover a point for its numbers."
+},
+{
+"id": "3044da87-2549-4068-a5a5-e239b212fd4a",
+"t": "Figure 4."
+},
+{
+"id": "b41b2604-1f2b-4025-b835-15830262cc03",
+"t": "100,000 elements, the first chunk demanded."
+},
+{
+"id": "9f4cb706-7919-41d1-a255-b9fefedb60a5",
+"t": "Made by the CI (Adapton/report95 run 49044465794, cross-n100000-one.svg); hover a point for its numbers."
+},
+{
+"id": "b997a772-d727-49ef-8187-f431a26aca97",
+"t": "Figure 5."
+},
+{
+"id": "57bc6ed3-197a-43cc-a90e-be4d32377cb4",
+"t": "100,000 elements, the whole output demanded."
+},
+{
+"id": "5e1337d6-b9d6-43ca-82a2-5e689188bd8b",
+"t": "Made by the CI (Adapton/report95 run 49044465794, cross-n100000-all.svg); hover a point for its numbers."
+},
+{
+"id": "42a5c4d9-b49d-4375-b417-6051a927b1d8",
+"t": "Answer: at the same level, salsa repairs a small prefix as fast as adapton-rs or faster, and the whole output two to three times slower."
+},
+{
+"id": "d06a084f-8f4c-4eb8-bbe7-d1908d5d550b",
+"t": "Tables 3 and 4 put both systems at one level, the CI’s data pooled (K sweep and demand sweep)."
+},
+{
+"id": "8e190afe-a04b-4f15-af4a-945261f88201",
+"t": "The first chunk: 912 µs in salsa against 1.1 ms in adapton-rs at K = 12, 100,000; at K = 8, 50,000, 230 µs against 656 µs."
+},
+{
+"id": "03902504-8b67-4a24-b438-0f529bf088a4",
+"t": "A removal in salsa only advances the revision; the next call checks the first chunk’s inputs and nothing more."
+},
+{
+"id": "bbdb2b30-f667-44f1-b88b-e6beb9631595",
+"t": "In adapton-rs the removal first marks every path up from the edited cell, whatever is demanded, and the smaller the chunks the more paths there are."
+},
+{
+"id": "2c7f2a55-4e11-4abd-a520-bc865df33c69",
+"t": "The whole output: 1.9 ms in adapton-rs against 5.5 ms in salsa at K = 12, 100,000; 1.4 ms against 4.0 ms at K = 8, 50,000."
+},
+{
+"id": "9e6d63be-d203-47af-869c-b2e9f6477695",
+"t": "With all of it demanded, salsa verifies every memo the demand reaches, edge by edge; adapton-rs’s marks have already said which ones changed."
+},
+{
+"id": "2a0a0674-8ee9-4768-9093-5913a8ee7527",
+"t": "These are hypotheses from the two designs, not yet measured apart: counting the work each system does per repair (its verifications, re-executions and marks) is the next step (section 4)."
+},
+{
+"id": "4e7dc80b-8c18-4563-a6fc-db02295e48dd",
+"t": "Table 3."
+},
+{
+"id": "0868d848-58bd-42ab-8017-19aafb53c5b6",
+"t": "The same level for both, K = 12, 100,000 elements: the first run, a repair (median over the kept removals and rounds), and resident memory’s growth an edit."
+},
+{
+"id": "3a69d96e-2431-4038-bf52-d4d212a3718e",
+"t": "Medians over every run at this level in the CI’s data (K sweep and demand sweep)."
+},
+{
+"id": "5062e6aa-2cae-45b0-8845-08c3674fdc7a",
+"t": "demand"
+},
+{
+"id": "8a8d278c-849c-476c-af2e-7ae357e8315d",
+"t": "elements held"
+},
+{
+"id": "69b07846-8be0-4511-9933-b550585872a5",
+"t": "first run, adapton-rs"
+},
+{
+"id": "bac007ac-6224-4cbd-ab70-462996f5a225",
+"t": "first run, salsa"
+},
+{
+"id": "292b8253-77d1-4258-8a1c-02df4e3b30ed",
+"t": "repair, adapton-rs"
+},
+{
+"id": "4bc6976d-e0d5-477a-8ce7-70d041dab881",
+"t": "repair, salsa"
+},
+{
+"id": "27ae6412-8581-4304-9228-c1e613c6b73e",
+"t": "salsa ÷ adapton-rs, repair"
+},
+{
+"id": "5b939e6f-f375-4164-b71f-6536f612ebb8",
+"t": "memory an edit, adapton-rs"
+},
+{
+"id": "5a9a618b-acbb-4094-9174-b5eb0a253125",
+"t": "memory an edit, salsa"
+},
+{
+"id": "05e0608c-3133-4462-a597-5d97da05a31f",
+"t": "#one"
+},
+{
+"id": "76622421-7f60-464d-b37f-e0451dbe18f1",
+"t": "1,656"
+},
+{
+"id": "050e9057-aefc-475f-bb36-d962e6e33c9b",
+"t": "11.9 ms"
+},
+{
+"id": "bb070074-435d-450b-af15-ef26d130958c",
+"t": "9.1 ms"
+},
+{
+"id": "e8fd67c2-9f51-40a8-a5b4-c497a466d91d",
+"t": "1.0 ms"
+},
+{
+"id": "28bb518d-86d2-4ea9-9d22-b65ec6d67b98",
+"t": "913 µs"
+},
+{
+"id": "7657397e-935c-48e0-a1c2-66d8d99b2eb0",
+"t": "0.9×"
+},
+{
+"id": "fee9a562-b9bd-4778-90ec-3cb6ae8ce25e",
+"t": "215 KiB"
+},
+{
+"id": "f0d49b76-0d00-4ec9-8575-38a3fa0b0e16",
+"t": "545 KiB"
+},
+{
+"id": "5614a2e4-a03e-4f3d-bbae-022205555476",
+"t": "#fraction 0.25"
+},
+{
+"id": "d2cd94d7-2eb2-48c2-8899-56b0a6648a5c",
+"t": "17,958"
+},
+{
+"id": "938667b3-67b6-4d66-9c1e-1c73e7114e64",
+"t": "13.9 ms"
+},
+{
+"id": "4a515abb-cd6c-4d87-8ea8-2486fb10c2f1",
+"t": "12.0 ms"
+},
+{
+"id": "1ba7c203-ab16-4de0-b71e-d73c794be258",
+"t": "1.2 ms"
+},
+{
+"id": "167a40bb-61b4-44e1-960b-05a5c7f91904",
+"t": "2.4 ms"
+},
+{
+"id": "62c08476-3121-4836-9ab9-0e16275fb271",
+"t": "2.0×"
+},
+{
+"id": "64c7d314-ce43-4482-8383-95750a6acdde",
+"t": "306 KiB"
+},
+{
+"id": "031a28e3-d561-409a-98f3-9a50da81d39a",
+"t": "1,408 KiB"
+},
+{
+"id": "167d5e95-3979-4228-a990-add9b26f4b5b",
+"t": "#all"
+},
+{
+"id": "ae013655-0f94-4fce-8cf4-8de377f7a4c3",
+"t": "100,000"
+},
+{
+"id": "b851caf8-db9e-4780-9301-0e807739b172",
+"t": "22.2 ms"
+},
+{
+"id": "394e3b34-f5c0-4f23-8e8e-50fcbbe5be74",
+"t": "24.9 ms"
+},
+{
+"id": "e02d864e-c39d-49d2-8a82-20ac9d0f5cdc",
+"t": "1.9 ms"
+},
+{
+"id": "8502219e-479a-4c99-81ed-7142e7fcade3",
+"t": "5.5 ms"
+},
+{
+"id": "59da0f3b-ae99-47c3-b1dd-2c2ab042d5f3",
+"t": "2.9×"
+},
+{
+"id": "6484a001-91ae-4363-8921-1f8331101a6b",
+"t": "695 KiB"
+},
+{
+"id": "f492d2a8-8679-48fe-8480-d3309243561a",
+"t": "3,938 KiB"
+},
+{
+"id": "ec564a29-3869-4968-8835-817db3b64619",
+"t": "Table 4."
+},
+{
+"id": "84d13058-6e5e-4d6d-8423-3f9762a23fd2",
+"t": "The same level for both, K = 8, 50,000 elements: the first run, a repair (median over the kept removals and rounds), and resident memory’s growth an edit."
+},
+{
+"id": "46555e0e-8e12-4c7a-a33b-5f6d2a3e897e",
+"t": "Medians over every run at this level in the CI’s data (K sweep and demand sweep)."
+},
+{
+"id": "6e607903-0d1f-4cea-8b42-b622de77f77b",
+"t": "demand"
+},
+{
+"id": "87c7ec59-dec4-450e-a5b3-87ca9015ddc2",
+"t": "elements held"
+},
+{
+"id": "05322aa0-9c6b-4bc0-804f-ca28c024f45e",
+"t": "first run, adapton-rs"
+},
+{
+"id": "25b0acc9-ae3e-4210-9861-7e747e4df1f1",
+"t": "first run, salsa"
+},
+{
+"id": "24905a09-75f5-425c-bc90-b563ee65a140",
+"t": "repair, adapton-rs"
+},
+{
+"id": "04572397-9998-4b5f-85d0-444a3a1cd727",
+"t": "repair, salsa"
+},
+{
+"id": "41e83eaa-8fc5-4ec2-af19-b2cc57b332a4",
+"t": "salsa ÷ adapton-rs, repair"
+},
+{
+"id": "244ee0b6-1b6a-4e8c-9cf9-4ac69d175728",
+"t": "memory an edit, adapton-rs"
+},
+{
+"id": "6a6b57c2-c61c-40df-9c0b-cb0f1ad92ecc",
+"t": "memory an edit, salsa"
+},
+{
+"id": "74856ba3-07b9-4e25-a4d9-2f1da8bd9734",
+"t": "#one"
+},
+{
+"id": "d4296863-675b-42ab-97b5-1b8d0f1be553",
+"t": "232"
+},
+{
+"id": "6a6b0b99-481c-45e9-8030-20b40ad7d6b8",
+"t": "9.4 ms"
+},
+{
+"id": "3d6f2752-1abc-4062-af4c-152b579224ae",
+"t": "6.3 ms"
+},
+{
+"id": "77c671eb-c002-4ddb-b841-078f68ebacf4",
+"t": "656 µs"
+},
+{
+"id": "3e6c8975-8cad-4f97-8e18-5b95689c00f6",
+"t": "230 µs"
+},
+{
+"id": "deaa39dd-9714-4a9f-9fc3-fdc50990f86f",
+"t": "0.4×"
+},
+{
+"id": "11ce1c47-acc2-441b-8c91-4f9a67408919",
+"t": "258 KiB"
+},
+{
+"id": "fd603a16-865f-4e0f-b2cd-da3732ea638c",
+"t": "273 KiB"
+},
+{
+"id": "c0a3457b-6afb-4acb-a05f-396efe61e133",
+"t": "#all"
+},
+{
+"id": "2fa09d5d-79f0-4638-b736-6403efc3e886",
+"t": "50,000"
+},
+{
+"id": "2e2917f1-4435-48b8-b74d-7dbecd4c609a",
+"t": "24.0 ms"
+},
+{
+"id": "bb63cf9a-aa2a-4b2c-a688-bfb1c34a9cd3",
+"t": "21.7 ms"
+},
+{
+"id": "4e7bb76b-864c-4a41-a770-fdaa3a2c22fe",
+"t": "1.4 ms"
+},
+{
+"id": "fd931ad7-f3bf-4603-b4f1-b8e287718b5b",
+"t": "4.0 ms"
+},
+{
+"id": "ffd4dfad-66f4-4aa9-bea9-2dfb07cb43a7",
+"t": "2.9×"
+},
+{
+"id": "3dda9599-bf1b-4cad-a422-17b1aebbc37c",
+"t": "777 KiB"
+},
+{
+"id": "cce39ddb-9480-4418-b230-052e93367089",
+"t": "2,576 KiB"
+},
+{
+"id": "f23809cf-ddd4-4bbf-a26c-9ca52cb6b3af",
+"t": "Answer: over kept edits salsa’s resident memory grows several times faster than adapton-rs’s, and part of that is this port’s choice."
+},
+{
+"id": "c5020155-4638-4684-a041-4a5c79968e36",
+"t": "At K = 12, 100,000, for the whole output: 695 KiB an edit in adapton-rs, 3,938 KiB in salsa; for the first chunk, 215 KiB and 544 KiB (the CI’s table 4)."
+},
+{
+"id": "0c82137c-9686-4d0e-844f-5a45c62220e5",
+"t": "Immortal keys: each rest of a merge is an interned key holding the two streams’ current chunks, and this port makes those keys immortal (section 2.1), so every edit’s new keys stay. salsa can collect interned values unused for some revisions, but a key with a database lifetime cannot sit inside a stream cell that outlives a revision; a port that kept salsa’s collection would need another shape (a tracked struct per rest, say)."
+},
+{
+"id": "b22b8813-5f07-4157-9c85-a00e8824a72f",
+"t": "adapton-rs collects nothing yet either: a thunk no longer reached keeps its result."
+},
+{
+"id": "071e0f82-d90b-4d78-b422-49769071262c",
+"t": "Its growth is smaller because its names are reused: an edit puts the same names again, overwriting, where salsa’s keys are new values."
+},
+{
+"id": "ed8f3247-2f8e-41b3-80cd-deb577eb55a9",
+"t": "Answer: checking every result against a sort from scratch found three bugs, none of them salsa’s."
+},
+{
+"id": "45519002-28b6-4acf-8bb8-0d1a3782a1cf",
+"t": "This repository’s test that both programs agree with a sort from scratch after each of a series of kept removals failed for adapton-rs 0.1.0 after 258 removals, and the search for the smallest failure found two removals at 60 elements."
+},
+{
+"id": "2f9f45b1-2e66-4eeb-9926-694f6273d104",
+"t": "^ticket(1048) has the history."
+},
+{
+"id": "2f7aa527-5890-4137-9b76-4cdf0ccc3e69",
+"t": "adapton-rs 0.1.0 recorded no allocation edges: a thunk that allocated a name and returned a handle to it was never re-checked when another thunk allocated that name with other arguments, which a lazy merge does whenever an edit moves a chunk boundary."
+},
+{
+"id": "c0839f43-4a46-4000-a198-6f71b821ac32",
+"t": "0.1.1 records them, marks them and checks them, as Nominal Adapton’s semantics does."
+},
+{
+"id": "d9456727-b1f9-4f67-9d30-125db3a4173e",
+"t": "Fumola, adapton-rs’s reference, had a gap in the same rule and a second bug: a thunk dirtied while it ran, by a later re-evaluation re-allocating a name it had used, kept a stale result behind a clean edge."
+},
+{
+"id": "01e5658e-e885-48d4-a1d2-1ee59835fa8d",
+"t": "Both are fixed (Adapton/fumola#159), and adapton-rs 0.1.3 has the same rule; reports 92, 93 and 94 were measured again with every result checked."
+},
+{
+"id": "2a33a26f-0652-4d76-adc1-f7531f458bbf",
+"t": "salsa needed nothing: its keys are its arguments, so there is no name to move between allocators; the same property is what makes its keys new values on every edit (section 2.5)."
+},
+{
+"id": "36cd4895-80d9-4c48-92a8-12fa815c0366",
+"t": "Both systems meet the challenge: a lazy merge sort whose first run and repairs cost about what the demand asks for, and both pay for themselves within a few edits against the lazy plain sort."
+},
+{
+"id": "f8f148e9-ff0b-41f2-9806-490cf3d9c5ec",
+"t": "Small demands favor salsa’s pull: a first run cheaper than an array sort, and repairs of the first chunk as fast or faster, fastest of all at small chunks."
+},
+{
+"id": "c0299e8d-9275-42af-957f-f5c014dc903f",
+"t": "Large demands favor adapton-rs’s push: repairs of the whole output two to three times faster, at every level."
+},
+{
+"id": "241a35d9-57c2-4418-8e12-c622bbd4d008",
+"t": "Memory favors adapton-rs’s names, with this port’s immortal keys as a confound."
+},
+{
+"id": "969f27bf-87d4-4aa9-9976-aa912560571c",
+"t": "Confounding factors. (a) Kept edits only (no scratch), 30 a round, 3 rounds, shared runners. (b) The salsa port is one way of meeting the challenge in salsa, written to keep adapton-rs’s shape; another shape (tracked structs as names) might fare differently. (c) salsa runs single-threaded here, its parallel queries unused. (d) adapton-rs 0.1.3’s rules are a few hours old."
+},
+{
+"id": "0bf56a16-b5c9-47fd-9c54-7e821d80c95d",
+"t": "Each of these becomes a ticket for adapton-rs."
+},
+{
+"id": "fbc75c3f-f4f9-4b07-b791-8a38672d2809",
+"t": "Mark less when little is demanded. adapton-rs marks every path up from an edit before anything is forced; salsa does nothing until asked."
+},
+{
+"id": "b01e2c80-9e0e-49d1-8e6c-f6b0bf24951d",
+"t": "A lazier marking (mark only to the first edge already marked, as now, but also stop at thunks no demand has reached since the last edit), or a pull-only mode for small demands, would bring the first chunk’s repair down at small chunks, where salsa is twice as fast."
+},
+{
+"id": "3f82cb5b-a1a1-419a-829f-de023cee607b",
+"t": "A cheaper first run. salsa’s first run of a small demand costs less than sorting the array; adapton-rs’s about as much. adapton-rs’s per-node bookkeeping is the gap (persistent maps, boxed values, symbols hashed as they are built, and now an allocation edge per put): ordinary hash maps with an undo log for scratch, interned symbols, fewer clones."
+},
+{
+"id": "53c3fe26-5f58-4ed9-bde2-940a7320b426",
+"t": "Interned arguments. salsa compares keys as integers; adapton-rs compares a thunk’s arguments by value each time it is put again, a whole chunk for a merge’s rest."
+},
+{
+"id": "b9b7bef6-424f-4b6a-90ee-8e2c26b3a890",
+"t": "Interning argument values, or comparing them by a hash first, would make a put again cheaper."
+},
+{
+"id": "ff818992-2355-4cb0-80bc-0ecd2368ecb3",
+"t": "Collection."
+},
+{
+"id": "2d310015-e681-4f6e-b27f-c8f7df141a8f",
+"t": "Neither system here collects the computations an edit leaves behind; Fumola collects unreached nodes after a change propagation in its performance mode. adapton-rs should too, and could offer salsa’s eviction (a per-function capacity, least recently used)."
+},
+{
+"id": "f7da1141-77a3-4f43-bdb2-51add8004584",
+"t": "Durability. salsa skips verifying a function that read only inputs of high durability when only low-durability inputs changed. adapton-rs’s marking already skips what an edit did not reach, so this matters less, but a whole input known not to change (a library) could be marked so once."
+},
+{
+"id": "323d578e-bd62-496d-8700-703b30f64e2b",
+"t": "Threads. salsa’s database is shared across threads; adapton-rs’s engine is thread-local."
+},
+{
+"id": "f8aacef7-1371-4b5e-8d16-b5a13510fa43",
+"t": "Not needed for this program, but for a language server it would be."
+},
+{
+"id": "7e3e462d-0a80-4ae1-ab1d-060202b2d888",
+"t": "Conclusion. salsa and adapton-rs both meet the challenge of an incremental, lazy merge sort, by different routes: salsa’s keys are the arguments and its checking is pulled by demand; adapton-rs’s computations are named and an edit pushes marks up its graph."
+},
+{
+"id": "8688e0d5-05fa-4cac-bb20-3754196206c9",
+"t": "The data follow the routes: salsa is at its best when little is demanded, adapton-rs when much is, and adapton-rs keeps less memory."
+},
+{
+"id": "cd51f7e4-40ae-453a-9b7b-2af86447a314",
+"t": "Measuring them side by side also found three repair bugs, in adapton-rs and in Fumola, by checking every result."
+},
+{
+"id": "755dd783-6b96-49ef-95ba-5cb0b1ba266a",
+"t": "Next steps."
+},
+{
+"id": "9715e346-4fd3-4335-b06e-a2659eec7300",
+"t": "Count the work each system does per repair (salsa’s verifications and re-executions, adapton-rs’s marks and repairs), to test section 2.4’s explanation (^ticket(1037))."
+},
+{
+"id": "cecdd773-ccb3-4a0c-ac31-e0c9317de869",
+"t": "Section 3’s improvements to adapton-rs, each measured again here."
+},
+{
+"id": "d039ac99-5c37-4465-af83-ef0c7b565ad4",
+"t": "A salsa port without immortal keys (tracked structs as the merge’s names), for memory."
+},
+{
+"id": "5a3d93bf-3785-48da-ba6f-1f48890db3a7",
+"t": "Larger inputs (500,000 and 1,000,000, as ^report(94)) and edits that change values and insert."
+},
+{
+"id": "54c787ad-7d11-4126-896b-53209dc6af18",
+"t": "On any machine with Rust and Python 3:"
+},
+{
+"id": "7d739a36-ca7a-4d79-bc3b-e0140c94581c",
+"t": "It builds the bench, sweeps K for each system, runs the demand sweeps at each system’s two levels, checks every result, and writes the plots and tables to out/."
+},
+{
+"id": "0f918dcd-62da-4130-b48c-e3107fec8c62",
+"t": "On GitHub, every push to the repository’s main branch does the same and publishes the page; this report’s data came from the run below, fetched with 095/fetch095.py."
+},
+{
+"id": "73f2c261-ff82-4086-9487-90b92f4e601d",
+"t": "Table 5."
+},
+{
+"id": "16419f99-3df2-41be-929b-4d206ba5c26a",
+"t": "Where the numbers come from."
+},
+{
+"id": "5f9771a8-6777-4a22-b6de-3c356ea6662a",
+"t": "data and figures"
+},
+{
+"id": "9421865a-493c-4794-9408-0faa238b6438",
+"t": "Adapton/report95 run 49044465794, published at adapton.github.io/report95"
+},
+{
+"id": "6f8c1ef6-a43d-4d6c-b7f9-2e107402b7a7",
+"t": "code"
+},
+{
+"id": "9592d807-3da0-4fe6-9499-5901369f468a",
+"t": "65a633b987; salsa 0.28.7, adapton-rs 0.1.3"
+},
+{
+"id": "65eeb4f7-e456-47fb-8628-95f101a06c9f",
+"t": "runner"
+},
+{
+"id": "0483d1fa-3c98-47f3-ba04-f81cd88d7273",
+"t": "AMD EPYC 7763 64-Core Processor, 4 cores, Linux 7.0.0-1020-azure"
+},
+{
+"id": "0dd5e179-073d-428f-9a90-d90e6fedefce",
+"t": "rounds"
+},
+{
+"id": "6cf263cf-5d0d-42c7-9727-a7d34112b37b",
+"t": "3 rounds of 30 kept removals"
+},
+{
+"id": "9db3358c-ccbc-41c4-8236-10c270c57248",
+"t": "results checked"
+},
+{
+"id": "bb53b7c9-a3fd-406b-bf5e-19225e232b98",
+"t": "246 rows, every result compared with a sort from scratch: all right"
+}
+]

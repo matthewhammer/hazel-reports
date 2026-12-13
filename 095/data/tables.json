@@ -1,0 +1,248 @@
+[
+ {
+  "section": "1. Introduction: the challenge, and two ways to meet it#copy link",
+  "section_id": "intro",
+  "columns": [
+   "",
+   "adapton-rs",
+   "salsa"
+  ],
+  "rows": [
+   [
+    "an input",
+    "a cell, named: cell(name, v); edited by put",
+    "an input struct’s field; edited by a setter on &mut db, which starts a new revision"
+   ],
+   [
+    "a computation",
+    "a thunk: a function pointer and its arguments, named; memo(name, f, args)",
+    "a tracked function, keyed by its arguments (interned together), or by a salsa struct"
+   ],
+   [
+    "identity across runs",
+    "the name: a thunk put again under its name with equal arguments is kept, with its result",
+    "the key: equal arguments are the same memo; a tracked struct’s identity fields act like a name"
+   ],
+   [
+    "after an edit",
+    "push then pull: the edit marks the edges that observed the old value, up through their forcers; a later force repairs marked edges, in order",
+    "pull only: the revision advances; a later call verifies its memo’s inputs (red-green), re-executing what changed"
+   ],
+   [
+    "early cutoff",
+    "an edge records the value it saw; a repair that recomputes an equal value realigns its readers",
+    "backdating: a re-executed function whose value is equal keeps its old changed-at revision"
+   ],
+   [
+    "allocation",
+    "allocation edges, marked and checked (since 0.1.1)",
+    "a tracked struct is created inside a function and matched across runs by its identity"
+   ],
+   [
+    "skipping whole subgraphs",
+    "no",
+    "durability: a function that read only high-durability inputs skips verification when only low ones changed"
+   ],
+   [
+    "forgetting",
+    "nothing is collected yet",
+    "LRU or SIEVE eviction per function; interned values collected after unused revisions, unless immortal"
+   ],
+   [
+    "threads",
+    "one, a thread-local engine",
+    "parallel queries; the database is Sync"
+   ]
+  ]
+ },
+ {
+  "section": "2.2 Each system’s own level#copy link",
+  "section_id": "tuning",
+  "columns": [
+   "elements",
+   "system",
+   "K, its fastest repair",
+   "first run, #one",
+   "first run, #all",
+   "repair, #one",
+   "repair, #all",
+   "crossover vs array sort, #one",
+   "crossover vs array sort, #all",
+   "crossover vs lazy sort, #one",
+   "crossover vs lazy sort, #all"
+  ],
+  "rows": [
+   [
+    "50,000",
+    "adapton-rs",
+    "10 (soonest: 14)",
+    "6.8 ms",
+    "13.6 ms",
+    "636 µs",
+    "1.2 ms",
+    "0.14",
+    "1.59",
+    "1.35",
+    "1.28"
+   ],
+   [
+    "50,000",
+    "salsa",
+    "14",
+    "4.0 ms",
+    "5.1 ms",
+    "1.7 ms",
+    "2.7 ms",
+    "at once",
+    "at once",
+    "0.69",
+    "4.60"
+   ],
+   [
+    "100,000",
+    "adapton-rs",
+    "12 (soonest: 14)",
+    "11.9 ms",
+    "22.3 ms",
+    "1.0 ms",
+    "1.9 ms",
+    "at once",
+    "0.95",
+    "1.39",
+    "0.92"
+   ],
+   [
+    "100,000",
+    "salsa",
+    "12 (soonest: 14)",
+    "9.1 ms",
+    "24.9 ms",
+    "914 µs",
+    "5.5 ms",
+    "at once",
+    "1.84",
+    "0.70",
+    "1.72"
+   ]
+  ]
+ },
+ {
+  "section": "2.4 The same level for both#copy link",
+  "section_id": "same-k",
+  "columns": [
+   "demand",
+   "elements held",
+   "first run, adapton-rs",
+   "first run, salsa",
+   "repair, adapton-rs",
+   "repair, salsa",
+   "salsa ÷ adapton-rs, repair",
+   "memory an edit, adapton-rs",
+   "memory an edit, salsa"
+  ],
+  "rows": [
+   [
+    "#one",
+    "1,656",
+    "11.9 ms",
+    "9.1 ms",
+    "1.0 ms",
+    "913 µs",
+    "0.9×",
+    "215 KiB",
+    "545 KiB"
+   ],
+   [
+    "#fraction 0.25",
+    "17,958",
+    "13.9 ms",
+    "12.0 ms",
+    "1.2 ms",
+    "2.4 ms",
+    "2.0×",
+    "306 KiB",
+    "1,408 KiB"
+   ],
+   [
+    "#all",
+    "100,000",
+    "22.2 ms",
+    "24.9 ms",
+    "1.9 ms",
+    "5.5 ms",
+    "2.9×",
+    "695 KiB",
+    "3,938 KiB"
+   ]
+  ]
+ },
+ {
+  "section": "2.4 The same level for both#copy link",
+  "section_id": "same-k",
+  "columns": [
+   "demand",
+   "elements held",
+   "first run, adapton-rs",
+   "first run, salsa",
+   "repair, adapton-rs",
+   "repair, salsa",
+   "salsa ÷ adapton-rs, repair",
+   "memory an edit, adapton-rs",
+   "memory an edit, salsa"
+  ],
+  "rows": [
+   [
+    "#one",
+    "232",
+    "9.4 ms",
+    "6.3 ms",
+    "656 µs",
+    "230 µs",
+    "0.4×",
+    "258 KiB",
+    "273 KiB"
+   ],
+   [
+    "#all",
+    "50,000",
+    "24.0 ms",
+    "21.7 ms",
+    "1.4 ms",
+    "4.0 ms",
+    "2.9×",
+    "777 KiB",
+    "2,576 KiB"
+   ]
+  ]
+ },
+ {
+  "section": "Appendix A. Measuring it again#copy link",
+  "section_id": "appendix-a",
+  "columns": [
+   "",
+   ""
+  ],
+  "rows": [
+   [
+    "data and figures",
+    "Adapton/report95 run 49044465794, published at adapton.github.io/report95"
+   ],
+   [
+    "code",
+    "65a633b987; salsa 0.28.7, adapton-rs 0.1.3"
+   ],
+   [
+    "runner",
+    "AMD EPYC 7763 64-Core Processor, 4 cores, Linux 7.0.0-1020-azure"
+   ],
+   [
+    "rounds",
+    "3 rounds of 30 kept removals"
+   ],
+   [
+    "results checked",
+    "246 rows, every result compared with a sort from scratch: all right"
+   ]
+  ]
+ }
+]
