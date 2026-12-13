@@ -127,6 +127,44 @@ def fig(name, cap):
     f = re.sub(r'<figure id="figure-\d+">', f'<figure id="figure-{n}">', f, count=1)
     return re.sub(r"<figcaption>.*?</figcaption>", f"<figcaption>Figure {n}. {E(cap)} Made by the CI ({REPO_NAME} run {RUN_ID}, <code>{E(name)}</code>); hover a point for its numbers.</figcaption>", f, count=1, flags=re.S)
 
+# ---- a rerun beside the report's own data (095/ci-rerun): adapton-rs's reports.yml at 50,000, 100,000 and 200,000 elements,
+# today's crate (Matthew, 2026-12-13: "additional cross-over comparison plots for 50k and 200k")
+RCI = os.path.join(HERE, "ci-rerun")
+HAS_R = os.path.exists(os.path.join(RCI, "index.html"))
+if HAS_R:
+    r_html = open(os.path.join(RCI, "index.html")).read()
+    RRUN = json.load(open(os.path.join(RCI, "data", "run.json"))); RRUN_ID = open(os.path.join(RCI, "RUN")).read().strip()
+    RREPO = open(os.path.join(RCI, "REPO")).read().strip()
+    FIGS_R = {m.group(1): m.group(0) for m in re.finditer(r'<figure id="figure-\d+">.*?\((cross-n\d+-[a-z0-9.]+\.svg)\).*?</figure>', r_html, re.S)}
+    # each size's table of the two levels, as the CI printed it: the rows at each system's fastest-repairing K, #one and #all
+    R_ROWS = {}
+    for cap, t in re.findall(r'<p[^>]*class="tcap"[^>]*>(.*?)</p>\s*<div class="wrap"><table>(.*?)</table>', r_html, re.S):
+        mm = re.search(r"([\d,]+) elements, each system at its two levels", re.sub("<[^>]+>", "", cap))
+        if not mm: continue
+        n = int(mm.group(1).replace(",", ""))
+        for row in re.findall(r"<tr>(.*?)</tr>", t, re.S):
+            c = [html.unescape(re.sub("<[^>]+>", "", x)).strip() for x in re.findall(r"<t[dh]>(.*?)</t[dh]>", row, re.S)]
+            if len(c) > 12 and c[2] in ("#one", "#all"):
+                sysn = "adapton" if c[0] == "adapton-rs" else c[0]
+                if int(c[1]) == RRUN["picked"][f"{sysn}-{n}"]["fastest_repair"]:
+                    R_ROWS[(n, c[0], c[2])] = c
+def fig_r(name, cap):
+    f = FIGS_R.get(name)
+    if not f: return f"<p><b>Figure missing from the rerun: {E(name)}.</b></p>"
+    n = nf()
+    f = re.sub(r'<figure id="figure-\d+">', f'<figure id="figure-{n}">', f, count=1)
+    return re.sub(r"<figcaption>.*?</figcaption>", f"<figcaption>Figure {n}. {E(cap)} Made by the CI ({RREPO} run {RRUN_ID}, adapton-rs {RRUN['versions']['adapton-rs']}, <code>{E(name)}</code>); hover a point for its numbers.</figcaption>", f, count=1, flags=re.S)
+def tab_rerun(num):
+    body = []
+    for n in RRUN["sizes"]:
+        for d in ("#one", "#all"):
+            a, sa = R_ROWS.get((n, "adapton-rs", d)), R_ROWS.get((n, "salsa", d))
+            if not a or not sa: continue
+            body.append([f"{n:,}", d, f"{a[1]} / {sa[1]}", a[6], sa[6], a[10], sa[10], a[11], sa[11]])
+    return table(["elements", "demand", "K, adapton-rs / salsa", "repair, adapton-rs", "repair, salsa", "crossover vs array sort, adapton-rs", "crossover vs array sort, salsa",
+                  "crossover vs lazy sort, adapton-rs", "crossover vs lazy sort, salsa"], body,
+                 f"The rerun ({RREPO} run {RRUN_ID}, adapton-rs {RRUN['versions']['adapton-rs']}, salsa {RRUN['versions']['salsa']}): each system at its fastest-repairing K at each size; the repair is the median over the kept removals and rounds, as the CI printed it.", num)
+
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json"))) if os.path.exists(os.path.join(HERE, "data", "text.json")) else {}
 def T(k):
     v = TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -172,7 +210,7 @@ body = f'''<body><main>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Introduction: the challenge, and two ways to meet it</a></li>
 <li>2. <a href="#background">Background</a><ol style="list-style: none"><li>2.1 <a href="#bg-adapton">adapton-rs: names and a demanded computation graph</a></li><li>2.2 <a href="#bg-salsa">salsa: revisions and red-green checking</a></li><li>2.3 <a href="#bg-compare">Compared: what the designs predict</a></li></ol></li>
-<li>3. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#tuning">Each system’s own level</a></li><li>3.3 <a href="#crossovers">Crossovers, at 50,000 and 100,000 elements</a></li><li>3.4 <a href="#same-k">The same level for both</a></li><li>3.5 <a href="#memory">Memory</a></li><li>3.6 <a href="#correctness">What checking every result found</a></li><li>3.7 <a href="#summary">Summary</a></li></ol></li>
+<li>3. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#tuning">Each system’s own level</a></li><li>3.3 <a href="#crossovers">Crossovers, at 50,000 and 100,000 elements</a>{'; <a href="#crossovers-rerun">measured again, to 200,000</a>' if HAS_R else ''}</li><li>3.4 <a href="#same-k">The same level for both</a></li><li>3.5 <a href="#memory">Memory</a></li><li>3.6 <a href="#correctness">What checking every result found</a></li><li>3.7 <a href="#summary">Summary</a></li></ol></li>
 <li>4. <a href="#why">Why the systems differ: some speculation</a><ol style="list-style: none"><li>4.1 <a href="#why-small">Small demands: nothing paid at the edit</a></li><li>4.2 <a href="#why-whole">The whole output: names, not checking</a></li><li>4.3 <a href="#why-first">First runs: bookkeeping per node and hashing per chunk</a></li><li>4.4 <a href="#why-memory">Memory: the same keys again</a></li><li>4.5 <a href="#why-test">What would settle it</a></li></ol></li>
 <li>5. <a href="#improve">What adapton-rs should take from this</a></li>
 <li>6. <a href="#conclusion">Conclusion and next steps</a></li>
@@ -218,6 +256,10 @@ body = f'''<body><main>
 {fig("cross-n50000-all.svg", "50,000 elements, the whole output demanded.")}
 {fig("cross-n100000-one.svg", "100,000 elements, the first chunk demanded.")}
 {fig("cross-n100000-all.svg", "100,000 elements, the whole output demanded.")}
+{(chr(10).join([chr(60) + 'h4 id="crossovers-rerun"' + chr(62) + "Measured again, at 50,000 and 200,000 elements" + chr(60) + "/h4" + chr(62), T("crossovers_rerun"),
+    fig_r("cross-n50000-one.svg", "The rerun: 50,000 elements, the first chunk demanded."), fig_r("cross-n50000-all.svg", "The rerun: 50,000 elements, the whole output demanded."),
+    fig_r("cross-n200000-one.svg", "The rerun: 200,000 elements, the first chunk demanded."), fig_r("cross-n200000-all.svg", "The rerun: 200,000 elements, the whole output demanded."),
+    tab_rerun("R"), T("crossovers_rerun2")])) if HAS_R else ""}
 <h3 id="same-k">3.4 The same level for both</h3>
 {T("same_k")}
 {tab_same_k(SIZES[-1], 12, 3)}
@@ -261,7 +303,7 @@ BUBBLE = open(os.path.join(ROOT, "091", "gen091.py")).read()
 BUBBLE = BUBBLE[BUBBLE.index('BUBBLE = """') + 12: BUBBLE.index('</script>"""') + 9]
 CI_CSS = ci_html[ci_html.index(".viz {"): ci_html.index("</style>")] if ".viz {" in ci_html else ""
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "</style>\n</head>\n")
+        f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + "\npre.code { overflow-x: auto; max-width: 100%; } .wrap { overflow-x: auto; max-width: 100%; }\n</style>\n</head>\n")
 open(os.path.join(HERE, "index.html"), "w", encoding="utf-8").write(head + body.replace("</main></body>", "</main>" + BUBBLE + "</body>"))
 
 # the series card's thumbnail: a repair of the whole output at each system's tuned level, both sizes
