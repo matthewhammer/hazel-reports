@@ -2,7 +2,7 @@
 """^report(98): Adapton (adapton-ml) in Hazel's core, for type checking and evaluation, beside the incremental evaluator
 Hazel's dev runs today (^ticket(1068)). Matthew, 2026-12-13: compare and contrast; "I don't want to report specifics from
 the submission"; and whether that work reflects what dev implements. Everything said here about dev is from its public
-code (hazelgrove/hazel, origin/dev at 895813ef50); nothing here is measured yet."""
+code (hazelgrove/hazel, origin/dev at 895813ef50); the measurements are two CI runs on branches of dev (section 7)."""
 import html, json, math, os, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -12,6 +12,12 @@ updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=
 TITLE = "Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other"
 BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("098", "")
 DEV = "895813ef50"
+ID_RUN = "49170813260"; ST_RUN = "49170817981"
+STAT = [  # (definitions, edit, where, re-analyzed, adapton-ml ms, whole ms): CI run ST_RUN, branch statics-adapton-experiment
+    (100, "same type", "start", 1, 3, 11), (100, "same type", "middle", 1, 2, 7), (100, "same type", "end", 1, 2, 6),
+    (100, "new type", "start", 100, 19, 8), (100, "new type", "middle", 50, 10, 7), (100, "new type", "end", 2, 6, 6),
+    (400, "same type", "start", 1, 9, 26), (400, "same type", "middle", 1, 7, 32), (400, "same type", "end", 1, 9, 23),
+    (400, "new type", "start", 400, 73, 28), (400, "new type", "middle", 200, 27, 28), (400, "new type", "end", 2, 6, 27)]
 GH = "https://github.com/hazelgrove/hazel/blob/dev/"
 
 def table(head, body, label, n):
@@ -111,6 +117,11 @@ def tab_ids(n):
         ["opens a program from text (a committed <code>.hz</code> file, a share link, crash recovery)", "all new: parsing mints them", "<code>PersistentZipper.of_text</code>"],
     ], f"How the editor assigns ids in dev (<code>{DEV}</code>), read from the code. A term’s id is its first tile’s; elaboration keeps the user’s ids (a property test, Test_Statics_Properties, checks it), except for a few nodes made up for malformed input.", n)
 
+def tab_stat(n):
+    return table(["definitions", "edit", "where", "re-analyzed", "adapton-ml", "whole program", "whole ÷ adapton-ml"],
+                 [[f"{d}", e, w, f"<b>{r}</b>", f"{a} ms", f"{h} ms", f"{h / a:.1f}×"] for d, e, w, r, a, h in STAT],
+                 f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}): synthetic programs of 100 and 400 definitions, one edit to a definition’s literal at the start, middle or end, keeping its type or changing it; the definitions re-analyzed, and the time against the whole program’s statics. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
+
 def tab_compare(n):
     return table(["", "dev’s reuse pass", "the Adapton standard"], [
         ["what changes", "the program, by any edit", "the program’s inputs: puts and pokes to named cells, the program fixed"],
@@ -134,6 +145,8 @@ body = f'''<body><main>
 <li><b>The design written about it</b> goes further than dev in two places: re-use inside calls, and dirtiness tracked for parts of values (<a href="#reflects">3</a>).</li>
 <li><b>The two designs differ</b> in what changes (the program, the data), how a change travels, and whether values are compared (<a href="#compare">4</a>).</li>
 <li><b>The names are the editor’s ids:</b> editing a node keeps its id; deleting it hands the id to the hole, and filling the hole takes it back; only new syntax, and programs opened from text, get new ids (<a href="#names">5</a>).</li>
+<li><b>Measured:</b> random edits re-assign no unchanged tile’s id; with adapton-ml, an edit that keeps a definition’s type re-analyzes it alone, 3–4× faster than the whole program, while a type change re-analyzes everything after it (<a href="#experiment">7</a>).</li>
+<li><b>Next, a map:</b> a hash trie whose lookups create their paths, so a change touches only its own (<a href="#map">8</a>).</li>
 <li><b>Adapton could lend</b> early cutoff to type checking and re-use inside calls to evaluation; the costs are bookkeeping per node, compiled to JavaScript (<a href="#lend">6</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -144,9 +157,10 @@ body = f'''<body><main>
 <li>4. <a href="#compare">Two designs, compared</a></li>
 <li>5. <a href="#names">What the names should be</a></li>
 <li>6. <a href="#lend">What Adapton could lend Hazel’s core</a></li>
-<li>7. <a href="#experiment">A first experiment</a></li>
-<li>8. <a href="#next">What next</a></li>
-<li>9. <a href="#method">How this was put together</a></li>
+<li>7. <a href="#experiment">The first experiment: statics per definition</a></li>
+<li>8. <a href="#map">Next: an Adapton map for the context</a></li>
+<li>9. <a href="#next">What next</a></li>
+<li>10. <a href="#method">How this was put together</a></li>
 </ol>
 
 <h2 id="question">1. The question</h2>
@@ -172,6 +186,7 @@ body = f'''<body><main>
 <h2 id="names">5. What the names should be</h2>
 <p><b>The editor’s tile ids. An edited node keeps its id, so a tile’s id names a place in the program, not what is written there, and that is what an Adapton name is.</b> In Adapton a name outlives its contents: putting new contents under an old name makes a new version of the same node, and the edges that read the old version are signaled. An edit in Hazel would be exactly that: the same id, new syntax, a new version, and only the analyses and evaluations that read it in question.</p>
 {tab_ids(3)}
+<p><b>Measured: no edit re-assigns an unchanged tile’s id, and an edited token keeps its own 98% of the time.</b> A property test (hazelgrove/hazel, branch <code>id-persistence-test</code>, CI run {ID_RUN}) drove 8,000 seeded random actions (moves, typed characters, deletions) through the editor’s own actions on five programs; 7,467 applied, 2,677 of them changing the tiles. After each, old and new tiles were matched by label, in order. 35,306 tiles came through an edit unchanged, and no edit minted more new ids than it made new tiles (961 new ids against 2,482 new tiles). Of the 1,319 edits that changed exactly one token’s text, the token kept its id in 1,288 (97.7%); the other 31, probably tokens split or turned into keywords, are still to be looked at.</p>
 <p><b>Ids are sticky.</b> Typing into a token or deleting a character from it keeps its id. Even deleting a whole token and typing a new one usually keeps the id: the deletion hands the id to the hole left behind, and the new token takes the hole’s id. A form such as <code>let … in</code> is one tile, so its id holds through any edit to its parts. Only syntax typed where there was none gets a new id, and a paste or an agent’s rewrite keeps the ids of everything it leaves unchanged.</p>
 <p><b>Two limits.</b> A program opened from text gets new ids everywhere, so a graph cannot survive opening a file (a saved document keeps them, so reloading the page is fine). And a node an edit changes into a different construct (a token that becomes a keyword and starts a form) is new syntax, with a new id; its readers are signaled through the hole or the parent that held it.</p>
 <p><b>A name is more than an id inside a function.</b> One piece of syntax evaluates many times, once per call, so for evaluation inside calls a name must also say which call: the tile’s id within a space for the call, as Fumola’s <code>within space</code> names a merge’s rests by the cut that made them. For type checking, a definition’s tile id within its module is enough, since a definition is checked once per context it is defined in.</p>
@@ -185,20 +200,35 @@ body = f'''<body><main>
 <p><b>A test, from the consensus.</b> An Adapton engine inside Hazel could log its history in the standard’s format and be checked against Fumola, adapton-rs, adapton-ml and adapton-lean on the shared experiments.</p>
 <p><b>What it would cost.</b> Bookkeeping per node, which report 096 measures for adapton-ml natively, and which compiling to JavaScript would add to; comparing large values (types are small, evaluation’s values may not be); choosing names well; and keeping probes right where results are re-used rather than re-run.</p>
 
-<h2 id="experiment">7. A first experiment</h2>
+<h2 id="experiment">7. The first experiment: statics per definition</h2>
+<p><b>An edit that keeps a definition’s type re-analyzes that definition alone and runs 3–4× faster than the whole program; an edit that changes a type re-analyzes everything after it and costs up to 2.6× the whole program.</b> adapton-ml, vendored into a branch of dev, memoizes each top-level definition’s statics: one thunk per <code>let</code>, named by its tile’s id, its argument the context coming in (an association list, Ctx.t as it is) and the definition, run outside the statics, so Statics.re is unchanged. The context going out is equal after an edit that keeps a type, so every later thunk is put with an equal argument and keeps its result.</p>
+{tab_stat(4)}
+<p><b>The new-type case is the over-dirtying of an association list.</b> The whole context is each thunk’s argument, so a change to one binding’s type makes every later definition’s argument differ, whether or not it uses that binding, and each is analyzed again, now with the bookkeeping on top. The fix is section 8’s map.</p>
+<p>The experiment as first planned:</p>
 <p><b>Memoize the statics per top-level definition with adapton-ml, each named by its tile’s id, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs. Before it, a property test should confirm Table 3 from the editor’s side: drive random edit sequences through the zipper and check that every tile the edits do not create keeps its id.</p>
 
-<h2 id="next">8. What next</h2>
+<h2 id="map">8. Next: an Adapton map for the context</h2>
+<p><b>The context should be a map whose lookups are themselves incremental: a binary hash trie, its paths the prefixes of the keys’ hashes, its nodes named by those prefixes, and each lookup, not only each binding, creating the path it follows.</b> Then a definition depends on exactly the paths of the names it looks up, a related run of lookups and bindings shares the prefixes it has in common, and a change to one binding changes only the nodes on its own path: changes are isolated to their paths as early as possible. The keys are the binding sites’ ids, which Ctx.t’s entries already carry (each variable’s entry holds its binder’s id), and which survive editing (section 5).</p>
+<ul>
+<li><b>The structure</b> is William Pugh and Tim Teitelbaum’s hash trie (“Incremental computation via function caching”, POPL 1989, pp. 315–328, doi:<a href="https://doi.org/10.1145/75277.75305">10.1145/75277.75305</a>, section 6): each bit of a key’s hash says left or right, so a trie’s shape is a function of its keys alone. The Motoko base library’s Trie adapts it (<a href="https://github.com/dfinity/motoko-base/blob/master/src/Trie.mo">dfinity/motoko-base, src/Trie.mo</a>; first written by Matthew Hammer as <code>stdlib/trie.as</code> in dfinity/motoko, 8953b59d4a, 2019-03-07).</li>
+<li><b>The hashes</b> are the SipHash-1-3 every Adapton member already computes over a symbol’s printed form (report 097).</li>
+<li><b>Fixed depth.</b> Motoko’s Trie splits a leaf when it passes eight keys; across small edits that would move keys and rename paths. Here the depth is chosen from the program’s size (its number of distinct symbols) and changes only past thresholds, with hysteresis, so that leaves hold a few keys and editing almost never changes it.</li>
+<li><b>No operation shortens a path.</b> Motoko’s <code>filter</code> rebuilds branches with <code>combineReducedNodes</code>, which lifts a leaf beside an empty sibling into its parent’s place and merges small leaves, so a key’s position stops being a function of its hash. Here filtering and removing leave empty nodes in place.</li>
+<li><b>Until the map exists,</b> a step between: each lookup in the association list a memoized lookup named by the key, so a lookup that returns the same entry cuts the repair off there.</li>
+</ul>
+
+<h2 id="next">9. What next</h2>
 <ol>
 <li>Ask the incremental evaluator’s author whether re-use inside calls and finer-grained flags were built, and where.</li>
-<li>Write the property test of section 7: random edits through the zipper, and every tile not created by them keeps its id.</li>
-<li>Run section 7’s experiment on a branch of dev, statics only, and report it here.</li>
+<li>Look at the 31 edits that changed one token and gave it a new id.</li>
+<li>Build the hash-trie map (section 8) in adapton-ml, its lookups creating paths, and run the statics experiment again with it as the context.</li>
+<li>Meanwhile, memoize each lookup in the association list, and measure how much of the new-type over-dirtying that alone removes.</li>
 <li>Sketch re-use inside calls with named thunks behind dev’s pass, beside <code>caches_here</code>, and measure it on recursive programs.</li>
 <li>Log a history from Hazel’s incremental runs in the consensus’s format, to check one experiment against the four members.</li>
 </ol>
 
-<h2 id="method">9. How this was put together</h2>
-<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward); how ids are assigned, from Insert.re, Destruct.re, Zipper.re, EditIdentity.re and PersistentZipper.re, read, not yet tested. The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). Nothing here is measured yet: section 7 says what will be. The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
+<h2 id="method">10. How this was put together</h2>
+<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward); how ids are assigned, from Insert.re, Destruct.re, Zipper.re, EditIdentity.re and PersistentZipper.re, read, then tested (section 5). The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). The measurements are two CI runs on branches of dev: the id test (run {ID_RUN}) and the statics experiment (run {ST_RUN}). The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
