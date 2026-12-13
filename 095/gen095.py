@@ -7,7 +7,9 @@ discussion that reflects the data today, and isn't included in CI output directl
 
 The measurements, plots and per-run tables are the CI's: Adapton/report95's report.yml, or adapton-rs's reports.yml for a rerun (fetched into 095/ci by fetch095.py, which records the repository).
 This page inlines those figures, sums the data up in a few tables of its own, and carries the discussion (data/text.json)."""
-import html, json, os, re, statistics as st, subprocess
+import html, json, os, re, statistics as st, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ill095
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 CI = os.path.join(HERE, "ci")
 E = lambda s: html.escape(str(s), quote=True)
@@ -69,7 +71,27 @@ for n in SIZES:
                 if c:
                     q = f"{t}_{a}{k}_{d}"
                     NUM[q + "_mem"] = kib(c["mem"]); NUM[q + "_xlazy"] = cr(c["cross_lazy"]); NUM[q + "_lazy"] = ms(c["plazy"])
+        for k in sorted({r["K"] for r in D[(s, n)]["k"]}):
+            us = [u for r in D[(s, n)]["k"] if r["K"] == k and r["frac"] == "all" for u in r["stream_us"]]
+            if us: NUM[f"{t}_{a}{k}_all_min"] = ms(min(us) / 1e3); NUM[f"{t}_{a}{k}_all_max"] = ms(max(us) / 1e3)
+            c1, c2 = cell(D[(s, n)]["k"], k, "one"), cell(D[(s, n)]["k"], k, "all")
+            if c1: NUM[f"{t}_{a}{k}_one_pernode"] = f"{c1['build'] * 1000 / (2 * n / 2 ** k):.0f} µs"
     NUM[f"{t}_plain"] = ms(st.median(r["plain"] for s in SYS for r in D[(s, n)]["d"]) / 1e3)
+
+for n in SIZES:
+    t = f"n{n // 1000}k"
+    for k in sorted({r["K"] for r in D[("adapton", n)]["k"]}):
+        NUM[f"{t}_chunks{k}"] = f"{n / 2 ** k:,.0f}"
+        ca, cs = cell(D[("adapton", n)]["k"], k, "one"), cell(D[("salsa", n)]["k"], k, "one")
+        if ca and cs: NUM[f"{t}_ratio{k}_one"] = f"{ca['repair'] / cs['repair']:.1f}"
+        ca, cs = cell(D[("adapton", n)]["k"], k, "all"), cell(D[("salsa", n)]["k"], k, "all")
+        if ca and cs: NUM[f"{t}_ratio{k}_all"] = f"{cs['repair'] / ca['repair']:.1f}"
+KS = sorted({r["K"] for r in D[("adapton", SIZES[-1])]["k"]})
+NUM["kfall"] = f"{2 ** (KS[-1] - KS[0]):,}"; NUM["kmin"] = str(KS[0]); NUM["kmax"] = str(KS[-1])
+# section 4's figures: the whole output's repair against K; one round's repairs, removal by removal
+K_DATA = {(s, n): [(k, cell(D[(s, n)]["k"], k, "all")["repair"]) for k in KS if cell(D[(s, n)]["k"], k, "all")] for s in SYS for n in SIZES}
+SPREAD_K = 12
+SPREAD = {s: [u / 1e3 for r in D[(s, SIZES[-1])]["k"] if r["K"] == SPREAD_K and r["frac"] == "all" and r["round"] == 0 for u in r["stream_us"]] for s in SYS}
 
 # ---- the summary tables, from the CI's data
 def tab_same_k(n, k, num):
@@ -95,11 +117,13 @@ def tab_tuned(num):
 # ---- the CI's figures, inline, with their hover data
 ci_html = open(os.path.join(CI, "index.html")).read()
 FIGS = {m.group(1): m.group(0) for m in re.finditer(r'<figure id="figure-\d+">.*?\((cross-n\d+-[a-z0-9.]+\.svg)\).*?</figure>', ci_html, re.S)}
-nfig = [1]
+nfig = [0]
+def nf():
+    nfig[0] += 1; return nfig[0]
 def fig(name, cap):
     f = FIGS.get(name)
     if not f: return f"<p><b>Figure missing from the CI’s run: {E(name)}.</b></p>"
-    nfig[0] += 1; n = nfig[0]
+    n = nf()
     f = re.sub(r'<figure id="figure-\d+">', f'<figure id="figure-{n}">', f, count=1)
     return re.sub(r"<figcaption>.*?</figcaption>", f"<figcaption>Figure {n}. {E(cap)} Made by the CI ({REPO_NAME} run {RUN_ID}, <code>{E(name)}</code>); hover a point for its numbers.</figcaption>", f, count=1, flags=re.S)
 
@@ -128,6 +152,16 @@ MODEL = table(["", "adapton-rs", "salsa"], [
     ["forgetting", "nothing is collected yet", "LRU or SIEVE eviction per function; interned values collected after unused revisions, unless immortal"],
     ["threads", "one, a thread-local engine", "parallel queries; the database is <code>Sync</code>"],
 ], "The two systems, part by part.", 1)
+TESTS = table(["guess", "what fits it so far", "what would test it"], [
+    ["4.1: at small demands adapton-rs pays at the edit and per node, salsa at neither", f"the first chunk’s repair ratio grows as chunks shrink (adapton-rs ÷ salsa, 100,000: {NUM['n100k_ratio12_one']} at K = 12, {NUM['n100k_ratio8_one']} at K = 8, {NUM['n100k_ratio6_one']} at K = 6)",
+     "count marks, edges walked and re-runs per repair; profile adapton-rs’s <code>signal</code> and <code>clean</code>"],
+    ["4.2: at the whole output the salsa port re-runs every rest ahead of the edit, its keys being new", "salsa’s repair barely falls with K, grows with the input, and swings with the removal (figures 10 and 11)",
+     "log each removal’s position in the output against its repair; count salsa’s re-executions; port the rests to tracked structs named by symbol"],
+    ["4.3: adapton-rs’s bookkeeping costs more per node, salsa’s interning more per element", "first runs: adapton-rs far behind at small chunks, ahead at the whole output with big ones",
+     "first-run time per node against K; a salsa key that hashes a chunk’s name, not its elements"],
+    ["4.4: salsa’s memory per edit is its new keys", "salsa’s memory an edit is larger for the whole output than for the first chunk",
+     "the tracked-struct port’s memory; memory against the removal’s position"],
+], "Section 4’s guesses, what fits them, and what would test them.", 5)
 
 body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 095 · Rust, incremental computation · 2026-12-12, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1047), after <a href="../094/">report 094</a></p>
@@ -137,49 +171,87 @@ body = f'''<body><main>
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Introduction: the challenge, and two ways to meet it</a></li>
-<li>2. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>2.1 <a href="#setup">Setup</a></li><li>2.2 <a href="#tuning">Each system’s own level</a></li><li>2.3 <a href="#crossovers">Crossovers, at 50,000 and 100,000 elements</a></li><li>2.4 <a href="#same-k">The same level for both</a></li><li>2.5 <a href="#memory">Memory</a></li><li>2.6 <a href="#correctness">What checking every result found</a></li><li>2.7 <a href="#summary">Summary</a></li></ol></li>
-<li>3. <a href="#improve">What adapton-rs should take from this</a></li>
-<li>4. <a href="#conclusion">Conclusion and next steps</a></li>
+<li>2. <a href="#background">Background</a><ol style="list-style: none"><li>2.1 <a href="#bg-adapton">adapton-rs: names and a demanded computation graph</a></li><li>2.2 <a href="#bg-salsa">salsa: revisions and red-green checking</a></li><li>2.3 <a href="#bg-compare">Compared: what the designs predict</a></li></ol></li>
+<li>3. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#tuning">Each system’s own level</a></li><li>3.3 <a href="#crossovers">Crossovers, at 50,000 and 100,000 elements</a></li><li>3.4 <a href="#same-k">The same level for both</a></li><li>3.5 <a href="#memory">Memory</a></li><li>3.6 <a href="#correctness">What checking every result found</a></li><li>3.7 <a href="#summary">Summary</a></li></ol></li>
+<li>4. <a href="#why">Why the systems differ: some speculation</a><ol style="list-style: none"><li>4.1 <a href="#why-small">Small demands: nothing paid at the edit</a></li><li>4.2 <a href="#why-whole">The whole output: names, not checking</a></li><li>4.3 <a href="#why-first">First runs: bookkeeping per node and hashing per chunk</a></li><li>4.4 <a href="#why-memory">Memory: the same keys again</a></li><li>4.5 <a href="#why-test">What would settle it</a></li></ol></li>
+<li>5. <a href="#improve">What adapton-rs should take from this</a></li>
+<li>6. <a href="#conclusion">Conclusion and next steps</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again</a></li>
 </ol>
 <h2 id="intro">1. Introduction: the challenge, and two ways to meet it</h2>
 {T("intro")}
-{MODEL}
 {T("intro2")}
-<h2 id="experiments">2. Experiments</h2>
-<h3 id="setup">2.1 Setup</h3>
+<h2 id="background">2. Background</h2>
+{T("bg")}
+<h3 id="bg-adapton">2.1 adapton-rs: names and a demanded computation graph</h3>
+{T("bg_adapton")}
+{ill095.fig_dcg(nf())}
+{T("bg_adapton2")}
+{ill095.fig_adapton_edit(nf())}
+{T("bg_adapton3")}
+<h3 id="bg-salsa">2.2 salsa: revisions and red-green checking</h3>
+{T("bg_salsa")}
+{ill095.fig_salsa_edit(nf())}
+{T("bg_salsa2")}
+<h3 id="bg-compare">2.3 Compared: what the designs predict</h3>
+{T("bg_compare")}
+{MODEL}
+{T("bg_compare2")}
+{ill095.fig_work(nf())}
+{T("bg_compare3")}
+{ill095.fig_names(nf())}
+{T("bg_compare4")}
+<h2 id="experiments">3. Experiments</h2>
+<h3 id="setup">3.1 Setup</h3>
 {T("setup")}
-<p>The rest of a merge in salsa: an interned key, and the tracked function of it that the consumer calls when it reaches the end of a chunk (<a href="{REPO}/blob/{RUN['sha']}/src/salsa_sort.rs">src/salsa_sort.rs</a>):</p>
+<p>The rest of a merge in salsa: an interned key, and the tracked function of it that the consumer calls when it reaches the end of a chunk (<a href="{REPO}/blob/{RUN['sha']}/{SRC_PREFIX}src/salsa_sort.rs">src/salsa_sort.rs</a>):</p>
 <pre class="code" data-lang="rust">{E(L_SALSA)}</pre>
 <p>and where a merge hands the rest over, when the next element starts a chunk:</p>
 <pre class="code" data-lang="rust">{E(L_SALSA2)}</pre>
 {T("setup2")}
-<h3 id="tuning">2.2 Each system’s own level</h3>
+<h3 id="tuning">3.2 Each system’s own level</h3>
 {T("tuning")}
 {tab_tuned(2)}
-<h3 id="crossovers">2.3 Crossovers, at 50,000 and 100,000 elements</h3>
+<h3 id="crossovers">3.3 Crossovers, at 50,000 and 100,000 elements</h3>
 {T("crossovers")}
 {fig("cross-n50000-one.svg", "50,000 elements, the first chunk demanded.")}
 {fig("cross-n50000-all.svg", "50,000 elements, the whole output demanded.")}
 {fig("cross-n100000-one.svg", "100,000 elements, the first chunk demanded.")}
 {fig("cross-n100000-all.svg", "100,000 elements, the whole output demanded.")}
-<h3 id="same-k">2.4 The same level for both</h3>
+<h3 id="same-k">3.4 The same level for both</h3>
 {T("same_k")}
 {tab_same_k(SIZES[-1], 12, 3)}
 {tab_same_k(SIZES[0], 8, 4)}
-<h3 id="memory">2.5 Memory</h3>
+<h3 id="memory">3.5 Memory</h3>
 {T("memory")}
-<h3 id="correctness">2.6 What checking every result found</h3>
+<h3 id="correctness">3.6 What checking every result found</h3>
 {T("correctness")}
-<h3 id="summary">2.7 Summary</h3>
+<h3 id="summary">3.7 Summary</h3>
 {T("summary")}
-<h2 id="improve">3. What adapton-rs should take from this</h2>
+<h2 id="why">4. Why the systems differ: some speculation</h2>
+{T("why")}
+<h3 id="why-small">4.1 Small demands: nothing paid at the edit</h3>
+{T("why_small")}
+<h3 id="why-whole">4.2 The whole output: names, not checking</h3>
+{T("why_whole")}
+{ill095.fig_k(nf(), K_DATA, f"{REPO_NAME} run {RUN_ID}")}
+{T("why_whole2")}
+{ill095.fig_spread(nf(), SPREAD, SPREAD_K, SIZES[-1], f"{REPO_NAME} run {RUN_ID}")}
+{T("why_whole3")}
+<h3 id="why-first">4.3 First runs: bookkeeping per node and hashing per chunk</h3>
+{T("why_first")}
+<h3 id="why-memory">4.4 Memory: the same keys again</h3>
+{T("why_memory")}
+<h3 id="why-test">4.5 What would settle it</h3>
+{T("why_test")}
+{TESTS}
+<h2 id="improve">5. What adapton-rs should take from this</h2>
 {T("improve")}
-<h2 id="conclusion">4. Conclusion and next steps</h2>
+<h2 id="conclusion">6. Conclusion and next steps</h2>
 {T("conclusion")}
 <h2 id="appendix-a">Appendix A. Measuring it again</h2>
 {T("appendix")}
-{table(["", ""], [["data and figures", f'<a href="{REPO}/actions/runs/{RUN_ID}">{REPO_NAME} run {RUN_ID}</a>' + (', published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a>' if REPO_NAME == "Adapton/report95" else "")], ["code", f'<a href="{REPO}/commit/{RUN["sha"]}"><code>{RUN["sha"][:10]}</code></a>; salsa {E(RUN["versions"]["salsa"])}, adapton-rs {E(RUN["versions"]["adapton-rs"])}'], ["runner", E(RUN.get("machine", ""))], ["rounds", f"{RUN['rounds']} rounds of {RUN['count']} kept removals"], ["results checked", f"{NROWS:,} rows, every result compared with a sort from scratch: " + ("all right" if ALL_OK else "<b>NOT ALL RIGHT</b>")]], "Where the numbers come from.", 5)}
+{table(["", ""], [["data and figures", f'<a href="{REPO}/actions/runs/{RUN_ID}">{REPO_NAME} run {RUN_ID}</a>' + (', published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a>' if REPO_NAME == "Adapton/report95" else "")], ["code", f'<a href="{REPO}/commit/{RUN["sha"]}"><code>{RUN["sha"][:10]}</code></a>; salsa {E(RUN["versions"]["salsa"])}, adapton-rs {E(RUN["versions"]["adapton-rs"])}'], ["runner", E(RUN.get("machine", ""))], ["rounds", f"{RUN['rounds']} rounds of {RUN['count']} kept removals"], ["results checked", f"{NROWS:,} rows, every result compared with a sort from scratch: " + ("all right" if ALL_OK else "<b>NOT ALL RIGHT</b>")]], "Where the numbers come from.", 6)}
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
