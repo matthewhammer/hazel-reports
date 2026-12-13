@@ -45,7 +45,7 @@ SH_FN = set("clone checkout run build open".split())
 # (2026-12-13, ^report(97)) Lean 4, by data-lang only: "--" to the line's end and /- ... -/ are comments
 LN_KW = set(("def theorem inductive structure where match with fun let in if then else do mutual end namespace open import "
              "deriving by instance class abbrev partial for return pure throw true false some none").split())
-LN_FN = set("eval forceNamed repair evaluate walk putNode signal newEdge setSignaled tick ev get set modify withRule".split())
+LN_FN = set("eval forceNamed repair evaluate walk putNode signal newEdge setSignaled tick ev withRule".split())
 OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
 
 def tokens(text, lang):
@@ -129,9 +129,9 @@ def add(path):
         return TXT.sub(one_t, svg)
     s = SVG.sub(fig, s)
     n["figures"] = nf[0]
-    if any(n.get(l) for l in ("hazel", "js", "fumola", "rust", "python", "figures")): s = s.replace("</head>", STYLE + "\n</head>", 1)
+    if any(n.get(l) for l in ("hazel", "js", "fumola", "rust", "python", "bash", "lean", "figures")): s = s.replace("</head>", STYLE + "\n</head>", 1)
     open(path, "w", encoding="utf-8").write(s)
-    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript, {n.get('fumola', 0)} Fumola, {n.get('rust', 0)} Rust, {n.get('python', 0)} Python, {n['figures']} figures of code")
+    print(f"syntax: {path}: {n['hazel']} Hazel listings, {n['js']} JavaScript, {n.get('fumola', 0)} Fumola, {n.get('rust', 0)} Rust, {n.get('python', 0)} Python, {n.get('lean', 0)} Lean, {n['figures']} figures of code")
 
 if __name__ == "__main__":
     for p in sys.argv[1:]: add(p)
