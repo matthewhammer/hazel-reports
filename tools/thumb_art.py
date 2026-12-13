@@ -48,6 +48,7 @@ LIGHT = """
 .pep0{stop-color:#7fd34a}.pep1{stop-color:#2f8a1c}.pepstem{fill:#3d6b22}
 .metal{fill:#8a8f98}.metal2{stroke:#6b7079}.metalhi{fill:#c9ced6}
 .tag{font:700 12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#1f2328}
+.nut{fill:#a8692e}.nut2{fill:#7a4a1c}.husk{fill:#6f9a3a}.husk2{fill:#4f7a24}.tile{fill:#fff6e0;stroke:#c9a46a}.tile2{fill:#e8f4ff;stroke:#7aa6d6}.tiletxt{font:700 9px ui-monospace,Menlo,monospace;fill:#5a3a12}
 .camel{fill:#c99a62}.camel2{fill:#a77a45}.camelline{stroke:#6e4a22}.hoof{fill:#4a3420}.eye{fill:#2a1a0c}
 .ocaml{fill:#ee6a1a}.ocaml2{fill:#c4500c}.stripe{stroke:#ffd9b8}.cellbox{fill:#fff6ea;stroke:#8a4a1a}.celltxt{font:700 6.5px ui-monospace,Menlo,monospace;fill:#6b3410}
 .dune{fill:#ecdcb6}
@@ -68,6 +69,7 @@ DARK = """
 .pep0{stop-color:#73c443}.pep1{stop-color:#256f16}.pepstem{fill:#4f7d30}
 .metal{fill:#6b7079}.metal2{stroke:#9aa0aa}.metalhi{fill:#a2a9b3}
 .tag{fill:#e8e6e3}
+.nut{fill:#b8783a}.nut2{fill:#7a4a1c}.husk{fill:#7fae48}.husk2{fill:#5a8a2a}.tile{fill:#2a2418;stroke:#b8925a}.tile2{fill:#1c2a38;stroke:#6a96c6}.tiletxt{fill:#f2d6a8}
 .camel{fill:#b58a56}.camel2{fill:#8e6638}.camelline{stroke:#3a2410}.hoof{fill:#2a1d12}.eye{fill:#120a04}
 .ocaml{fill:#f07a2e}.ocaml2{fill:#b44a0c}.stripe{stroke:#ffd0a8}.cellbox{fill:#2a2118;stroke:#e08a4a}.celltxt{fill:#ffc896}
 .dune{fill:#2b261c}
@@ -358,7 +360,30 @@ def thumb097():
     body.append(pot(270, 152, 70, 22, "adapton") + tree(272, 152, 108, flip=True))
     return svg("".join(body))
 
-MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097}
+# ---- 098: the bonsai bearing hazelnuts, beside a few of the editor's tiles: Adapton in Hazel
+def hazelnut(x, y, s, tilt=0):
+    """a hazelnut in its leafy husk, hanging from (x, y)"""
+    return (f'<g transform="rotate({tilt} {f(x)} {f(y)})">'
+            f'<path class="husk2" d="M{f(x)} {f(y)} l{f(-1 * s)} {f(4 * s)} l{f(2 * s)} 0 Z"/>'
+            f'<ellipse class="nut" cx="{f(x)}" cy="{f(y + 9 * s)}" rx="{f(4.6 * s)}" ry="{f(5.6 * s)}"/>'
+            f'<ellipse class="nut2" cx="{f(x)}" cy="{f(y + 12.8 * s)}" rx="{f(2.6 * s)}" ry="{f(1.4 * s)}" opacity=".6"/>'
+            f'<ellipse class="shine" cx="{f(x - 1.6 * s)}" cy="{f(y + 7.5 * s)}" rx="{f(1 * s)}" ry="{f(2 * s)}"/>'
+            f'<path class="husk" d="M{f(x - 5.5 * s)} {f(y + 5 * s)} Q{f(x - 3 * s)} {f(y + 1 * s)} {f(x)} {f(y + 3 * s)} Q{f(x + 3 * s)} {f(y + 1 * s)} {f(x + 5.5 * s)} {f(y + 5 * s)} '
+            f'L{f(x + 3.5 * s)} {f(y + 6.6 * s)} L{f(x + 1.5 * s)} {f(y + 5.4 * s)} L{f(x)} {f(y + 7 * s)} L{f(x - 1.5 * s)} {f(y + 5.4 * s)} L{f(x - 3.5 * s)} {f(y + 6.6 * s)} Z"/></g>')
+
+def thumb098():
+    body = ['<rect class="ground" x="0" y="178" width="320" height="22"/>', pot(118, 152, 84, 22, "adapton"), tree(118, 152, 132)]
+    for x, y, sc, t in ((84, 62, 1.0, -8), (122, 54, 1.1, 4), (150, 80, 0.95, 10), (96, 96, 1.0, -4), (136, 104, 0.9, 6), (70, 88, 0.85, -12)):
+        body.append(hazelnut(x, y, sc, t))
+    # tylr's tiles, the editor's ids, on the right: each a hexagon-ish chip with its id
+    for i, (txt, cls, idn) in enumerate((("let x = 6", "tile", "#13"), ("fun _ -> x", "tile2", "#3"), ("(z(1), y * 2)", "tile", "#10"))):
+        y0 = 60 + i * 40; x0 = 210
+        body.append(f'<path class="{cls}" stroke-width="1.4" d="M{x0} {y0} L{x0 + 8} {y0 - 12} L{x0 + 92} {y0 - 12} L{x0 + 100} {y0} L{x0 + 92} {y0 + 12} L{x0 + 8} {y0 + 12} Z"/>'
+                    f'<text class="tiletxt" x="{x0 + 50}" y="{y0 + 3}" text-anchor="middle">{txt}</text>'
+                    f'<text class="tiletxt" x="{x0 + 104}" y="{y0 - 8}" style="font-size:7px;opacity:.7">{idn}</text>')
+    return svg("".join(body))
+
+MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097, "098": thumb098}
 for num in sys.argv[1:]:
     p = os.path.join(ROOT, num, "img", "thumb.svg")
     os.makedirs(os.path.dirname(p), exist_ok=True)

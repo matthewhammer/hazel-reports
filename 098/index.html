@@ -1,0 +1,1004 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other</title>
+<meta name="description" content="Hazel&#x27;s dev re-uses evaluation across program edits, keyed by the editor&#x27;s ids, but not inside function calls, and type checks from scratch. Adapton re-uses across data changes, stops where a result is unchanged, and caches inside recursion. They compose: adapton-ml, OCaml like Hazel, could bring early cutoff to type checking.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  ol.discussion > li { margin: 0.9em 0; }
+  .response { margin: 0.45em 0 0; padding: 0.35em 0 0.35em 0.8em; border-left: 3px solid var(--line); }
+  .response .who { color: var(--muted); }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+.subtitle { color: var(--muted); margin-top: -0.4rem; }
+.main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+ul.findings li { margin: 0.25rem 0; }
+.wrap { overflow-x: auto; max-width: 100%; }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>98<b>)</b></code> · Hazel, incremental computation · 2026-12-13, revised 2026-12-13 13:22 MST · <span class="wip">work in progress</span> · <a href="https://matthewhammer.org/hazel/dashboard/#ticket-1068"><code class="ref"><b>^ticket(</b>1068<b>)</b></code></a>, after <a href="../096/"><code class="ref"><b>^report(</b>96<b>)</b></code></a> and <a href="../097/"><code class="ref"><b>^report(</b>97<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other</h1>
+<p class="subtitle">Matthew, 2026-12-13: compare Hazel’s incremental-evaluation work with the Adapton standard, ask what adapton-ml could do inside Hazel’s type checking and evaluation, and say whether what has been written about that work is what dev runs.</p>
+<p class="main-idea"><b>The main idea.</b> Hazel’s dev already re-uses evaluation across edits to the program, keyed by the editor’s ids and steered by clean and dirty flags, but only outside function calls, and its type checker starts over at every edit. Adapton re-uses across changes to data, compares results so that an unchanged one stops the work, and caches inside recursion. They cover different kinds of change, and they compose: adapton-ml is OCaml, as Hazel is, so the pieces dev lacks (incremental type checking, re-use inside calls) are where it could help first.</p>
+<ul class="findings">
+<li><b>Dev’s evaluator</b> caches by expression id, outside calls only, with provenance and flags for variables; its type checking is not incremental (<a href="#dev">2</a>).</li>
+<li><b>The design written about it</b> goes further than dev in two places: re-use inside calls, and dirtiness tracked for parts of values (<a href="#reflects">3</a>).</li>
+<li><b>The two designs differ</b> in what changes (the program, the data), how a change travels, and whether values are compared (<a href="#compare">4</a>).</li>
+<li><b>Adapton could lend</b> early cutoff to type checking and re-use inside calls to evaluation; the costs are bookkeeping per node, compiled to JavaScript (<a href="#lend">5</a>).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#question">The question</a></li>
+<li>2. <a href="#dev">What dev runs today</a></li>
+<li>3. <a href="#reflects">Does the written design match dev?</a></li>
+<li>4. <a href="#compare">Two designs, compared</a></li>
+<li>5. <a href="#lend">What Adapton could lend Hazel’s core</a></li>
+<li>6. <a href="#experiment">A first experiment</a></li>
+<li>7. <a href="#next">What next</a></li>
+<li>8. <a href="#method">How this was put together</a></li>
+</ol>
+
+<h2 id="question">1. The question<a class="anchor" href="#question" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="question" title="copy this section's address">copy link</button></h2>
+<p><b>Hazel re-runs a program on every edit, so how much of that work can be kept, and could Adapton keep more of it?</b> Hazel’s team has built incremental evaluation into dev: after an edit, parts of the program whose inputs have not changed are not re-evaluated. Separately, the Adapton standard (<a href="../097/"><code class="ref"><b>^report(</b>97<b>)</b></code></a>) holds four members to one semantics of incremental computation. This report sets the two side by side, without the specifics of any unpublished paper: what dev runs is read from its public code.</p>
+
+<h2 id="dev">2. What dev runs today<a class="anchor" href="#dev" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="dev" title="copy this section's address">copy link</button></h2>
+<p><b>Dev’s evaluator keeps a cache from one run to the next, keyed by expression id, and re-uses an entry when the expression and the provenance of its free variables are unchanged; it caches nothing inside a function call, and the type checker is not incremental.</b> The ids are the editor’s: tylr keeps a tile’s id as the user edits around it, so an unedited expression keeps its id from run to run.</p>
+<p class="tcap" id="table-1"><b>Table 1.</b> Hazel’s incremental evaluation as dev runs it (origin/dev at <code>895813ef50</code>), read from the code.</p><div class="wrap"><table><tr><th>what</th><th>in dev</th><th>where</th></tr><tr><td>the cache’s key</td><td>an expression’s id, the one the editor keeps for its tile</td><td><a href="https://github.com/hazelgrove/hazel/blob/dev/src/language/dynamics/IncrEval.re">IncrEval.re</a>, <code>entries: Id.Map.t(entry)</code></td></tr><tr><td>what an entry holds</td><td>the elaborated subterm, the reuse map of its free variables, its probe targets, its value and the evaluator’s state</td><td><code>entry</code></td></tr><tr><td>when an entry is reused</td><td>the same elaborated subterm (compared structurally), the same provenance for every variable it uses, the same probe targets</td><td><code>reuse_check</code></td></tr><tr><td>provenance</td><td>for each variable: the id it came from, a projection path into that value (tuples, lists, constructors), and a flag, Clean or Dirty</td><td><code>provenance</code>, <code>pat_provenance</code></td></tr><tr><td>inside a function call</td><td><b>nothing is cached</b>: no entry recorded, reused or used to update the reuse map; a function’s body re-runs at every call</td><td><code>caches_here</code> (true only with an empty call stack); the rule since the first version, 55c1ab7201 (April 2026)</td></tr><tr><td>the next cache</td><td>the entries made this run, plus the descendants of every reused entry copied over</td><td><code>copy_descendant_entries</code></td></tr><tr><td>the browser</td><td>the worker streams completed entries back, so probes show partial results; reused parts are highlighted</td><td>EvalResult.re, Highlight.re</td></tr><tr><td>type checking</td><td><b>not incremental</b>: the statics run over the whole program after each edit</td><td><a href="https://github.com/hazelgrove/hazel/blob/dev/src/haz3lcore/derived/CachedStatics.re">CachedStatics.re</a>, <code>Statics.mk</code></td></tr></table></div>
+<p><b>Provenance is what lets it avoid comparing values.</b> Each variable in scope carries where its value came from (an id, and a path into that value when a pattern took it apart) and whether that source was re-used this run. An expression is re-used only if every variable it uses still comes from the same place, cleanly. The re-use check does compare the expression itself, structurally, against the elaborated term recorded with the entry.</p>
+<p><b>Inside a call, nothing is cached.</b> A function’s body is a boundary: calling a function twice runs its body twice, and an edit to one line of a function re-runs every call of it. This is a deliberate rule, in the code since its first version, gathered into one predicate on 2026-12-12 (a2608c1674).</p>
+<p><b>The statics start over.</b> Every edit re-runs the whole program’s analysis on the main thread. Our earlier profiling put an analysis at about 370 µs per expression and about 1.5 ms per top-level function, and on the livelit playground’s module slides the statics alone blocked Firefox’s main thread for 20 to 26 s (<a href="https://github.com/hazelgrove/hazel/issues/2609">#2609</a>, finding 7).</p>
+
+<h2 id="reflects">3. Does the written design match dev?<a class="anchor" href="#reflects" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="reflects" title="copy this section's address">copy link</button></h2>
+<p><b>In its core, yes; in two extensions, no.</b> A draft by the evaluator’s author describes the design. Its core is what section 2 reads from the code: a cache keyed by ids, re-use decided by provenance and clean and dirty flags rather than by comparing values, patterns tracked by paths into values, and probes kept right. Dev does not run two parts of the design as written: re-use <i>inside</i> function calls, and dirtiness tracked separately for the parts of a value (a tuple one of whose components changed). Dev’s rule is the opposite of the first (no caching with a non-empty call stack), and its flag has two values, Clean and Dirty. Whether those parts lived on a branch and were left out of dev, or were never in Hazel’s code, is a question for the author; dev’s history shows the no-caching-in-calls rule from the first commit.</p>
+
+<h2 id="compare">4. Two designs, compared<a class="anchor" href="#compare" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="compare" title="copy this section's address">copy link</button></h2>
+<p><b>They answer different questions: dev’s, “is this the same piece of code, reading the same things?”; Adapton’s, “did what this read change?”</b> Live programming needs both, because a programmer edits the program and, through livelits, probes and inputs, its data.</p>
+<figure id="figure-1"><svg class="ill" viewBox="0 0 900 330" role="img" aria-label="Two kinds of change: an edit to the program, and an edit to the data"><defs><marker id="f-axes-get" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-axes-force" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-axes-put" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#008877"/></marker><marker id="f-axes-putForce" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#aaaaaa"/></marker><marker id="f-axes-get-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-axes-force-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-axes-put-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker><marker id="f-axes-putForce-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker></defs><text class="lbl" x="20" y="26" font-weight="600">Hazel’s reuse pass: the program is edited</text><rect x="30" y="44" width="170" height="30" rx="5" fill="var(--paper)" stroke="var(--bad)" stroke-width="2"/><text class="small" x="42" y="64" font-family="ui-monospace,Menlo,monospace">let x = 6</text><text class="small" x="212" y="64">edited</text><rect x="30" y="102" width="170" height="30" rx="5" fill="var(--paper)" stroke="var(--good)" stroke-width="2"/><text class="small" x="42" y="122" font-family="ui-monospace,Menlo,monospace">let y = 10</text><text class="small" x="212" y="122">reused: its free variables are clean</text><path d="M115 74 L115 100" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#f-axes-get)"/><rect x="30" y="160" width="170" height="30" rx="5" fill="var(--paper)" stroke="var(--bad)" stroke-width="2"/><text class="small" x="42" y="180" font-family="ui-monospace,Menlo,monospace">let z = fun _ -&gt; x</text><text class="small" x="212" y="180">re-run: it names x</text><path d="M115 132 L115 158" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#f-axes-get)"/><rect x="30" y="218" width="170" height="30" rx="5" fill="var(--paper)" stroke="var(--warn)" stroke-width="2"/><text class="small" x="42" y="238" font-family="ui-monospace,Menlo,monospace">(z(1), y * 2)</text><text class="small" x="212" y="238">z(1) re-run, y * 2 reused</text><path d="M115 190 L115 216" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#f-axes-get)"/><text class="small" x="30" y="300">One top-down pass from the root; each expression’s id is its key, and</text><text class="small" x="30" y="316">clean or dirty travels with each variable. No values are compared.</text><line x1="450" y1="14" x2="450" y2="318" stroke="var(--line)"/><text class="lbl" x="470" y="26" font-weight="600">Adapton: the data is edited</text><path d="M554.0 93.0 L524.0 156.0" fill="none" stroke="#aaaaaa" stroke-width="3.4" stroke-opacity=".75" marker-end="url(#f-axes-putForce)"/><path d="M570.0 90.0 L710.0 158.0" fill="none" stroke="#aaaaaa" stroke-width="3.4" stroke-opacity=".75" marker-end="url(#f-axes-putForce)"/><path d="M520.0 184.0 L520.0 246.0" fill="none" stroke="#f06ecb" stroke-width="1.5" marker-end="url(#f-axes-get-sig)"/><path d="M720.0 184.0 L720.0 246.0" fill="none" stroke="#0088aa" stroke-width="1.5" marker-end="url(#f-axes-get)"/><circle cx="560.0" cy="80.0" r="12" fill="#4488aa"/><circle cx="556.4" cy="76.4" r="4.2" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="578.0" y="84.0">total</text><circle cx="520.0" cy="170.0" r="11" fill="#4488aa"/><circle cx="516.7" cy="166.7" r="3.8" fill="#fff" fill-opacity=".25"/><circle cx="520.0" cy="170.0" r="15" fill="none" stroke="#e6b775" stroke-width="2.4"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="537.0" y="174.0">f(c1)</text><circle cx="720.0" cy="170.0" r="11" fill="#4488aa"/><circle cx="716.7" cy="166.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="737.0" y="174.0">g(c2): reused</text><rect x="510.0" y="250.0" width="20" height="20" fill="#55aa44"/><rect x="506.0" y="246.0" width="28" height="28" fill="none" stroke="#f06ecb" stroke-width="2"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="536.0" y="264.0">c1: changed</text><rect x="710.0" y="250.0" width="20" height="20" fill="#55aa44"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="736.0" y="264.0">c2</text><text class="small" x="545" y="212">f re-runs; if its result is</text><text class="small" x="545" y="228">unchanged, total is not re-run</text><text class="small" x="470" y="300">The change signals the edges that read it; a later force repairs only those,</text><text class="small" x="470" y="316">comparing each result with the one recorded, and stops where it is unchanged.</text></svg><figcaption>Figure 1. Two kinds of change. Left: dev’s reuse pass after an edit to a program (made up, not measured), each expression keyed by its id; red re-runs, green is reused, amber is a mix. Right: Adapton after a cell changes, in Replayground’s colours and arrowheads (a thunk a blue circle, a cell a green square, a signaled edge magenta, a repair ringed brown).</figcaption></figure>
+<p class="tcap" id="table-2"><b>Table 2.</b> Two incremental designs, side by side.</p><div class="wrap"><table><tr><th></th><th>dev’s reuse pass</th><th>the Adapton standard</th></tr><tr><td>what changes</td><td>the program, by any edit</td><td>the program’s inputs: puts and pokes to named cells, the program fixed</td></tr><tr><td>identity</td><td>the editor’s ids for the syntax (tylr’s tiles; a diff when an agent rewrites a definition)</td><td>names the program chooses (symbols, spaces)</td></tr><tr><td>how a change travels</td><td>forward, in one pass from the root: dirty flags ride along with variables’ provenance</td><td>backward from the changed cell (signal), then a demand-driven repair down the recorded edges</td></tr><tr><td>values compared?</td><td>no; closures are hard to compare in general</td><td>yes, at every recorded edge, closures by the variables they name (as dev’s co-context check effectively does)</td></tr><tr><td>an unchanged result</td><td>stays dirty downstream</td><td>stops the repair</td></tr><tr><td>demand</td><td>eager: the whole program, skipping the clean parts</td><td>lazy: only what is forced</td></tr><tr><td>inside functions</td><td>nothing cached (the call stack must be empty)</td><td>the main point: named thunks inside recursion</td></tr><tr><td>space</td><td>the cache rebuilt each run, so bounded by the program</td><td>the graph persists between runs</td></tr><tr><td>what is checked</td><td>the value and the probes equal a from-scratch run’s</td><td>the history equals the standard’s, item for item, across four members</td></tr></table></div>
+<p><b>The deepest difference is the early cutoff.</b> Dev never compares values, so a re-run whose result is the same as last time still marks everything downstream dirty. Adapton compares each recorded value with the new one, and an unchanged result stops the repair. Avoiding comparison is what lets dev handle closures and keep probes simple; comparing is what lets Adapton stop early. The two meet in the middle on closures: both treat two closures as equal when the variables their bodies use are equal.</p>
+<p><b>They also differ in demand.</b> Dev’s pass is eager: it walks the whole program and skips what is clean. Adapton is lazy: a thunk runs only when something forces it, so a view that shows a program’s first screenful never computes the rest.</p>
+
+<h2 id="lend">5. What Adapton could lend Hazel’s core<a class="anchor" href="#lend" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="lend" title="copy this section's address">copy link</button></h2>
+<p><b>adapton-ml is OCaml, as Hazel is, so it links into Hazel’s core with no port; the first places it could help are the two dev lacks.</b></p>
+<p><b>Type checking, with early cutoff.</b> Make each definition’s analysis a thunk named by its tiles’ id (within a space for its context), reading its tiles and forcing the analyses of what it uses. An edit to a definition’s body re-checks it; if its type comes out the same, the repair stops there and its callers are not re-checked. That is the common case in live programming, editing an implementation and not its interface, and it is where dev pays most today, the whole program re-analyzed per keystroke.</p>
+<figure id="figure-2"><svg class="ill" viewBox="0 0 900 300" role="img" aria-label="Type checking as a demanded computation graph: an edit that keeps a definition&apos;s type"><defs><marker id="f-stat-get" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-stat-force" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#0088aa"/></marker><marker id="f-stat-put" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#008877"/></marker><marker id="f-stat-putForce" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#aaaaaa"/></marker><marker id="f-stat-get-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-stat-force-sig" viewBox="0 0 9 9" refX="9" refY="4.5" markerWidth="8.1" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#f06ecb"/></marker><marker id="f-stat-put-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker><marker id="f-stat-putForce-sig" viewBox="0 0 13 9" refX="13" refY="4.5" markerWidth="11.7" markerHeight="8.1" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L7 4.5 L0 9 Z M6 0 L13 4.5 L6 9 Z" fill="#f06ecb"/></marker></defs><text class="lbl" x="14" y="26" font-weight="600">After the edit to f’s body: the path up signaled</text><path d="M90.0 104.0 L90.0 216.0" fill="none" stroke="#f06ecb" stroke-width="1.5" marker-end="url(#f-stat-get-sig)"/><path d="M250.0 104.0 L250.0 216.0" fill="none" stroke="#0088aa" stroke-width="1.5" marker-end="url(#f-stat-get)"/><path d="M236.0 90.0 L105.0 90.0" fill="none" stroke="#f06ecb" stroke-width="3.4" marker-end="url(#f-stat-force-sig)"/><path d="M320.0 180.0 L260.0 102.0" fill="none" stroke="#f06ecb" stroke-width="3.4" marker-end="url(#f-stat-force-sig)"/><circle cx="90.0" cy="90.0" r="11" fill="#4488aa"/><circle cx="86.7" cy="86.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="90.0" y="115.0" text-anchor="middle">type of f ⇒ Int → Int</text><circle cx="250.0" cy="90.0" r="11" fill="#4488aa"/><circle cx="246.7" cy="86.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="250.0" y="115.0" text-anchor="middle">check g (calls f)</text><circle cx="330.0" cy="190.0" r="11" fill="#4488aa"/><circle cx="326.7" cy="186.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="330.0" y="215.0" text-anchor="middle">check main</text><rect x="80.0" y="220.0" width="20" height="20" fill="#55aa44"/><rect x="76.0" y="216.0" width="28" height="28" fill="none" stroke="#f06ecb" stroke-width="2"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="90.0" y="254.0" text-anchor="middle">f’s tiles (edited)</text><rect x="240.0" y="220.0" width="20" height="20" fill="#55aa44"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="250.0" y="254.0" text-anchor="middle">g’s tiles</text><line x1="450" y1="14" x2="450" y2="286" stroke="var(--line)"/><text class="lbl" x="464" y="26" font-weight="600">After the repair: f re-checked, g reused</text><path d="M540.0 104.0 L540.0 216.0" fill="none" stroke="#0088aa" stroke-width="1.5" marker-end="url(#f-stat-get)"/><path d="M700.0 104.0 L700.0 216.0" fill="none" stroke="#0088aa" stroke-width="1.5" marker-end="url(#f-stat-get)"/><path d="M686.0 90.0 L555.0 90.0" fill="none" stroke="#0088aa" stroke-width="3.4" stroke-opacity=".75" marker-end="url(#f-stat-force)"/><path d="M770.0 180.0 L710.0 102.0" fill="none" stroke="#0088aa" stroke-width="3.4" stroke-opacity=".75" marker-end="url(#f-stat-force)"/><circle cx="540.0" cy="90.0" r="11" fill="#4488aa"/><circle cx="536.7" cy="86.7" r="3.8" fill="#fff" fill-opacity=".25"/><circle cx="540.0" cy="90.0" r="15" fill="none" stroke="#e6b775" stroke-width="2.4"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="540.0" y="115.0" text-anchor="middle">type of f ⇒ Int → Int</text><circle cx="700.0" cy="90.0" r="11" fill="#4488aa"/><circle cx="696.7" cy="86.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="700.0" y="115.0" text-anchor="middle">check g (calls f)</text><circle cx="780.0" cy="190.0" r="11" fill="#4488aa"/><circle cx="776.7" cy="186.7" r="3.8" fill="#fff" fill-opacity=".25"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="780.0" y="215.0" text-anchor="middle">check main</text><rect x="530.0" y="220.0" width="20" height="20" fill="#55aa44"/><rect x="526.0" y="216.0" width="28" height="28" fill="none" stroke="#f06ecb" stroke-width="2"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="540.0" y="254.0" text-anchor="middle">f’s tiles (edited)</text><rect x="690.0" y="220.0" width="20" height="20" fill="#55aa44"/><text class="small" style="paint-order:stroke;stroke:var(--paper,#fff);stroke-width:4px;stroke-linejoin:round" x="700.0" y="254.0" text-anchor="middle">g’s tiles</text><text class="small" x="470" y="282">f’s type is still Int → Int, so the forces realign and g is not re-checked.</text></svg><figcaption>Figure 2. A sketch (made up, not measured) of type checking as a demanded computation graph: each definition’s check a thunk named by its tiles’ id, reading its tiles and forcing the checks of what it uses. Editing f’s body without changing its type re-checks f alone; the comparison of f’s type with the one recorded stops the repair before g. Today dev re-analyzes the whole program after every edit.</figcaption></figure>
+<p><b>Evaluation inside calls.</b> Dev’s boundary at function bodies is where Adapton’s named thunks are meant to work: a recursive function whose calls are named (by the call’s tile id within a space for its caller, as Fumola’s <code>within space</code> does) re-runs only the calls whose inputs changed. Combined with dev’s pass, the editor’s ids would decide what is the same code, and Adapton would decide, inside calls, what is the same computation.</p>
+<p><b>Demand.</b> Probes and the visible part of a result are natural demands: only what is shown would be forced.</p>
+<p><b>A test, from the consensus.</b> An Adapton engine inside Hazel could log its history in the standard’s format and be checked against Fumola, adapton-rs, adapton-ml and adapton-lean on the shared experiments.</p>
+<p><b>What it would cost.</b> Bookkeeping per node, which <a href="../096/"><code class="ref"><b>^report(</b>96<b>)</b></code></a> measures for adapton-ml natively, and which compiling to JavaScript would add to; comparing large values (types are small, evaluation’s values may not be); choosing names well; and keeping probes right where results are re-used rather than re-run.</p>
+
+<h2 id="experiment">6. A first experiment<a class="anchor" href="#experiment" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="experiment" title="copy this section's address">copy link</button></h2>
+<p><b>Memoize the statics per top-level definition with adapton-ml, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs.</p>
+
+<h2 id="next">7. What next<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<ol>
+<li>Ask the incremental evaluator’s author whether re-use inside calls and finer-grained flags were built, and where.</li>
+<li>Run section 6’s experiment on a branch of dev, statics only, and report it here.</li>
+<li>Sketch re-use inside calls with named thunks behind dev’s pass, beside <code>caches_here</code>, and measure it on recursive programs.</li>
+<li>Log a history from Hazel’s incremental runs in the consensus’s format, to check one experiment against the four members.</li>
+</ol>
+
+<h2 id="method">8. How this was put together<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p>What dev runs is read from hazelgrove/hazel at <code>895813ef50</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward). The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, <a href="https://github.com/hazelgrove/hazel/issues/2609">#2609</a> finding 7). Nothing here is measured yet: section 6 says what will be. The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/098/data"><code>098/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2609": {"author": "matthewhammer", "comments": 24, "created": "2026-09-28T13:34:18Z", "kind": "issues", "state": "open", "title": "Performance Challenges (Fall 2026)", "updated": "2026-11-07T15:25:51Z"}}, BUILT = "2026-12-13";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"2q37j9":["f1a5a3ca-9ca2-44b5-b137-7335d8c8b7fe"],"lloge2":["b7de64e7-06ae-49b6-a9b5-97ba8baf67ad"],"1gjvyc4":["d7c31b39-4ed5-4754-8fa8-6e041c32f788"],"vdiv1r":["aa658e0f-d597-4b9c-814d-5feb71a88d14"],"108zwt1":["343f5048-7777-4a18-a725-421a8e5c554f"],"1kit35i":["beb5945c-ce4a-4851-a0af-81b8e7252f6c"],"ykta2y":["eaf3f858-df1b-4cf2-b85d-175e6b2013d3"],"v20dz2":["23c81614-4bbd-4dad-9bc3-a800fd6b249d"],"1ifalub":["25b6283b-63f0-44a2-8b80-159614bae1ec"],"9eszau":["7bcc2e85-0745-4fad-8d7b-828fd297d6a1"],"1ujecw8":["730740e8-5153-4b92-8193-dca751288c82"],"19hmrz5":["4ed228f1-6bd0-488c-8573-67d1294b2454"],"cbzv1n":["c048c308-f12d-4c58-bdfb-9be7d6452636"],"101x4w4":["b845704b-9568-4480-a47d-85cf810f32f2"],"19l7vmx":["b37eea38-2586-41af-87db-2d497671ca80"],"10led6f":["aa0a5f7d-004e-452f-b7e8-b22204d92369"],"1ksrchz":["39f9a90f-500f-4185-848c-c22f2655a20b"],"18wzahm":["ca5387c8-69a5-4001-8b6b-898a4f1a2749"],"15hmu1h":["275c66d9-a5c9-4afa-bb61-8364667fc030"],"131qzp":["d970986a-2ffa-4245-845e-bb9d29facef2"],"n86gz5":["46a73e7d-9d65-47d1-a521-97402a0f0dc6"],"18x5lhk":["9062c540-cad3-4a88-8db4-a28df6b13a80"],"1t63sdc":["be62dd49-2f30-42c1-99c0-9196836e520b"],"10mkmdn":["37875113-b824-4646-92fc-a3f96daffcb2"],"zxpyb7":["2fee532c-7ad2-4159-ac2a-7bec15bf6cab"],"12070sl":["872f6abd-9ce3-44b3-9fd6-9a84e500383c"],"1ogrg3s":["daf1e49b-39ce-440e-9d5f-b5f15b1c640e"],"9la4sp":["2640449d-7072-4f3b-904e-3536b7e4b025"],"1jbqmif":["71f43acd-964e-476e-894a-9ea8a63c55ea"],"1gatnkq":["b2d84479-7889-42e3-a407-61656d049bcf"],"1c6iypn":["acbcbd45-e098-4c56-ae35-652d6314f25b"],"rijrxq":["78de645d-8ddb-498c-b1e1-de0a178b37ef"],"n0h875":["7663ea04-5b17-4a65-8486-17d41baa49bb"],"110tbn3":["594e047d-6002-4c0f-99af-4fbc8d150008"],"vhf4g1":["f8b2a89f-f456-4c75-85e7-a92779c3fd2e"],"1i5s9k":["0b0fb2f7-e005-42cc-9971-68fbc471c617"],"iz5vwt":["fa9de55a-ac61-4724-a7f3-f136c3b0c3c6"],"1doa7nt":["8a499ec5-5b3e-4b97-8cad-4172d1a1b7bb"],"lv3q4s":["418e554d-b1b7-44d4-8b2f-35466ad6c518"],"1fvws30":["15d40bf8-caeb-467e-b4d2-fc67f973d356"],"iixjn5":["9fcfd9ef-06dc-463a-9cef-eea6a5ce5dd3"],"1k9d2mr":["879daf3d-4a72-498e-b74f-6d13ce0487e6"],"dtx5u0":["41123140-6933-4557-8877-70fb8a052041"],"fgyzpp":["611e2157-8182-48e2-afef-cdc11eaa6293"],"1jmjiek":["18623740-531d-4309-a68b-ca158c560ca3"],"1ae7ebm":["8258e5c3-443a-4a57-b67c-a4a2fd466a2d"],"gh54j":["1f2b9ec1-23b3-4f60-8f85-5e63ca4697d9"],"1k58d03":["fb80a19b-ff6b-4a53-a999-3aace4e70adf"],"t1dmya":["478f763b-2585-4ab3-bb19-2b0988e7d881"],"8ikuyo":["eaee7679-6240-4f23-a21c-816a2752250a"],"ku0sjl":["b32f0286-ec3d-4169-87b1-78f0c1a0dbd5"],"myroiz":["be61b2da-dd33-43cc-aad2-104478ca9dbe"],"qtbk8h":["dd6e79b5-3919-41b5-8e58-2b31706a0314"],"l68tfp":["36f0520d-556c-4deb-ad97-2ea494faf385"],"5lzm8s":["a28ebbf4-a080-4830-a55e-70ef95b3b3f0"],"cufvxa":["76d61837-c83b-4dd9-a4d3-60de7cc6f4a9"],"cqnm3e":["4764a670-99a0-483a-8c26-b2514ae3f240"],"1e5aerr":["95928a25-26be-4582-8d31-6924168e35e0"],"aqk7uk":["e6ed6d61-4634-4b5a-9536-d00dd4ef182e"],"1iovs8q":["682433a0-af6c-41fb-b74c-29d8883783e6"],"1oub2gu":["3d478767-a1d5-427c-917c-67f897b4269b"],"1rppiw":["24257130-bd49-496f-8bc5-83066d7c09ed"],"149jigd":["2dbe1ec9-2d58-4bc7-9aa4-9005db71af66"],"1ejbrur":["5815e8da-08fd-4eaa-ab53-4d04bf86847e"],"mm1oex":["7bf0f162-99a9-4969-a4e3-098431166f9a"],"u3zizy":["cb6bd48a-7dc0-4803-96e2-423d7e053eb4"],"1dt95qh":["0b61a2eb-f91d-4987-a10f-a0accfe47781"],"1d1dn73":["07043c1b-3c1e-4514-9f2c-72a498fe06bd"],"5bvbld":["31823adf-0380-471a-bec3-2b319cbff4bb"],"15m5s6l":["5ffc34d3-9fbe-4224-8239-3b572246ca86"],"12i72wt":["5db6fdc0-a94d-4ef4-8a42-0025667c8d9a"],"vb2okw":["2da335dd-1b77-405b-82a5-d847c8845b78"],"1inseub":["99d02cc4-2e49-491e-b63c-bb82e086f6f1"],"j8twzc":["b21df621-7d06-4923-94a5-ac9d8b3f7118"],"1q9gtxq":["0fbd67a7-98df-4e94-bbfd-09b754862658"],"20cr6m":["94797cd6-828d-41e2-adbc-c7350160faab"],"13cxk0c":["c7b6709b-4fc9-4e21-8d5a-4da5baf8538f"],"1t26ntm":["687d35ec-6a5d-42a3-bbd8-99152b74fc2c"],"1rh2se8":["a27ec66b-72b2-4cdf-a7d3-72f2f91fcbb0"],"oio6j9":["0377300d-35f8-4322-8533-74219df22ad6"],"1fvb4cr":["4685b43a-1655-4be4-89f5-7cf229e726b6"],"ljta6z":["672ab0c4-7380-4c32-b879-482775719109"],"1ipqaex":["95ab1d8f-1d1b-4694-998d-be09e464beb1"],"137x17t":["770d1867-ba6c-496f-99c4-80feef5f5a1d"],"16d1md9":["f531edc3-4b69-4411-9991-2be4bdf38516"],"k6ydwu":["c6d75085-b920-44cc-afce-b45af901e9ff"],"1gdu5oy":["e475c293-56ea-4599-8603-a77ffee93790"],"ha6ikl":["fedcb1a9-6c41-44a8-bb02-4729ff4d90e6"],"cxtsw0":["f962b92b-6775-492d-ad30-65bc40d5e75d"],"1aysl97":["e85465fa-c256-4aab-a1ea-78b817426d57"],"abqtvd":["f7cceb8d-a91f-4cfe-8940-6845400e8498"],"157eb4v":["4702be59-1fc2-4e0d-9804-b006e54c244e"],"vbk12j":["6eef0628-f8c1-42e0-9bed-993ac441a898"],"1ojl21i":["11b2d2cf-071d-43cf-bb7d-586512843f04"],"ds99uy":["3e81cfcb-6c15-46a1-a829-840a010ac151"],"14bm54p":["39caba8b-554a-4df4-9dc2-c374076a053b"],"1hc7k4j":["d4ec2e5c-e6a5-4d03-9fa9-f41288753d81"],"6gwbgs":["f95e3d17-d36b-4acc-a0e2-ba45e68f0df6"],"14c5zn0":["7abf9674-bb05-45b0-9675-ae856b6bfc28"],"1oi28iv":["ecc68b83-ef82-416f-bddb-85261b0857f6"],"15w1pjy":["1d293109-c1e8-4c98-a5e0-c0f11d054bc5"],"1502bb2":["3e8276e5-de14-4eff-aaba-305a2f27bf6e"],"127rvdw":["c6bbfbfc-f204-4498-9d1b-2ca807170dc5"],"1wclz9m":["b0921d19-714a-4493-adc0-afff2113e0c2"],"1c71op8":["8053c76d-4305-42ca-bc2a-83d17d64a83f"],"1lyq9kh":["a07f1632-0852-4275-9acd-a55c15831e57"],"cnfjh9":["7cbb1690-f2b7-4f5c-a9d6-4c973755b5c3"],"esob5x":["2eb540de-3b01-4376-982e-389e5f433267"],"1d0gk1y":["115aeb6b-3a3a-4512-a0c8-bf315b18a536"],"ahw2ll":["87970e15-b23a-44dc-addc-bce64d419dcf"],"15wjyow":["b83e1192-0047-481a-9528-e22a4ea6a6ea"],"1win2vx":["79c6e3da-7392-4fe0-88e2-bd8da5b3996d"],"owbp5e":["5043b013-de42-4702-870e-f6cd7acb2a84"],"g6ntgi":["d6bfd820-8949-42b8-aad7-56ac3c45f889"],"14b81kg":["f409ec9e-b56c-42eb-9cb2-d00efd9a4548"],"shmcky":["ec940be7-9743-4e61-8d9c-71e68326a3bb"],"wawutq":["09818139-6d84-4fe2-9ca5-5ed14d8e5220"],"15fqvqf":["47639af9-7480-4ff5-80e7-c68aa59e125e"],"1qdi0z2":["24b9d543-632b-4de5-9d8b-ac63d4c991b7"],"1q4c2wy":["5a0f96fb-dbdc-460e-9c0c-51e02753b9ac"],"7dct0":["c81b1e64-5189-43b0-9d9a-085f926142ef"],"1psugdg":["2f6703e9-e82d-434a-94df-a178ff86429d"],"1vkq3b5":["4d76a058-ff5a-453d-b37b-cc7a48c758c6"],"1pus3gl":["6047d76f-2dc4-4f8f-93d7-025120989812"],"1lpwsvr":["7288a05a-a4b7-43ed-988e-f592a55af3c3"],"gjkcr":["dab49230-dcad-4bbb-a0fd-0fe2ad18f06d"],"1vi2i7":["40c5c089-4d2b-4055-88b6-201f56242e54"],"zxpi9l":["125b5cc8-1be6-498e-b712-d1806cbae1d4"],"1hdutx6":["995c1ea7-b2cb-4588-8a33-ccd0d52560e3"],"1j3rb63":["15ddeb37-a8f8-4ab9-adb3-74f0a56df064"],"1pnlbke":["2f1b3bf8-d6d5-41ed-8352-5e472ea6cf9c"],"1us9vms":["df0eef0f-2801-4523-a78c-c52e0ab37287"],"12h8z5h":["e7e3d23d-7abf-40d6-8810-6bc8234eda03"],"8zb1lc":["365fad78-4189-4b44-96c2-69003a695933"],"1inup2v":["0cb7f439-c79d-4de1-8d33-ea519bdf1565"],"16ybpfi":["5a1d8bc1-7cf3-4045-8a92-e8c33b98d49f"],"jv72jk":["31c2ec3e-27cf-44d6-b621-d1238837728d"],"14ht4i4":["cb45038a-f59b-4aeb-b6aa-dd717a44ab9d"],"1677spa":["426bceba-b067-4589-b25d-e84cf573c160"],"11kivse":["fb672ae6-455d-41fe-8cb8-f70c05698a49"],"cs8vsq":["0b9974e0-3943-4c00-a6cd-0dd9a25052ef"],"1m089kp":["9d6c20fe-a605-4af8-8474-c115ac785eb4"],"10agpk6":["3dd9915e-30a9-4534-88d8-d3e3bdf2cc75"],"162pgfx":["8c1cfb28-6b9c-4f62-86a7-3666b0286c8a"],"uaffk3":["aa5d07bc-6d4c-44ab-a68f-a22b9699f4bc"],"j2mw97":["0c6b851a-bb63-4f05-a0ea-5cb9b0ddbb1d"],"1nmh5r0":["e83f2411-92b9-4b12-8d26-fafe77312802"],"1ka867a":["d30be642-1f6e-447d-8739-b2956ace701d"],"w79bb8":["11fb0e10-7d87-440a-bd02-95c2b298b794"],"1lfkchy":["ae2fe97a-4062-444b-b936-3ce6c4d1fb16"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 98,
+ "title": "Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other",
+ "blurb": "Hazel's dev re-uses evaluation across program edits, keyed by the editor's ids, but not inside function calls, and type checks from scratch. Adapton re-uses across data changes, stops where a result is unchanged, and caches inside recursion. They compose: adapton-ml, OCaml like Hazel, could bring early cutoff to type checking.",
+ "versions": {
+  "hazel dev": "895813ef50"
+ },
+ "measures": "none yet: the report reads dev's code and proposes an experiment (section 6)",
+ "files": [
+  "data/meta.json",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "2. What dev runs today#copy link",
+   "section_id": "dev",
+   "columns": [
+    "what",
+    "in dev",
+    "where"
+   ],
+   "rows": [
+    [
+     "the cache’s key",
+     "an expression’s id, the one the editor keeps for its tile",
+     "IncrEval.re, entries: Id.Map.t(entry)"
+    ],
+    [
+     "what an entry holds",
+     "the elaborated subterm, the reuse map of its free variables, its probe targets, its value and the evaluator’s state",
+     "entry"
+    ],
+    [
+     "when an entry is reused",
+     "the same elaborated subterm (compared structurally), the same provenance for every variable it uses, the same probe targets",
+     "reuse_check"
+    ],
+    [
+     "provenance",
+     "for each variable: the id it came from, a projection path into that value (tuples, lists, constructors), and a flag, Clean or Dirty",
+     "provenance, pat_provenance"
+    ],
+    [
+     "inside a function call",
+     "nothing is cached: no entry recorded, reused or used to update the reuse map; a function’s body re-runs at every call",
+     "caches_here (true only with an empty call stack); the rule since the first version, 55c1ab7201 (April 2026)"
+    ],
+    [
+     "the next cache",
+     "the entries made this run, plus the descendants of every reused entry copied over",
+     "copy_descendant_entries"
+    ],
+    [
+     "the browser",
+     "the worker streams completed entries back, so probes show partial results; reused parts are highlighted",
+     "EvalResult.re, Highlight.re"
+    ],
+    [
+     "type checking",
+     "not incremental: the statics run over the whole program after each edit",
+     "CachedStatics.re, Statics.mk"
+    ]
+   ]
+  },
+  {
+   "section": "4. Two designs, compared#copy link",
+   "section_id": "compare",
+   "columns": [
+    "",
+    "dev’s reuse pass",
+    "the Adapton standard"
+   ],
+   "rows": [
+    [
+     "what changes",
+     "the program, by any edit",
+     "the program’s inputs: puts and pokes to named cells, the program fixed"
+    ],
+    [
+     "identity",
+     "the editor’s ids for the syntax (tylr’s tiles; a diff when an agent rewrites a definition)",
+     "names the program chooses (symbols, spaces)"
+    ],
+    [
+     "how a change travels",
+     "forward, in one pass from the root: dirty flags ride along with variables’ provenance",
+     "backward from the changed cell (signal), then a demand-driven repair down the recorded edges"
+    ],
+    [
+     "values compared?",
+     "no; closures are hard to compare in general",
+     "yes, at every recorded edge, closures by the variables they name (as dev’s co-context check effectively does)"
+    ],
+    [
+     "an unchanged result",
+     "stays dirty downstream",
+     "stops the repair"
+    ],
+    [
+     "demand",
+     "eager: the whole program, skipping the clean parts",
+     "lazy: only what is forced"
+    ],
+    [
+     "inside functions",
+     "nothing cached (the call stack must be empty)",
+     "the main point: named thunks inside recursion"
+    ],
+    [
+     "space",
+     "the cache rebuilt each run, so bounded by the program",
+     "the graph persists between runs"
+    ],
+    [
+     "what is checked",
+     "the value and the probes equal a from-scratch run’s",
+     "the history equals the standard’s, item for item, across four members"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/098/data"
+}
+</script>
+<!-- report-data: end -->
+</body>
