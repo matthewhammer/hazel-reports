@@ -12,7 +12,12 @@ updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=
 TITLE = "Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other"
 BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("098", "")
 DEV = "895813ef50"
-ID_RUN = "49170813260"; ST_RUN = "49170817981"
+ID_RUN = "49170813260"; ST_RUN = "49170817981"; TR_RUN = "49173989726"
+TRIE = [  # (definitions, edit, where, re-analyzed list, re-analyzed trie, list ms, trie ms, whole ms): CI run TR_RUN
+    (100, "same type", "start", 1, 1, 3, 4, 6), (100, "same type", "middle", 1, 1, 1, 4, 6), (100, "same type", "end", 1, 1, 1, 4, 5),
+    (100, "new type", "start", 100, 2, 8, 8, 5), (100, "new type", "middle", 50, 2, 3, 6, 6), (100, "new type", "end", 2, 2, 1, 6, 4),
+    (400, "same type", "start", 1, 1, 5, 15, 25), (400, "same type", "middle", 1, 1, 3, 16, 22), (400, "same type", "end", 1, 1, 6, 17, 21),
+    (400, "new type", "start", 400, 2, 47, 31, 20), (400, "new type", "middle", 200, 2, 22, 22, 18), (400, "new type", "end", 2, 2, 5, 16, 26)]
 STAT = [  # (definitions, edit, where, re-analyzed, adapton-ml ms, whole ms): CI run ST_RUN, branch statics-adapton-experiment
     (100, "same type", "start", 1, 3, 11), (100, "same type", "middle", 1, 2, 7), (100, "same type", "end", 1, 2, 6),
     (100, "new type", "start", 100, 19, 8), (100, "new type", "middle", 50, 10, 7), (100, "new type", "end", 2, 6, 6),
@@ -122,6 +127,11 @@ def tab_stat(n):
                  [[f"{d}", e, w, f"<b>{r}</b>", f"{a} ms", f"{h} ms", f"{h / a:.1f}×"] for d, e, w, r, a, h in STAT],
                  f"The first experiment (hazelgrove/hazel, branch <code>statics-adapton-experiment</code>, CI run {ST_RUN}): synthetic programs of 100 and 400 definitions, one edit to a definition’s literal at the start, middle or end, keeping its type or changing it; the definitions re-analyzed, and the time against the whole program’s statics. One run each, on CI’s runner, in the JavaScript build, whose timer ticks in whole milliseconds.", n)
 
+def tab_trie(n):
+    return table(["definitions", "edit", "where", "re-analyzed, list", "re-analyzed, trie", "list", "trie", "whole program"],
+                 [[f"{d}", e, w, f"{rl}", f"<b>{rt}</b>", f"{lm} ms", f"{tm} ms", f"{wm} ms"] for d, e, w, rl, rt, lm, tm, wm in TRIE],
+                 f"The experiment again, the context an Adapton hash trie (hazelgrove/hazel #3248 at 72144d2f, vendoring Adapton/adapton-ml #3; CI run {TR_RUN}), beside the association list re-run in the same job: the definitions re-analyzed and the times, in whole milliseconds.", n)
+
 def tab_compare(n):
     return table(["", "dev’s reuse pass", "the Adapton standard"], [
         ["what changes", "the program, by any edit", "the program’s inputs: puts and pokes to named cells, the program fixed"],
@@ -146,7 +156,7 @@ body = f'''<body><main>
 <li><b>The two designs differ</b> in what changes (the program, the data), how a change travels, and whether values are compared (<a href="#compare">4</a>).</li>
 <li><b>The names are the editor’s ids:</b> editing a node keeps its id; deleting it hands the id to the hole, and filling the hole takes it back; only new syntax, and programs opened from text, get new ids (<a href="#names">5</a>).</li>
 <li><b>Measured:</b> random edits re-assign no unchanged tile’s id; with adapton-ml, an edit that keeps a definition’s type re-analyzes it alone, 3–4× faster than the whole program, while a type change re-analyzes everything after it (<a href="#experiment">7</a>).</li>
-<li><b>Next, a map:</b> a hash trie whose lookups create their paths, so a change touches only its own (<a href="#map">8</a>).</li>
+<li><b>A map, built:</b> a hash trie whose lookups create their paths, read through projected edges; a type change then re-analyzes 2 definitions, not all after it, though the time is no better yet (<a href="#map">8</a>).</li>
 <li><b>Adapton could lend</b> early cutoff to type checking and re-use inside calls to evaluation; the costs are bookkeeping per node, compiled to JavaScript (<a href="#lend">6</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -158,7 +168,7 @@ body = f'''<body><main>
 <li>5. <a href="#names">What the names should be</a></li>
 <li>6. <a href="#lend">What Adapton could lend Hazel’s core</a></li>
 <li>7. <a href="#experiment">The first experiment: statics per definition</a></li>
-<li>8. <a href="#map">Next: an Adapton map for the context</a></li>
+<li>8. <a href="#map">An Adapton map for the context</a></li>
 <li>9. <a href="#next">What next</a></li>
 <li>10. <a href="#method">How this was put together</a></li>
 </ol>
@@ -207,28 +217,31 @@ body = f'''<body><main>
 <p>The experiment as first planned:</p>
 <p><b>Memoize the statics per top-level definition with adapton-ml, each named by its tile’s id, and measure re-checking after edits that keep a definition’s type.</b> The corpus is Hazel’s own example programs and the livelit playground’s slides; the edits, a body change that keeps the type, a change that alters it, and a new definition; the measures, the statics’ time per edit with and without the graph, the analyses re-run, and memory. Its answer is the size of the early cutoff for type checking, the largest gap between the two designs. Before it, a property test should confirm Table 3 from the editor’s side: drive random edit sequences through the zipper and check that every tile the edits do not create keeps its id.</p>
 
-<h2 id="map">8. Next: an Adapton map for the context</h2>
+<h2 id="map">8. An Adapton map for the context</h2>
 <p><b>The context should be a map whose lookups are themselves incremental: a binary hash trie, its paths the prefixes of the keys’ hashes, its nodes named by those prefixes, and each lookup, not only each binding, creating the path it follows.</b> Then a definition depends on exactly the paths of the names it looks up, a related run of lookups and bindings shares the prefixes it has in common, and a change to one binding changes only the nodes on its own path: changes are isolated to their paths as early as possible. The keys are the binding sites’ ids, which Ctx.t’s entries already carry (each variable’s entry holds its binder’s id), and which survive editing (section 5).</p>
 <ul>
 <li><b>The structure</b> is William Pugh and Tim Teitelbaum’s hash trie (“Incremental computation via function caching”, POPL 1989, pp. 315–328, doi:<a href="https://doi.org/10.1145/75277.75305">10.1145/75277.75305</a>, section 6): each bit of a key’s hash says left or right, so a trie’s shape is a function of its keys alone. The Motoko base library’s Trie adapts it (<a href="https://github.com/dfinity/motoko-base/blob/master/src/Trie.mo">dfinity/motoko-base, src/Trie.mo</a>; first written by Matthew Hammer as <code>stdlib/trie.as</code> in dfinity/motoko, 8953b59d4a, 2019-03-07).</li>
 <li><b>The hashes</b> are the SipHash-1-3 every Adapton member already computes over a symbol’s printed form (report 097).</li>
 <li><b>Fixed depth.</b> Motoko’s Trie splits a leaf when it passes eight keys; across small edits that would move keys and rename paths. Here the depth is chosen from the program’s size (its number of distinct symbols) and changes only past thresholds, with hysteresis, so that leaves hold a few keys and editing almost never changes it.</li>
 <li><b>No operation shortens a path.</b> Motoko’s <code>filter</code> rebuilds branches with <code>combineReducedNodes</code>, which lifts a leaf beside an empty sibling into its parent’s place and merges small leaves, so a key’s position stops being a function of its hash. Here filtering and removing leave empty nodes in place.</li>
-<li><b>Until the map exists,</b> a step between: each lookup in the association list a memoized lookup named by the key, so a lookup that returns the same entry cuts the repair off there.</li>
+<li><b>Lookups depend on parts.</b> A lookup forces each node with a projection: from a branch the child it takes, from the leaf the value under its key. A projected edge (adapton-ml’s new <code>get_at</code> and <code>force_at</code>) depends on that part alone, so a change beside a key, even in its own leaf, does not reach it. Projections are data (a field, an index, a key, several at once), to be written the same way in each member and added to the standard.</li>
 </ul>
+<p><b>Built and measured: with the trie as the context, a type change re-analyzes 2 definitions, not every one after it; the time is no better yet.</b> Adapton/adapton-ml #3 adds the trie; #3248 keys it by variable name, one version per binding, and gives each definition’s thunk the trie in place of the context: it looks up the names its definition mentions, analyzes the definition in the builtins and what it found, and returns what its pattern binds.</p>
+{tab_trie(5)}
+<p><b>The time goes to bookkeeping.</b> A force edge is always signaled, since its thunk’s new result is not known yet, so one change marks every later version’s nodes and every definition that looked anything up; each repair then checks its edges and finds them unchanged, about 40 µs a definition in the JavaScript build, near what analyzing these one-line definitions costs. The trie’s fixed cost at 400 definitions is about 15 ms against the whole program’s 20–26 ms. Signaling less, and definitions that cost more to analyze, are what would turn the counts into time.</p>
 
 <h2 id="next">9. What next</h2>
 <ol>
 <li>Ask the incremental evaluator’s author whether re-use inside calls and finer-grained flags were built, and where.</li>
 <li>Look at the 31 edits that changed one token and gave it a new id.</li>
-<li>Build the hash-trie map (section 8) in adapton-ml, its lookups creating paths, and run the statics experiment again with it as the context.</li>
-<li>Meanwhile, memoize each lookup in the association list, and measure how much of the new-type over-dirtying that alone removes.</li>
+<li>Make the trie’s time follow its counts: signal less after a change, and skip the walk over unchanged definitions.</li>
+<li>Add projected edges to the standard, with a standard way to write records and arrays as values, and a standard experiment that uses the hash-trie map (type checking or running a program of lets), for all four members.</li>
 <li>Sketch re-use inside calls with named thunks behind dev’s pass, beside <code>caches_here</code>, and measure it on recursive programs.</li>
 <li>Log a history from Hazel’s incremental runs in the consensus’s format, to check one experiment against the four members.</li>
 </ol>
 
 <h2 id="method">10. How this was put together</h2>
-<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward); how ids are assigned, from Insert.re, Destruct.re, Zipper.re, EditIdentity.re and PersistentZipper.re, read, then tested (section 5). The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). The measurements are two CI runs on branches of dev: the id test (run {ID_RUN}) and the statics experiment (run {ST_RUN}). The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
+<p>What dev runs is read from hazelgrove/hazel at <code>{DEV}</code> (origin/dev on 2026-12-13): IncrEval.re, ReusePass.re, Evaluator.re, CachedStatics.re, and the history of IncrEval.re (55c1ab7201, April 2026, onward); how ids are assigned, from Insert.re, Destruct.re, Zipper.re, EditIdentity.re and PersistentZipper.re, read, then tested (section 5). The statics timings are from our earlier profiling of dev and the livelit branches (October 2026, #2609 finding 7). The measurements are two CI runs on branches of dev: the id test (run {ID_RUN}) and the statics experiment (run {ST_RUN}), and the experiment again with the trie (run {TR_RUN}). The figures are made up to illustrate, not measured; the comparison with the unpublished design is at the level of its ideas, as its author wrote them, with none of its specifics.</p>
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
