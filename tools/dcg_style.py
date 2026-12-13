@@ -76,15 +76,18 @@ def cell(x, y, label="", s=10, side=False, state=None, cls="small"):
         sh += f'<rect x="{x - s - 4:.1f}" y="{y - s - 4:.1f}" width="{2 * s + 8}" height="{2 * s + 8}" fill="none" stroke="{SIGNALED}" stroke-width="2"/>'
     return sh + _label(x, y, label, side, s, cls)
 
-def legend(p, x, y, kinds=("putForce", "force", "put", "get"), step=24, signaled=False, cls="small"):
+def legend(p, x, y, kinds=("putForce", "force", "put", "get"), step=24, signaled=False, cells=True, cls="small"):
+    """the key: each kind once, as its drawn arrow (Matthew, 2026-12-13: "the key doesn't need to repeat each arrow form
+    twice"), then the node shapes"""
     o = []
     for i, k in enumerate(kinds):
         yy = y + i * step
-        o.append(edge(p, x, yy, x + 44, yy, k) + f'<text class="{cls}" x="{x + 54}" y="{yy + 4}"><tspan font-family="ui-monospace,Menlo,monospace">{GLYPH[k]}</tspan>  {WORDS[k]}</text>')
+        o.append(edge(p, x, yy, x + 44, yy, k) + f'<text class="{cls}" x="{x + 54}" y="{yy + 4}">{WORDS[k]}</text>')
     yy = y + len(kinds) * step
-    o.append(thunk(x + 8, yy, "", r=8) + f'<text class="{cls}" x="{x + 54}" y="{yy + 4}">◉ a thunk</text>')
-    o.append(cell(x + 30, yy, "", s=7) + f'<text class="{cls}" x="{x + 130}" y="{yy + 4}">▣ a cell</text>')
     if signaled:
-        yy += step
         o.append(edge(p, x, yy, x + 44, yy, "get", "signaled") + f'<text class="{cls}" x="{x + 54}" y="{yy + 4}">signaled: what it saw may have changed</text>')
+        yy += step
+    o.append(thunk(x + 9, yy, "", r=8) + f'<text class="{cls}" x="{x + 22}" y="{yy + 4}">a thunk</text>')
+    if cells:
+        o.append(cell(x + 92, yy, "", s=7) + f'<text class="{cls}" x="{x + 104}" y="{yy + 4}">a cell</text>')
     return "".join(o)
