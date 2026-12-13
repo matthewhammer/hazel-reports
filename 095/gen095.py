@@ -5,7 +5,7 @@ report drive how we improve our crate"; "let's have report 95 contrast these sys
 mergeSort' that is lazy"; "CI and automated scripts generate the plots we discuss; our actual report 95 will have
 discussion that reflects the data today, and isn't included in CI output directly".
 
-The measurements, plots and per-run tables are Adapton/report95's (its report.yml; fetched into 095/ci by fetch095.py).
+The measurements, plots and per-run tables are the CI's: Adapton/report95's report.yml, or adapton-rs's reports.yml for a rerun (fetched into 095/ci by fetch095.py, which records the repository).
 This page inlines those figures, sums the data up in a few tables of its own, and carries the discussion (data/text.json)."""
 import html, json, os, re, statistics as st, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -14,7 +14,11 @@ E = lambda s: html.escape(str(s), quote=True)
 updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=True).stdout.strip()
 TITLE = "An Incremental, Lazy Merge Sort in Salsa and in adapton-rs"
 BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("095", "")
-REPO = "https://github.com/Adapton/report95"
+# (the repository the data came from: Adapton/report95, or Adapton/adapton-rs's tools/report95 for a rerun on today's crate)
+REPO_NAME = open(os.path.join(CI, "REPO")).read().strip() if os.path.exists(os.path.join(CI, "REPO")) else "Adapton/report95"
+REPO = "https://github.com/" + REPO_NAME
+SRC_PREFIX = "tools/report95/" if REPO_NAME == "Adapton/adapton-rs" else ""
+SRC_GIT = os.path.expanduser("~/adapton-rs" if REPO_NAME == "Adapton/adapton-rs" else "~/report95")
 RUN = json.load(open(os.path.join(CI, "data", "run.json")))
 RUN_ID = open(os.path.join(CI, "RUN")).read().strip()
 SYS = ("adapton", "salsa"); NAME = {"adapton": "adapton-rs", "salsa": "salsa"}
@@ -97,7 +101,7 @@ def fig(name, cap):
     if not f: return f"<p><b>Figure missing from the CI’s run: {E(name)}.</b></p>"
     nfig[0] += 1; n = nfig[0]
     f = re.sub(r'<figure id="figure-\d+">', f'<figure id="figure-{n}">', f, count=1)
-    return re.sub(r"<figcaption>.*?</figcaption>", f"<figcaption>Figure {n}. {E(cap)} Made by the CI (Adapton/report95 run {RUN_ID}, <code>{E(name)}</code>); hover a point for its numbers.</figcaption>", f, count=1, flags=re.S)
+    return re.sub(r"<figcaption>.*?</figcaption>", f"<figcaption>Figure {n}. {E(cap)} Made by the CI ({REPO_NAME} run {RUN_ID}, <code>{E(name)}</code>); hover a point for its numbers.</figcaption>", f, count=1, flags=re.S)
 
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json"))) if os.path.exists(os.path.join(HERE, "data", "text.json")) else {}
 def T(k):
@@ -108,7 +112,7 @@ def T(k):
 
 def src(path, start, end):
     """a listing from report95's source at the measured commit: from the line matching `start` to the one matching `end`"""
-    s = subprocess.run(["git", "-C", os.path.expanduser("~/report95"), "show", f"{RUN['sha']}:{path}"], capture_output=True, text=True).stdout.split("\n")
+    s = subprocess.run(["git", "-C", SRC_GIT, "show", f"{RUN['sha']}:{SRC_PREFIX}{path}"], capture_output=True, text=True).stdout.split("\n")
     i = next(j for j, l in enumerate(s) if re.search(start, l)); e = next(j for j in range(i, len(s)) if re.search(end, s[j]))
     return "\n".join(s[i:e + 1])
 L_SALSA = src("src/salsa_sort.rs", r"^/// The rest of a merge, run when something forces it", r"^fn merge_from")
@@ -175,7 +179,7 @@ body = f'''<body><main>
 {T("conclusion")}
 <h2 id="appendix-a">Appendix A. Measuring it again</h2>
 {T("appendix")}
-{table(["", ""], [["data and figures", f'<a href="{REPO}/actions/runs/{RUN_ID}">Adapton/report95 run {RUN_ID}</a>, published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a>'], ["code", f'<a href="{REPO}/commit/{RUN["sha"]}"><code>{RUN["sha"][:10]}</code></a>; salsa {E(RUN["versions"]["salsa"])}, adapton-rs {E(RUN["versions"]["adapton-rs"])}'], ["runner", E(RUN.get("machine", ""))], ["rounds", f"{RUN['rounds']} rounds of {RUN['count']} kept removals"], ["results checked", f"{NROWS:,} rows, every result compared with a sort from scratch: " + ("all right" if ALL_OK else "<b>NOT ALL RIGHT</b>")]], "Where the numbers come from.", 5)}
+{table(["", ""], [["data and figures", f'<a href="{REPO}/actions/runs/{RUN_ID}">{REPO_NAME} run {RUN_ID}</a>' + (', published at <a href="https://adapton.github.io/report95/">adapton.github.io/report95</a>' if REPO_NAME == "Adapton/report95" else "")], ["code", f'<a href="{REPO}/commit/{RUN["sha"]}"><code>{RUN["sha"][:10]}</code></a>; salsa {E(RUN["versions"]["salsa"])}, adapton-rs {E(RUN["versions"]["adapton-rs"])}'], ["runner", E(RUN.get("machine", ""))], ["rounds", f"{RUN['rounds']} rounds of {RUN['count']} kept removals"], ["results checked", f"{NROWS:,} rows, every result compared with a sort from scratch: " + ("all right" if ALL_OK else "<b>NOT ALL RIGHT</b>")]], "Where the numbers come from.", 5)}
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
@@ -202,6 +206,6 @@ th = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320"
       '<text class="t" x="16" y="28">salsa and adapton-rs</text><text class="m" x="16" y="44">a lazy incremental merge sort: repairs, 50k and 100k</text>' + "".join(bars) + "</svg>\n")
 for n_ in ("thumb.svg", "thumb-light.svg", "thumb-dark.svg"): open(os.path.join(HERE, "img", n_), "w").write(th)
 os.makedirs(os.path.join(HERE, "data"), exist_ok=True)
-json.dump({"title": TITLE, "blurb": BLURB, "builds": {"adapton-rs": RUN["versions"]["adapton-rs"], "salsa": RUN["versions"]["salsa"]}, "runs": f"Adapton/report95 run {RUN_ID}",
+json.dump({"title": TITLE, "blurb": BLURB, "builds": {"adapton-rs": RUN["versions"]["adapton-rs"], "salsa": RUN["versions"]["salsa"]}, "runs": f"{REPO_NAME} run {RUN_ID}",
            "files": ["gen095.py", "fetch095.py", "data/text.json", "ci/"]}, open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1)
 print("wrote 095/index.html;", updated, f"{NROWS} rows,", "all right" if ALL_OK else "NOT ALL RIGHT", f"; {len(FIGS)} CI figures")
