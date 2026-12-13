@@ -48,6 +48,11 @@ LIGHT = """
 .pep0{stop-color:#7fd34a}.pep1{stop-color:#2f8a1c}.pepstem{fill:#3d6b22}
 .metal{fill:#8a8f98}.metal2{stroke:#6b7079}.metalhi{fill:#c9ced6}
 .tag{font:700 12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#1f2328}
+.camel{fill:#c99a62}.camel2{fill:#a77a45}.camelline{stroke:#6e4a22}.hoof{fill:#4a3420}.eye{fill:#2a1a0c}
+.ocaml{fill:#ee6a1a}.ocaml2{fill:#c4500c}.stripe{stroke:#ffd9b8}.cellbox{fill:#fff6ea;stroke:#8a4a1a}.celltxt{font:700 6.5px ui-monospace,Menlo,monospace;fill:#6b3410}
+.dune{fill:#ecdcb6}
+.rule{stroke:#4b3f8f}.rulelab{font:700 7px ui-monospace,Menlo,monospace;fill:#4b3f8f}.judg{font:7.2px ui-monospace,Menlo,monospace;fill:#1f2328}
+.stamp{stroke:#15803d;fill:none}.stamptxt{font:800 8px system-ui,sans-serif;fill:#15803d;letter-spacing:.6px}.lean{font:800 15px ui-monospace,Menlo,monospace;fill:#3b5bab}
 """
 DARK = """
 .sky0{stop-color:#1b1e26}.sky1{stop-color:#101217}
@@ -63,6 +68,11 @@ DARK = """
 .pep0{stop-color:#73c443}.pep1{stop-color:#256f16}.pepstem{fill:#4f7d30}
 .metal{fill:#6b7079}.metal2{stroke:#9aa0aa}.metalhi{fill:#a2a9b3}
 .tag{fill:#e8e6e3}
+.camel{fill:#b58a56}.camel2{fill:#8e6638}.camelline{stroke:#3a2410}.hoof{fill:#2a1d12}.eye{fill:#120a04}
+.ocaml{fill:#f07a2e}.ocaml2{fill:#b44a0c}.stripe{stroke:#ffd0a8}.cellbox{fill:#2a2118;stroke:#e08a4a}.celltxt{fill:#ffc896}
+.dune{fill:#2b261c}
+.rule{stroke:#b4a8f0}.rulelab{fill:#c4b5fd}.judg{fill:#e8e6e3}
+.stamp{stroke:#4ade80}.stamptxt{fill:#4ade80}.lean{fill:#93b4f5}
 """
 def svg(body, extra_defs=""):
     style = "<style>" + LIGHT.strip() + "\n@media (prefers-color-scheme: dark) {\n" + DARK.strip() + "\n}\n</style>"
@@ -259,7 +269,96 @@ def thumb093():
         body.append(pot(x, beam_y - 42, 64, 20, name, gear=gear) + tree(x, beam_y - 42, 96, flip=gear))
     return svg("".join(body))
 
-MAKE = {"093": thumb093, "094": thumb094, "095": thumb095}
+
+# ---- 096: OCaml's camel and Rust's gears, either side of the bonsai: the same tree, two ways to grow it
+def camel(tx, ty, s):
+    """a two-humped camel walking right (local box about 106 x 88, feet at y 86), saddlebags of array cells"""
+    g = [f'<g transform="translate({f(tx)} {f(ty)}) scale({s})">']
+    # the far legs first, darker
+    for x0, x1, kx in ((30, 26, 33), (78, 82, 76)):
+        g.append(f'<path class="camel2" d="M{x0 - 3} 48 L{x0 + 4} 48 L{kx + 2.5} 66 L{x1 + 2.5} 84 L{x1 - 2.5} 84 L{kx - 2.5} 66 Z"/>'
+                 f'<ellipse class="hoof" cx="{x1}" cy="85" rx="4" ry="1.8"/>')
+    g.append('<path class="camelline" fill="none" stroke-width="1.6" stroke-linecap="round" d="M11 40 C6 46 6 52 8 58"/>'
+             '<path class="camel2" d="M6.5 56 l3 0 l-1 6 z"/>')
+    body = ("M10 38 C10 30 18 24 22 20 C26 6 38 4 44 18 C47 22 49 22 52 18 C56 6 68 8 70 22 C72 28 76 30 80 26 "
+            "C84 20 86 12 90 9 C93 7 98 8 100 11 L105 15 C106 18 103 20 98 19 C94 18 92 21 90 25 C88 33 86 40 82 45 "
+            "C80 49 77 51 74 51 C60 55 34 55 22 51 C14 49 10 44 10 38 Z")
+    g.append(f'<path class="camel" d="{body}"/><path class="camelline" fill="none" stroke-width="1.1" stroke-linejoin="round" d="{body}"/>')
+    g.append('<path class="camel2" opacity=".55" d="M22 47 C36 52 60 52 74 47 C70 51 60 54 46 54 C34 54 26 52 22 47 Z"/>')  # belly shade
+    g.append('<path class="camel2" opacity=".5" d="M27 15 C31 8 39 8 42 16 C38 12 31 11 27 15 Z M55 15 C59 9 66 10 68 18 C64 13 59 12 55 15 Z"/>')  # hump light
+    # the near legs, knees and hooves
+    for x0, x1, kx in ((22, 18, 26), (72, 76, 70)):
+        g.append(f'<path class="camel" d="M{x0 - 4} 46 L{x0 + 5} 46 L{kx + 3} 66 L{x1 + 2.6} 84 L{x1 - 2.6} 84 L{kx - 3} 66 Z"/>'
+                 f'<path class="camelline" fill="none" stroke-width=".9" d="M{x0 - 4} 46 L{kx - 3} 66 L{x1 - 2.6} 84 M{x0 + 5} 46 L{kx + 3} 66 L{x1 + 2.6} 84"/>'
+                 f'<ellipse class="camel2" cx="{kx}" cy="66" rx="3.6" ry="2.6"/><ellipse class="hoof" cx="{x1}" cy="85" rx="4.4" ry="2"/>')
+    # head: eye, ear, nostril, mouth
+    g.append('<circle class="eye" cx="95.5" cy="12" r="1.3"/><path class="camel2" d="M90 9 l-2.5 -4 l4 2.5 z"/>'
+             '<circle class="eye" cx="103" cy="15.5" r=".6"/><path class="camelline" fill="none" stroke-width=".8" d="M99 18.6 C101 18.8 103 18.4 104.5 17"/>')
+    # a blanket in OCaml's orange over the dip between the humps, striped, and saddlebags made of array cells
+    g.append('<path class="ocaml" d="M40 16 C45 23 51 23 56 16 L60 34 C52 37 44 37 36 34 Z"/>'
+             '<path class="stripe" fill="none" stroke-width="1.3" d="M38 27 C46 30 50 30 58 27 M37.5 31 C46 34 50 34 58.5 31"/>'
+             '<path class="ocaml2" d="M36 34 C44 37 52 37 60 34 L60 36 C52 39 44 39 36 36 Z"/>')
+    for i, v in enumerate((1, 3, 7)):
+        g.append(f'<rect class="cellbox" x="{37 + i * 8}" y="38" width="8" height="8" stroke-width=".9"/><text class="celltxt" x="{41 + i * 8}" y="44.3" text-anchor="middle">{v}</text>')
+    g.append("</g>")
+    return "".join(g)
+
+def thumb096():
+    body = ['<path class="dune" d="M0 170 C40 160 70 166 110 172 C150 178 190 164 240 168 C270 170 300 162 320 166 L320 200 L0 200 Z"/>',
+            '<rect class="ground" x="0" y="178" width="320" height="22"/>']
+    # Rust's gears, meshing, on the right
+    big = dict(cx=268, cy=112, n=12, ro=40, rr=33)
+    pitch_big = (big["ro"] + big["rr"]) / 2
+    tooth = 2 * math.pi * pitch_big / big["n"]
+    n2 = 7; pitch_small = n2 * tooth / (2 * math.pi); ro2, rr2 = pitch_small + 3.6, pitch_small - 3.6
+    ang = math.radians(118); dist = pitch_big + pitch_small
+    sx, sy = big["cx"] + dist * math.cos(ang), big["cy"] + dist * math.sin(ang)
+    body.append(f'<ellipse class="shadow" cx="{big["cx"]}" cy="181" rx="46" ry="3.2"/>')
+    body.append(f'<path class="metal" d="M{big["cx"] - 5} {big["cy"]} L{big["cx"] - 9} 179 L{big["cx"] + 9} 179 L{big["cx"] + 5} {big["cy"]} Z"/>')
+    body.append(gear_shape(big["cx"], big["cy"], big["n"], big["ro"], big["rr"], math.degrees(ang) + 180 / big["n"], spokes=5))
+    body.append(gear_shape(sx, sy, n2, ro2, rr2, math.degrees(ang) + 180, spokes=3))
+    body.append(f'<circle class="metalhi" cx="{big["cx"]}" cy="{big["cy"]}" r="3.4"/>')
+    # the bonsai, in the middle
+    body.append(pot(164, 152, 80, 22, "adapton") + tree(164, 152, 122))
+    # OCaml's camel, on the left
+    body.append(f'<ellipse class="shadow" cx="58" cy="181" rx="44" ry="3"/>')
+    body.append(camel(6, 178 - 86 * 0.95, 0.95))
+    return svg("".join(body))
+
+# ---- 097: a derivation tree, its rules as inference bars, the bonsai beside it, kernel-checked
+def thumb097():
+    body = ['<rect class="ground" x="0" y="178" width="320" height="22"/>']
+    # the proof tree, conclusion at the bottom: each rule a bar, its premises above, its name at the right, a bud on it
+    rules = [  # (x0, x1, y, name, judgement under the bar)
+        (12, 200, 164, "", "⊢ 21,536 events"),
+        (14, 56, 132, "Put", "c(7) ↦ 1"),
+        (70, 114, 132, "Force", "t(8)"),
+        (142, 180, 132, "Signal", "c(7)"),
+        (74, 110, 100, "Eval", "t(8) ⇓ 1"),
+        (144, 176, 100, "Repair", "aligned"),
+        (78, 106, 68, "Get", "@p ⇓ 1"),
+    ]
+    buds = ("c2", "c3", "c2", "c4", "c2", "c3", "c2")
+    for (x0, x1, y, name, j), bud in zip(rules, buds):
+        body.append(f'<line class="rule" x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke-width="1.6" stroke-linecap="round"/>')
+        body.append(f'<text class="judg" x="{(x0 + x1) / 2}" y="{y + 10}" text-anchor="middle">{j}</text>')
+        if name:
+            body.append(f'<text class="rulelab" x="{x1 + 2.5}" y="{y + 2.5}">{name}</text>')
+        bx = x0 + 3
+        if name: body.append(f'<path class="{bud}" d="M{bx} {y - 0.8} L{bx + 4} {y - 8} L{bx + 8} {y - 0.8} Z"/>')
+    body.append('<text class="rulelab" x="12" y="160">Top</text>')
+    body.append('<text class="judg" x="92" y="58" text-anchor="middle">p ↦ @c(7)</text>')
+    body.append('<text class="lean" x="12" y="28">∀ e, ⊢ e ⇓ v</text>')
+    # the kernel's stamp
+    body.append('<g transform="rotate(-14 172 44)"><circle class="stamp" cx="172" cy="44" r="18" stroke-width="2"/>'
+                '<circle class="stamp" cx="172" cy="44" r="14.5" stroke-width=".8"/>'
+                '<text class="stamptxt" x="172" y="42" text-anchor="middle" style="font-size:7px">KERNEL</text>'
+                '<text class="stamptxt" x="172" y="53" text-anchor="middle" style="font-size:10px">✓</text></g>')
+    # the bonsai, on the right
+    body.append(pot(270, 152, 70, 22, "adapton") + tree(272, 152, 108, flip=True))
+    return svg("".join(body))
+
+MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097}
 for num in sys.argv[1:]:
     p = os.path.join(ROOT, num, "img", "thumb.svg")
     os.makedirs(os.path.dirname(p), exist_ok=True)
