@@ -395,6 +395,7 @@ body = f'''<body><main>
 <p><b>Adapton’s semantics is whatever its members agree on, and the agreement is checked, item for item, on every change.</b> <a href="{CONS}">adapton-consensus</a> holds a shared experiment (report 092’s lazy incremental merge sort: 300 elements, chunk level K = 3, 20 removals, each repaired) and the history its members agreed on, the <i>standard</i>. A history is every event, node version and edge, in order, with Fumola’s identities: a node is its name, its time and the meta-time of its version; edges are numbered from 1001. Agreement means the same items in the same order, up to how each language prints values and functions.</p>
 {fig_consensus()}
 <p><b>Every member keeps to it, and any member may change it.</b> A pull request to a member runs the experiment and compares with the standard. A change that drifts fails, says where, and agrees again before it merges. A change of semantics goes the other way: the proposer opens a pull request to adapton-consensus that updates the standard and says what changes and why, the others follow with analogous changes, and it is adopted only when all four reproduce it, every pull request merging together. No member is canonical. The first decision made this way was how a thunk is compared: by the variables its body names, not by everything in scope.</p>
+<p><b>Lean joined on 2026-12-13</b> (Adapton/adapton-consensus#1, merged): the consensus’s CI now builds adapton-lean at its pin and runs it beside the other three on every change.</p>
 
 <h2 id="role">2. The role of Lean</h2>
 <p><b>adapton-lean is a formalization that runs: a fourth point of agreement that can also be reasoned about.</b> Fumola, adapton-rs and adapton-ml are implementations, written to be used. adapton-lean is written to be read and proved about. It states Adapton’s graphical semantics in Lean 4, as Fumola’s graphical engine in history mode does it, over a small core calculus with Adapton’s primitives. Its evaluator runs, to give concrete histories for testing, so the consensus checks it like any member. It is an equal member: it counts in the four of four, and its output is no more canonical than the others’.</p>
@@ -439,7 +440,6 @@ body = f'''<body><main>
 
 <h2 id="next">7. What next</h2>
 <ol>
-<li>Merge Adapton/adapton-consensus#1, so the consensus’s CI runs Lean beside the other three on every change.</li>
 <li>Give adapton-lean its own <code>consensus</code> check, as the other members have: its pull requests checked against the standard.</li>
 <li>Add each rule instance’s judgment (the state it reads and writes) and a validity predicate on derivations; prove the evaluator’s derivations valid, and a program’s valid derivation unique.</li>
 <li>Prove from-scratch consistency: after any edits, a demanded thunk’s repaired result equals a from-scratch evaluation’s. This is what Lean will redo to agree to a change of semantics.</li>
