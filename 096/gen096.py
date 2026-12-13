@@ -33,12 +33,12 @@ ALL_OK = all(r.get("ok") and not r.get("wrong") for r in ROWS)
 
 def dem(r):
     return "min" if r["args"][0] == "min" else r["args"][3]
-def sel(exp, arm, n=None, k=None, d=None):
-    return [r for r in ROWS if r["exp"] == exp and r["arm"] == arm and (n is None or int(r["args"][1 + (r["args"][0] == "mem")]) == n)
+def sel(exp, arm, n=None, k=None, d=None, rows=None):
+    return [r for r in (ROWS if rows is None else rows) if r["exp"] == exp and r["arm"] == arm and (n is None or int(r["args"][1 + (r["args"][0] == "mem")]) == n)
             and (k is None or r["K"] == k) and (d is None or dem(r) == d)]
 def med(xs): return st.median(xs) if xs else None
-def cell(exp, arm, n, k, d):
-    rs = sel(exp, arm, n, k, d)
+def cell(exp, arm, n, k, d, rows=None):
+    rs = sel(exp, arm, n, k, d, rows)
     if not rs: return None
     rep = [u for r in rs for u in r["repair_us"]]
     c = {"build": med([r["build"] for r in rs]) / 1e3, "repair": med(rep) / 1e3, "plain": med([r["plain"] for r in rs]) / 1e3,
@@ -286,6 +286,72 @@ REPR = table(["", "adapton-rs (Rust)", "adapton-ml (OCaml)"], [
     ["the merge sort, the names, the levels", "the same, item for item (adapton-consensus)", "the same, item for item (adapton-consensus)"],
 ], "How the two ports keep the same graph.", 2)
 
+# ---- build 5: a variant measured in a run of its own beside builds 1 and 2 (096/ci-variant), compared only within that run
+VCI = os.path.join(HERE, "ci-variant")
+HAS_V = os.path.exists(os.path.join(VCI, "runs.jsonl"))
+if HAS_V:
+    VRUN = json.load(open(os.path.join(VCI, "run.json"))); VID = open(os.path.join(VCI, "RUN")).read().strip()
+    VROWS = [json.loads(l) for l in open(os.path.join(VCI, "runs.jsonl")) if l.startswith("{")]
+    VNAME = next(a["name"] for a in VRUN["arms"] if a["name"] not in ("rust", "ocaml", "ocaml-s4M", "flambda"))
+    VVERS = dict(l.split(" ", 1) for l in open(os.path.join(VCI, "versions.txt")).read().strip().splitlines())
+    NAME[VNAME] = "OCaml, merge into a Dynarray"; SHORT[VNAME] = "Dynarray"; BUILD_NO[VNAME] = 5; COL[VNAME] = "#16a34a"; DASH[VNAME] = ""
+    V_OK = all(r.get("ok") and not r.get("wrong") for r in VROWS)
+    vsame = vtot = 0
+    for r in VROWS:
+        if r["exp"] == "mem" or r["arm"] != VNAME: continue
+        o = next((x for x in VROWS if x["exp"] == r["exp"] and x["arm"] == "rust" and x["args"] == r["args"]), None)
+        if o: vtot += 1; vsame += o["counts"] == r["counts"] and o["nodes"] == r["nodes"]
+    NUM.update(v_run=VID, v_rows=f"{len(VROWS):,}", v_same=f"{vsame:,}", v_same_of=f"{vtot:,}", v_sha=VVERS.get("variant", "").split(" ")[-1][:10])
+    vr = {}
+    for n, ks in SIZES:
+        for k in ks:
+            for d in ("one", "all"):
+                cr, co, cv = (cell("demand", a, n, k, d, VROWS) for a in ("rust", "ocaml", VNAME))
+                if cr and co and cv:
+                    q = f"v_n{n // 1000}k_k{k}_{d}"
+                    NUM[q + "_ml"] = f"{co['repair'] / cr['repair']:.2f}×"; NUM[q + "_dy"] = f"{cv['repair'] / cr['repair']:.2f}×"
+                    NUM[q + "_gain"] = f"{(1 - cv['repair'] / co['repair']) * 100:.0f}%"
+                    NUM[q + "_fml"] = f"{co['build'] / cr['build']:.2f}×"; NUM[q + "_fdy"] = f"{cv['build'] / cr['build']:.2f}×"
+                    vr.setdefault(d, []).append(cv["repair"] / co["repair"]); vr.setdefault("f" + d, []).append(cv["build"] / co["build"])
+    for d, xs in vr.items():
+        NUM[f"v_{d}_gain_lo"] = f"{(1 - max(xs)) * 100:.0f}%"; NUM[f"v_{d}_gain_hi"] = f"{(1 - min(xs)) * 100:.0f}%"; NUM[f"v_{d}_gain_med"] = f"{(1 - st.median(xs)) * 100:.0f}%"
+        NUM[f"v_{d}_slow_med"] = f"{(st.median(xs) - 1) * 100:.0f}%"; NUM[f"v_{d}_slow_hi"] = f"{(max(xs) - 1) * 100:.0f}%"
+    for k in KS:
+        for d in ("one", "all"):
+            cr, co, cv = (cell("ksweep", a, KS_N, k, d, VROWS) for a in ("rust", "ocaml", VNAME))
+            if cr and co and cv:
+                NUM[f"v_ks{k}_{d}_ml"] = f"{co['repair'] / cr['repair']:.1f}×"; NUM[f"v_ks{k}_{d}_dy"] = f"{cv['repair'] / cr['repair']:.1f}×"
+    for a, tag in (("ocaml", "ml"), (VNAME, "dy")):
+        pth = os.path.join(VCI, f"profile-{a}.json")
+        try:
+            pp = json.load(open(pth))
+            if pp.get("in_repairs"):
+                NUM[f"v_prof_{tag}_loop"] = f"{next((t['share'] for t in pp['top'] if 'Level_tree.loop' in t['function']), 0):.0f}"
+        except Exception: pass
+
+def tab_variant(num):
+    body = []
+    for n, ks in SIZES:
+        k = ks[0]
+        for d in ("one", "all"):
+            cr, co, cv = (cell("demand", a, n, k, d, VROWS) for a in ("rust", "ocaml", VNAME))
+            if cr and co and cv:
+                body.append([f"{n:,}", str(k), LAB[d], ms(cr["repair"]), ms(co["repair"]) + f" ({rx(co['repair'], cr['repair'])})",
+                             ms(cv["repair"]) + f" ({rx(cv['repair'], cr['repair'])})", rx(cv["repair"], co["repair"]),
+                             ms(cr["build"]), rx(co["build"], cr["build"]), rx(cv["build"], cr["build"])])
+    return table(["elements", "K", "demand", "repair, build 1", "repair, build 2", "repair, build 5", "repair, build 5 ÷ 2", "first run, build 1", "first run, build 2 ÷ 1", "first run, build 5 ÷ 1"], body,
+                 f"Build 5, the merge into a Dynarray, beside builds 1 and 2 measured in the same run ({VID}): a repair and the first run, each size at its first K; medians over every removal and round. “Build 5 ÷ 2” is build 5's repair time over build 2's: above 1×, the buffer is slower.", num)
+def fig_variant(num):
+    ser = []
+    for a in ("ocaml", VNAME):
+        for d in ("one", "all"):
+            pts = [(n, cell("demand", a, n, ks[0], d, VROWS)["repair"] / cell("demand", "rust", n, ks[0], d, VROWS)["repair"]) for n, ks in SIZES if cell("demand", a, n, ks[0], d, VROWS)]
+            ser.append((f"{SB(a)}, {LAB[d]}", COL[a], "" if d == "all" else "3 3", pts))
+    cap = (f"Builds 2 and 5 against build 1, measured together in run {VID}: a repair in OCaml ÷ the same in Rust, with the merge's list (build 2) and with "
+           f"its Dynarray (build 5), each size at its first K, the first chunk (dotted) and the whole output (solid). Hover a point for its numbers.")
+    return plot(num, "OCaml ÷ Rust, a repair, with and without the buffer", ser, "elements (log scale)", "OCaml ÷ Rust, a repair", cap, xlog=True,
+                xticks=[n for n, _ in SIZES], xfmt=lambda n: f"{n:,}", yfmt=lambda v: f"{v:.2f}×", ymin=0, legend_right=170)
+
 TEXT = json.load(open(os.path.join(HERE, "data", "text.json"))) if os.path.exists(os.path.join(HERE, "data", "text.json")) else {}
 def T(k):
     v = TEXT.get(k, "<p><b>Being written.</b></p>")
@@ -305,7 +371,7 @@ body = f'''<body><main>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Two ports of one semantics</a></li>
 <li>2. <a href="#background">Background</a><ol style="list-style: none"><li>2.1 <a href="#bg-shared">What the two share</a></li><li>2.2 <a href="#bg-differ">How they keep the graph</a></li></ol></li>
-<li>3. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#same-work">The same work</a></li><li>3.3 <a href="#speed">First runs and repairs, by size</a></li><li>3.4 <a href="#crossovers">Crossovers</a></li><li>3.5 <a href="#ksweep">The chunk level</a></li><li>3.6 <a href="#gc">The garbage collector and flambda</a></li><li>3.7 <a href="#memory">Memory</a></li><li>3.8 <a href="#profile">Where the time goes</a></li></ol></li>
+<li>3. <a href="#experiments">Experiments</a><ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#same-work">The same work</a></li><li>3.3 <a href="#speed">First runs and repairs, by size</a></li><li>3.4 <a href="#crossovers">Crossovers</a></li><li>3.5 <a href="#ksweep">The chunk level</a></li><li>3.6 <a href="#gc">The garbage collector and flambda</a></li><li>3.7 <a href="#memory">Memory</a></li><li>3.8 <a href="#profile">Where the time goes</a></li>{'<li>3.9 <a href="#variant">A variant: the merge into a buffer</a></li>' if HAS_V else ''}</ol></li>
 <li>4. <a href="#why">Why OCaml is slower</a></li>
 <li>5. <a href="#next">What next</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again</a></li>
@@ -325,7 +391,7 @@ body = f'''<body><main>
 <h2 id="experiments">3. Experiments</h2>
 <h3 id="setup">3.1 Setup</h3>
 {T("setup")}
-{BUILDS}
+{BUILDS if not HAS_V else BUILDS.replace("</table></div>", f"<tr><td>5 · {NAME[VNAME]}</td><td>adapton-ml's <code>merge-dynarray</code> branch at <code>{NUM['v_sha']}</code></td><td>as build 2; measured in a run of its own (run {VID}) beside builds 1 and 2, and compared only with them (3.9)</td></tr></table></div>")}
 <h3 id="same-work">3.2 The same work</h3>
 {T("same_work")}
 <h3 id="speed">3.3 First runs and repairs, by size</h3>
@@ -352,6 +418,7 @@ body = f'''<body><main>
 <h3 id="profile">3.8 Where the time goes</h3>
 {T("profile")}
 {fig_profile(nf())}
+{(chr(10).join([chr(60) + 'h3 id="variant"' + chr(62) + "3.9 A variant: the merge into a buffer" + chr(60) + "/h3" + chr(62), T("variant"), fig_variant(nf()), tab_variant(8), T("variant2")])) if HAS_V else ""}
 <h2 id="why">4. Why OCaml is slower</h2>
 {T("why")}
 <h2 id="next">5. What next</h2>
