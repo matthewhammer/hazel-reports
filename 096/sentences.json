@@ -40,6 +40,10 @@
 "t": "A buffer from the standard library does not help: merging into a Dynarray makes a repair a median 10% slower for the first chunk and 7% for the whole output, since it too allocates per element (3.9)."
 },
 {
+"id": "f7fc3bac-8272-40b6-a69e-36ad0e1fec59",
+"t": "A scratch array helps a little: merging into one array shared by every merge makes a whole-output repair a median 7% faster than the list's, but OCaml stays about 3× Rust at K = 12 (3.10)."
+},
+{
 "id": "7e4111f6-f768-4ff9-82bd-704f6898c3e3",
 "t": "1."
 },
@@ -104,8 +108,12 @@
 "t": "3.8 Where the time goes"
 },
 {
-"id": "6b4013c0-0ab8-43ba-862c-c226384caea8",
-"t": "3.9 A variant: the merge into a buffer"
+"id": "035d6107-82c1-4e0b-b3c5-f1a82415fb74",
+"t": "3.9 A variant: the merge into a Dynarray"
+},
+{
+"id": "4a351ea3-ad97-4b96-84ab-d201a560c3a0",
+"t": "3.10 A variant: the merge into a scratch array"
 },
 {
 "id": "804ef4c9-cae5-4c3e-b055-b9aafc66fc27",
@@ -418,6 +426,18 @@
 {
 "id": "42b3de24-ab8f-4728-b0b4-e1d1fe6b1c53",
 "t": "as build 2; measured in a run of its own (run 49147178764) beside builds 1 and 2, and compared only with them (3.9)"
+},
+{
+"id": "1794d383-c7c7-437b-9e68-9e8ea1c1361c",
+"t": "6 · OCaml, merge into a scratch array"
+},
+{
+"id": "ce423eeb-1494-4ae6-aa72-0149a94db009",
+"t": "adapton-ml's merge-scratch branch at 32d15f4756"
+},
+{
+"id": "f29d2fb1-0566-4cbd-9876-44a733caad4a",
+"t": "as build 2; measured in a run of its own (run 49151481601) beside builds 1 and 2, and compared only with them (3.10)"
 },
 {
 "id": "8f17cbda-3b00-45ae-8d84-e916292146a4",
@@ -1848,8 +1868,8 @@
 "t": "Figure 10."
 },
 {
-"id": "a4c9012f-4ef4-45e7-9311-1f6a2b0e430e",
-"t": "Builds 2 and 5 against build 1, measured together in run 49147178764: a repair in OCaml ÷ the same in Rust, with the merge's list (build 2) and with its Dynarray (build 5), each size at its first K, the first chunk (dotted) and the whole output (solid)."
+"id": "006de7c3-4632-4e55-b72c-856bdf6fcfe9",
+"t": "Builds 2 and 5 against build 1, measured together in run 49147178764: a repair in OCaml ÷ the same in Rust, with the merge's list (build 2) and merge into a Dynarray (build 5), each size at its first K, the first chunk (dotted) and the whole output (solid)."
 },
 {
 "id": "385dca70-b8ac-4d68-a685-bdceacd228ba",
@@ -1860,12 +1880,12 @@
 "t": "Table 8."
 },
 {
-"id": "20f38331-444b-459c-849b-f5b241d9a40f",
-"t": "Build 5, the merge into a Dynarray, beside builds 1 and 2 measured in the same run (49147178764): a repair and the first run, each size at its first K; medians over every removal and round."
+"id": "c4754f5c-499b-4125-ac4c-2e9f64d8ae1a",
+"t": "Build 5, merge into a Dynarray, beside builds 1 and 2 measured in the same run (49147178764): a repair and the first run, each size at its first K; medians over every removal and round."
 },
 {
-"id": "adc5288f-b5a6-4780-8c72-f8578179f7f3",
-"t": "“Build 5 ÷ 2” is build 5's repair time over build 2's: above 1×, the buffer is slower."
+"id": "f69d1ade-dbb9-479d-a55d-6bd51de340fc",
+"t": "“Build 5 ÷ 2” is build 5's repair time over build 2's: below 1×, the variant is faster."
 },
 {
 "id": "d5dc19f2-972e-45c8-a5e0-8ee30a155e11",
@@ -2244,8 +2264,428 @@
 "t": "The allocation per element remains, and the copies are new."
 },
 {
-"id": "5c76518b-6f2c-47ee-b12d-33dc10a2fc57",
-"t": "A buffer without either cost is a plain array reused across merges, with one Array.sub per chunk: the next variant."
+"id": "68a9d585-688c-46ea-b819-1e9294d25583",
+"t": "A buffer without either cost is a plain array reused across merges, with one Array.sub per chunk: build 6, next."
+},
+{
+"id": "7b0d6e44-d4ca-43a2-938d-70c1fd5b3f3e",
+"t": "Merging into a scratch array narrows the gap a little."
+},
+{
+"id": "6ec05717-3ff0-4353-84fa-fca19c197102",
+"t": "Build 6 keeps the chunk being merged in one plain array shared by every merge, used as a stack: a merge appends to it, and when it emits a chunk it copies its part out with one Array.sub and pops back."
+},
+{
+"id": "6756be1d-2729-4e7c-a054-3fceed64e3ac",
+"t": "So there is no allocation per element, only one copy per chunk."
+},
+{
+"id": "a5dd1030-9abf-4702-a189-4f5046337c70",
+"t": "It was measured in a run of its own (49151481601), beside builds 1 and 2; it does the same work (counts and nodes equal to Rust's in 132 of 132 runs) and logs the same history."
+},
+{
+"id": "1228045e-f1e0-46e9-81eb-1d638e96fe83",
+"t": "Against build 2, a repair takes a median 0.93× of the time for the whole output and 0.94× for the first chunk, and a first run 0.86×."
+},
+{
+"id": "ec234105-0798-4c63-85d2-ea470fc31cb9",
+"t": "At 100,000 elements and K = 12, a whole-output repair goes from 2.95× of Rust's time to 2.79×."
+},
+{
+"id": "c5a69b94-257c-4094-92fe-e6e8d683b429",
+"t": "Figure 11."
+},
+{
+"id": "6269a67c-720c-4193-bc6e-14d02cb2a033",
+"t": "Builds 2 and 6 against build 1, measured together in run 49151481601: a repair in OCaml ÷ the same in Rust, with the merge's list (build 2) and merge into a scratch array (build 6), each size at its first K, the first chunk (dotted) and the whole output (solid)."
+},
+{
+"id": "e4e33114-f6be-476f-bfbc-8f49aed033d4",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "d8d5a343-5bfb-4682-bbcf-c43f3c71e2e5",
+"t": "Table 9."
+},
+{
+"id": "4b78c9bf-858c-4c3b-85aa-2508bb54f8b5",
+"t": "Build 6, merge into a scratch array, beside builds 1 and 2 measured in the same run (49151481601): a repair and the first run, each size at its first K; medians over every removal and round."
+},
+{
+"id": "b07d3e21-fe96-47f3-baf0-bfe4d9cc8fd6",
+"t": "“Build 6 ÷ 2” is build 6's repair time over build 2's: below 1×, the variant is faster."
+},
+{
+"id": "6bd81ab5-4c34-4e63-b492-fd22d766b3fe",
+"t": "elements"
+},
+{
+"id": "25704a7a-3add-41de-b08b-0c18ed113f49",
+"t": "K"
+},
+{
+"id": "888e44cc-68ad-4bf1-af7a-ec8f71765f7c",
+"t": "demand"
+},
+{
+"id": "1a128356-ff99-44b1-b993-293cb254b2ce",
+"t": "repair, build 1"
+},
+{
+"id": "347d1c12-3275-4858-a639-a4f058a3df58",
+"t": "repair, build 2"
+},
+{
+"id": "39e52ab7-0942-4a52-afa0-cddf8ea39f92",
+"t": "repair, build 6"
+},
+{
+"id": "9ccb6eba-039e-4ea9-ae4a-0522770b62c2",
+"t": "repair, build 6 ÷ 2"
+},
+{
+"id": "5c677c8f-69ac-41ca-afbb-3308cbfacfe2",
+"t": "first run, build 1"
+},
+{
+"id": "ec2a4085-2272-4eef-aa6f-babd581076b9",
+"t": "first run, build 2 ÷ 1"
+},
+{
+"id": "e8459840-dd24-4af7-b893-ad7c3a78757a",
+"t": "first run, build 6 ÷ 1"
+},
+{
+"id": "5a4818c5-fe63-4f69-b127-4d520affd060",
+"t": "50,000"
+},
+{
+"id": "d9730c11-2061-48ed-9110-65ffeaefea61",
+"t": "10"
+},
+{
+"id": "595d1ba6-6dc4-4f08-a10a-4bd1e718860f",
+"t": "#one"
+},
+{
+"id": "efdec6da-4435-4b9d-b409-57a1a7f98f7c",
+"t": "793 µs"
+},
+{
+"id": "4111b52b-6a75-4075-ba60-bee915497424",
+"t": "1.6 ms (2.00×)"
+},
+{
+"id": "35209d38-3d2e-4497-b418-524ab024f9a5",
+"t": "1.7 ms (2.09×)"
+},
+{
+"id": "b7327f5c-a8a3-49c5-98bd-360528197def",
+"t": "1.05×"
+},
+{
+"id": "2f38752a-488e-47e2-bb89-dbcc14e62136",
+"t": "11.3 ms"
+},
+{
+"id": "dec7db45-e3af-4128-bdba-0a592aaa9a4f",
+"t": "2.03×"
+},
+{
+"id": "05f9c0d1-4d41-408f-9962-a5707c85f370",
+"t": "1.90×"
+},
+{
+"id": "74a8c13d-f854-4aa4-b798-e242c2e95f42",
+"t": "50,000"
+},
+{
+"id": "2773c263-74c2-41b1-9b37-06bae64cbb79",
+"t": "10"
+},
+{
+"id": "f4a9e5f7-a9c2-48bd-8399-80e9f96e3929",
+"t": "#all"
+},
+{
+"id": "6e6dff50-eef5-4b8f-b759-a7975695d3e8",
+"t": "1.4 ms"
+},
+{
+"id": "f00e6598-4052-4c1f-944b-c3806e6f0013",
+"t": "4.7 ms (3.29×)"
+},
+{
+"id": "82009dcb-c3a5-41c3-85ad-838b82bc6c57",
+"t": "4.3 ms (3.05×)"
+},
+{
+"id": "8d3fdd5d-ad94-4246-bd2c-f6129830c646",
+"t": "0.93×"
+},
+{
+"id": "bc3d13f2-4538-4815-86b7-11737be1dc8d",
+"t": "20.5 ms"
+},
+{
+"id": "6b9771ba-faa0-45ad-bfa9-36c133e7d503",
+"t": "1.72×"
+},
+{
+"id": "540d9279-6218-46de-b5b4-b5cb15a1a85a",
+"t": "1.69×"
+},
+{
+"id": "dc2d9ef3-a4aa-4ee5-8df5-69b8b844cb66",
+"t": "100,000"
+},
+{
+"id": "be670e8d-1e4f-4567-a1be-3a6d35970723",
+"t": "12"
+},
+{
+"id": "e975ceb3-0469-43b5-bc2f-9c262f2b89bc",
+"t": "#one"
+},
+{
+"id": "eddf0ab1-338b-46fc-8bab-3acc0457fa2c",
+"t": "1.3 ms"
+},
+{
+"id": "c939c45c-a809-4333-b4b7-922154ca0bd3",
+"t": "3.3 ms (2.51×)"
+},
+{
+"id": "8fe90f5a-1c8f-441e-877a-b6ad6fa26e74",
+"t": "3.0 ms (2.34×)"
+},
+{
+"id": "1af06aca-37a8-4583-a0bd-02ab3e07bde6",
+"t": "0.93×"
+},
+{
+"id": "0afda5cf-122f-4522-8542-40c9f6bac38a",
+"t": "19.9 ms"
+},
+{
+"id": "246480f4-c0fe-4acb-8081-c66ba36ce831",
+"t": "2.14×"
+},
+{
+"id": "d5f5dfda-ca90-482d-bf8c-4b0fb061ed4c",
+"t": "2.17×"
+},
+{
+"id": "7e39a65e-a7bd-4fa5-b67a-72681838bee7",
+"t": "100,000"
+},
+{
+"id": "079e7d4f-439f-4e05-8fa5-da2bd078a632",
+"t": "12"
+},
+{
+"id": "ef056097-be1f-4151-a914-a0deff869fd0",
+"t": "#all"
+},
+{
+"id": "0fbdb21c-679c-409c-bbc7-09d4be7b7fa9",
+"t": "2.9 ms"
+},
+{
+"id": "552ea1ad-71ad-483d-a2ba-e7cc7b6889af",
+"t": "8.5 ms (2.95×)"
+},
+{
+"id": "4555717a-ff7d-4fe9-bb7c-fc78882e4144",
+"t": "8.0 ms (2.79×)"
+},
+{
+"id": "d974d5c9-020e-49b3-801d-354a895c6502",
+"t": "0.95×"
+},
+{
+"id": "fe74f26d-ce78-452f-9666-fff4987bdb31",
+"t": "33.9 ms"
+},
+{
+"id": "cdb37b7f-e6ca-4166-8568-354d2c616bb0",
+"t": "2.16×"
+},
+{
+"id": "b3aeddc9-a524-44a6-821b-c9f9b2b0e131",
+"t": "1.87×"
+},
+{
+"id": "b2f73e07-9a75-4e15-8052-008a1e5144d3",
+"t": "500,000"
+},
+{
+"id": "b60c40fe-2624-444e-87dd-554acbea25de",
+"t": "12"
+},
+{
+"id": "d0ba8ae3-8a06-412e-998e-4feb9d418ffa",
+"t": "#one"
+},
+{
+"id": "92b73486-9137-40f5-89a6-816da3bae35f",
+"t": "4.3 ms"
+},
+{
+"id": "af0b3dc7-9578-4940-b2d6-95e27d1a15e3",
+"t": "6.9 ms (1.59×)"
+},
+{
+"id": "3907c61f-aca2-43e9-bd9b-01db621b9f1d",
+"t": "6.3 ms (1.45×)"
+},
+{
+"id": "2b39d935-e639-4b78-b5ae-d009203dd037",
+"t": "0.92×"
+},
+{
+"id": "29396ada-d276-49dc-a7b8-c0d064288c99",
+"t": "115 ms"
+},
+{
+"id": "426f3e85-22c1-4fb9-8bde-12545e3c4cdd",
+"t": "2.20×"
+},
+{
+"id": "5b1604c9-002d-466b-aac5-6b32a5d4939b",
+"t": "2.05×"
+},
+{
+"id": "6b8bdf35-29eb-448a-9439-3ead0d088d14",
+"t": "500,000"
+},
+{
+"id": "72e6a14d-2255-4ffb-a80a-93a9bd6073e5",
+"t": "12"
+},
+{
+"id": "5319bd28-a5b9-4c3a-a6c8-91dc44f0c797",
+"t": "#all"
+},
+{
+"id": "1dcc1ffb-a3cc-4ab7-a272-1b3a09da740d",
+"t": "8.4 ms"
+},
+{
+"id": "f3fa8240-f2f2-4ebc-bd96-76d678daa69e",
+"t": "35.4 ms (4.22×)"
+},
+{
+"id": "aae3193d-a29e-42cf-962b-285ad9ff4716",
+"t": "33.3 ms (3.97×)"
+},
+{
+"id": "057502bb-d99b-402d-976e-8041e69b434d",
+"t": "0.94×"
+},
+{
+"id": "ced5b5a7-2818-43a9-9d65-c0d50229c53b",
+"t": "241 ms"
+},
+{
+"id": "2c6bd5e6-af05-49a2-9b1e-1e4ab9dd1ae6",
+"t": "2.62×"
+},
+{
+"id": "df528f85-0794-454c-80aa-e8701a122c03",
+"t": "2.05×"
+},
+{
+"id": "a977643b-8f51-4238-9371-bc2ea04e7e72",
+"t": "1,000,000"
+},
+{
+"id": "34e9a1ed-d34f-4dfa-aa63-3edfc26b6242",
+"t": "12"
+},
+{
+"id": "ad627eb9-4ad2-4b99-8045-4913758be4b8",
+"t": "#one"
+},
+{
+"id": "6704f463-635b-4401-86a4-4322a841d497",
+"t": "7.1 ms"
+},
+{
+"id": "552f9dd7-f6eb-40d0-83a3-95e59523e462",
+"t": "9.7 ms (1.37×)"
+},
+{
+"id": "4b5a1486-0662-4632-ad14-83d606748f0f",
+"t": "9.4 ms (1.32×)"
+},
+{
+"id": "71430e35-b452-480b-b6d4-25c3eeb91685",
+"t": "0.97×"
+},
+{
+"id": "6e4dad2d-e5e2-4390-af9b-969f6f23334b",
+"t": "223 ms"
+},
+{
+"id": "aac37000-bf76-4db8-b703-6d9d5101da7c",
+"t": "2.15×"
+},
+{
+"id": "c2498c0f-0b39-463d-94f5-7eeb8709a5cf",
+"t": "2.02×"
+},
+{
+"id": "92ac624f-cfdb-4a52-a7d1-2cc27cd0524e",
+"t": "1,000,000"
+},
+{
+"id": "5828efe2-b46f-41cd-9356-0352c0813658",
+"t": "12"
+},
+{
+"id": "c0111868-c618-43eb-bda4-f0d01936c4e5",
+"t": "#all"
+},
+{
+"id": "a6ce6251-6ad7-4932-82db-4ef7c36f5d20",
+"t": "12.5 ms"
+},
+{
+"id": "1cb12aa1-2419-4828-8909-fe5ab627b293",
+"t": "56.7 ms (4.55×)"
+},
+{
+"id": "c55c00e2-9c08-45af-b3dc-fd74e1d65e02",
+"t": "55.8 ms (4.48×)"
+},
+{
+"id": "c3c58eaa-97f8-4aba-a1a1-cf7e39d67fe6",
+"t": "0.99×"
+},
+{
+"id": "6ab1d8b0-4500-40d2-850c-5b5114fcbf30",
+"t": "533 ms"
+},
+{
+"id": "9bf13ebb-e5ee-43de-bcd2-d839b9d4fe2a",
+"t": "2.69×"
+},
+{
+"id": "dcd05a51-7554-44bc-b32d-ed17c2aec63c",
+"t": "2.11×"
+},
+{
+"id": "f8968324-02ac-4b7d-bb4b-028e5f34376e",
+"t": "So the merge's allocation was a small part of the gap."
+},
+{
+"id": "73b32d65-33c4-4bf6-aa01-025878bdf90c",
+"t": "The scratch array removes the cons cell, the reversal and the copy per element that the list paid, and saves 1–18% of a whole-output repair (a median of 7%), but OCaml stays about 3× Rust at K = 12."
+},
+{
+"id": "d7818d5a-2b8f-4ad4-a842-b30974fb9829",
+"t": "The merge loop's share of repair samples is about the same with it (60%) as without (58%), so what remains in the loop is the comparisons through a closure and the boxed pairs it compares (section 4), not the accumulation."
 },
 {
 "id": "3f818a0a-96c7-4a38-9831-93edc8413a09",
@@ -2278,6 +2718,10 @@
 {
 "id": "e97f8f83-e355-4341-8230-3031810e27c6",
 "t": "Tested since (3.9): merging into the standard library's Dynarray instead, with the loop's state passed as arguments rather than held in references, is slower, because OCaml 5.2's Dynarray also allocates a block per element."
+},
+{
+"id": "35c8f39d-dbe5-43e8-bce2-ecb4db1a345a",
+"t": "A scratch array shared by every merge, with no allocation per element, is only a median 7% faster (3.10): the accumulation is a small part of the cost."
 },
 {
 "id": "728839db-382b-41f8-87f9-4d0c8b1d40a1",
