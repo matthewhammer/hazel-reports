@@ -12,24 +12,20 @@
 "t": "Hazel type checks the whole program again after every edit."
 },
 {
-"id": "5bdc4813-4be6-4833-9b9b-510908cee667",
-"t": "On programs of many top-level definitions, that cost grew quadratically, because of one list length counted at every let."
+"id": "b5eff910-1c97-4eeb-96af-3b278a75d247",
+"t": "On long chains of top-level definitions that was quadratic, from one list length counted at every let; the fix (#3265) makes it about linear, though Hazel’s real programs see no change."
 },
 {
-"id": "b32c8a59-6ae9-451a-a35f-2be155c9b081",
-"t": "Fixing it (#3265) makes the statics about 4× faster at 5,000 definitions, and close to linear, but an edit still pays for every definition: 282 ms at 5,000."
+"id": "c19ca0f4-edae-4755-ba02-684c4889bc6a",
+"t": "Either way, an edit pays for every definition."
 },
 {
-"id": "2dddf679-9367-4f6c-b812-be566851b098",
-"t": "With Adapton, each definition’s check is a thunk named by its tile’s id, the context is a hash trie of cells, and the definitions are a level tree."
+"id": "912747c1-2107-463d-b75e-965b37e4e1da",
+"t": "With Adapton, each definition’s check is a thunk named by its tile’s id, the context is a hash trie of cells, and the definitions are a level tree: an edit then re-checks only the definitions its type change reaches, in about 1 ms when that is one or two."
 },
 {
-"id": "ea172840-abd6-48e7-af2d-2d6846920d3b",
-"t": "Then an edit re-checks at most 2 definitions, in about 1 ms at every size."
-},
-{
-"id": "a58e177d-4acd-4671-b6d9-401696768e96",
-"t": "Today: dev’s statics were quadratic, a third of their time in Ctx.added_bindings; the fix (#3265, as #2469 does) makes them about linear (1)."
+"id": "7488f5a4-c5b7-467b-94bc-7c5d8c0588dc",
+"t": "Today: the statics were quadratic in top-level definitions; the fix makes them about linear, and leaves real programs as they were (1)."
 },
 {
 "id": "0f86f734-f0f9-4d5f-8d0d-b6930ead54b8",
@@ -40,16 +36,16 @@
 "t": "The design: a thunk per definition, a hash trie of cells read by projected gets, a level tree over the definitions (2)."
 },
 {
-"id": "9542941e-d0c0-4945-9218-9c71b9062c48",
-"t": "Measured: at most 2 definitions re-checked; about 1 ms against the fixed dev’s 2.6 ms to 1.4 s, 290× at 5,000 small definitions (3)."
+"id": "9f3b2754-cf62-483b-acb5-9b4379de883e",
+"t": "Measured: a type change that stops at its user re-checks 2 definitions in about 1 ms, against the fixed dev’s 2.6 ms to 1.4 s; one that cascades costs more than from scratch (3)."
 },
 {
-"id": "4feedc4e-be82-4f09-afd4-8055a6ef0ace",
-"t": "Where it pays: where a definition costs more to check than Adapton’s bookkeeping; a toy checker is too cheap to need it until thousands of definitions (4)."
+"id": "c1c27add-427c-4fea-b9c4-b96c34567b03",
+"t": "Where it pays: where checking a definition costs more than its bookkeeping, unlike a toy checker (4)."
 },
 {
-"id": "5d085da6-e807-41cf-a16d-07b8be4249da",
-"t": "Related work: Porter et al.’s incremental typing is precise at every expression, in a checker of its own; the draft paper ideas re-use evaluation by id (6)."
+"id": "f3b457ba-b897-48f1-8407-116d751eb2b8",
+"t": "Related work: Porter et al.’s incremental typing is precise at every expression; the draft paper ideas re-use evaluation by id (6)."
 },
 {
 "id": "7bcc2e85-0745-4fad-8d7b-828fd297d6a1",
@@ -152,12 +148,28 @@
 "t": "On programs of top-level definitions, both grew faster than the program; one fix made the statics close to linear, and MakeTerm is next."
 },
 {
-"id": "774ef425-5c4e-4309-8047-fa83070a18af",
-"t": "The programs here are synthetic: n pairs of definitions, let ai = i in let bi = ai + bi−1 in …, 100 to 5,000 definitions."
+"id": "05c84322-5034-4acb-a98a-2bb4d47d5986",
+"t": "The programs here are synthetic, written by the experiment (program_text in hazelgrove/hazel #3248’s test): n pairs of definitions, let ai = i in let bi = ai + bi−1 in …, ending in the last b, 100 to 5,000 definitions."
 },
 {
-"id": "35ff999a-0ff6-4ced-9e5f-ad02adac2940",
-"t": "In large ones, each bi is six conditional terms, about 60 nodes."
+"id": "c2761507-16a9-4942-9f3c-ea48f61ccfd7",
+"t": "In large ones, each bi is six conditional terms over ai and bi−1, about 60 nodes."
+},
+{
+"id": "a4b475c9-6f2b-40a4-acf6-8dc86f79cc64",
+"t": "Every b uses the one before it, so the definitions depend on each other in one chain from the first to the last."
+},
+{
+"id": "24bf5d0b-52b2-44d8-a0bd-d02b8afeac0e",
+"t": "The edits replace one literal, ak’s: with k + 1000 (its type kept), or with 1.5 (now a Float), at the start, middle or end."
+},
+{
+"id": "6961e858-b3ec-42d0-a609-57982220d626",
+"t": "A Float at ak gives bk = ak + bk−1 an error, but Hazel marks the error and bk stays an Int, so no type after it changes: these edits’ type changes stop at their one user."
+},
+{
+"id": "d9e772bb-0888-4029-ae68-6244f7d50c3b",
+"t": "Section 3 also measures one that does not stop."
 },
 {
 "id": "cd4f1184-9986-4e9b-bebe-df338e5466cf",
@@ -194,6 +206,18 @@
 {
 "id": "dd495818-320d-440a-a338-142bd4c9e201",
 "t": "The next profile’s largest item is storing each node’s record in the map by id (39%)."
+},
+{
+"id": "25da1780-e89a-4be4-8d33-e8d8c7e826fc",
+"t": "On Hazel’s real programs, the fix changes nothing measurable."
+},
+{
+"id": "d76d0a60-8be7-4178-960e-081af1a3df47",
+"t": "On Gnome World’s and Gnome Dig’s slides (165 and 124 KB, 38,477 and 29,015 nodes) and the mega corpus (4,204 to 26,415 nodes), dev’s two lengths, the fix’s walk and #2469’s stored sizes are within 0.9–1.2× of each other, inside the runs’ own spread: Gnome World’s statics take 1.1–1.2 s each way (CI run 49333619679, alternated in one job, on #3202’s branch, which already has #2469’s other context changes)."
+},
+{
+"id": "97a2adeb-0534-426b-943b-924899a84301",
+"t": "These programs do not hold thousands of top-level bindings in one scope; their statics time is spent elsewhere, about 30 µs a node."
 },
 {
 "id": "78de645d-8ddb-498c-b1e1-de0a178b37ef",
@@ -752,8 +776,8 @@
 "t": "Medians of six edits: a definition’s type kept or changed, at the start, middle and end."
 },
 {
-"id": "91d160ae-50b6-450c-afe7-b4c8f7d25b5b",
-"t": "Re-analyzed: the most definitions checked again after one edit."
+"id": "72aa8836-ff31-45e5-9f61-314c74947e83",
+"t": "Definitions re-analyzed: the most definitions whose statics ran again after one edit, each a DCG thunk (check-x) re-run; the least possible is 1 when a type is kept and 2 when it changes."
 },
 {
 "id": "6318d267-8624-479c-b568-7538c3dc0f95",
@@ -788,8 +812,8 @@
 "t": "Adapton, an edit"
 },
 {
-"id": "ecaf43bd-84b6-4cc4-a5ac-4c3741b2ec70",
-"t": "re-analyzed (most)"
+"id": "896902c9-632b-4b88-a023-62e7a1f15d5f",
+"t": "definitions re-analyzed, most (DCG thunks re-run)"
 },
 {
 "id": "2f918341-6ab0-48a5-9100-25521d8979a9",
@@ -1126,6 +1150,30 @@
 {
 "id": "092ce4db-fda3-4523-a9b8-d5d3e3624b3a",
 "t": "Hover a point for its ratio to dev."
+},
+{
+"id": "ae5d1b97-3d9d-42d8-b947-297e9bbc2d8b",
+"t": "A type change that cascades re-checks every definition it reaches, and then costs more than checking from scratch."
+},
+{
+"id": "ee1d627f-deed-4697-87df-a1c8f8b1d45d",
+"t": "In section 4’s toy checker, a chain where each bi has its predecessor’s type (bi = if ai > 0 then bi−1 else bi−1) makes a Float at a0 change every b’s type."
+},
+{
+"id": "e1424f4c-a7f9-4a1c-b0a6-adea8aac726f",
+"t": "Adapton re-checks exactly those, 2,501 at 5,000 definitions, the least possible, with the engine’s work linear in them: per re-checked definition, about 2.4 re-evaluations, 38 gets and 19 puts, most of them the new trie version’s path."
+},
+{
+"id": "e936dc65-6c48-4a55-b77a-14f2c5a6b204",
+"t": "But each operation costs microseconds, more as the graph grows, so the repair takes 59 ms at 1,000 definitions and 1.06 s at 5,000, against 0.06 and 4 ms to check the toy from scratch."
+},
+{
+"id": "f3b5c6f2-de42-4847-b232-57c0be514947",
+"t": "In Hazel, whose checks cost about 50 µs a definition, the ratio will be far smaller; that run is next."
+},
+{
+"id": "790d45a3-d0cb-47b7-887f-86a2c8b1c573",
+"t": "Edits elsewhere in the same chain re-check 1 or 2 definitions in 30–400 µs."
 },
 {
 "id": "9509af6e-5f6c-4435-b094-1cf19163af1f",
@@ -2124,8 +2172,8 @@
 "t": "Its implementation, Malcom, keeps the program as a mutable tree ordered by order-maintenance timestamps, points each variable at its binder (binders keep their variables in splay trees), and processes dirty types from a priority queue in program order; it skips a type whose new value equals the old, as Adapton’s early cutoff does."
 },
 {
-"id": "e4115fa5-971e-457d-a226-9d7cdccbaa2d",
-"t": "On 100 nested merge sorts and 500 random edits it is 276× faster than from scratch in total."
+"id": "b02cab20-4fce-4ca9-bbd7-1dd23d078ef0",
+"t": "The authors report, from their own benchmark (their section 7, Figure 7: 100 nested merge sorts built up, then 500 random edits, each reverted, timed in cycles), that it is 276× faster than from scratch in total; we have not run Malcom, and quote their result."
 },
 {
 "id": "1f70c5c2-f3c6-472c-be45-6474065fb84f",
@@ -2248,8 +2296,8 @@
 "t": "measured"
 },
 {
-"id": "4f5619bc-a7c7-44f2-9119-13873d684634",
-"t": "100 nested merge sorts, 500 random edits: 276× faster in total"
+"id": "d896beec-339a-4e4c-b82f-523f51ffabf0",
+"t": "by the authors (their §7): 100 nested merge sorts, 500 random edits, 276× faster than from scratch in total; not rerun here"
 },
 {
 "id": "0f87a4d8-7b9d-4094-87ea-fdb8b2125d6c",
@@ -2296,12 +2344,20 @@
 "t": "Its core is dev’s runtime (appendix B)."
 },
 {
-"id": "fbaea888-b3c2-4aef-86f4-6d1b1c9916c2",
-"t": "It sets Adapton aside because Adapton changes marked inputs and compares values, which closures defeat."
+"id": "87e539db-b99e-4ad6-865c-d1126333b87b",
+"t": "Its related work makes two separate points: that Adapton re-uses work only across changes to inputs the programmer marks, and that function caching, which compares a call’s inputs by value, is defeated by closures, which cannot be compared in general."
 },
 {
-"id": "44a79e88-358c-4e5c-8612-c0c4961383b7",
-"t": "For type checking, this design meets both: the language implementation marks the inputs, the editor’s tiles, and types are small, comparable data."
+"id": "39ce8bd9-fc47-49a2-a641-effaae5705f8",
+"t": "The second is not about Adapton."
+},
+{
+"id": "3c665fa6-8a90-4475-bb56-5a6df4c46455",
+"t": "Adapton keys the allocation of each thunk by a name, so a re-run that allocates under the same name gets the same node, closure and all, and matching never compares a closure’s code: every version of Adapton matches higher-order memo entries this way."
+},
+{
+"id": "b9d59fda-2761-447d-b366-d2777d6cca35",
+"t": "The first does not hold here either: the language implementation names the inputs, the editor’s tiles by their ids, and the programmer marks nothing."
 },
 {
 "id": "2f8bdf27-709f-4a93-a46b-345154d73b22",
@@ -2404,8 +2460,8 @@
 "t": "where"
 },
 {
-"id": "021012b9-1e6b-4bfb-b299-4d5b90ae0b13",
-"t": "re-analyzed"
+"id": "98a68381-a944-4542-b93b-bf773fa30a28",
+"t": "definitions re-analyzed (DCG thunks re-run)"
 },
 {
 "id": "345f3b7b-a2c4-4640-891f-483fb95bb66e",
@@ -2956,12 +3012,12 @@
 "t": "values compared?"
 },
 {
-"id": "d4ec2e5c-e6a5-4d03-9fa9-f41288753d81",
-"t": "no; closures are hard to compare in general"
+"id": "af14640c-2b54-49fe-9239-962846661047",
+"t": "no: re-use is decided by provenance, so closures are never compared"
 },
 {
-"id": "f95e3d17-d36b-4acc-a0e2-ba45e68f0df6",
-"t": "yes, at every recorded edge, closures by the variables they name (as dev’s co-context check effectively does)"
+"id": "f2a7000c-82bc-4ae4-8cb9-c585d4607a79",
+"t": "yes, at every recorded edge; a thunk, closure and all, is matched by the name its allocation is keyed by"
 },
 {
 "id": "c42c88be-d0be-4556-8a94-68724883a76a",
@@ -3232,24 +3288,24 @@
 "t": "where"
 },
 {
-"id": "569063f1-2baf-4af2-bfed-0dc48bd945d8",
-"t": "re-analyzed"
+"id": "e9bb6aaa-cc14-4b01-a7a9-00e5407ce888",
+"t": "definitions re-analyzed"
 },
 {
 "id": "d97547a4-19e8-419f-bdd4-443887d7e1fa",
 "t": "time"
 },
 {
-"id": "e38240e9-cf44-4135-88f5-0b7c6f13dcc6",
-"t": "re-analyzed"
+"id": "e9a4c670-36cb-4a17-a5d9-3d932e9dd068",
+"t": "definitions re-analyzed"
 },
 {
 "id": "e5c8a5f7-3b8c-482f-88e7-fce9f4f063ef",
 "t": "time"
 },
 {
-"id": "21b69dd6-b663-44f9-9d24-eb109b4b7949",
-"t": "re-analyzed"
+"id": "c078fa57-f59f-47e8-922c-67574987cfb7",
+"t": "definitions re-analyzed"
 },
 {
 "id": "e8c5d8d3-c6e1-4e74-a600-265e2b1b9ffc",
@@ -4372,24 +4428,24 @@
 "t": "where"
 },
 {
-"id": "436ed29b-cce0-4ba1-89fa-4d874488b6ed",
-"t": "re-analyzed"
+"id": "2733620d-cf0a-4188-9357-8512fd656a80",
+"t": "definitions re-analyzed"
 },
 {
 "id": "2d8bde6f-1e09-42cb-9b67-329903c99f60",
 "t": "time"
 },
 {
-"id": "b7b1b7f1-edb7-4ceb-abcd-0d067326d735",
-"t": "re-analyzed"
+"id": "862fac4f-4eed-4b6a-896a-20983487aa8e",
+"t": "definitions re-analyzed"
 },
 {
 "id": "4e6873e0-4d07-47a7-94e3-3e7987c0e66e",
 "t": "time"
 },
 {
-"id": "09cc6fff-1719-43f1-92af-6c22fd34a00b",
-"t": "re-analyzed"
+"id": "803b71ef-5bda-4576-9e12-b91dc66ba5a3",
+"t": "definitions re-analyzed"
 },
 {
 "id": "c5389d4f-e74f-4bb7-9cf6-4a084534f746",
