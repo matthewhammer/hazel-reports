@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gnome World’s Load Time in Hazel: Where It Goes, and What Would Shorten It</title>
+<meta name="description" content="Loading Gnome World&#x27;s slide takes about 5.8 s before the game runs: MakeTerm 2.9 s, statics 1.6 s, parsing 1.25 s; Gnome Dig spends 9.6 s evaluating. No single cost dominates, and two plausible fixes changed nothing. Doing the work per item, as Andrew&#x27;s series does, would.">
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  ol.discussion > li { margin: 0.9em 0; }
+  .response { margin: 0.45em 0 0; padding: 0.35em 0 0.35em 0.8em; border-left: 3px solid var(--line); }
+  .response .who { color: var(--muted); }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+.subtitle { color: var(--muted); margin-top: -0.4rem; }
+.main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+ul.findings li { margin: 0.25rem 0; }
+.wrap { overflow-x: auto; max-width: 100%; }
+figure { margin: 1.2rem 0; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+</style>
+<style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+</head>
+<body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>99<b>)</b></code> · Hazel, performance · 2026-12-14, revised 2026-12-14 11:24 MST · <span class="wip">work in progress</span> · after <a href="../098/"><code class="ref"><b>^report(</b>98<b>)</b></code></a></p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Gnome World’s Load Time in Hazel: Where It Goes, and What Would Shorten It</h1>
+<p class="subtitle">Matthew, 2026-12-14: Gnome World’s slide loads slowly enough that it got its own PR (<a href="https://github.com/hazelgrove/hazel/pull/3202">#3202</a>); where does its load time go, and what would shorten it?</p>
+<p class="main-idea"><b>The main idea.</b> Loading Gnome World’s slide in Hazel’s test harness takes about 5.8 s before the game runs: 1.25 s to parse, 2.9 s to build the term (MakeTerm), 1.6 s for the statics, and 23 ms to evaluate. Gnome Dig’s takes 14 s, 9.6 of them evaluating. No single cost dominates MakeTerm or the statics; each is many passes over the whole program, and two plausible fixes changed nothing measurable. What would shorten the load, and every edit after it, is not redoing those passes over the whole program: dividing it into items, as Andrew’s per-item series does.</p>
+<ul class="findings">
+<li><b>Where it goes</b>: MakeTerm 2.9 s, the statics 1.6 s, parsing 1.25 s on Gnome World; on Gnome Dig, evaluation 9.6 s (<a href="#phases">2</a>).</li>
+<li><b>MakeTerm</b> is half completion, half building the term, spread over many functions, none above 9% (<a href="#maketerm">3</a>).</li>
+<li><b>Two fixes, no change</b>: <code>Ctx.added_bindings</code> (already fixed on this branch by <a href="https://github.com/hazelgrove/hazel/pull/2469">#2469</a>) and the completion’s appends, each measured old against new in one job (<a href="#fixes">4</a>).</li>
+<li><b>Next</b>: Gnome Dig’s evaluation, and per-item work: Andrew’s series (<a href="https://github.com/hazelgrove/hazel/pull/2935">#2935</a>–<a href="https://github.com/hazelgrove/hazel/pull/2941">#2941</a>) divides a program into items for completion, parsing, layout, the statics and evaluation (<a href="#items">5</a>).</li>
+</ul>
+<h2 id="outline">Outline<a class="anchor" href="#outline" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="outline" title="copy this section's address">copy link</button></h2>
+<ol class="outline" style="list-style: none; padding-left: 0">
+<li>1. <a href="#setting">The setting</a></li>
+<li>2. <a href="#phases">Where a load’s time goes</a></li>
+<li>3. <a href="#maketerm">Inside MakeTerm</a></li>
+<li>4. <a href="#fixes">Two fixes that changed nothing</a></li>
+<li>5. <a href="#items">What would shorten it: per-item work</a></li>
+<li>6. <a href="#next">What next</a></li>
+<li>7. <a href="#method">How this was measured</a></li>
+</ol>
+
+<h2 id="setting">1. The setting<a class="anchor" href="#setting" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="setting" title="copy this section's address">copy link</button></h2>
+<p><b>Gnome World is a game written in Hazel, shown as a livelit slide; its program is 165 KB, about 38,500 nodes, and it got its own PR because loading it, like Gnome Dig before it, slowed the deck it was in.</b> The slide is Gnome World’s rules and drawing, generated from the game’s Hazel modules, with the slide’s own glue (<a href="https://github.com/hazelgrove/hazel/pull/3202">#3202</a>, on <a href="https://github.com/hazelgrove/hazel/pull/3010">#3010</a>’s livelit branch). That branch is based on modular editors (<a href="https://github.com/hazelgrove/hazel/pull/2469">#2469</a>) as of late October, so it already has <a href="https://github.com/hazelgrove/hazel/pull/2469">#2469</a>’s faster context. Its program is 815 <code>let</code>s, 36 type definitions (mostly large labeled tuples), 3 modules and 2 livelits.</p>
+
+<h2 id="phases">2. Where a load’s time goes<a class="anchor" href="#phases" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="phases" title="copy this section's address">copy link</button></h2>
+<p><b>On Gnome World, the load is about 5.8 s, half of it MakeTerm; on Gnome Dig, evaluation takes 9.6 s, twice everything else together.</b> The load here is the editor’s steps in a test, with no browser: parse the text into the editor’s structure, build the term, run the statics with elaboration, evaluate. A slide in the browser also lays out and draws the program and compiles and runs the livelit, which this does not time.</p>
+<figure id="figure-1"><svg class="viz" viewBox="0 0 700 306" width="100%" role="img" aria-label="Load time by phase"><rect x="130" y="8" width="12" height="12" rx="2" fill="#4e79a7"/><text x="147" y="18" font-size="12" fill="var(--ink)">parse</text><rect x="210" y="8" width="12" height="12" rx="2" fill="#e15759"/><text x="227" y="18" font-size="12" fill="var(--ink)">MakeTerm</text><rect x="314" y="8" width="12" height="12" rx="2" fill="#f28e2b"/><text x="331" y="18" font-size="12" fill="var(--ink)">statics</text><rect x="410" y="8" width="12" height="12" rx="2" fill="#59a14f"/><text x="427" y="18" font-size="12" fill="var(--ink)">evaluation</text><line x1="130.0" y1="30" x2="130.0" y2="272" stroke="var(--line)" stroke-width="1"/><text x="130.0" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">0 s</text><line x1="198.2" y1="30" x2="198.2" y2="272" stroke="var(--line)" stroke-width="1"/><text x="198.2" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">2 s</text><line x1="266.4" y1="30" x2="266.4" y2="272" stroke="var(--line)" stroke-width="1"/><text x="266.4" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">4 s</text><line x1="334.6" y1="30" x2="334.6" y2="272" stroke="var(--line)" stroke-width="1"/><text x="334.6" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">6 s</text><line x1="402.8" y1="30" x2="402.8" y2="272" stroke="var(--line)" stroke-width="1"/><text x="402.8" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">8 s</text><line x1="471.0" y1="30" x2="471.0" y2="272" stroke="var(--line)" stroke-width="1"/><text x="471.0" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">10 s</text><line x1="539.2" y1="30" x2="539.2" y2="272" stroke="var(--line)" stroke-width="1"/><text x="539.2" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">12 s</text><line x1="607.4" y1="30" x2="607.4" y2="272" stroke="var(--line)" stroke-width="1"/><text x="607.4" y="288" font-size="11" text-anchor="middle" fill="var(--muted)">14 s</text><text x="120" y="62.0" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome World slide</text><rect x="130.0" y="44" width="40.8" height="28" rx="3" fill="#4e79a7"/><circle cx="151.4" cy="58.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome World slide: parse" data-xl="time" data-x="1.25 s" data-yl="share of the load" data-y="22%"/><rect x="172.8" y="44" width="98.4" height="28" rx="3" fill="#e15759"/><text x="223.0" y="62.0" font-size="11" text-anchor="middle" fill="#fff">2.94 s</text><circle cx="223.0" cy="58.0" r="9" fill="#e15759" fill-opacity="0" data-s="Gnome World slide: MakeTerm" data-xl="time" data-x="2.94 s" data-yl="share of the load" data-y="51%"/><rect x="273.2" y="44" width="51.3" height="28" rx="3" fill="#f28e2b"/><text x="299.8" y="62.0" font-size="11" text-anchor="middle" fill="#fff">1.56 s</text><circle cx="299.8" cy="58.0" r="9" fill="#f28e2b" fill-opacity="0" data-s="Gnome World slide: statics" data-xl="time" data-x="1.56 s" data-yl="share of the load" data-y="27%"/><rect x="326.4" y="44" width="0.8" height="28" rx="3" fill="#59a14f"/><circle cx="326.8" cy="58.0" r="9" fill="#59a14f" fill-opacity="0" data-s="Gnome World slide: evaluation" data-xl="time" data-x="23 ms" data-yl="share of the load" data-y="0%"/><text x="333.2" y="62.0" font-size="12" font-weight="600" fill="var(--ink)">5.78 s</text><text x="120" y="108.0" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome Dig slide</text><rect x="130.0" y="90" width="26.9" height="28" rx="3" fill="#4e79a7"/><circle cx="144.5" cy="104.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome Dig slide: parse" data-xl="time" data-x="848 ms" data-yl="share of the load" data-y="6%"/><rect x="158.9" y="90" width="72.9" height="28" rx="3" fill="#e15759"/><text x="196.3" y="108.0" font-size="11" text-anchor="middle" fill="#fff">2.20 s</text><circle cx="196.3" cy="104.0" r="9" fill="#e15759" fill-opacity="0" data-s="Gnome Dig slide: MakeTerm" data-xl="time" data-x="2.20 s" data-yl="share of the load" data-y="16%"/><rect x="233.8" y="90" width="48.1" height="28" rx="3" fill="#f28e2b"/><text x="258.8" y="108.0" font-size="11" text-anchor="middle" fill="#fff">1.47 s</text><circle cx="258.8" cy="104.0" r="9" fill="#f28e2b" fill-opacity="0" data-s="Gnome Dig slide: statics" data-xl="time" data-x="1.47 s" data-yl="share of the load" data-y="10%"/><rect x="283.8" y="90" width="324.9" height="28" rx="3" fill="#59a14f"/><text x="447.3" y="108.0" font-size="11" text-anchor="middle" fill="#fff">9.59 s</text><circle cx="447.3" cy="104.0" r="9" fill="#59a14f" fill-opacity="0" data-s="Gnome Dig slide: evaluation" data-xl="time" data-x="9.59 s" data-yl="share of the load" data-y="68%"/><text x="616.8" y="108.0" font-size="12" font-weight="600" fill="var(--ink)">14.10 s</text><text x="120" y="154.0" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-1k</text><rect x="130.0" y="136" width="2.9" height="28" rx="3" fill="#4e79a7"/><circle cx="132.4" cy="150.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-1k: parse" data-xl="time" data-x="142 ms" data-yl="share of the load" data-y="17%"/><rect x="134.9" y="136" width="7.0" height="28" rx="3" fill="#e15759"/><circle cx="139.4" cy="150.0" r="9" fill="#e15759" fill-opacity="0" data-s="mega-1k: MakeTerm" data-xl="time" data-x="265 ms" data-yl="share of the load" data-y="32%"/><rect x="143.9" y="136" width="1.5" height="28" rx="3" fill="#f28e2b"/><circle cx="145.6" cy="150.0" r="9" fill="#f28e2b" fill-opacity="0" data-s="mega-1k: statics" data-xl="time" data-x="103 ms" data-yl="share of the load" data-y="12%"/><rect x="147.4" y="136" width="9.2" height="28" rx="3" fill="#59a14f"/><circle cx="153.0" cy="150.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-1k: evaluation" data-xl="time" data-x="330 ms" data-yl="share of the load" data-y="39%"/><text x="164.6" y="154.0" font-size="12" font-weight="600" fill="var(--ink)">840 ms</text><text x="120" y="200.0" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-2k</text><rect x="130.0" y="182" width="11.0" height="28" rx="3" fill="#4e79a7"/><circle cx="136.5" cy="196.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-2k: parse" data-xl="time" data-x="383 ms" data-yl="share of the load" data-y="18%"/><rect x="143.0" y="182" width="24.8" height="28" rx="3" fill="#e15759"/><circle cx="156.5" cy="196.0" r="9" fill="#e15759" fill-opacity="0" data-s="mega-2k: MakeTerm" data-xl="time" data-x="787 ms" data-yl="share of the load" data-y="36%"/><rect x="169.9" y="182" width="6.5" height="28" rx="3" fill="#f28e2b"/><circle cx="174.2" cy="196.0" r="9" fill="#f28e2b" fill-opacity="0" data-s="mega-2k: statics" data-xl="time" data-x="250 ms" data-yl="share of the load" data-y="12%"/><rect x="178.4" y="182" width="23.1" height="28" rx="3" fill="#59a14f"/><circle cx="191.0" cy="196.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-2k: evaluation" data-xl="time" data-x="737 ms" data-yl="share of the load" data-y="34%"/><text x="209.6" y="200.0" font-size="12" font-weight="600" fill="var(--ink)">2.16 s</text><text x="120" y="246.0" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-4k</text><rect x="130.0" y="228" width="27.1" height="28" rx="3" fill="#4e79a7"/><circle cx="144.5" cy="242.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-4k: parse" data-xl="time" data-x="853 ms" data-yl="share of the load" data-y="19%"/><rect x="159.1" y="228" width="61.3" height="28" rx="3" fill="#e15759"/><text x="190.7" y="246.0" font-size="11" text-anchor="middle" fill="#fff">1.86 s</text><circle cx="190.7" cy="242.0" r="9" fill="#e15759" fill-opacity="0" data-s="mega-4k: MakeTerm" data-xl="time" data-x="1.86 s" data-yl="share of the load" data-y="41%"/><rect x="222.4" y="228" width="16.7" height="28" rx="3" fill="#f28e2b"/><circle cx="231.8" cy="242.0" r="9" fill="#f28e2b" fill-opacity="0" data-s="mega-4k: statics" data-xl="time" data-x="548 ms" data-yl="share of the load" data-y="12%"/><rect x="241.1" y="228" width="39.7" height="28" rx="3" fill="#59a14f"/><circle cx="262.0" cy="242.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-4k: evaluation" data-xl="time" data-x="1.22 s" data-yl="share of the load" data-y="27%"/><text x="288.9" y="246.0" font-size="12" font-weight="600" fill="var(--ink)">4.48 s</text></svg><figcaption>Figure 1. A program’s load, phase by phase: parsing its text into the editor’s structure, MakeTerm building the term, the statics (with elaboration) and evaluation, the median of three rounds each, in the JavaScript build on GitHub’s runner (CI run 49356150638). Hover a segment for its time and share. On Gnome World, MakeTerm is the largest phase; on Gnome Dig, evaluation, nearly 10 s, dwarfs the rest.</figcaption></figure>
+<p class="tcap" id="table-1"><b>Table 1.</b> Figure 1’s numbers: medians of three rounds, each from its own parse (CI run 49356150638).</p><div class="wrap"><table><tr><th>program</th><th>text</th><th>parse</th><th>MakeTerm</th><th>statics</th><th>evaluation</th><th>total</th></tr><tr><td>Gnome World slide</td><td>161 KB</td><td>1.25 s</td><td>2.94 s</td><td>1.56 s</td><td>23 ms</td><td><b>5.78 s</b></td></tr><tr><td>Gnome Dig slide</td><td>121 KB</td><td>848 ms</td><td>2.20 s</td><td>1.47 s</td><td>9.59 s</td><td><b>14.10 s</b></td></tr><tr><td>mega-1k</td><td>27 KB</td><td>142 ms</td><td>265 ms</td><td>103 ms</td><td>330 ms</td><td><b>840 ms</b></td></tr><tr><td>mega-2k</td><td>59 KB</td><td>383 ms</td><td>787 ms</td><td>250 ms</td><td>737 ms</td><td><b>2.16 s</b></td></tr><tr><td>mega-4k</td><td>120 KB</td><td>853 ms</td><td>1.86 s</td><td>548 ms</td><td>1.22 s</td><td><b>4.48 s</b></td></tr></table></div>
+<p><b>The mega corpus shows the same order</b>, MakeTerm about twice the statics, and parsing close to the statics. Gnome Dig’s evaluation is the outlier: its program builds its world when it runs, which Gnome World’s slide defers to the livelit’s first step.</p>
+
+<h2 id="maketerm">3. Inside MakeTerm<a class="anchor" href="#maketerm" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="maketerm" title="copy this section's address">copy link</button></h2>
+<p><b>MakeTerm is half the canonical completion, half building the term, and its time is spread over many functions, none above 9%.</b> The completion (<code>complete_segment_deep</code>) supplies the missing parts of unfinished forms so a program can be read as a term; on a complete program like Gnome World it finds nothing to add, but it still walks and regroups every segment. Building the term (<code>go_impl</code>) reads each tile’s shape and mold, records each term’s data by id, and collects each term’s surrounding whitespace and comments. Each is close to linear; there are simply many of them, each over the whole program.</p>
+<figure id="figure-2"><svg class="viz" viewBox="0 0 700 368" width="100%" role="img" aria-label="MakeTerm profile"><text x="165" y="27" font-size="12.5" text-anchor="end" fill="var(--ink)">MakeTerm’s halves</text><rect x="175" y="12" width="249.8" height="22" rx="3" fill="#e15759"/><text x="300.9" y="27" font-size="11.5" text-anchor="middle" fill="#fff">completion 53%</text><rect x="426.8" y="12" width="223.2" height="22" rx="3" fill="#b07aa1"/><text x="538.4" y="27" font-size="11.5" text-anchor="middle" fill="#fff">building the term 47%</text><circle cx="300.9" cy="23.0" r="9" fill="#e15759" fill-opacity="0" data-s="the canonical completion" data-xl="function" data-x="complete_segment_deep" data-yl="share of MakeTerm" data-y="53%"/><circle cx="538.4" cy="23.0" r="9" fill="#b07aa1" fill-opacity="0" data-s="building the term" data-xl="function" data-x="go_impl" data-yl="share of MakeTerm" data-y="47%"/><line x1="175.0" y1="56" x2="175.0" y2="354" stroke="var(--line)"/><text x="175.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">0%</text><line x1="270.0" y1="56" x2="270.0" y2="354" stroke="var(--line)"/><text x="270.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">2%</text><line x1="365.0" y1="56" x2="365.0" y2="354" stroke="var(--line)"/><text x="365.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">4%</text><line x1="460.0" y1="56" x2="460.0" y2="354" stroke="var(--line)"/><text x="460.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">6%</text><line x1="555.0" y1="56" x2="555.0" y2="354" stroke="var(--line)"/><text x="555.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">8%</text><line x1="650.0" y1="56" x2="650.0" y2="354" stroke="var(--line)"/><text x="650.0" y="52" font-size="11" text-anchor="middle" fill="var(--muted)">10%</text><text x="165" y="79" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">mold_of</text><rect x="175" y="68" width="422.8" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="603.8" y="79" font-size="11.5" fill="var(--ink)">8.9%</text><circle cx="386.4" cy="76.0" r="9" fill="#e15759" fill-opacity="0" data-s="mold_of" data-xl="share of MakeTerm" data-x="8.9%" data-yl="" data-y=""/><text x="165" y="103" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">record_term_data</text><rect x="175" y="92" width="318.2" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="499.2" y="103" font-size="11.5" fill="var(--ink)">6.7%</text><circle cx="334.1" cy="100.0" r="9" fill="#e15759" fill-opacity="0" data-s="record_term_data" data-xl="share of MakeTerm" data-x="6.7%" data-yl="" data-y=""/><text x="165" y="127" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">regrout_affix</text><rect x="175" y="116" width="304.0" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="485.0" y="127" font-size="11.5" fill="var(--ink)">6.4%</text><circle cx="327.0" cy="124.0" r="9" fill="#e15759" fill-opacity="0" data-s="regrout_affix" data-xl="share of MakeTerm" data-x="6.4%" data-yl="" data-y=""/><text x="165" y="151" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">key_index</text><rect x="175" y="140" width="266.0" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="447.0" y="151" font-size="11.5" fill="var(--ink)">5.6%</text><circle cx="308.0" cy="148.0" r="9" fill="#e15759" fill-opacity="0" data-s="key_index" data-xl="share of MakeTerm" data-x="5.6%" data-yl="" data-y=""/><text x="165" y="175" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">collect_from_skel</text><rect x="175" y="164" width="261.2" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="442.2" y="175" font-size="11.5" fill="var(--ink)">5.5%</text><circle cx="305.6" cy="172.0" r="9" fill="#e15759" fill-opacity="0" data-s="collect_from_skel" data-xl="share of MakeTerm" data-x="5.5%" data-yl="" data-y=""/><text x="165" y="199" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">incomplete_of_tile</text><rect x="175" y="188" width="218.5" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="399.5" y="199" font-size="11.5" fill="var(--ink)">4.6%</text><circle cx="284.2" cy="196.0" r="9" fill="#e15759" fill-opacity="0" data-s="incomplete_of_tile" data-xl="share of MakeTerm" data-x="4.6%" data-yl="" data-y=""/><text x="165" y="223" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">add_all</text><rect x="175" y="212" width="218.5" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="399.5" y="223" font-size="11.5" fill="var(--ink)">4.6%</text><circle cx="284.2" cy="220.0" r="9" fill="#e15759" fill-opacity="0" data-s="add_all" data-xl="share of MakeTerm" data-x="4.6%" data-yl="" data-y=""/><text x="165" y="247" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">l_shard</text><rect x="175" y="236" width="209.0" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="390.0" y="247" font-size="11.5" fill="var(--ink)">4.4%</text><circle cx="279.5" cy="244.0" r="9" fill="#e15759" fill-opacity="0" data-s="l_shard" data-xl="share of MakeTerm" data-x="4.4%" data-yl="" data-y=""/><text x="165" y="271" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">r_shard</text><rect x="175" y="260" width="194.8" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="375.8" y="271" font-size="11.5" fill="var(--ink)">4.1%</text><circle cx="272.4" cy="268.0" r="9" fill="#e15759" fill-opacity="0" data-s="r_shard" data-xl="share of MakeTerm" data-x="4.1%" data-yl="" data-y=""/><text x="165" y="295" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">atomic_candidates</text><rect x="175" y="284" width="156.8" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="337.8" y="295" font-size="11.5" fill="var(--ink)">3.3%</text><circle cx="253.4" cy="292.0" r="9" fill="#e15759" fill-opacity="0" data-s="atomic_candidates" data-xl="share of MakeTerm" data-x="3.3%" data-yl="" data-y=""/><text x="165" y="319" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">symbol</text><rect x="175" y="308" width="152.0" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="333.0" y="319" font-size="11.5" fill="var(--ink)">3.2%</text><circle cx="251.0" cy="316.0" r="9" fill="#e15759" fill-opacity="0" data-s="symbol" data-xl="share of MakeTerm" data-x="3.2%" data-yl="" data-y=""/><text x="165" y="343" font-size="12" text-anchor="end" fill="var(--ink)" font-family="ui-monospace, monospace">nibs</text><rect x="175" y="332" width="137.8" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="318.8" y="343" font-size="11.5" fill="var(--ink)">2.9%</text><circle cx="243.9" cy="340.0" r="9" fill="#e15759" fill-opacity="0" data-s="nibs" data-xl="share of MakeTerm" data-x="2.9%" data-yl="" data-y=""/></svg><figcaption>Figure 2. Where MakeTerm’s time goes on Gnome World: its two halves, then the functions doing the work, each sample charged to the first function above it that is not a library helper such as a map’s insertion (a CPU profile of one load, CI run 49356150638). No function takes more than 9%: the time is spread over many passes, each over the whole program.</figcaption></figure>
+
+<h2 id="fixes">4. Two fixes that changed nothing<a class="anchor" href="#fixes" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="fixes" title="copy this section's address">copy link</button></h2>
+<p><b>Two places looked quadratic, and fixing each changed the slides’ load by no more than its own run-to-run spread.</b> Each was measured with its old and new code alternated in one job on one runner, so the two arms share every condition.</p>
+<ul>
+<li><b><code>Ctx.added_bindings</code></b> took the length of the whole context at every <code>let</code>, which made dev’s statics quadratic on long chains of top-level definitions (<a href="../098/"><code class="ref"><b>^report(</b>98<b>)</b></code></a>, <a href="https://github.com/hazelgrove/hazel/pull/3265">#3265</a>). On Gnome World’s branch it is already fixed, by <a href="https://github.com/hazelgrove/hazel/pull/2469">#2469</a>’s stored sizes, and its definitions are not one long chain: all three versions are within 0.9–1.2× of each other.</li>
+<li><b>The completion’s appends</b>: its fold over a segment appended each piece to the end of the list, copying it every time. Built in reverse instead, MakeTerm is 0.89× to 1.17× its old time on the slides and mega-2k and -4k, inside the spread, with the same term; only on mega-1k is the gain outside the spread, about 9%.</li>
+</ul>
+<figure id="figure-3"><svg class="viz" viewBox="0 0 700 404" width="100%" role="img" aria-label="Ctx.added_bindings (#3265)"><text x="8" y="16" font-size="13" font-weight="600" fill="var(--ink)">a. Ctx.added_bindings (#3265)</text><circle cx="136" cy="30" r="5" fill="#9c755f"/><text x="145" y="34" font-size="11.5" fill="var(--ink)">dev’s two lengths</text><circle cx="285" cy="30" r="5" fill="#4e79a7"/><text x="294" y="34" font-size="11.5" fill="var(--ink)">#3265’s walk</text><circle cx="399" cy="30" r="5" fill="#59a14f"/><text x="408" y="34" font-size="11.5" fill="var(--ink)">#2469’s sizes</text><line x1="130.0" y1="44" x2="130.0" y2="378" stroke="var(--line)"/><text x="130.0" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">0 ms</text><line x1="215.5" y1="44" x2="215.5" y2="378" stroke="var(--line)"/><text x="215.5" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">250 ms</text><line x1="301.0" y1="44" x2="301.0" y2="378" stroke="var(--line)"/><text x="301.0" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">500 ms</text><line x1="386.5" y1="44" x2="386.5" y2="378" stroke="var(--line)"/><text x="386.5" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">750 ms</text><line x1="471.9" y1="44" x2="471.9" y2="378" stroke="var(--line)"/><text x="471.9" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">1.00 s</text><line x1="557.4" y1="44" x2="557.4" y2="378" stroke="var(--line)"/><text x="557.4" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">1.25 s</text><line x1="642.9" y1="44" x2="642.9" y2="378" stroke="var(--line)"/><text x="642.9" y="394" font-size="11" text-anchor="middle" fill="var(--muted)">1.50 s</text><text x="120" y="78" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome World slide</text><line x1="499.4" y1="58" x2="565.8" y2="58" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="504.0" cy="58" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="504.0" cy="58.0" r="9" fill="#9c755f" fill-opacity="0" data-s="Gnome World slide: dev’s two lengths" data-xl="median" data-x="1.09 s" data-yl="range of the rounds" data-y="1.08 s – 1.27 s"/><line x1="472.7" y1="74" x2="598.3" y2="74" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="543.8" cy="74" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="543.8" cy="74.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome World slide: #3265’s walk" data-xl="median" data-x="1.21 s" data-yl="range of the rounds" data-y="1.00 s – 1.37 s"/><line x1="479.8" y1="90" x2="578.5" y2="90" stroke="#59a14f" stroke-width="2" stroke-opacity="0.45"/><circle cx="549.9" cy="90" r="5" fill="#59a14f" stroke="var(--paper)" stroke-width="2"/><circle cx="549.9" cy="90.0" r="9" fill="#59a14f" fill-opacity="0" data-s="Gnome World slide: #2469’s sizes" data-xl="median" data-x="1.23 s" data-yl="range of the rounds" data-y="1.02 s – 1.31 s"/><text x="120" y="144" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome Dig slide</text><line x1="510.0" y1="124" x2="639.4" y2="124" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="554.3" cy="124" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="554.3" cy="124.0" r="9" fill="#9c755f" fill-opacity="0" data-s="Gnome Dig slide: dev’s two lengths" data-xl="median" data-x="1.24 s" data-yl="range of the rounds" data-y="1.11 s – 1.49 s"/><line x1="482.9" y1="140" x2="546.4" y2="140" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="518.0" cy="140" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="518.0" cy="140.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome Dig slide: #3265’s walk" data-xl="median" data-x="1.13 s" data-yl="range of the rounds" data-y="1.03 s – 1.22 s"/><line x1="475.2" y1="156" x2="612.4" y2="156" stroke="#59a14f" stroke-width="2" stroke-opacity="0.45"/><circle cx="498.9" cy="156" r="5" fill="#59a14f" stroke="var(--paper)" stroke-width="2"/><circle cx="498.9" cy="156.0" r="9" fill="#59a14f" fill-opacity="0" data-s="Gnome Dig slide: #2469’s sizes" data-xl="median" data-x="1.08 s" data-yl="range of the rounds" data-y="1.01 s – 1.41 s"/><text x="120" y="210" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-1k</text><line x1="148.0" y1="190" x2="151.9" y2="190" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="150.0" cy="190" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="150.0" cy="190.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-1k: dev’s two lengths" data-xl="median" data-x="59 ms" data-yl="range of the rounds" data-y="53 ms – 64 ms"/><line x1="145.9" y1="206" x2="150.1" y2="206" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="147.5" cy="206" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="147.5" cy="206.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-1k: #3265’s walk" data-xl="median" data-x="51 ms" data-yl="range of the rounds" data-y="46 ms – 59 ms"/><line x1="145.6" y1="222" x2="149.9" y2="222" stroke="#59a14f" stroke-width="2" stroke-opacity="0.45"/><circle cx="148.1" cy="222" r="5" fill="#59a14f" stroke="var(--paper)" stroke-width="2"/><circle cx="148.1" cy="222.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-1k: #2469’s sizes" data-xl="median" data-x="53 ms" data-yl="range of the rounds" data-y="46 ms – 58 ms"/><text x="120" y="276" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-2k</text><line x1="174.5" y1="256" x2="178.3" y2="256" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="175.5" cy="256" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="175.5" cy="256.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-2k: dev’s two lengths" data-xl="median" data-x="133 ms" data-yl="range of the rounds" data-y="130 ms – 141 ms"/><line x1="172.4" y1="272" x2="248.6" y2="272" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="174.8" cy="272" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="174.8" cy="272.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-2k: #3265’s walk" data-xl="median" data-x="131 ms" data-yl="range of the rounds" data-y="124 ms – 347 ms"/><line x1="172.0" y1="288" x2="178.8" y2="288" stroke="#59a14f" stroke-width="2" stroke-opacity="0.45"/><circle cx="173.7" cy="288" r="5" fill="#59a14f" stroke="var(--paper)" stroke-width="2"/><circle cx="173.7" cy="288.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-2k: #2469’s sizes" data-xl="median" data-x="128 ms" data-yl="range of the rounds" data-y="123 ms – 143 ms"/><text x="120" y="342" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-4k</text><line x1="239.6" y1="322" x2="335.3" y2="322" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="261.8" cy="322" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="261.8" cy="322.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-4k: dev’s two lengths" data-xl="median" data-x="385 ms" data-yl="range of the rounds" data-y="321 ms – 600 ms"/><line x1="236.6" y1="338" x2="358.1" y2="338" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="242.4" cy="338" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="242.4" cy="338.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-4k: #3265’s walk" data-xl="median" data-x="329 ms" data-yl="range of the rounds" data-y="312 ms – 667 ms"/><line x1="233.3" y1="354" x2="271.8" y2="354" stroke="#59a14f" stroke-width="2" stroke-opacity="0.45"/><circle cx="239.8" cy="354" r="5" fill="#59a14f" stroke="var(--paper)" stroke-width="2"/><circle cx="239.8" cy="354.0" r="9" fill="#59a14f" fill-opacity="0" data-s="mega-4k: #2469’s sizes" data-xl="median" data-x="321 ms" data-yl="range of the rounds" data-y="302 ms – 415 ms"/></svg><svg class="viz" viewBox="0 0 700 324" width="100%" role="img" aria-label="the completion’s appends"><text x="8" y="16" font-size="13" font-weight="600" fill="var(--ink)">b. the completion’s appends</text><circle cx="136" cy="30" r="5" fill="#9c755f"/><text x="145" y="34" font-size="11.5" fill="var(--ink)">appended, as now</text><circle cx="278" cy="30" r="5" fill="#4e79a7"/><text x="287" y="34" font-size="11.5" fill="var(--ink)">built in reverse</text><line x1="130.0" y1="44" x2="130.0" y2="298" stroke="var(--line)"/><text x="130.0" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">0 ms</text><line x1="212.3" y1="44" x2="212.3" y2="298" stroke="var(--line)"/><text x="212.3" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">500 ms</text><line x1="294.5" y1="44" x2="294.5" y2="298" stroke="var(--line)"/><text x="294.5" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">1.00 s</text><line x1="376.8" y1="44" x2="376.8" y2="298" stroke="var(--line)"/><text x="376.8" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">1.50 s</text><line x1="459.0" y1="44" x2="459.0" y2="298" stroke="var(--line)"/><text x="459.0" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">2.00 s</text><line x1="541.3" y1="44" x2="541.3" y2="298" stroke="var(--line)"/><text x="541.3" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">2.50 s</text><line x1="623.5" y1="44" x2="623.5" y2="298" stroke="var(--line)"/><text x="623.5" y="314" font-size="11" text-anchor="middle" fill="var(--muted)">3.00 s</text><text x="120" y="70" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome World slide</text><line x1="517.9" y1="58" x2="638.0" y2="58" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="554.6" cy="58" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="554.6" cy="58.0" r="9" fill="#9c755f" fill-opacity="0" data-s="Gnome World slide: appended, as now" data-xl="median" data-x="2.58 s" data-yl="range of the rounds" data-y="2.36 s – 3.09 s"/><line x1="503.1" y1="74" x2="639.4" y2="74" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="605.3" cy="74" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="605.3" cy="74.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome World slide: built in reverse" data-xl="median" data-x="2.89 s" data-yl="range of the rounds" data-y="2.27 s – 3.10 s"/><text x="120" y="120" font-size="12.5" text-anchor="end" fill="var(--ink)">Gnome Dig slide</text><line x1="423.1" y1="108" x2="583.8" y2="108" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="438.9" cy="108" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="438.9" cy="108.0" r="9" fill="#9c755f" fill-opacity="0" data-s="Gnome Dig slide: appended, as now" data-xl="median" data-x="1.88 s" data-yl="range of the rounds" data-y="1.78 s – 2.76 s"/><line x1="371.4" y1="124" x2="476.4" y2="124" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="394.6" cy="124" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="394.6" cy="124.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="Gnome Dig slide: built in reverse" data-xl="median" data-x="1.61 s" data-yl="range of the rounds" data-y="1.47 s – 2.11 s"/><text x="120" y="170" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-1k</text><line x1="164.0" y1="158" x2="166.9" y2="158" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="165.3" cy="158" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="165.3" cy="158.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-1k: appended, as now" data-xl="median" data-x="215 ms" data-yl="range of the rounds" data-y="207 ms – 224 ms"/><line x1="160.9" y1="174" x2="163.8" y2="174" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="162.3" cy="174" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="162.3" cy="174.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-1k: built in reverse" data-xl="median" data-x="196 ms" data-yl="range of the rounds" data-y="188 ms – 206 ms"/><text x="120" y="220" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-2k</text><line x1="222.5" y1="208" x2="346.1" y2="208" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="227.3" cy="208" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="227.3" cy="208.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-2k: appended, as now" data-xl="median" data-x="591 ms" data-yl="range of the rounds" data-y="562 ms – 1.31 s"/><line x1="220.6" y1="224" x2="229.2" y2="224" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="221.1" cy="224" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="221.1" cy="224.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-2k: built in reverse" data-xl="median" data-x="554 ms" data-yl="range of the rounds" data-y="550 ms – 603 ms"/><text x="120" y="270" font-size="12.5" text-anchor="end" fill="var(--ink)">mega-4k</text><line x1="341.0" y1="258" x2="431.8" y2="258" stroke="#9c755f" stroke-width="2" stroke-opacity="0.45"/><circle cx="351.6" cy="258" r="5" fill="#9c755f" stroke="var(--paper)" stroke-width="2"/><circle cx="351.6" cy="258.0" r="9" fill="#9c755f" fill-opacity="0" data-s="mega-4k: appended, as now" data-xl="median" data-x="1.35 s" data-yl="range of the rounds" data-y="1.28 s – 1.83 s"/><line x1="331.9" y1="274" x2="445.5" y2="274" stroke="#4e79a7" stroke-width="2" stroke-opacity="0.45"/><circle cx="342.1" cy="274" r="5" fill="#4e79a7" stroke="var(--paper)" stroke-width="2"/><circle cx="342.1" cy="274.0" r="9" fill="#4e79a7" fill-opacity="0" data-s="mega-4k: built in reverse" data-xl="median" data-x="1.29 s" data-yl="range of the rounds" data-y="1.23 s – 1.92 s"/></svg><figcaption>Figure 3. Two fixes, each measured with its old and new code alternated in one job on one runner, five rounds after a warm-up: dot, the median; line, the range of the rounds. (a) The statics from scratch with three versions of <code>Ctx.added_bindings</code> (CI run 49333619679); (b) MakeTerm with the canonical completion’s appends as they are, and built in reverse (CI run 49357551761). In (a), every arm’s median sits inside the others’ ranges. In (b), so do all but one: on mega-1k, the reversed appends’ rounds (188–206 ms) all ran faster than the old ones (207–224 ms), about 9%. Neither fix changes the slides’ load measurably. Hover a dot for its median and range.</figcaption></figure>
+<p class="tcap" id="table-2"><b>Table 2.</b> Figure 3’s medians (CI runs 49333619679 and 49357551761).</p><div class="wrap"><table><tr><th>program</th><th>statics: dev’s lengths</th><th><a href="https://github.com/hazelgrove/hazel/pull/3265">#3265</a>’s walk</th><th><a href="https://github.com/hazelgrove/hazel/pull/2469">#2469</a>’s sizes</th><th>MakeTerm: appended</th><th>built in reverse</th><th>MakeTerm, appended ÷ reversed</th></tr><tr><td>Gnome World slide</td><td>1.09 s</td><td>1.21 s</td><td>1.23 s</td><td>2.58 s</td><td>2.89 s</td><td>0.89×</td></tr><tr><td>Gnome Dig slide</td><td>1.24 s</td><td>1.13 s</td><td>1.08 s</td><td>1.88 s</td><td>1.61 s</td><td>1.17×</td></tr><tr><td>mega-1k</td><td>59 ms</td><td>51 ms</td><td>53 ms</td><td>215 ms</td><td>196 ms</td><td>1.09×</td></tr><tr><td>mega-2k</td><td>133 ms</td><td>131 ms</td><td>128 ms</td><td>591 ms</td><td>554 ms</td><td>1.07×</td></tr><tr><td>mega-4k</td><td>385 ms</td><td>329 ms</td><td>321 ms</td><td>1.35 s</td><td>1.29 s</td><td>1.04×</td></tr></table></div>
+
+<h2 id="items">5. What would shorten it: per-item work<a class="anchor" href="#items" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="items" title="copy this section's address">copy link</button></h2>
+<p><b>Since the time is spread over whole-program passes, the remedy is not to make each pass over the whole program on every load and edit: divide the program into items and do each item’s work apart.</b> An edit then redoes only its item’s parse, term, statics and evaluation request; a first load still does all of them once, but can show the program as items finish.</p>
+<figure id="figure-4"><svg viewBox="0 0 720 250" width="100%" role="img" aria-label="Whole-program passes against per-item work"><text x="20" y="24" font-size="13" font-weight="600" fill="var(--ink)">Today: every pass over the whole program, on load and after every edit</text><rect x="120" y="38" width="560" height="16" rx="3" fill="#4e79a7" fill-opacity="0.85"/><text x="110" y="50" font-size="11.5" text-anchor="end" fill="var(--ink)">parse</text><rect x="120" y="60" width="560" height="16" rx="3" fill="#e15759" fill-opacity="0.85"/><text x="110" y="72" font-size="11.5" text-anchor="end" fill="var(--ink)">MakeTerm</text><rect x="120" y="82" width="560" height="16" rx="3" fill="#f28e2b" fill-opacity="0.85"/><text x="110" y="94" font-size="11.5" text-anchor="end" fill="var(--ink)">statics</text><rect x="120" y="104" width="560" height="16" rx="3" fill="#59a14f" fill-opacity="0.85"/><text x="110" y="116" font-size="11.5" text-anchor="end" fill="var(--ink)">evaluation</text><text x="20" y="150" font-size="13" font-weight="600" fill="var(--ink)">Per item: the program divided into its items; an edit redoes only the edited item’s work</text><rect x="121.0" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="121.0" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="121.0" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="121.0" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="167.7" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="167.7" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="167.7" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="167.7" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="214.3" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="214.3" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="214.3" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="214.3" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="261.0" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="261.0" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="261.0" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="261.0" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="307.7" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="307.7" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="307.7" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="307.7" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="354.3" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="354.3" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="354.3" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="354.3" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="401.0" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="401.0" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="401.0" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="401.0" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="447.7" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.9"/><rect x="447.7" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.9"/><rect x="447.7" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.9"/><rect x="447.7" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.9"/><rect x="494.3" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="494.3" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="494.3" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="494.3" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="541.0" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="541.0" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="541.0" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="541.0" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="587.7" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="587.7" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="587.7" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="587.7" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><rect x="634.3" y="164" width="43.7" height="13" rx="2" fill="#4e79a7" fill-opacity="0.18"/><rect x="634.3" y="182" width="43.7" height="13" rx="2" fill="#e15759" fill-opacity="0.18"/><rect x="634.3" y="200" width="43.7" height="13" rx="2" fill="#f28e2b" fill-opacity="0.18"/><rect x="634.3" y="218" width="43.7" height="13" rx="2" fill="#59a14f" fill-opacity="0.18"/><text x="470.0" y="242" font-size="11" text-anchor="middle" fill="var(--ink)">the edited item</text><text x="110" y="175" font-size="11.5" text-anchor="end" fill="var(--ink)">parse</text><text x="110" y="193" font-size="11.5" text-anchor="end" fill="var(--ink)">MakeTerm</text><text x="110" y="211" font-size="11.5" text-anchor="end" fill="var(--ink)">statics</text><text x="110" y="229" font-size="11.5" text-anchor="end" fill="var(--ink)">evaluation</text></svg><figcaption>Figure 4. A sketch, not measured. Above: today each phase is a pass over the whole program, on load and again after every edit. Below: with the program divided into items (top-level definitions and members), the phases run per item, and an edit redoes the edited item’s, the others’ kept; a first load still does all of them, once.</figcaption></figure>
+<p><b>Andrew’s per-item series is that design</b>, six stacked PRs, all updated today: dividing a program into items and completing each apart (<a href="https://github.com/hazelgrove/hazel/pull/2935">#2935</a>), parse basics for it (<a href="https://github.com/hazelgrove/hazel/pull/2940">#2940</a>), normalizing, parsing, laying out and viewing per item (<a href="https://github.com/hazelgrove/hazel/pull/2937">#2937</a>), per-item statics (<a href="https://github.com/hazelgrove/hazel/pull/2939">#2939</a>), and sending the evaluation request in pieces (<a href="https://github.com/hazelgrove/hazel/pull/2941">#2941</a>). Per-item statics is also where <a href="../098/"><code class="ref"><b>^report(</b>98<b>)</b></code></a>’s Adapton work would fit: a thunk per item, named by its id.</p>
+
+<h2 id="next">6. What next<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<ol>
+<li>Gnome Dig’s evaluation, 9.6 s: profile it, and see what of the world it builds at load could wait for the first step, as Gnome World’s does.</li>
+<li>Try Andrew’s per-item series on Gnome World’s program: measure its load and an edit with it, phase by phase, as here.</li>
+<li>Time the browser’s part of a slide’s load, which this harness leaves out: layout and drawing, and the livelit’s compile and first run.</li>
+<li>For dev, measure the remaining whole-program cost the statics profile names, recording a type and status for every node in a balanced map (39% of the statics after <a href="https://github.com/hazelgrove/hazel/pull/3265">#3265</a>).</li>
+</ol>
+
+<h2 id="method">7. How this was measured<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p>CI runs on hazelgrove/hazel’s branch <code>measure/3265-gnome-world</code>, which is Gnome World’s slide branch (<a href="https://github.com/hazelgrove/hazel/pull/3202">#3202</a>) with measurement-only toggles and a timing test (<code>test/Test_StaticsCorpusTiming.re</code>), in the JavaScript build under node on GitHub’s runner, timed with <code>performance.now()</code>: the phases (run 49356150638, three rounds per program, each from its own parse); the <code>added_bindings</code> comparison (run 49333619679) and the completion comparison (run 49357551761), each five rounds after a warm-up with its arms alternated; and a CPU profile of one Gnome World load (<code>node --cpu-prof</code>). The programs are the slides’ own <code>.hz</code> files and the corpus’s <code>hazel-programs/mega</code>.</p>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files that survive, is in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/099/data"><code>099/data/</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><script>(function () {
+  var b = document.createElement("div"); b.className = "bubble"; b.hidden = true; document.body.appendChild(b);
+  function near(svg, e) { var best = null, bd = 40 * 40;
+    svg.querySelectorAll("circle[data-y]").forEach(function (c) { var r = c.getBoundingClientRect(), dx = r.left + r.width / 2 - e.clientX, dy = r.top + r.height / 2 - e.clientY, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = c; } }); return best; }
+  document.querySelectorAll("svg.viz").forEach(function (svg) {
+    svg.addEventListener("mousemove", function (e) { var c = near(svg, e); if (!c) { b.hidden = true; return; }
+      var d = c.dataset, cs = getComputedStyle(c).fill;
+      b.innerHTML = '<div><span class="sw" style="background:' + cs + '"></span><b></b></div><div><span class="k"></span>: <span></span></div><div><span class="k"></span>: <span></span></div>';
+      var f = b.querySelectorAll("b, span:not(.sw)"); f[0].textContent = d.s; f[1].textContent = d.xl; f[2].textContent = d.x; f[3].textContent = d.yl; f[4].textContent = d.y;
+      b.hidden = false; var x = e.clientX + 14, y = e.clientY + 14, w = b.offsetWidth, h = b.offsetHeight;
+      b.style.left = Math.min(x, innerWidth - w - 8) + "px"; b.style.top = (y + h > innerHeight ? e.clientY - h - 10 : y) + "px"; });
+    svg.addEventListener("mouseleave", function () { b.hidden = true; });
+  });
+})();</script><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+<!-- pr-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .pr-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(380px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .pr-card .pr-head { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-title { font-weight: 600; margin: 3px 0 4px; }
+  .pr-card .pr-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .pr-card .pr-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .pr-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px; vertical-align: 1px; }
+  .pr-base { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-left: 6px; vertical-align: 1px; }
+  .pr-base.dev { background: #dafbe1; color: #116329; } .pr-base.other { background: #fff1c2; color: #7a4b00; }
+  @media (prefers-color-scheme: dark) { .pr-base.dev { background: #12361f; color: #6fdd8b; } .pr-base.other { background: #3d2e00; color: #f2cc60; } }
+  .pr-state.open { background: #1f883d; } .pr-state.merged { background: #8250df; } .pr-state.closed { background: #cf222e; } .pr-state.draft { background: #6e7781; }
+</style>
+<script>
+/* A card for each link to a GitHub PR or issue, on hover or focus: its
+   title, state, the branch a PR targets (dev or not: the distinction that
+   matters, ^ticket(478)), author, dates and comments, asked of GitHub live, once per
+   number per page load; if GitHub does not answer, what it said when the
+   page was built (tools/link_prs.py writes this block). */
+(() => {
+  const CACHED = {"hazelgrove/hazel#2469": {"author": "disconcision", "comments": 24, "created": "2026-08-27T04:14:59Z", "kind": "pull", "state": "open", "title": "Modular editors", "updated": "2026-12-14T01:57:13Z", "base": "dev"}, "hazelgrove/hazel#2935": {"author": "disconcision", "comments": 14, "created": "2026-12-03T11:56:11Z", "kind": "pull", "state": "open", "title": "Per-item 1/6: Items: divide a program into items, and complete it per item", "updated": "2026-12-14T00:00:46Z", "base": "per-item/0-parse-basics"}, "hazelgrove/hazel#2937": {"author": "disconcision", "comments": 18, "created": "2026-12-03T11:56:18Z", "kind": "pull", "state": "open", "title": "Per-item 3/6: Incremental syntax: normalize, parse, lay out and view per item", "updated": "2026-12-14T01:36:22Z", "base": "per-item/2-member-lines"}, "hazelgrove/hazel#2939": {"author": "disconcision", "comments": 14, "created": "2026-12-03T11:56:24Z", "kind": "pull", "state": "open", "title": "Per-item 5/6: Per-item statics", "updated": "2026-12-14T01:39:12Z", "base": "per-item/4-reads-after-layout"}, "hazelgrove/hazel#2940": {"author": "disconcision", "comments": 28, "created": "2026-12-03T11:56:40Z", "kind": "pull", "state": "open", "title": "Per-item 0/6: Parse basics: arrays, derived ids, bounded memos", "updated": "2026-12-14T01:14:50Z", "base": "modules-ii/1-sig-types"}, "hazelgrove/hazel#2941": {"author": "disconcision", "comments": 9, "created": "2026-12-03T11:56:43Z", "kind": "pull", "state": "open", "title": "Per-item 6/6: Send the evaluation request in pieces", "updated": "2026-12-14T01:54:46Z", "base": "per-item/5-per-item-statics"}, "hazelgrove/hazel#3010": {"author": "matthewhammer", "comments": 0, "created": "2026-12-07T17:44:35Z", "kind": "pull", "state": "draft", "title": "non-`dev` (`trial/694-view-jit`): Pinball and Gnome Dig as user-defined livelits, their state in the AST or aside (WIP)", "updated": "2026-12-12T13:35:25Z", "base": "trial/694-view-jit"}, "hazelgrove/hazel#3202": {"author": "matthewhammer", "comments": 0, "created": "2026-12-12T15:10:35Z", "kind": "pull", "state": "draft", "title": "non-`dev` (`trial/994-pinball-livelit`): Gnome World as a livelit slide, its model foreign", "updated": "2026-12-12T17:23:39Z", "base": "trial/994-pinball-livelit"}, "hazelgrove/hazel#3265": {"author": "matthewhammer", "comments": 1, "created": "2026-12-14T15:45:31Z", "kind": "pull", "state": "open", "title": "Ctx.added_bindings in time proportional to what was added, not to the context", "updated": "2026-12-14T16:30:52Z", "base": "dev"}}, BUILT = "2026-12-14";
+  const RX = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)$/;
+  const asked = new Map();
+  /* a PR from the pulls endpoint, which has its base branch; an issue from the issues one */
+  const ask = (key, kind) => {
+    if (!asked.has(key)) {
+      const [repo, n] = key.split("#"), pull = kind === "pull";
+      asked.set(key, fetch(`https://api.github.com/repos/${repo}/${pull ? "pulls" : "issues"}/${n}`)
+        .then(r => r.ok ? r.json() : Promise.reject(r.status))
+        .then(j => ({ title: j.title, author: j.user && j.user.login, created: j.created_at, updated: j.updated_at,
+                      comments: j.comments, kind: pull || j.pull_request ? "pull" : "issues", base: j.base && j.base.ref,
+                      state: j.merged_at || (j.pull_request && j.pull_request.merged_at) ? "merged" : j.draft ? "draft" : j.state }))
+        .catch(() => null));
+    }
+    return asked.get(key);
+  };
+  const baseChip = d => !d.base ? "" : d.base === "dev"
+    ? `<span class="pr-base dev" title="this PR merges into dev">into dev</span>`
+    : `<span class="pr-base other" title="this PR merges into ${esc(d.base)}, not dev">into ${esc(d.base)}, not dev</span>`;
+  const day = iso => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const ago = iso => {
+    const s = (Date.now() - new Date(iso)) / 1000;
+    for (const [u, k] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]])
+      if (s >= k) { const v = Math.floor(s / k); return `${v} ${u}${v === 1 ? "" : "s"} ago`; }
+    return "just now";
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fill = (key, d, note) => {
+    const [repo, n] = key.split("#"), what = d.kind === "pull" ? "Pull request" : "Issue";
+    return `<div class="pr-head">${esc(repo)} #${n} · ${what}<span class="pr-state ${esc(d.state)}">${esc(d.state)}</span>${baseChip(d)}</div>` +
+      `<div class="pr-title">${esc(d.title)}</div>` +
+      `<div class="pr-meta">by ${esc(d.author)} · opened ${day(d.created)} · updated ${ago(d.updated)} · ${d.comments} comment${d.comments === 1 ? "" : "s"}</div>` +
+      (note ? `<div class="pr-note">${note}</div>` : "");
+  };
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    const left = Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16));
+    const below = r.bottom + 6 + h < innerHeight;
+    card.style.left = (left + scrollX) + "px";
+    card.style.top = ((below ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = a => {
+    const m = RX.exec(a.href);
+    if (!m) return;
+    const key = m[1] + "#" + m[3];
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "pr-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      const cached = CACHED[key];
+      card.innerHTML = cached ? fill(key, cached, "asking GitHub…") : `<div class="pr-head">${esc(key)}</div><div class="pr-note">asking GitHub…</div>`;
+      card.hidden = false; place(a);
+      const d = await ask(key, m[2]);
+      if (over !== a) return;
+      card.innerHTML = d ? fill(key, d, "")
+        : cached ? fill(key, cached, `GitHub didn't answer just now (its limit is 60 lookups an hour per network): as of ${BUILT}`)
+        : `<div class="pr-head">${esc(key)}</div><div class="pr-note">GitHub didn't answer just now.</div>`;
+      place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target); if (a && a !== over && RX.test(a.href)) show(a); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target); if (a && RX.test(a.href)) show(a); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- pr-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"1pux0c9":["bef5fd97-e6f7-4c98-9a6e-e0970a0bc1e8"],"lloge2":["2f70311f-9efe-49ad-b44f-f267ceb76cea"],"xofq7r":["d74b9ceb-3a9a-4285-99e0-04b451991724"],"3v88eb":["01c1f50e-10ba-4db1-9d3c-b9d184c7ecf4"],"1qnxj9v":["919bac86-a0a2-4c18-ad33-fd192d31ea20"],"s4cxn1":["ca4e893b-2aaf-462e-9887-47d95685fecb"],"tto1e2":["aa0b3d98-6bb1-424c-a49e-2393c9e7f65f"],"1ng1ggo":["4e7007b2-a5db-4b25-baf2-65ab76f7d6e6"],"11r5f6f":["23c354ad-5cfa-47ea-b194-934e6acbd69d"],"1nou9oz":["350e8e71-a4d3-4b7b-a926-8c33f56af9e8"],"9eszau":["e06dd348-143b-45e1-af51-809a64a78ed5"],"17uv6a8":["5fe0982c-1d95-4cd0-abd2-c28776a227d3"],"19hmrz5":["3fef9b71-d2e6-4ec4-a8bd-fe6122892fb0"],"1nornuc":["48c0b2fe-8437-4f77-a591-32e6b90774f7"],"101x4w4":["ebc03a95-4fe2-4a5c-9c89-011dc8b9d857"],"14dz5cn":["5f93edcc-bc43-41f0-a2fa-0b175b2ac662"],"10led6f":["61bb71c8-b644-4b6d-a7b7-7f1c92f5a4b8"],"1cflj56":["5cc2b4b2-87c7-4336-969a-9addb6573bca"],"18wzahm":["b5c0f68d-e2b0-47cb-94d5-c6558b2a08de"],"1we9j3c":["646cb50f-af0c-4b95-b890-cdb279dcd2aa"],"131qzp":["cc718777-af79-418d-a7c1-b2cb4ce5af70"],"1t63sdc":["0eb1bcf1-941c-426f-ac22-3b79ef5a66a8"],"18x5lhk":["8b0c43bf-ab23-43e2-a640-bd1e85bf7f6c"],"a0j6m2":["a09992fe-b265-4fd7-a285-cfbb51a56798"],"1r5dg31":["9333be9b-796c-4f2b-8599-fca9e770882e"],"ggj4dl":["cfc1ac53-6b29-4777-9535-45fcffce90af"],"1k4yyvt":["b04abf86-4dd5-48cd-99b6-ae5ad8fe7503"],"1rdvtq9":["e6ef11d3-a3d9-4e73-bf97-1ebdb6653ee5"],"1kc8785":["773cdee9-80c8-42d9-a692-589e3cba84cf"],"18re3gh":["2196c6f5-4d58-4745-975c-f950e8b5f10f"],"u05ab2":["1f326e48-b313-403e-992c-a9ba6715c58c"],"1rh2se8":["af6d4137-b917-429d-b7a5-23454b68a07b"],"l6ybiv":["d106cf2e-9cfc-4fee-ae74-08b2f5c25fd9"],"ale3ul":["ae448ec4-ad4b-4a81-aa65-0f70bef1b048"],"1os89rp":["bd486fd4-05ed-42f7-98fe-91726ad7b5bf"],"rijrxq":["a247071d-069a-4e3c-904c-f07af7f118fa"],"be5fbl":["a85db0c0-afc4-4005-9ede-d9252a5ade73"],"h2h7m3":["18376bf8-4e36-48f7-9fd9-d1ffeef93776","3399a766-62fc-4a92-9540-fecc0e5ec0a0"],"1gourem":["a272f042-ca10-4917-ab5b-b45a9a6246b9"],"idkfzg":["ca702668-d12a-47b6-85ef-ef1bfa599d8e"],"zpz3zp":["ca0b9af9-6358-4c90-b770-b9254c5c167f"],"1hsmv6g":["0e5f22e3-d1cc-4753-aa0c-66e555ed2344"],"u8brz3":["9bde56ba-0e1a-4488-9b39-98654223d4bd"],"1c3cot":["73e8ae66-366c-45aa-84a9-657a699b6255"],"3r28iy":["e14857b4-24c8-4d00-92b7-75c261791a81","34621604-9eae-4c04-9aba-ae44d980114d"],"aiu41e":["17bf041c-5ca0-49f0-a3b8-a3d48b1da59a"],"ygv5ti":["766a42a6-080e-446d-a7dc-1990246c854a"],"3mo00t":["0e72c922-3a12-4734-9b97-72748e4e2850"],"1jkhf6k":["ae293de6-f77e-48ae-a8ce-69cd5e38f10b"],"yxaiwm":["24e2c824-e35a-497a-a386-c9abd7350269"],"oun6yk":["953a2643-6758-489c-a5d7-e3d84f54caf1"],"jbuxz6":["e73cd875-b000-476f-85cd-44a04e53aa80","f48784db-3017-42f7-a57b-a709f22a2222"],"1w8gmji":["1e3f7f1d-453c-424b-8532-dc132c0011a5"],"15px4v1":["4c18ca00-2fdb-4417-ae6e-883661488541"],"s6fjh2":["25346044-0f46-4163-a166-810b3a9ff710"],"1e600u":["6ae7bc5e-a870-4694-af21-e440c41e03c5"],"c6obox":["401f0950-f3ac-4c66-8d15-aed835f1501d"],"19hnn2u":["e35efb48-0757-4822-9504-0df9ba634d13"],"7x1yxa":["00c9ff57-5b7d-44c4-a281-55059e9cd757","660d6b1c-380d-4d56-9195-fd0c413366d3"],"15resd7":["01e87982-6c1f-4d7b-b96f-ad5258a9dd4a"],"gqrvaq":["2cc894cc-3e93-4938-9618-29f19112ebe3"],"qu7a3k":["a1bf021e-6292-4ea7-8df3-a66be3df955f"],"157pw9b":["da85322e-8b6a-451a-ba5a-8cae9935f0bf"],"1wc57ir":["6737ccbe-41eb-4d2f-bf12-4dd970588f9a"],"ok7n11":["26fecf15-b765-4c71-90c8-6b2f3ab05a7b"],"7wqatl":["ab5f9b02-218c-40d6-88c8-d0cd0dc68485","0cda5e29-fda8-44e0-84b6-cf82c4bab5dc"],"ena92c":["8f1d5c1c-d510-41e2-93a1-6a5a43118054"],"ourd2p":["283f85c2-4c7e-453b-be3f-8414d4b46bfa"],"1bkdk4x":["53997b1f-d976-430d-ba00-3f4f86b6580e"],"lfw1ks":["52a1f95a-e796-479d-96f0-45c2050c4ff9"],"19tw57o":["f2805d06-8465-45a4-83b1-be811c4b6101"],"d1edq7":["b0c23980-0a09-4a41-aae2-22f917c36e42"],"1y2s777":["61578c35-c354-4b5c-a93b-0c5d6e714f08","5071b053-d497-4f6f-95b3-eb471da57a65"],"1mt0chv":["d6313b26-7858-4392-bd52-b58f1c5efce1"],"1ogrmtl":["56e847b9-07d7-4f54-8bfe-bc7f2bb9500c"],"1xhsixp":["a138eea2-29f5-4244-926d-88ccb72114b2"],"14i05co":["623f2c19-2ed4-4ce5-9929-8ff78518814a"],"1ebi79j":["404c8bf9-ac3b-41e7-bc01-112426cf56ad"],"vjy7gu":["827b1445-03e8-4465-8e05-ea6391901ee3"],"14xcpz6":["45915e1f-b552-413a-9380-c73423128e7b"],"xw3iy2":["48451631-1542-4710-9615-b1b4bc8a335f"],"1xczwur":["779a6192-ff64-4af5-ac16-00fe88f7204f"],"yr4b9s":["f545bee0-5351-4fe3-a66d-e9e421be0658"],"u1mfbi":["fdb57b21-ed01-476c-a0ee-38fd5803fd5a"],"fb6z1a":["91f8a235-237a-4fc6-9a25-108fc1a107eb"],"1vi2i7":["e7c20b0b-a91d-49fa-aa2a-7d456f62840b"],"19u630w":["ebe5af56-d934-424b-bae2-df988cc1e72a"],"ftl824":["085b94ea-b162-40d3-a9af-4a40661e2f48"],"1y0smki":["00fcde1a-fffa-4a44-84d7-331ac8db8816"],"1xn7u06":["5df038b2-445d-4eb8-bb58-21ded313c190"],"14asf7m":["846eb2e9-0fad-46d7-b04b-b4686de04b36"],"1u3q11":["dbb1b047-ff07-4b22-b33f-7764dc6cbfb1"],"7eiz17":["f76b5f83-389e-44c1-b650-0d001d87280e"],"1593xrp":["64c236dd-7ed0-40c7-8f07-700b3fb6d7e6"],"1rgwhea":["b96215b6-4fcc-46e0-9031-b9b18e150c0c"],"bjrhkb":["ed725aed-a809-40a3-bc46-b567f0244f5e"],"jpj5sz":["ab59e868-cc1c-4ab3-b554-2a0c9c7b78f1"],"16jx41q":["cc309a6d-cb1f-4246-9919-081d8e1cced3"],"tnbsx1":["7454575d-b08b-4999-a68f-33ef65309a53"],"1thhgx4":["b0c3706c-4059-437f-89c9-4a3240cb2c68"],"1ipqaex":["6d44ac55-dea1-4fd0-ba32-58b30900cbbd"],"1lmpg72":["790f51f3-0cc8-4b1b-8ed5-05d45b10b6c5"],"16n7528":["b8b311d2-a4ac-47dd-babe-0f83a7fdccc6"],"1jjlsa7":["c8eb4402-2c88-4910-aa8b-620a52b4dcfc"],"fjl5wf":["df171d55-77ef-4030-89c0-5796a04ac3d8"],"pl9ui6":["1b470d08-7897-45c2-adb4-0747642d19a9"],"ed6m8":["66098d0d-56e4-4e90-bfe9-3048f7b91b6b"],"15b7ny9":["6ddd5653-4251-487c-a3ef-fa6daf19c18e"],"euceb4":["28832ed6-d697-4632-9781-fa1a9d3dcd14"],"fnvyhu":["38d2b280-614f-4a38-844d-140944cc9080"],"4w57v0":["e11b5fa4-5287-4952-9f29-b867656e01af"],"9wg6mt":["2b362691-7eff-4f2e-8124-81e7f5a38169"],"12nom5v":["83e4b0ea-e68f-49ab-b578-30a6ee6fb40f"],"uzwct9":["5e306c3b-aa60-416a-8ba1-77d56bfc0b13"],"8ow78x":["1a1a73ab-c6da-4e3a-a90e-467abcda3827"],"skk9pr":["b9c6a800-6fac-486f-a3a9-ca85ea014f0f"],"1nx9lpn":["51a73d73-2b97-45a3-84db-08ce8a1ec528"],"18soooz":["9f6c15a5-dabf-432d-a824-5a2859aca10f"],"o6fata":["7b11bc41-f13a-4641-ad23-378d2f9947ee"],"1g2iy43":["1474bac8-2fd0-4d69-a89c-be9280d5aeb8"],"nq1pk5":["b69fb8d0-1194-4893-8218-f3dd514d9f2e"],"p1udgt":["7631ba86-154e-4359-bfb5-d26e2bb50267"],"1uodgcj":["a74397d8-2499-4e39-9161-3ddf4f323b52"],"1sv8trp":["c0bb9ac7-4dc8-4420-83a8-68e1252eaa96"],"1yeol51":["929cfd1d-bc14-4942-a470-47ceb4231719"],"3va78y":["6e39cecf-c6f3-4e5c-90e1-a86d4d1c675b"],"1iner4e":["bc1195d6-1a7b-477c-bf9f-c4d22c0d7097"],"1xbkhs":["97a5eb93-3239-4a5c-a7ff-ab6a9f06b480"],"rog28a":["cc81a29e-fd51-4e9c-b469-228b9c79cecc"],"7k6a82":["3d594918-d377-442c-8c5c-5f279f927f0c"],"14rakaj":["03999e24-e8a6-4e99-bb6e-cc745033273e"],"8akxco":["693285a1-af4f-4cf0-8ee0-2f24790e950a"],"1bsl74b":["7eadd071-f614-4266-b817-0cc441d968e1"],"1r2m2at":["1e9aecef-ff32-4c3e-9ee5-b4df6f1ed384"],"1seeq7h":["1d6d0539-ade4-4928-bc95-6cac5628f74c"],"1ltfle3":["d60f38ec-d85f-4466-84aa-61463ef348b3"],"1qbpjca":["ebbd0dbd-7385-4254-be77-dd1d8af14614"],"lm2sjj":["29f6777e-1e77-4e8c-af6d-f0dff14dbd3c"],"5i2qii":["91ce3101-85c5-4614-b3ec-99445c4b9c49"],"tihp6y":["06800841-ddf1-452d-8889-7cc7fa9ab4d5"],"1s1jyvt":["4fcee854-bbe5-40d0-9e57-b0cfe7739fa6"],"lzkpwn":["813b7e8d-5300-420e-9d70-dbaae0eebb5f"],"qwsjw6":["aef3df63-81bb-42bf-afc5-1f83eb7afe05"],"1dwl5g7":["7c81fcac-8a5f-4398-8214-7874612d7c94"],"jtn326":["a9682b91-ff74-459f-bae0-f71372d3754d"],"ob6ajp":["c446a047-0606-4dca-a788-7243be0b1903"],"rn27h9":["7e20627e-d772-438d-b9ee-3269ef658220"],"1qd9840":["8a4ef2df-3a09-422a-9103-e4174c2eac3a"],"1cuzrvl":["0d26e908-6f63-4320-acd4-67a54abafd44"],"1f129d9":["927134e1-59a0-4fa8-b092-d4023df82491"],"l18su0":["624e0d0c-8cac-4954-828b-3843e99f8288"],"1ibe0qn":["d2b69a71-a960-4dc1-a09c-16735731569c"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 99,
+ "title": "Gnome World’s Load Time in Hazel: Where It Goes, and What Would Shorten It",
+ "blurb": "Loading Gnome World's slide takes about 5.8 s before the game runs: MakeTerm 2.9 s, statics 1.6 s, parsing 1.25 s; Gnome Dig spends 9.6 s evaluating. No single cost dominates, and two plausible fixes changed nothing. Doing the work per item, as Andrew's series does, would.",
+ "runs": {
+  "phases": "49356150638",
+  "added_bindings": "49333619679",
+  "maketerm": "49357551761"
+ },
+ "files": [
+  "data/added-bindings-ab-49333619679.log",
+  "data/maketerm-ab-49357551761.log",
+  "data/maketerm-profile.json",
+  "data/meta.json",
+  "data/phases-49356150638.log",
+  "data/tables.json"
+ ],
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "2. Where a load’s time goes#copy link",
+   "section_id": "phases",
+   "columns": [
+    "program",
+    "text",
+    "parse",
+    "MakeTerm",
+    "statics",
+    "evaluation",
+    "total"
+   ],
+   "rows": [
+    [
+     "Gnome World slide",
+     "161 KB",
+     "1.25 s",
+     "2.94 s",
+     "1.56 s",
+     "23 ms",
+     "5.78 s"
+    ],
+    [
+     "Gnome Dig slide",
+     "121 KB",
+     "848 ms",
+     "2.20 s",
+     "1.47 s",
+     "9.59 s",
+     "14.10 s"
+    ],
+    [
+     "mega-1k",
+     "27 KB",
+     "142 ms",
+     "265 ms",
+     "103 ms",
+     "330 ms",
+     "840 ms"
+    ],
+    [
+     "mega-2k",
+     "59 KB",
+     "383 ms",
+     "787 ms",
+     "250 ms",
+     "737 ms",
+     "2.16 s"
+    ],
+    [
+     "mega-4k",
+     "120 KB",
+     "853 ms",
+     "1.86 s",
+     "548 ms",
+     "1.22 s",
+     "4.48 s"
+    ]
+   ]
+  },
+  {
+   "section": "4. Two fixes that changed nothing#copy link",
+   "section_id": "fixes",
+   "columns": [
+    "program",
+    "statics: dev’s lengths",
+    "#3265’s walk",
+    "#2469’s sizes",
+    "MakeTerm: appended",
+    "built in reverse",
+    "MakeTerm, appended ÷ reversed"
+   ],
+   "rows": [
+    [
+     "Gnome World slide",
+     "1.09 s",
+     "1.21 s",
+     "1.23 s",
+     "2.58 s",
+     "2.89 s",
+     "0.89×"
+    ],
+    [
+     "Gnome Dig slide",
+     "1.24 s",
+     "1.13 s",
+     "1.08 s",
+     "1.88 s",
+     "1.61 s",
+     "1.17×"
+    ],
+    [
+     "mega-1k",
+     "59 ms",
+     "51 ms",
+     "53 ms",
+     "215 ms",
+     "196 ms",
+     "1.09×"
+    ],
+    [
+     "mega-2k",
+     "133 ms",
+     "131 ms",
+     "128 ms",
+     "591 ms",
+     "554 ms",
+     "1.07×"
+    ],
+    [
+     "mega-4k",
+     "385 ms",
+     "329 ms",
+     "321 ms",
+     "1.35 s",
+     "1.29 s",
+     "1.04×"
+    ]
+   ]
+  }
+ ],
+ "files_on_github": "https://github.com/matthewhammer/hazel-performance-analysis/tree/main/099/data"
+}
+</script>
+<!-- report-data: end -->
+</body>

@@ -383,7 +383,21 @@ def thumb098():
                     f'<text class="tiletxt" x="{x0 + 104}" y="{y0 - 8}" style="font-size:7px;opacity:.7">{idn}</text>')
     return svg("".join(body))
 
-MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097, "098": thumb098}
+def thumb099():
+    # Gnome World's load as stacked bars (parse, MakeTerm, statics, evaluation), a hazelnut beside them
+    body = ['<rect class="ground" x="0" y="178" width="320" height="22"/>', hazelnut(60, 120, 1.3, -6)]
+    rows = ((1.3, 3.1, 1.6, 0.05), (0.85, 2.2, 1.5, 9.6), (0.8, 1.6, 0.5, 1.2))
+    cls = ("tile", "tile2", "tile", "tile2")
+    for i, row in enumerate(rows):
+        x, y = 120.0, 52 + i * 38
+        for j, v in enumerate(row):
+            w = 180 * v / 15.0
+            if w < 1: continue
+            body.append(f'<rect class="{cls[j]}" x="{x:.1f}" y="{y}" width="{max(w - 2, 1):.1f}" height="24" rx="3" stroke-width="1.2"/>')
+            x += w
+    return svg("".join(body))
+
+MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097, "098": thumb098, "099": thumb099}
 for num in sys.argv[1:]:
     p = os.path.join(ROOT, num, "img", "thumb.svg")
     os.makedirs(os.path.dirname(p), exist_ok=True)
