@@ -36,6 +36,13 @@ MT = {}
 for d in lines(f"maketerm-ab-{MT_RUN}.log", "STATICS-MAKETERM"):
     MT.setdefault((d["program"], d["mode"]), []).append(float(d["ms"]))
 PROF = json.load(open(os.path.join(HERE, "data", "maketerm-profile.json")))
+JIT_RUN = "49360897211"
+JIT = {}
+JIT_FNS = {}
+for d in lines(f"jit-{JIT_RUN}.log", "STATICS-JIT"):
+    for k in ("interp_ms", "compile_ms", "mixed_rewrite_ms", "mixed_run_ms"):
+        JIT.setdefault((d["program"], k), []).append(float(d[k]))
+    JIT_FNS[d["program"]] = (int(d["mixed_functions"]), d["whole"], d["note"])
 
 def ms(x): return "—" if x is None else (f"{x / 1000:.2f} s" if x >= 1000 else f"{x:.0f} ms")
 def table(head, body, label, n):
@@ -173,6 +180,49 @@ def tab_fixes(n):
     return table(["program", "statics: dev’s lengths", "#3265’s walk", "#2469’s sizes", "MakeTerm: appended", "built in reverse", "MakeTerm, appended ÷ reversed"], rows,
                  f"Figure 3’s medians (CI runs {AB_RUN} and {MT_RUN}).", n)
 
+# ---- Figure: evaluation, the interpreter against hazel-jit's mixed mode
+def fig_jit():
+    W, L, R, T, rowh = 700, 130, 80, 40, 52
+    progs = [(p, lab) for p, lab in PROGRAMS if JIT.get((p, "interp_ms"))]
+    xmax = max(max(med(JIT[(p, "interp_ms")]), med(JIT[(p, "mixed_rewrite_ms")]) + med(JIT[(p, "mixed_run_ms")])) for p, _ in progs) * 1.05
+    H = T + rowh * len(progs) + 30
+    sx = lambda v: L + (W - L - R) * v / xmax
+    o = [f'<svg class="viz" viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Evaluation with and without hazel-jit">']
+    items = [("the interpreter", "#59a14f"), ("hazel-jit mixed: compiling", "#bab0ac"), ("hazel-jit mixed: running", "#76b7b2")]
+    lx = L
+    for lab, col in items:
+        o.append(f'<rect x="{lx}" y="8" width="12" height="12" rx="2" fill="{col}"/><text x="{lx + 17}" y="18" font-size="12" fill="var(--ink)">{lab}</text>')
+        lx += 30 + 7 * len(lab)
+    step = 1000 if xmax > 3000 else 250
+    v = 0
+    while v <= xmax:
+        x = sx(v); o.append(f'<line x1="{x:.1f}" y1="{T - 6}" x2="{x:.1f}" y2="{H - 26}" stroke="var(--line)"/><text x="{x:.1f}" y="{H - 10}" font-size="11" text-anchor="middle" fill="var(--muted)">{ms(v)}</text>'); v += step
+    for i, (p, lab) in enumerate(progs):
+        y = T + rowh * i + 4
+        it, rw, rn = med(JIT[(p, "interp_ms")]), med(JIT[(p, "mixed_rewrite_ms")]), med(JIT[(p, "mixed_run_ms")])
+        fns = JIT_FNS[p][0]
+        o.append(f'<text x="{L - 10}" y="{y + 22}" font-size="12.5" text-anchor="end" fill="var(--ink)">{E(lab)}</text>')
+        o.append(f'<rect x="{L}" y="{y}" width="{max(sx(it) - L, 1):.1f}" height="18" rx="3" fill="#59a14f"/><text x="{sx(it) + 6:.1f}" y="{y + 13}" font-size="11.5" fill="var(--ink)">{ms(it)}</text>')
+        o.append(hover((L + sx(it)) / 2, y + 9, f"{lab}: the interpreter", "time", ms(it), "", "", "#59a14f"))
+        y2 = y + 22
+        o.append(f'<rect x="{L}" y="{y2}" width="{max(sx(rw) - L - 1, 1):.1f}" height="18" rx="3" fill="#bab0ac"/>')
+        o.append(f'<rect x="{sx(rw):.1f}" y="{y2}" width="{max(sx(rw + rn) - sx(rw), 1):.1f}" height="18" rx="3" fill="#76b7b2"/>')
+        o.append(f'<text x="{sx(rw + rn) + 6:.1f}" y="{y2 + 13}" font-size="11.5" fill="var(--ink)">{ms(rw + rn)} ({fns} functions compiled)</text>')
+        o.append(hover((L + sx(rw)) / 2, y2 + 9, f"{lab}: hazel-jit compiling", "time", ms(rw), "functions compiled", str(fns), "#bab0ac"))
+        o.append(hover((sx(rw) + sx(rw + rn)) / 2, y2 + 9, f"{lab}: hazel-jit running", "time", ms(rn), "against the interpreter", f"{it / max(rn, 0.1):.1f}× faster", "#76b7b2"))
+    o.append("</svg>")
+    return fig("".join(o), f"Evaluation two ways, the median of three rounds each, in one job (CI run {JIT_RUN}): the interpreter, and hazel-jit’s mixed mode, which compiles the functions it can to JavaScript (grey) and then runs the program with them (teal). hazel-jit’s whole-program compiling refused every one of these programs (the slides at a hole, the mega programs at a test), so mixed mode is the one that applies. Hover a bar for its time.")
+
+def tab_jit(n):
+    rows = []
+    for p, lab in PROGRAMS:
+        if not JIT.get((p, "interp_ms")): continue
+        it, rw, rn = med(JIT[(p, "interp_ms")]), med(JIT[(p, "mixed_rewrite_ms")]), med(JIT[(p, "mixed_run_ms")])
+        fns, whole, note = JIT_FNS[p]
+        rows.append([E(lab), ms(it), ms(rw), ms(rn), f"<b>{ms(rw + rn)}</b>", f"{it / (rw + rn):.1f}×", f"{it / max(rn, 0.1):.1f}×", str(fns), E(f"refused ({note.replace('_', ' ')})")])
+    return table(["program", "interpreter", "mixed: compile", "mixed: run", "mixed: total", "interpreter ÷ mixed total", "interpreter ÷ mixed run", "functions compiled", "whole-program compile"], rows,
+                 f"Figure 4’s numbers (CI run {JIT_RUN}).", n)
+
 # ---- Figure: whole-program passes against per-item work (a sketch, not measured)
 def fig_items():
     W, H = 720, 250
@@ -205,7 +255,8 @@ body = f'''<body><main>
 <li><b>Where it goes</b>: MakeTerm 2.9 s, the statics 1.6 s, parsing 1.25 s on Gnome World; on Gnome Dig, evaluation 9.6 s (<a href="#phases">2</a>).</li>
 <li><b>MakeTerm</b> is half completion, half building the term, spread over many functions, none above 9% (<a href="#maketerm">3</a>).</li>
 <li><b>Two fixes, no change</b>: <code>Ctx.added_bindings</code> (already fixed on this branch by #2469) and the completion’s appends, each measured old against new in one job (<a href="#fixes">4</a>).</li>
-<li><b>Next</b>: Gnome Dig’s evaluation, and per-item work: Andrew’s series (#2935–#2941) divides a program into items for completion, parsing, layout, the statics and evaluation (<a href="#items">5</a>).</li>
+<li><b>Gnome Dig’s evaluation</b> builds a level only to read its score; hazel-jit’s mixed mode makes it 4× faster, and not building it would remove it (<a href="#eval">5</a>).</li>
+<li><b>The remedy for the rest</b> is per-item work, as Andrew’s series (#2935–#2941) does (<a href="#items">6</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
@@ -213,19 +264,21 @@ body = f'''<body><main>
 <li>2. <a href="#phases">Where a load’s time goes</a></li>
 <li>3. <a href="#maketerm">Inside MakeTerm</a></li>
 <li>4. <a href="#fixes">Two fixes that changed nothing</a></li>
-<li>5. <a href="#items">What would shorten it: per-item work</a></li>
-<li>6. <a href="#next">What next</a></li>
-<li>7. <a href="#method">How this was measured</a></li>
+<li>5. <a href="#eval">Evaluation, and what hazel-jit changes</a></li>
+<li>6. <a href="#items">What would shorten it: per-item work</a></li>
+<li>7. <a href="#next">What next</a></li>
+<li>8. <a href="#method">How this was measured</a></li>
 </ol>
 
 <h2 id="setting">1. The setting</h2>
-<p><b>Gnome World is a game written in Hazel, shown as a livelit slide; its program is 165 KB, about 38,500 nodes, and it got its own PR because loading it, like Gnome Dig before it, slowed the deck it was in.</b> The slide is Gnome World’s rules and drawing, generated from the game’s Hazel modules, with the slide’s own glue (#3202, on #3010’s livelit branch). That branch is based on modular editors (#2469) as of late October, so it already has #2469’s faster context. Its program is 815 <code>let</code>s, 36 type definitions (mostly large labeled tuples), 3 modules and 2 livelits.</p>
+<p><b>Gnome World is a game written in Hazel, shown as a livelit slide; its program is 165 KB, about 38,500 nodes, and it got its own PR because loading it, like Gnome Dig before it, slowed the deck it was in.</b> The slide is Gnome World’s rules and drawing, generated from the game’s Hazel modules, with the slide’s own glue (#3202, on #3010’s livelit branch). That branch is based on modular editors (#2469) as of late October, so it already has #2469’s faster context (its stored sizes and name-keyed maps); every number here is with it, and dev’s own fix for the same cost (#3265) is not on this branch. Its program is 815 <code>let</code>s, 36 type definitions (mostly large labeled tuples), 3 modules and 2 livelits.</p>
+<p><b>The phases are Hazel’s own code</b>, OCaml compiled to JavaScript by js_of_ocaml and run under node, as in the browser; evaluation is Hazel’s interpreter, unless section 5 says hazel-jit.</p>
 
 <h2 id="phases">2. Where a load’s time goes</h2>
 <p><b>On Gnome World, the load is about 5.8 s, half of it MakeTerm; on Gnome Dig, evaluation takes 9.6 s, twice everything else together.</b> The load here is the editor’s steps in a test, with no browser: parse the text into the editor’s structure, build the term, run the statics with elaboration, evaluate. A slide in the browser also lays out and draws the program and compiles and runs the livelit, which this does not time.</p>
 {fig_phases()}
 {tab_phases(nt())}
-<p><b>The mega corpus shows the same order</b>, MakeTerm about twice the statics, and parsing close to the statics. Gnome Dig’s evaluation is the outlier: its program builds its world when it runs, which Gnome World’s slide defers to the livelit’s first step.</p>
+<p><b>The mega corpus shows the same order</b>, MakeTerm about twice the statics, and parsing close to the statics. Gnome Dig’s evaluation is the outlier; section 5 says why.</p>
 
 <h2 id="maketerm">3. Inside MakeTerm</h2>
 <p><b>MakeTerm is half the canonical completion, half building the term, and its time is spread over many functions, none above 9%.</b> The completion (<code>complete_segment_deep</code>) supplies the missing parts of unfinished forms so a program can be read as a term; on a complete program like Gnome World it finds nothing to add, but it still walks and regroups every segment. Building the term (<code>go_impl</code>) reads each tile’s shape and mold, records each term’s data by id, and collects each term’s surrounding whitespace and comments. Each is close to linear; there are simply many of them, each over the whole program.</p>
@@ -240,21 +293,26 @@ body = f'''<body><main>
 {fig_fixes()}
 {tab_fixes(nt())}
 
-<h2 id="items">5. What would shorten it: per-item work</h2>
+<h2 id="eval">5. Evaluation, and what hazel-jit changes</h2>
+<p><b>Gnome Dig’s 9.6 s of evaluation is real work, not an error: its livelit’s <code>expand</code>, which evaluating the slide’s last line calls, builds a whole starting level only to read its score; hazel-jit’s mixed mode makes that about 4× faster, and not building the level at all would remove it.</b> Both slides end the same way, a livelit on its initial model, the game <code>Waiting</code>. Gnome World’s <code>expand</code>, given <code>Waiting</code>, returns constants, and its evaluation takes 23 ms. Gnome Dig’s calls <code>game_of(m)</code>, which for <code>Waiting</code> is <code>start(7.)</code>, the level for seed 7, built in the interpreter, then reads its score, gems, lives and level.</p>
+{fig_jit()}
+{tab_jit(nt())}
+<p><b>hazel-jit helps where evaluation does real work, and costs more than it saves where it does not.</b> Its whole-program compiling refused all five programs. Its mixed mode compiled 120 of Gnome Dig’s functions in 1.3 s and ran the program in 0.54 s, 1.9 s against the interpreter’s 8 s; on Gnome World, compiling 146 functions took 0.6 s to save a few of its 20 ms; on the mega programs, 7 functions, about no change. A compiled program could be kept, as Gnome World’s parts are, so that a load pays only the run.</p>
+<h2 id="items">6. What would shorten it: per-item work</h2>
 <p><b>Since the time is spread over whole-program passes, the remedy is not to make each pass over the whole program on every load and edit: divide the program into items and do each item’s work apart.</b> An edit then redoes only its item’s parse, term, statics and evaluation request; a first load still does all of them once, but can show the program as items finish.</p>
 {fig_items()}
 <p><b>Andrew’s per-item series is that design</b>, six stacked PRs, all updated today: dividing a program into items and completing each apart (#2935), parse basics for it (#2940), normalizing, parsing, laying out and viewing per item (#2937), per-item statics (#2939), and sending the evaluation request in pieces (#2941). Per-item statics is also where report 098’s Adapton work would fit: a thunk per item, named by its id.</p>
 
-<h2 id="next">6. What next</h2>
+<h2 id="next">7. What next</h2>
 <ol>
-<li>Gnome Dig’s evaluation, 9.6 s: profile it, and see what of the world it builds at load could wait for the first step, as Gnome World’s does.</li>
+<li>Gnome Dig’s evaluation: make its <code>expand</code> answer <code>Waiting</code> without building a level (in <code>make_dig.py</code>), and check the slide still plays.</li>
 <li>Try Andrew’s per-item series on Gnome World’s program: measure its load and an edit with it, phase by phase, as here.</li>
 <li>Time the browser’s part of a slide’s load, which this harness leaves out: layout and drawing, and the livelit’s compile and first run.</li>
 <li>For dev, measure the remaining whole-program cost the statics profile names, recording a type and status for every node in a balanced map (39% of the statics after #3265).</li>
 </ol>
 
-<h2 id="method">7. How this was measured</h2>
-<p>CI runs on hazelgrove/hazel’s branch <code>measure/3265-gnome-world</code>, which is Gnome World’s slide branch (#3202) with measurement-only toggles and a timing test (<code>test/Test_StaticsCorpusTiming.re</code>), in the JavaScript build under node on GitHub’s runner, timed with <code>performance.now()</code>: the phases (run {PH_RUN}, three rounds per program, each from its own parse); the <code>added_bindings</code> comparison (run {AB_RUN}) and the completion comparison (run {MT_RUN}), each five rounds after a warm-up with its arms alternated; and a CPU profile of one Gnome World load (<code>node --cpu-prof</code>). The programs are the slides’ own <code>.hz</code> files and the corpus’s <code>hazel-programs/mega</code>.</p>
+<h2 id="method">8. How this was measured</h2>
+<p>CI runs on hazelgrove/hazel’s branch <code>measure/3265-gnome-world</code>, which is Gnome World’s slide branch (#3202) with measurement-only toggles and a timing test (<code>test/Test_StaticsCorpusTiming.re</code>), in the JavaScript build under node on GitHub’s runner, timed with <code>performance.now()</code>: the phases (run {PH_RUN}, three rounds per program, each from its own parse); the <code>added_bindings</code> comparison (run {AB_RUN}) and the completion comparison (run {MT_RUN}), each five rounds after a warm-up with its arms alternated; a CPU profile of one Gnome World load (<code>node --cpu-prof</code>); and evaluation with the interpreter and with hazel-jit (run {JIT_RUN}). The programs are the slides’ own <code>.hz</code> files and the corpus’s <code>hazel-programs/mega</code>.</p>
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
