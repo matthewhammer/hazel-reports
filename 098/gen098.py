@@ -440,7 +440,7 @@ body = f'''<body><main>
 <li><b>The setup</b>: a thunk per definition; the context a hash trie of cells; the definitions a level tree passing values by destination (<a href="#setup">3</a>).</li>
 <li><b>The engine</b>: moving adapton-ml’s graph from persistent maps to hash tables made repairs 1.5× faster natively, 1.6–1.8× in JavaScript (<a href="#engine">4</a>).</li>
 <li><b>Measured</b>: at most 2 definitions re-analyzed; about 1 ms against dev’s 4.5 ms to 1.1 s (<i>K</i> = 0). Chunking gains nothing yet (<a href="#results">5</a>).</li>
-<li><b>Next cost</b>: MakeTerm, rebuilt whole per edit, takes 2–4× the statics (<a href="#parsing">5.3</a>). A toy checker is a thousand times cheaper a definition than Hazel’s statics, so Adapton rarely beats it (<a href="#toy">5.4</a>).</li>
+<li><b>Why Hazel’s statics cost so much</b>: they are quadratic, a third of their time counting the context at every <code>let</code>; a toy checker is a thousand times cheaper (<a href="#toy">5.4</a>). MakeTerm, rebuilt per edit, takes 2–4× the statics (<a href="#parsing">5.3</a>).</li>
 <li><b>Names</b>: the editor’s ids survive editing (<a href="#names">6</a>).</li>
 <li><b>Related work</b>: Porter et al.’s incremental typing is precise at every expression in a checker of its own; the draft paper ideas re-use evaluation by id, without comparing values (<a href="#designs">7</a>).</li>
 </ul>
@@ -523,13 +523,12 @@ body = f'''<body><main>
 {tab_depth(nt()) if TOYD else ""}
 <p><b>Hazel’s statics cost about 45 µs a definition in a program of 100, and the cost grows with the program: about 230 µs a definition at 5,000.</b> Dev’s <code>Statics.mk</code> takes 4.5 ms at 100 small definitions, 74 ms at 1,000, 192 ms at 2,000 and 1.14 s at 5,000 (Table 4), and with large definitions 2.3 s at 2,000; at 5,000 large ones, node ran out of memory. The toy’s cost per definition is flat, about 0.03 µs natively and 0.1–0.2 µs in JavaScript. So the gap is hundreds of times in a small program and grows with its size.</p>
 {tab_perdef(nt()) if TOY else ""}
-<p><b>What Hazel’s analysis does that the toy’s does not.</b> A CPU profile of dev’s statics alone is in the next run; until then, what its code does per node, compared with the toy’s:</p>
+<p><b>Where Hazel’s analysis spends its time: a CPU profile of dev’s statics alone, at 2,000 small definitions, puts a third of it in one list length, which makes the analysis quadratic.</b> (CI run 49315190234: <code>node --cpu-prof</code> over ten whole analyses and ten of <code>Statics.mk</code>; shares of the time sampled under <code>uexp_to_info_map</code>, 2.9 s.)</p>
 <ul>
-<li><b>Information for every node, kept.</b> <code>uexp_to_info_map</code> builds a record for every expression and pattern (its mode, its type as synthesized and as expected, its status or error, its context, its co-context, its ancestors) and adds it to a map keyed by id, a balanced tree, one insertion per node. The toy keeps only each definition’s type and error count.</li>
-<li><b>Free variables, upward.</b> Each node’s co-context, the variables it uses free with their expected types, is built and merged up the tree.</li>
-<li><b>A context that grows.</b> Each <code>let</code> extends the context, after the builtins. A per-node operation on the context, or on the growing map, linear in its size, would make the whole analysis quadratic, as Table 4’s growth suggests; the toy’s lookups find their names at the head of its list. Which operation it is is for the profile to say.</li>
-<li><b>Dev’s entry point</b> also hashes the whole term for its memo and maps ids, on top of the analysis (<code>Statics.mk</code> takes 5–120% longer than <code>uexp_to_info_map</code> in the run).</li>
-<li><b>JavaScript.</b> The toy runs 3.5–5× slower compiled by js_of_ocaml than natively, so some of Hazel’s cost is the build; most of the gap is not.</li>
+<li><b>35%: counting the context, at every <code>let</code>.</b> To find what a pattern bound, so that its variables leave the co-context, <code>CoCtx.mk</code> calls <code>Ctx.added_bindings</code>, which takes <code>List.length</code> of the context before and after the pattern and splits off the difference. The context holds the builtins and every binding so far, so each <code>let</code> walks all of it, twice: quadratic in the number of definitions, as Table 4’s growth showed. The new bindings are the front of the context, ahead of the old one, which is shared, so walking the new context until it reaches the old one finds them in time proportional to what the pattern bound. That one change should make the statics close to linear.</li>
+<li><b>27%: keeping information for every node.</b> Each expression’s and pattern’s record is inserted into a map keyed by id (<code>add_info</code>, a balanced tree’s insertion and rebalancing), one insertion per node. The toy keeps only each definition’s type and errors.</li>
+<li><b>The rest is the analysis proper</b>: patterns (a quarter, overlapping the above, since a pattern’s analysis also extends the context and adds its records), comparing names, types’ meets and normal forms. The garbage collector takes 9% of the whole run.</li>
+<li><b>JavaScript.</b> The toy runs 3.5–5× slower compiled by js_of_ocaml than natively, so part of Hazel’s cost is the build; most of the gap is what the analysis does.</li>
 </ul>
 <p><b>So Adapton pays in Hazel, and not in the toy, because each definition’s analysis is expensive and gets more so as the program grows; the per-edit repair, about 1 ms in Hazel’s JavaScript build, does not grow.</b> Making the analysis itself cheaper and linear would narrow the gap from both sides.</p>
 
@@ -583,7 +582,7 @@ body = f'''<body><main>
 
 <h2 id="next">9. What next</h2>
 <ol>
-<li>Read the CPU profile of dev’s statics (CI run on c4ca996923), and profile MakeTerm the same way: the two costs an edit pays in proportion to the program.</li>
+<li>Fix <code>Ctx.added_bindings</code>’s two list lengths per <code>let</code> (section 5.4), measure dev’s statics again, and profile MakeTerm the same way.</li>
 <li>Make MakeTerm incremental: a term rebuilt along the edited tile’s path, by the editor’s ids.</li>
 <li>Run the statics experiment on adapton-ml’s old engine (persistent maps), to measure section 4’s change in Hazel itself.</li>
 <li>Take the trie to the editor: key it by binder ids (Ctx.t’s entries carry them), put the builtins in, and drive it from the editor’s changed tile ids on Hazel’s own example programs.</li>

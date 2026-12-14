@@ -48,12 +48,12 @@
 "t": "Chunking gains nothing yet (5)."
 },
 {
-"id": "15197f3c-79b7-436d-b9f5-e160b91c416d",
-"t": "Next cost: MakeTerm, rebuilt whole per edit, takes 2–4× the statics (5.3)."
+"id": "dcfe93a8-d565-4685-a248-1f0201bb50a6",
+"t": "Why Hazel’s statics cost so much: they are quadratic, a third of their time counting the context at every let; a toy checker is a thousand times cheaper (5.4)."
 },
 {
-"id": "94b06297-d2c3-4521-b316-c058f2c0ab30",
-"t": "A toy checker is a thousand times cheaper a definition than Hazel’s statics, so Adapton rarely beats it (5.4)."
+"id": "ecab1349-39d8-4968-bbbc-5f617bd69098",
+"t": "MakeTerm, rebuilt per edit, takes 2–4× the statics (5.3)."
 },
 {
 "id": "1a7d3ebf-de80-4297-9897-18e33eaf1ff7",
@@ -4600,56 +4600,60 @@
 "t": "2,451×"
 },
 {
-"id": "3964d75b-0553-4bd4-9569-ec1083797301",
-"t": "What Hazel’s analysis does that the toy’s does not."
+"id": "370a6aa6-a06e-4ca6-99ab-f32727333f5d",
+"t": "Where Hazel’s analysis spends its time: a CPU profile of dev’s statics alone, at 2,000 small definitions, puts a third of it in one list length, which makes the analysis quadratic."
 },
 {
-"id": "d5176347-7461-486c-94de-8a36bde96ebf",
-"t": "A CPU profile of dev’s statics alone is in the next run; until then, what its code does per node, compared with the toy’s:"
+"id": "a4eb4313-4010-4d4a-98eb-55a09e77b024",
+"t": "(CI run 49315190234: node --cpu-prof over ten whole analyses and ten of Statics.mk; shares of the time sampled under uexp_to_info_map, 2.9 s.)"
 },
 {
-"id": "d7b0afae-3c90-431e-b156-51d2963d28b9",
-"t": "Information for every node, kept.uexp_to_info_map builds a record for every expression and pattern (its mode, its type as synthesized and as expected, its status or error, its context, its co-context, its ancestors) and adds it to a map keyed by id, a balanced tree, one insertion per node."
+"id": "0ab942ec-16a3-4b39-b0a3-31b2559c3295",
+"t": "35%: counting the context, at every let."
 },
 {
-"id": "1c4314a4-bf84-4c25-8e29-7ca1c8ec99e2",
-"t": "The toy keeps only each definition’s type and error count."
+"id": "9570358c-3eeb-4085-8720-9513964884b7",
+"t": "To find what a pattern bound, so that its variables leave the co-context, CoCtx.mk calls Ctx.added_bindings, which takes List.length of the context before and after the pattern and splits off the difference."
 },
 {
-"id": "0f81192d-73d3-45cc-9828-9d139dd09969",
-"t": "Free variables, upward."
+"id": "0d7146ac-157e-456c-acfc-ae5713ea4f99",
+"t": "The context holds the builtins and every binding so far, so each let walks all of it, twice: quadratic in the number of definitions, as Table 4’s growth showed."
 },
 {
-"id": "4aed08c8-6b75-482f-8019-ff65234cc0cf",
-"t": "Each node’s co-context, the variables it uses free with their expected types, is built and merged up the tree."
+"id": "acc0c920-4370-4545-ad48-65b837e7403b",
+"t": "The new bindings are the front of the context, ahead of the old one, which is shared, so walking the new context until it reaches the old one finds them in time proportional to what the pattern bound."
 },
 {
-"id": "529ebd7c-4149-4943-ab44-dccb2a825731",
-"t": "A context that grows."
+"id": "598e99fc-0fe7-4ab4-a9c2-873be8b96a4b",
+"t": "That one change should make the statics close to linear."
 },
 {
-"id": "7e71251b-e634-4eee-8df3-094633d97973",
-"t": "Each let extends the context, after the builtins."
+"id": "78dc8967-61e3-4158-9834-fe9d97fad773",
+"t": "27%: keeping information for every node."
 },
 {
-"id": "584c0197-97fd-449e-a89d-a9464b580a3a",
-"t": "A per-node operation on the context, or on the growing map, linear in its size, would make the whole analysis quadratic, as Table 4’s growth suggests; the toy’s lookups find their names at the head of its list."
+"id": "2debc35d-2a6b-4e6e-8480-b277a65e3471",
+"t": "Each expression’s and pattern’s record is inserted into a map keyed by id (add_info, a balanced tree’s insertion and rebalancing), one insertion per node."
 },
 {
-"id": "ab116ca1-5255-49d7-b0bf-3af76325e4b0",
-"t": "Which operation it is is for the profile to say."
+"id": "972f3b02-d525-43b1-b469-ec4a144649bf",
+"t": "The toy keeps only each definition’s type and errors."
 },
 {
-"id": "b26f278f-7d89-456d-a78e-5f753acaeac7",
-"t": "Dev’s entry point also hashes the whole term for its memo and maps ids, on top of the analysis (Statics.mk takes 5–120% longer than uexp_to_info_map in the run)."
+"id": "ac386a29-6a64-4023-8dbe-415d7952cff7",
+"t": "The rest is the analysis proper: patterns (a quarter, overlapping the above, since a pattern’s analysis also extends the context and adds its records), comparing names, types’ meets and normal forms."
+},
+{
+"id": "6ccd0a91-5be8-44da-8469-7cdd263d7d22",
+"t": "The garbage collector takes 9% of the whole run."
 },
 {
 "id": "28c589e4-1be6-488c-be82-4d470e19256b",
 "t": "JavaScript."
 },
 {
-"id": "1520d3ed-7977-4171-8e7d-74111a89c085",
-"t": "The toy runs 3.5–5× slower compiled by js_of_ocaml than natively, so some of Hazel’s cost is the build; most of the gap is not."
+"id": "68e43375-dd26-4b07-9dc2-d9db62a20b4a",
+"t": "The toy runs 3.5–5× slower compiled by js_of_ocaml than natively, so part of Hazel’s cost is the build; most of the gap is what the analysis does."
 },
 {
 "id": "70b3ea4f-4b8a-4846-b30b-c3ecf3814459",
@@ -5452,8 +5456,8 @@
 "t": "Bookkeeping per node (section 4 and ^report(96)), more in JavaScript; comparing large values (types are small, evaluation’s values may not be); choosing names well; and keeping probes right where results are re-used rather than re-run."
 },
 {
-"id": "e7c55c54-ad6f-4eee-9264-33672a95226f",
-"t": "Read the CPU profile of dev’s statics (CI run on c4ca996923), and profile MakeTerm the same way: the two costs an edit pays in proportion to the program."
+"id": "939e5d0e-259e-450c-aa4d-fe56ff93789c",
+"t": "Fix Ctx.added_bindings’s two list lengths per let (section 5.4), measure dev’s statics again, and profile MakeTerm the same way."
 },
 {
 "id": "a0381d25-4695-474e-9a5c-bd98e2b0c3c0",
