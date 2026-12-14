@@ -282,7 +282,7 @@ body = f'''<body><main>
 <li><b>MakeTerm</b> is half completion, half building the term, spread over many functions, none above 9% (<a href="#maketerm">3</a>).</li>
 <li><b>Two fixes, no change</b>: <code>Ctx.added_bindings</code> (already fixed on this branch by #2469) and the completion’s appends, each measured old against new in one job (<a href="#fixes">4</a>).</li>
 <li><b>Gnome Dig’s evaluation</b> built a level only to read its score: 9.6 s, 4× faster with hazel-jit’s mixed mode, and 9–30 ms with a one-line fix that skips it (<a href="#eval">5</a>).</li>
-<li><b>Water</b>, behind Q, costs almost nothing settled and 3–7 ms an update while blocks are awake (<a href="#water">6</a>).</li>
+<li><b>Water</b>, switched on with the Q key, costs almost nothing settled and 3–7 ms an update while blocks are awake (<a href="#water">6</a>).</li>
 <li><b>The remedy for the rest</b> is per-item work, as Andrew’s series (#2935–#2941) does (<a href="#items">7</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -292,7 +292,7 @@ body = f'''<body><main>
 <li>3. <a href="#maketerm">Inside MakeTerm</a></li>
 <li>4. <a href="#fixes">Two fixes that changed nothing</a></li>
 <li>5. <a href="#eval">Evaluation, and what hazel-jit changes</a></li>
-<li>6. <a href="#water">Water, behind Q</a></li>
+<li>6. <a href="#water">Water, switched on with the Q key</a></li>
 <li>7. <a href="#items">What would shorten it: per-item work</a></li>
 <li>8. <a href="#next">What next</a></li>
 <li>9. <a href="#method">How this was measured</a></li>
@@ -327,8 +327,8 @@ body = f'''<body><main>
 {tab_jit(nt())}
 <p><b>hazel-jit helps where evaluation does real work, and costs more than it saves where it does not.</b> Its whole-program compiling refused all five programs. Its mixed mode compiled 120 of Gnome Dig’s functions in 1.3 s and ran the program in 0.54 s, 1.9 s against the interpreter’s 8 s; on Gnome World, compiling 146 functions took 0.6 s to save a few of its 20 ms; on the mega programs, 7 functions, about no change. A compiled program could be kept, as Gnome World’s parts are, so that a load pays only the run.</p>
 <p><b>Not building the level removes the cost: with <code>expand</code> answering <code>Waiting</code> with the starting numbers (score 0, 10 gems, 3 lives, level 0), Gnome Dig’s evaluation takes 9–30 ms instead of 9.6 s, and the slide evaluates to the same record</b> (CI run 49363493819, on the measurement branch: a one-line change to <code>make_dig.py</code> and the two Dig slides it writes). Its load becomes about 4.1 s, like Gnome World’s. The view still calls <code>game_of</code>, so drawing the waiting slide may build the level once in the browser; this harness does not draw.</p>
-<h2 id="water">6. Water, behind Q</h2>
-<p><b>Gnome World’s water, the largest cost of the game’s first Hazel port, is in the slide behind the Q key: settled, it costs almost nothing; while any block is awake, it adds about 3–7 ms an update, because its passes cover the whole strip around the gnome.</b> The slide runs the game’s own pure water rules (<code>Water.hz</code>, its passes down and across) the way the page does, over the awake 8×8 blocks near the gnome, from the water the level’s plan starts with; digging wakes the blocks around the dug tile, and the gnome can swim. It is on #3202’s branch (commit 497ef352f0), off by default.</p>
+<h2 id="water">6. Water, switched on with the Q key</h2>
+<p><b>Gnome World’s water, the largest cost of the game’s first Hazel port, is in the slide, off when it starts and switched on by pressing Q: settled, it costs almost nothing; while any block is awake, it adds about 3–7 ms an update, because its passes cover the whole strip around the gnome.</b> The slide runs the game’s own pure water rules (<code>Water.hz</code>, its passes down and across) the way the page does, over the awake 8×8 blocks near the gnome, from the water the level’s plan starts with; digging wakes the blocks around the dug tile, and the gnome can swim. It is on #3202’s branch (commit 497ef352f0), off by default.</p>
 {fig_water()}
 <p><b>The next speed-up</b> is to hand the passes only the awake blocks’ tiles, not the whole strip: one awake block now costs as much as many. The in-place version of the rules (<code>WaterAct.hz</code>, about 4× the page’s JavaScript in the game) needs Hazel’s arrays and actions (#2873), which are not on the livelit branches. Simplified from the page: only blocks near the gnome are stepped; no rivers, rain or drying; the roots by the page’s fallback formula; not yet checked against the page tile for tile.</p>
 <h2 id="items">7. What would shorten it: per-item work</h2>
