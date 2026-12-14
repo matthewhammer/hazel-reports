@@ -14,7 +14,7 @@ updated = subprocess.run(["date", "+%Y-%m-%d %H:%M"], capture_output=True, text=
 TITLE = "Adapton in Hazel’s Core? Hazel’s Incremental Evaluator, the Adapton Standard, and What Each Could Lend the Other"
 BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("098", "")
 DEV = "895813ef50"
-ID_RUN = "49170813260"; ST_RUN = "49170817981"; TR_RUN = "49181414544"; TR_SHA = "f56dae9b75"
+ID_RUN = "49170813260"; ST_RUN = "49170817981"; TR_RUN = "49308910499"; TR_SHA = "93fa3984af"
 TIMER_WHOLE = TR_SHA in ("f56dae9b75",)  # that run timed with Sys.time, whole milliseconds under jsoo; later runs with performance.now()
 def load_run(path):
     # the experiment's own log (CI run TR_RUN): per shape, size and edit, dev (from scratch and Statics.mk), the
@@ -236,7 +236,11 @@ def tab_trie(n, shape="small"):
     else:
         rows = [(d, e, w, rl, lm, rt, tm, wm, None) for d, e, w, rl, rt, lm, tm, wm in TRIE]
     def ms(x): return "—" if x is None else (f"{x:.0f} ms" if TIMER_WHOLE or x >= 10 else f"{x:.1f} ms")
-    def pct(x, dev): return "—" if x is None else (f'{ms(x)} <span class="pct">({100 * x / dev:.0f}%)</span>' if dev else ms(x))
+    def pct(x, dev):
+        if x is None: return "—"
+        if not dev: return ms(x)
+        q = 100 * x / dev
+        return f'{ms(x)} <span class="pct">({"&lt;1" if q < 1 else f"{q:.0f}"}%)</span>'
     def hot(lst, tri, strong, mild):
         r = lst / max(tri, 0.5)
         return " hot2" if r >= strong else " hot1" if r >= mild else ""
@@ -348,6 +352,70 @@ def tab_related(n):
         ["in Hazel", "planned for a future version", "a draft PR on a branch of dev (#3248)"],
     ], "Two incremental type checkers for Hazel, side by side.", n)
 
+TOY = [json.loads(l) for l in open(os.path.join(HERE, "data", "toy-bench.jsonl"))] if os.path.exists(os.path.join(HERE, "data", "toy-bench.jsonl")) else []
+TOYD = [json.loads(l) for l in open(os.path.join(HERE, "data", "toy-depth.jsonl"))] if os.path.exists(os.path.join(HERE, "data", "toy-depth.jsonl")) else []
+TOYJS = json.load(open(os.path.join(HERE, "data", "toy-js.json")))["rows"] if os.path.exists(os.path.join(HERE, "data", "toy-js.json")) else []
+
+def fig_toy():
+    # the toy checker's crossover: from scratch against the repair at each loop K, per shape, log-log, medians over nine edits
+    import statistics as stx
+    FIG[0] += 1; num = FIG[0]
+    kc = {0: "#0b3d91", 1: "#2a62c4", 2: "#4f8be0", 3: "#7aa9ea", 4: "#a6c4f0"}
+    figs = []
+    for shape in ("small", "large"):
+        sizes = sorted({x["defs"] for x in TOY if x["shape"] == shape})
+        def med(key, k=None):
+            out = []
+            for d in sizes:
+                g = [x for x in TOY if x["shape"] == shape and x["defs"] == d and (k is None or x["k"] == k)]
+                if g: out.append((d, stx.median(x[key] for x in g)))
+            return out
+        scr = dict(med("scratch_us"))
+        series = [("from scratch", "#888888", True, [(d, v / 1000, "one pass, no Adapton") for d, v in scr.items()])]
+        for k in range(5):
+            series.append((f"repair, K = {k}", kc[k], False, [(d, v / 1000, f"{scr[d] / v:.2f}× from scratch’s speed") for d, v in med("repair_us", k)]))
+        figs.append(ill096.plot(f"{num}{'a' if shape == 'small' else 'b'}", f"Toy checker, time per edit, {shape} definitions", series,
+                                "definitions", "time per edit", f"({'a' if shape == 'small' else 'b'}) {shape} definitions.", xlog=True, ylog=True,
+                                xticks=sizes, xfmt=lambda v: f"{v:,}", W=900, H=340))
+    cap = (f"Figure {num}. The toy type checker (adapton-consensus, <code>drivers/ocaml/typecheck.ml</code>, Adapton/adapton-consensus #2): time per edit against the number of definitions, log scales, the median of nine edits per program (<code>a<sub>i</sub></code> made same, new, then back, at the start, middle and end). "
+           "Grey, dashed: checking the whole edited program from scratch in one pass. Blue, dark to light: the repair with the loop chunked at <i>K</i> = 0 to 4 (chunks of about 2<sup><i>K</i></sup> definitions), the trie at its default depth. Where a blue line is below the grey, Adapton wins: hover a point for the ratio. "
+           "adapton-ml native, performance mode, one core of this laptop, one run per program.")
+    return f'<div id="figure-{num}">{"".join(figs)}<p class="figcap">{cap}</p></div>'
+
+def tab_depth(n):
+    import statistics as stx
+    rows = []
+    for d in (100, 1000):
+        deps = sorted({x["depth"] for x in TOYD if x["defs"] == d})
+        sc = stx.median(x["scratch_us"] for x in TOYD if x["defs"] == d)
+        for dep in deps:
+            g = lambda k: [x["repair_us"] for x in TOYD if x["defs"] == d and x["depth"] == dep and x["k"] == k]
+            vals = {k: stx.median(g(k)) for k in (0, 1, 2) if g(k)}
+            best = min(vals.values())
+            cells = [(f"<b>{v:.0f} µs</b>" if v == best else f"{v:.0f} µs") for k, v in sorted(vals.items())]
+            dflt = " (default)" if dep == max(deps) else ""
+            leaves = 1 << dep
+            rows.append([f"{d:,}", f"{dep}{dflt}", f"{leaves:,}", f"{d / leaves:.0f}", *cells, f"{sc:.0f} µs"])
+    return table(["definitions", "trie depth", "leaves", "keys a leaf", "repair, K = 0", "K = 1", "K = 2", "from scratch"], rows,
+                 "Tuning the two constants apart, on small definitions: the trie’s depth (its leaves, so the keys a leaf holds) and the loop’s chunk level <i>K</i>. Each cell the median repair over three runs of nine edits; bold, the best in its row. adapton-ml native, this laptop.", n)
+
+def tab_perdef(n):
+    # the cost of checking one definition from scratch: Hazel's statics (CI, JavaScript) against the toy's (laptop, native and JavaScript)
+    import statistics as stx
+    rows = []
+    for shape in ("small", "large"):
+        for d in (100, 1000, 2000, 5000):
+            hz = [v[1] for k, v in RUN5["dev"].items() if k[0] == shape and k[1] == d] if RUN5 else []
+            nat = [x["scratch_us"] for x in TOY if x["shape"] == shape and x["defs"] == d]
+            js = [r["js_us"] for r in TOYJS if r["shape"] == shape and r["defs"] == d]
+            f = lambda v: f"{v:,.2f} µs" if v < 10 else f"{v:,.0f} µs"
+            hzd = stx.median(hz) * 1000 / d if hz else None
+            nd = stx.median(nat) / d if nat else None
+            jd = js[0] / d if js else None
+            rows.append([shape, f"{d:,}", f(hzd) if hzd else "—", f(nd) if nd else "—", f(jd) if jd else "—", f"{hzd / jd:,.0f}×" if hzd and jd else "—"])
+    return table(["shape", "definitions", "Hazel’s statics (dev’s Statics.mk), a definition", "toy, native", "toy, JavaScript", "Hazel ÷ toy, both JavaScript"], rows,
+                 "What checking one definition costs, from scratch: the whole program’s time divided by its definitions. Hazel: dev’s <code>Statics.mk</code> after an edit, the median of six edits, CI run " + TR_RUN + " (GitHub’s runner, JavaScript). The toy: one pass with an association list (this laptop; JavaScript by js_of_ocaml under node). Machines differ, so the last column is a rough ratio.", n)
+
 def tab_compare(n):
     return table(["", "the draft paper ideas (dev’s reuse pass)", "the Adapton standard"], [
         ["what changes", "the program, by any edit", "the program’s inputs: puts and pokes to named cells, the program fixed"],
@@ -365,12 +433,12 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 098 · Hazel, incremental computation · 2026-12-13, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1068), after <a href="../096/">report 096</a> and <a href="../097/">report 097</a></p>
 <h1>{TITLE}</h1>
 <p class="subtitle">Matthew, 2026-12-13: compare Hazel’s incremental-evaluation work with the Adapton standard, ask what adapton-ml could do inside Hazel’s type checking and evaluation, and say whether what has been written about that work is what dev runs.</p>
-<p class="main-idea"><b>The main idea.</b> Hazel’s type checker starts over at every edit, so its cost grows with the program. With Adapton it can cost what the edit touches. In a branch of dev, adapton-ml makes each top-level definition’s statics a thunk named by its tile’s id. The context is a hash trie of cells, read through projected gets. The definitions are a level tree of thunks that pass the context along by destination. Then an edit re-analyzes at most 2 definitions, and its statics take under 1 ms from 100 to 2,000 definitions, where dev’s grow to 154 ms.</p>
+<p class="main-idea"><b>The main idea.</b> Hazel’s type checker starts over at every edit, so its cost grows with the program. With Adapton it can cost what the edit touches. In a branch of dev, adapton-ml makes each top-level definition’s statics a thunk named by its tile’s id. The context is a hash trie of cells, read through projected gets. The definitions are a level tree of thunks that pass the context along by destination. Then an edit re-analyzes at most 2 definitions, and its statics take about 1 ms from 100 to 5,000 definitions, where dev’s grow to 1.1 s.</p>
 <ul class="findings">
 <li><b>The setup</b>: a thunk per definition; the context a hash trie of cells; the definitions a level tree passing values by destination (<a href="#setup">3</a>).</li>
 <li><b>The engine</b>: moving adapton-ml’s graph from persistent maps to hash tables made repairs 1.5× faster natively, 1.6–1.8× in JavaScript (<a href="#engine">4</a>).</li>
-<li><b>Measured</b>: at most 2 definitions re-analyzed at every size; under 1 ms against dev’s 3–154 ms (<i>K</i> = 0). Chunking gains nothing yet (<a href="#results">5</a>).</li>
-<li><b>Parsing</b> is outside these timers; Hazel’s linear parser is timed beside the statics in the next run (<a href="#parsing">5.3</a>).</li>
+<li><b>Measured</b>: at most 2 definitions re-analyzed; about 1 ms against dev’s 4.5 ms to 1.1 s (<i>K</i> = 0). Chunking gains nothing yet (<a href="#results">5</a>).</li>
+<li><b>A toy checker</b> costs a definition about a thousand times less than Hazel’s statics, whose cost a definition grows with the program; so Adapton rarely beats checking the toy from scratch (<a href="#toy">5.4</a>).</li>
 <li><b>Names</b>: the editor’s ids survive editing (<a href="#names">6</a>).</li>
 <li><b>Related work</b>: Porter et al.’s incremental typing is precise at every expression in a checker of its own; the draft paper ideas re-use evaluation by id, without comparing values (<a href="#designs">7</a>).</li>
 </ul>
@@ -436,7 +504,7 @@ body = f'''<body><main>
 <p><b>An edit that keeps a definition’s type re-analyzes that definition alone and runs 3–4× faster than dev; an edit that changes a type re-analyzes everything after it and, near the start of the program, runs up to 2.6× slower than dev.</b> Each thunk’s argument is the whole context, so a change to <code>a<sub>k</sub></code>’s type changes the argument of every later definition, and each runs again, as its own call to the statics, with Adapton comparing its argument (a context of up to 400 entries) and storing its result. Nothing in that is cheaper than dev’s one pass, so a change at the start, re-running all 400, costs 2.6× dev; at the end, re-running 2, it is 4.5× faster.</p>
 {tab_stat(nt())}
 <h3 id="results-trie">5.2 The hash trie and the level tree</h3>
-<p><b>With the trie as the context and the definitions a level tree, an edit re-analyzes at most 2 definitions at every size, and takes under 1 ms (<i>K</i> = 0), while dev grows from 3 ms at 100 definitions to 154 ms at 2,000: more than 100× faster at 2,000.</b> The count is the least possible: 1 for a same-type edit, 2 for a new type, at the start, middle or end. The time is flat in the program’s size, the level tree at work. So far these are small definitions up to 2,000; the next run adds 5,000 and the large shape, with a timer finer than whole milliseconds.</p>
+<p><b>With the trie as the context and the definitions a level tree, an edit re-analyzes at most 2 definitions at every size, and takes about 1 ms (0.6–1.4 ms, <i>K</i> = 0), while dev grows from 4.5 ms at 100 small definitions to 1.1 s at 5,000, and to 2.3 s at 2,000 large ones: about 1,200× faster than dev at 5,000 small definitions, 1,700× at 2,000 large ones.</b> The count is the least possible: 1 for a same-type edit, 2 for a new type, at the start, middle or end. The time is flat in the program’s size, the level tree at work. At 5,000 large definitions, dev’s pass ran node out of memory, so that size has no row.</p>
 {tab_trie(nt())}
 {tab_trie(nt(), "large") if HAS_LARGE else ""}
 {fig_cross() if RUN5 else ""}
@@ -444,6 +512,23 @@ body = f'''<body><main>
 <h3 id="parsing">5.3 Parsing, beside type checking</h3>
 <p><b>The times above are statics only; to put them in perspective, the next run times parsing the same programs.</b> Two parsers matter. The test first built its programs with the editor’s typing parser (<code>Parser.to_zipper</code>, the fallback when a paste cannot take the fast path), which types the text one character at a time and remolds as it goes: 3 s at 100 definitions, 69 s at 400, 491 s at 1,000, 35 minutes at 2,000, far worse than linear, and the reason the first run ran out of time. That is a cost of the test’s setup, not of an edit. Hazel’s own fast path, FastParse, parses with Menhir in linear time; the next run times it, the zipper built from its tiles, MakeTerm (which dev runs on the whole program after every edit), and the statics from scratch, on the same program.</p>
 {tab_parse(nt()) if HAS_PARSE else '<p class="pending"><i>Pending: CI run on 7fbdfe88df.</i></p>'}
+
+<h3 id="toy">5.4 A toy type checker: cheap, and why Hazel’s statics are not</h3>
+<p><b>The same three pieces around a toy checker (section 9’s proposed standard experiment) give the same counts, at most 2 definitions re-checked per edit, but the toy checks a definition about a thousand times faster than Hazel does, so checking it from scratch is hard to beat: Adapton wins with large definitions past about 150 of them, and with one-line definitions only near 5,000.</b> The toy language has integers, floats, variables, arithmetic, a comparison and <code>if</code>; the programs and edits are section 3.1’s. Its checker is a few lines: one recursive pass, the context an association list.</p>
+{fig_toy() if TOY else ""}
+<p><b>Tuning <i>K</i> for tiny programs helps a little, and not enough.</b> Two constants can be tuned apart: the loop’s chunk level <i>K</i>, and the trie’s depth (how many keys share a leaf). At 100 definitions the best pairs repair an edit in about 30 µs, against 3 µs to check the whole program again; at 1,000, about 40–50 µs against 25 µs. Below about 30 µs is the cost of any repair, however small the change: replacing the edited step, forcing the root, walking one path of the level tree, comparing what the edit reached. Chunks (<i>K</i> ≥ 2) cost more than they save at every size, more than the re-run of a few steps should: each re-run step puts a new version of its trie path, and that cost is not yet broken down.</p>
+{tab_depth(nt()) if TOYD else ""}
+<p><b>Hazel’s statics cost about 45 µs a definition in a program of 100, and the cost grows with the program: about 230 µs a definition at 5,000.</b> Dev’s <code>Statics.mk</code> takes 4.5 ms at 100 small definitions, 74 ms at 1,000, 192 ms at 2,000 and 1.14 s at 5,000 (Table 4), and with large definitions 2.3 s at 2,000; at 5,000 large ones, node ran out of memory. The toy’s cost per definition is flat, about 0.03 µs natively and 0.1–0.2 µs in JavaScript. So the gap is hundreds of times in a small program and grows with its size.</p>
+{tab_perdef(nt()) if TOY else ""}
+<p><b>What Hazel’s analysis does that the toy’s does not.</b> A CPU profile of dev’s statics alone is in the next run; until then, what its code does per node, compared with the toy’s:</p>
+<ul>
+<li><b>Information for every node, kept.</b> <code>uexp_to_info_map</code> builds a record for every expression and pattern (its mode, its type as synthesized and as expected, its status or error, its context, its co-context, its ancestors) and adds it to a map keyed by id, a balanced tree, one insertion per node. The toy keeps only each definition’s type and error count.</li>
+<li><b>Free variables, upward.</b> Each node’s co-context, the variables it uses free with their expected types, is built and merged up the tree.</li>
+<li><b>A context that grows.</b> Each <code>let</code> extends the context, after the builtins. A per-node operation on the context, or on the growing map, linear in its size, would make the whole analysis quadratic, as Table 4’s growth suggests; the toy’s lookups find their names at the head of its list. Which operation it is is for the profile to say.</li>
+<li><b>Dev’s entry point</b> also hashes the whole term for its memo and maps ids, on top of the analysis (<code>Statics.mk</code> takes 5–120% longer than <code>uexp_to_info_map</code> in the run).</li>
+<li><b>JavaScript.</b> The toy runs 3.5–5× slower compiled by js_of_ocaml than natively, so some of Hazel’s cost is the build; most of the gap is not.</li>
+</ul>
+<p><b>So Adapton pays in Hazel, and not in the toy, because each definition’s analysis is expensive and gets more so as the program grows; the per-edit repair, about 1 ms in Hazel’s JavaScript build, does not grow.</b> Making the analysis itself cheaper and linear would narrow the gap from both sides.</p>
 
 <h2 id="names">6. The names: the editor’s ids</h2>
 <p><b>The editor’s tile ids. An edited node keeps its id, so a tile’s id names a place in the program, not what is written there, and that is what an Adapton name is.</b> In Adapton a name outlives its contents: putting new contents under an old name makes a new version of the same node, and the edges that read the old version are signaled. An edit in Hazel would be exactly that: the same id, new syntax, a new version, and only the analyses and evaluations that read it in question.</p>
