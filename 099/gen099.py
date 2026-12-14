@@ -255,7 +255,7 @@ body = f'''<body><main>
 <li><b>Where it goes</b>: MakeTerm 2.9 s, the statics 1.6 s, parsing 1.25 s on Gnome World; on Gnome Dig, evaluation 9.6 s (<a href="#phases">2</a>).</li>
 <li><b>MakeTerm</b> is half completion, half building the term, spread over many functions, none above 9% (<a href="#maketerm">3</a>).</li>
 <li><b>Two fixes, no change</b>: <code>Ctx.added_bindings</code> (already fixed on this branch by #2469) and the completion’s appends, each measured old against new in one job (<a href="#fixes">4</a>).</li>
-<li><b>Gnome Dig’s evaluation</b> builds a level only to read its score; hazel-jit’s mixed mode makes it 4× faster, and not building it would remove it (<a href="#eval">5</a>).</li>
+<li><b>Gnome Dig’s evaluation</b> built a level only to read its score: 9.6 s, 4× faster with hazel-jit’s mixed mode, and 9–30 ms with a one-line fix that skips it (<a href="#eval">5</a>).</li>
 <li><b>The remedy for the rest</b> is per-item work, as Andrew’s series (#2935–#2941) does (<a href="#items">6</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
@@ -298,6 +298,7 @@ body = f'''<body><main>
 {fig_jit()}
 {tab_jit(nt())}
 <p><b>hazel-jit helps where evaluation does real work, and costs more than it saves where it does not.</b> Its whole-program compiling refused all five programs. Its mixed mode compiled 120 of Gnome Dig’s functions in 1.3 s and ran the program in 0.54 s, 1.9 s against the interpreter’s 8 s; on Gnome World, compiling 146 functions took 0.6 s to save a few of its 20 ms; on the mega programs, 7 functions, about no change. A compiled program could be kept, as Gnome World’s parts are, so that a load pays only the run.</p>
+<p><b>Not building the level removes the cost: with <code>expand</code> answering <code>Waiting</code> with the starting numbers (score 0, 10 gems, 3 lives, level 0), Gnome Dig’s evaluation takes 9–30 ms instead of 9.6 s, and the slide evaluates to the same record</b> (CI run 49363493819, on the measurement branch: a one-line change to <code>make_dig.py</code> and the two Dig slides it writes). Its load becomes about 4.1 s, like Gnome World’s. The view still calls <code>game_of</code>, so drawing the waiting slide may build the level once in the browser; this harness does not draw.</p>
 <h2 id="items">6. What would shorten it: per-item work</h2>
 <p><b>Since the time is spread over whole-program passes, the remedy is not to make each pass over the whole program on every load and edit: divide the program into items and do each item’s work apart.</b> An edit then redoes only its item’s parse, term, statics and evaluation request; a first load still does all of them once, but can show the program as items finish.</p>
 {fig_items()}
@@ -305,7 +306,7 @@ body = f'''<body><main>
 
 <h2 id="next">7. What next</h2>
 <ol>
-<li>Gnome Dig’s evaluation: make its <code>expand</code> answer <code>Waiting</code> without building a level (in <code>make_dig.py</code>), and check the slide still plays.</li>
+<li>Put Gnome Dig’s <code>expand</code> fix on #3010’s branch, after a slide check that it still plays; and see whether its view builds the level when the slide is first drawn.</li>
 <li>Try Andrew’s per-item series on Gnome World’s program: measure its load and an edit with it, phase by phase, as here.</li>
 <li>Time the browser’s part of a slide’s load, which this harness leaves out: layout and drawing, and the livelit’s compile and first run.</li>
 <li>For dev, measure the remaining whole-program cost the statics profile names, recording a type and status for every node in a balanced map (39% of the statics after #3265).</li>
