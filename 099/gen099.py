@@ -223,6 +223,32 @@ def tab_jit(n):
     return table(["program", "interpreter", "mixed: compile", "mixed: run", "mixed: total", "interpreter ÷ mixed total", "interpreter ÷ mixed run", "functions compiled", "whole-program compile"], rows,
                  f"Figure 4’s numbers (CI run {JIT_RUN}).", n)
 
+WATER = json.load(open(os.path.join(HERE, "data", "water-49366386650.json")))
+def fig_water():
+    W, L, R, T, rowh = 700, 250, 60, 40, 48
+    ph = WATER["phases"]
+    xmax = 10.0
+    H = T + rowh * len(ph) + 30
+    sx = lambda v: L + (W - L - R) * v / xmax
+    o = [f'<svg class="viz" viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Water: update and view time per frame">']
+    lx = L
+    for lab, col in (("update (the rules, the water)", "#4e79a7"), ("view (drawing)", "#f28e2b")):
+        o.append(f'<rect x="{lx}" y="8" width="12" height="12" rx="2" fill="{col}"/><text x="{lx + 17}" y="18" font-size="12" fill="var(--ink)">{lab}</text>')
+        lx += 40 + 7 * len(lab)
+    for v in range(0, 11, 2):
+        x = sx(v); o.append(f'<line x1="{x:.1f}" y1="{T - 6}" x2="{x:.1f}" y2="{H - 26}" stroke="var(--line)"/><text x="{x:.1f}" y="{H - 10}" font-size="11" text-anchor="middle" fill="var(--muted)">{v} ms</text>')
+    for i, p_ in enumerate(ph):
+        y = T + rowh * i + 4
+        o.append(f'<text x="{L - 10}" y="{y + 20}" font-size="12" text-anchor="end" fill="var(--ink)">{E(p_["phase"])}</text>')
+        for j, (k, col) in enumerate((("update_ms", "#4e79a7"), ("view_ms", "#f28e2b"))):
+            lo, hi = p_[k]; yy = y + j * 18
+            o.append(f'<rect x="{L}" y="{yy}" width="{sx(hi) - L:.1f}" height="14" rx="3" fill="{col}" fill-opacity="0.35"/>')
+            o.append(f'<rect x="{L}" y="{yy}" width="{sx(lo) - L:.1f}" height="14" rx="3" fill="{col}"/>')
+            o.append(f'<text x="{sx(hi) + 6:.1f}" y="{yy + 11}" font-size="11" fill="var(--ink)">{lo}–{hi} ms</text>')
+            o.append(hover((L + sx(hi)) / 2, yy + 7, f'{p_["phase"]}: {"update" if j == 0 else "view"}', "per frame", f"{lo}–{hi} ms", "awake", p_["awake"], col))
+    o.append("</svg>")
+    return fig("".join(o), f"Gnome World’s slide in Chrome with its water off and on, per frame: the update (the rules, the water’s passes) and the view (drawing), each bar its phase’s range (solid to the low end, faint to the high end), from the slide check (CI run {WATER['run']}). Once the water settles it costs almost nothing; while any block is awake, the passes cover the whole strip around the gnome, about 1,000 tiles.")
+
 # ---- Figure: whole-program passes against per-item work (a sketch, not measured)
 def fig_items():
     W, H = 720, 250
@@ -256,7 +282,8 @@ body = f'''<body><main>
 <li><b>MakeTerm</b> is half completion, half building the term, spread over many functions, none above 9% (<a href="#maketerm">3</a>).</li>
 <li><b>Two fixes, no change</b>: <code>Ctx.added_bindings</code> (already fixed on this branch by #2469) and the completion’s appends, each measured old against new in one job (<a href="#fixes">4</a>).</li>
 <li><b>Gnome Dig’s evaluation</b> built a level only to read its score: 9.6 s, 4× faster with hazel-jit’s mixed mode, and 9–30 ms with a one-line fix that skips it (<a href="#eval">5</a>).</li>
-<li><b>The remedy for the rest</b> is per-item work, as Andrew’s series (#2935–#2941) does (<a href="#items">6</a>).</li>
+<li><b>Water</b>, behind Q, costs almost nothing settled and 3–7 ms an update while blocks are awake (<a href="#water">6</a>).</li>
+<li><b>The remedy for the rest</b> is per-item work, as Andrew’s series (#2935–#2941) does (<a href="#items">7</a>).</li>
 </ul>
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
@@ -265,9 +292,10 @@ body = f'''<body><main>
 <li>3. <a href="#maketerm">Inside MakeTerm</a></li>
 <li>4. <a href="#fixes">Two fixes that changed nothing</a></li>
 <li>5. <a href="#eval">Evaluation, and what hazel-jit changes</a></li>
-<li>6. <a href="#items">What would shorten it: per-item work</a></li>
-<li>7. <a href="#next">What next</a></li>
-<li>8. <a href="#method">How this was measured</a></li>
+<li>6. <a href="#water">Water, behind Q</a></li>
+<li>7. <a href="#items">What would shorten it: per-item work</a></li>
+<li>8. <a href="#next">What next</a></li>
+<li>9. <a href="#method">How this was measured</a></li>
 </ol>
 
 <h2 id="setting">1. The setting</h2>
@@ -299,21 +327,26 @@ body = f'''<body><main>
 {tab_jit(nt())}
 <p><b>hazel-jit helps where evaluation does real work, and costs more than it saves where it does not.</b> Its whole-program compiling refused all five programs. Its mixed mode compiled 120 of Gnome Dig’s functions in 1.3 s and ran the program in 0.54 s, 1.9 s against the interpreter’s 8 s; on Gnome World, compiling 146 functions took 0.6 s to save a few of its 20 ms; on the mega programs, 7 functions, about no change. A compiled program could be kept, as Gnome World’s parts are, so that a load pays only the run.</p>
 <p><b>Not building the level removes the cost: with <code>expand</code> answering <code>Waiting</code> with the starting numbers (score 0, 10 gems, 3 lives, level 0), Gnome Dig’s evaluation takes 9–30 ms instead of 9.6 s, and the slide evaluates to the same record</b> (CI run 49363493819, on the measurement branch: a one-line change to <code>make_dig.py</code> and the two Dig slides it writes). Its load becomes about 4.1 s, like Gnome World’s. The view still calls <code>game_of</code>, so drawing the waiting slide may build the level once in the browser; this harness does not draw.</p>
-<h2 id="items">6. What would shorten it: per-item work</h2>
+<h2 id="water">6. Water, behind Q</h2>
+<p><b>Gnome World’s water, the largest cost of the game’s first Hazel port, is in the slide behind the Q key: settled, it costs almost nothing; while any block is awake, it adds about 3–7 ms an update, because its passes cover the whole strip around the gnome.</b> The slide runs the game’s own pure water rules (<code>Water.hz</code>, its passes down and across) the way the page does, over the awake 8×8 blocks near the gnome, from the water the level’s plan starts with; digging wakes the blocks around the dug tile, and the gnome can swim. It is on #3202’s branch (commit 497ef352f0), off by default.</p>
+{fig_water()}
+<p><b>The next speed-up</b> is to hand the passes only the awake blocks’ tiles, not the whole strip: one awake block now costs as much as many. The in-place version of the rules (<code>WaterAct.hz</code>, about 4× the page’s JavaScript in the game) needs Hazel’s arrays and actions (#2873), which are not on the livelit branches. Simplified from the page: only blocks near the gnome are stepped; no rivers, rain or drying; the roots by the page’s fallback formula; not yet checked against the page tile for tile.</p>
+<h2 id="items">7. What would shorten it: per-item work</h2>
 <p><b>Since the time is spread over whole-program passes, the remedy is not to make each pass over the whole program on every load and edit: divide the program into items and do each item’s work apart.</b> An edit then redoes only its item’s parse, term, statics and evaluation request; a first load still does all of them once, but can show the program as items finish.</p>
 {fig_items()}
 <p><b>Andrew’s per-item series is that design</b>, six stacked PRs, all updated today: dividing a program into items and completing each apart (#2935), parse basics for it (#2940), normalizing, parsing, laying out and viewing per item (#2937), per-item statics (#2939), and sending the evaluation request in pieces (#2941). Per-item statics is also where report 098’s Adapton work would fit: a thunk per item, named by its id.</p>
 
-<h2 id="next">7. What next</h2>
+<h2 id="next">8. What next</h2>
 <ol>
-<li>Put Gnome Dig’s <code>expand</code> fix on #3010’s branch, after a slide check that it still plays; and see whether its view builds the level when the slide is first drawn.</li>
+<li>Put Gnome Dig’s <code>expand</code> fix on #3010’s branch (it is on the measurement branch only), after a slide check that it still plays; and see whether its view builds the level when the slide is first drawn.</li>
+<li>Water: hand the passes only the awake blocks’ tiles; and decide whether to bring #2873’s arrays and actions to the livelit branches for the in-place rules.</li>
 <li>Try Andrew’s per-item series on Gnome World’s program: measure its load and an edit with it, phase by phase, as here.</li>
 <li>Time the browser’s part of a slide’s load, which this harness leaves out: layout and drawing, and the livelit’s compile and first run.</li>
 <li>For dev, measure the remaining whole-program cost the statics profile names, recording a type and status for every node in a balanced map (39% of the statics after #3265).</li>
 </ol>
 
-<h2 id="method">8. How this was measured</h2>
-<p>CI runs on hazelgrove/hazel’s branch <code>measure/3265-gnome-world</code>, which is Gnome World’s slide branch (#3202) with measurement-only toggles and a timing test (<code>test/Test_StaticsCorpusTiming.re</code>), in the JavaScript build under node on GitHub’s runner, timed with <code>performance.now()</code>: the phases (run {PH_RUN}, three rounds per program, each from its own parse); the <code>added_bindings</code> comparison (run {AB_RUN}) and the completion comparison (run {MT_RUN}), each five rounds after a warm-up with its arms alternated; a CPU profile of one Gnome World load (<code>node --cpu-prof</code>); and evaluation with the interpreter and with hazel-jit (run {JIT_RUN}). The programs are the slides’ own <code>.hz</code> files and the corpus’s <code>hazel-programs/mega</code>.</p>
+<h2 id="method">9. How this was measured</h2>
+<p>CI runs on hazelgrove/hazel’s branch <code>measure/3265-gnome-world</code>, which is Gnome World’s slide branch (#3202) with measurement-only toggles and a timing test (<code>test/Test_StaticsCorpusTiming.re</code>), in the JavaScript build under node on GitHub’s runner, timed with <code>performance.now()</code>: the phases (run {PH_RUN}, three rounds per program, each from its own parse); the <code>added_bindings</code> comparison (run {AB_RUN}) and the completion comparison (run {MT_RUN}), each five rounds after a warm-up with its arms alternated; a CPU profile of one Gnome World load (<code>node --cpu-prof</code>); evaluation with the interpreter and with hazel-jit (run {JIT_RUN}); and the water, in Chrome, by the slide check’s frame counters (run {WATER['run']}). The programs are the slides’ own <code>.hz</code> files and the corpus’s <code>hazel-programs/mega</code>.</p>
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
