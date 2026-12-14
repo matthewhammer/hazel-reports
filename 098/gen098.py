@@ -40,7 +40,9 @@ def load_run(path):
 RUN_LOG = os.path.join(HERE, "data", "trie-run.log")
 RUN5 = load_run(RUN_LOG) if os.path.exists(RUN_LOG) else None
 HAS_LARGE = bool(RUN5) and any(k[0] == "large" for k in RUN5["dev"])
-HAS_PARSE = bool(RUN5) and any(k[0] != "typing" for k in RUN5["parse"])
+PARSE_RUN = "49311718486"; PARSE_LOG = os.path.join(HERE, "data", f"run-{PARSE_RUN}.log")
+PRUN = load_run(PARSE_LOG) if os.path.exists(PARSE_LOG) else None
+HAS_PARSE = bool(PRUN) and any(k[0] != "typing" for k in PRUN["parse"])
 KCS = (0, 2, 4)
 def where_of(defs, k):
     n = defs // 2
@@ -327,7 +329,7 @@ def tab_parse(n):
     # parsing beside type checking, the same program: FastParse, zipper, MakeTerm, statics from scratch, Statics.mk,
     # and the trie's median edit for scale
     import statistics as stx
-    P = {k: v for k, v in (RUN5 or {}).get("parse", {}).items() if k[0] != "typing"}
+    P = {k: v for k, v in (PRUN or {}).get("parse", {}).items() if k[0] != "typing"}
     if not P: return ""
     rows = []
     for (sh, d) in sorted(P, key=lambda k: (k[0] != "small", k[1])):
@@ -336,7 +338,7 @@ def tab_parse(n):
         f = lambda x: f"{x:.0f} ms" if x >= 10 else f"{x:.1f} ms"
         rows.append([sh, f"{d:,}", f'{v["text_kb"]:.0f} KB', f(v["fastparse_ms"]), f(v["zipper_ms"]), f(v["maketerm_ms"]), f(v["statics_ms"]), f(v["mk_ms"]), f(stx.median(tr)) if tr else "—"])
     return table(["shape", "definitions", "text", "parse (FastParse)", "tiles into a zipper", "MakeTerm", "statics from scratch", "dev’s Statics.mk", "trie, an edit (median)"], rows,
-                 "Parsing beside type checking, on the same program, once each (CI run " + TR_RUN + "). Parse: the editor’s linear text parser, FastParse (the Menhir parse, woven back into tiles). Tiles into a zipper: remolding and regrouting them. MakeTerm: the term from the zipper, which dev runs after every edit. Statics: <code>uexp_to_info_map</code> on the whole term, and dev’s <code>Statics.mk</code>, on the program as parsed. Last, for scale, the median time of an edit’s statics with the trie (<i>K</i> = 0, section 5.2).", n)
+                 "Parsing beside type checking, on the same program, once each (CI run " + PARSE_RUN + ", commit 7fbdfe88df; the trie’s column from run " + TR_RUN + "). Parse: the editor’s linear text parser, FastParse (the Menhir parse, woven back into tiles). Tiles into a zipper: remolding and regrouting them. MakeTerm: the term from the zipper, which dev runs after every edit. Statics: <code>uexp_to_info_map</code> on the whole term, and dev’s <code>Statics.mk</code>, on the program as parsed. Last, for scale, the median time of an edit’s statics with the trie (<i>K</i> = 0, section 5.2).", n)
 
 def tab_related(n):
     return table(["", "Porter et al.’s Malcom (2025)", "this report’s experiment (adapton-ml in a branch of dev)"], [
@@ -438,7 +440,7 @@ body = f'''<body><main>
 <li><b>The setup</b>: a thunk per definition; the context a hash trie of cells; the definitions a level tree passing values by destination (<a href="#setup">3</a>).</li>
 <li><b>The engine</b>: moving adapton-ml’s graph from persistent maps to hash tables made repairs 1.5× faster natively, 1.6–1.8× in JavaScript (<a href="#engine">4</a>).</li>
 <li><b>Measured</b>: at most 2 definitions re-analyzed; about 1 ms against dev’s 4.5 ms to 1.1 s (<i>K</i> = 0). Chunking gains nothing yet (<a href="#results">5</a>).</li>
-<li><b>A toy checker</b> costs a definition about a thousand times less than Hazel’s statics, whose cost a definition grows with the program; so Adapton rarely beats checking the toy from scratch (<a href="#toy">5.4</a>).</li>
+<li><b>Next cost</b>: MakeTerm, rebuilt whole per edit, takes 2–4× the statics (<a href="#parsing">5.3</a>). A toy checker is a thousand times cheaper a definition than Hazel’s statics, so Adapton rarely beats it (<a href="#toy">5.4</a>).</li>
 <li><b>Names</b>: the editor’s ids survive editing (<a href="#names">6</a>).</li>
 <li><b>Related work</b>: Porter et al.’s incremental typing is precise at every expression in a checker of its own; the draft paper ideas re-use evaluation by id, without comparing values (<a href="#designs">7</a>).</li>
 </ul>
@@ -510,8 +512,9 @@ body = f'''<body><main>
 {fig_cross() if RUN5 else ""}
 <p><b>Chunking does not pay yet.</b> With <i>K</i> = 2 (chunks of about 4 definitions) and <i>K</i> = 4 (about 16), the re-analyses are the same, since a chunk’s other steps are put with equal values and cut off, but the time is no lower and sometimes higher (up to 5 ms at <i>K</i> = 4): re-running a chunk costs more than the thunks it saves. Chunks should pay where the bookkeeping per step is large against its work, which these one-line definitions are not.</p>
 <h3 id="parsing">5.3 Parsing, beside type checking</h3>
-<p><b>The times above are statics only; to put them in perspective, the next run times parsing the same programs.</b> Two parsers matter. The test first built its programs with the editor’s typing parser (<code>Parser.to_zipper</code>, the fallback when a paste cannot take the fast path), which types the text one character at a time and remolds as it goes: 3 s at 100 definitions, 69 s at 400, 491 s at 1,000, 35 minutes at 2,000, far worse than linear, and the reason the first run ran out of time. That is a cost of the test’s setup, not of an edit. Hazel’s own fast path, FastParse, parses with Menhir in linear time; the next run times it, the zipper built from its tiles, MakeTerm (which dev runs on the whole program after every edit), and the statics from scratch, on the same program.</p>
-{tab_parse(nt()) if HAS_PARSE else '<p class="pending"><i>Pending: CI run on 7fbdfe88df.</i></p>'}
+<p><b>On the same program, building the term costs more than type checking it: MakeTerm, which dev runs on the whole program after every edit, takes 2–4× the statics’ time, and grows faster than linearly too; Hazel’s linear parser costs about half the statics for one-line definitions, and up to twice for large ones.</b> At 5,000 small definitions, FastParse took 0.4 s, putting its tiles into a zipper 0.15 s, MakeTerm 4.7 s, and the statics 1.2 s (Table 6). So once the statics are incremental, about 1 ms an edit, MakeTerm is what an edit still pays for, in proportion to the program and more: it is the next place for the editor’s ids and Adapton’s early cutoff, a term rebuilt only along the edited tile’s path.</p>
+<p><b>Two parsers.</b> The test first built its programs with the editor’s typing parser (<code>Parser.to_zipper</code>, the fallback when a paste cannot take the fast path), which types the text one character at a time and remolds as it goes: 3 s at 100 definitions, 491 s at 1,000, 35 minutes at 2,000, the reason the first run ran out of time. That is a cost of the test’s setup, not of an edit. FastParse parses with Menhir, linearly in principle, though its times here grow faster than the text (85 ms for 15 KB, 3.2 s for 325 KB of large definitions), so its weave back into tiles may not be.</p>
+{tab_parse(nt()) if HAS_PARSE else ""}
 
 <h3 id="toy">5.4 A toy type checker: cheap, and why Hazel’s statics are not</h3>
 <p><b>The same three pieces around a toy checker (section 9’s proposed standard experiment) give the same counts, at most 2 definitions re-checked per edit, but the toy checks a definition about a thousand times faster than Hazel does, so checking it from scratch is hard to beat: Adapton wins with large definitions past about 150 of them, and with one-line definitions only near 5,000.</b> The toy language has integers, floats, variables, arithmetic, a comparison and <code>if</code>; the programs and edits are section 3.1’s. Its checker is a few lines: one recursive pass, the context an association list.</p>
@@ -580,7 +583,8 @@ body = f'''<body><main>
 
 <h2 id="next">9. What next</h2>
 <ol>
-<li>Finish the measurements: 5,000 definitions, the large shape, a finer timer (CI run on 93fa3984af), and parsing beside the statics (on 7fbdfe88df).</li>
+<li>Read the CPU profile of dev’s statics (CI run on c4ca996923), and profile MakeTerm the same way: the two costs an edit pays in proportion to the program.</li>
+<li>Make MakeTerm incremental: a term rebuilt along the edited tile’s path, by the editor’s ids.</li>
 <li>Run the statics experiment on adapton-ml’s old engine (persistent maps), to measure section 4’s change in Hazel itself.</li>
 <li>Take the trie to the editor: key it by binder ids (Ctx.t’s entries carry them), put the builtins in, and drive it from the editor’s changed tile ids on Hazel’s own example programs.</li>
 <li>Propose a standard toy type-checking experiment to adapton-consensus: lets in a small language, the context a hash trie, the definitions a <code>Loop</code>, edits that keep or change a type, timed per repair in every member; and a version of Porter et al.’s merge-sort tower.</li>
