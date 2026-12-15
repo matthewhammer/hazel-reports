@@ -1,0 +1,2178 @@
+[
+{
+"id": "bda8b62a-5cbb-4f35-bb02-f58c3a4e860f",
+"t": "Matthew, 2026-12-15, after the team meeting: Cyrus mentioned that Andrew’s modular editors pull request (#2469) has incremental type checking; compare against it, with and without Adapton in place of its mechanism."
+},
+{
+"id": "d56d880d-2674-423d-87b4-3a4f838e2720",
+"t": "Same reuse, different bookkeeping: one definition at a time, by tile id, dependents by name (2)."
+},
+{
+"id": "90647498-52e7-458b-9538-175c8cada11f",
+"t": "The listings: DefStatics’ reuse test, dirty names and item analysis; adapton-ml’s thunk, trie lookups and loop (3, 4)."
+},
+{
+"id": "e29616b6-64dd-44a5-ad5c-60c4439e7b09",
+"t": "Measured: both re-analyze at most 2 definitions an edit."
+},
+{
+"id": "16e4df78-2369-4fd9-bd64-2d67ff0349b5",
+"t": "DefStatics’ edit grows with the chain, 1.7 to 117 ms from 100 to 5,000 small definitions; Adapton around the same item analysis stays at 0.3 to 1.3 ms, 6× to 168× faster (5)."
+},
+{
+"id": "866758e6-b534-4088-b513-a9818be973fc",
+"t": "Why: DefStatics walks and sums the whole chain each edit; Adapton’s repair does about 60 to 90 counted operations at every size (5)."
+},
+{
+"id": "c0a498f8-dba3-40f1-8d1f-68a0d9a6d9f1",
+"t": "Not yet equal outputs: DefStatics’ times include a summing pass the Adapton arm does not have (6)."
+},
+{
+"id": "1b11ca7e-0215-40d6-a227-d19ed46b0f49",
+"t": "1."
+},
+{
+"id": "7a03b3ee-2d3d-4570-9061-d3561236c3b3",
+"t": "The question: what the modular editors’ pull request adds to type checking, and the comparison asked for."
+},
+{
+"id": "e858ebef-6190-44b4-8a0e-3573849447bc",
+"t": "2."
+},
+{
+"id": "0b8bbd7b-9ad8-410a-9217-34a4a780daad",
+"t": "Two mechanisms, side by side: the unit of reuse, identity, dependency, cutoff and order of work in each."
+},
+{
+"id": "5301becc-4509-4cd7-957a-d04dcf5de4f6",
+"t": "3."
+},
+{
+"id": "108da4b3-95ad-427b-bc65-df2c360f750f",
+"t": "The modular editors’ incremental statics: DefStatics, in four listings."
+},
+{
+"id": "95ce477c-6ee5-4c36-bdb6-a421f6077fd0",
+"t": "4. adapton-ml over the same type checking code: the thunk, the trie and the loop, in three listings."
+},
+{
+"id": "9b56f4d4-c58f-48d7-9754-8282cd63bd5e",
+"t": "5."
+},
+{
+"id": "f7c35e58-70b3-495c-9dfa-f0fb577540fe",
+"t": "Results: an edit’s time four ways, the crossovers, and adapton-ml’s counts."
+},
+{
+"id": "46904473-0f51-4802-beaf-1f5d0928ae9f",
+"t": "6."
+},
+{
+"id": "1e0871af-0372-4ccd-a68c-ae7bbeaeaa37",
+"t": "What the comparison does not show: stale contexts, the summing pass, modules."
+},
+{
+"id": "b95b29bf-9fcd-45be-8649-47b552de9346",
+"t": "7."
+},
+{
+"id": "e50e184e-ccce-4232-b460-2a76faec4840",
+"t": "What next."
+},
+{
+"id": "9e81d728-d7c0-4730-a5ae-a5437a0ed506",
+"t": "Appendix."
+},
+{
+"id": "380bde76-178d-4cf5-b9ab-c7a81d9fed11",
+"t": "How this was measured."
+},
+{
+"id": "4e427d73-6cb0-4674-8f27-a47174be8c17",
+"t": "Andrew’s modular editors pull request, hazelgrove/hazel#2469, makes Hazel’s statics incremental at the granularity of top-level items, and its stacked follow-up #2939 (“Per-item 5/6: Per-item statics”) brings the same engine to the ordinary single editor."
+},
+{
+"id": "ae970812-5e0b-4703-88b2-71f9f8d5e29f",
+"t": "The engine is DefStatics, a new module in src/haz3lcore/derived/ (3,121 lines on #2939’s branch, at f209d529f6)."
+},
+{
+"id": "e4c49228-b35d-40b7-a6c9-54d89f123bf4",
+"t": "Its pull request reports an edit at 4,000 lines going from 2,324 ms to 8 ms."
+},
+{
+"id": "e06998cf-21ca-4eee-b45c-2deede13a966",
+"t": "It is on where the Scratch and Documentation views ask for it (~compositional=true); exercises and editors analyzed in a context still use the monolithic Statics.mk."
+},
+{
+"id": "f1c8f45c-9ddb-45ae-908f-7add077e9f67",
+"t": "The comparison asked for has two halves: DefStatics against ^report(98)’s Adapton design, and DefStatics with Adapton in place of its mechanism."
+},
+{
+"id": "3ac0b625-afc2-4ee8-8610-1c57881ad5ea",
+"t": "The second is possible because the two designs cut the program at the same seam: one item’s analysis, given the context coming in."
+},
+{
+"id": "af7f3cfe-1f04-4db8-addf-c4d81d6bd1ec",
+"t": "DefStatics’ calc_plain_item is that function; it becomes the body of an Adapton thunk, and DefStatics’ walk, dirty sets and summing pass are replaced by adapton-ml’s level tree of thunks and hash trie of cells (^report(98), section 2)."
+},
+{
+"id": "cbda9e8b-6eb2-405b-8038-2166fcafa77a",
+"t": "Everything is measured on #2939’s branch, on ^report(98)’s synthetic programs and edits: chains of 100 to 5,000 top-level definitions, each edit replacing one literal, by one of the same type or by a float."
+},
+{
+"id": "68bc432b-4b48-48bd-9956-775218c6facb",
+"t": "Both reuse a definition’s analysis by its tile id and find its dependents by name; they differ in how a change travels and what each edit walks."
+},
+{
+"id": "a014228d-cfbb-4e2b-8901-b7e603b7c6f1",
+"t": "DefStatics walks every item of the chain on every edit, testing each: is its head the same, and does it use a dirty name?"
+},
+{
+"id": "f067ed8a-ad0c-4671-95fa-bdb43f3313ea",
+"t": "A changed item’s exports are compared with its old ones, and the names that changed are added to the dirty set for the items below."
+},
+{
+"id": "0df1db68-056b-4df9-9bcb-415067183301",
+"t": "Adapton walks nothing that did not change: the put of a changed binding into the trie signals exactly the edges that looked that name up, and forcing the root re-runs those thunks, along their paths in the level tree."
+},
+{
+"id": "6ee76d53-b817-4328-937d-ce194139d9bd",
+"t": "Table 1."
+},
+{
+"id": "7d2a5e36-944d-45e0-8f99-7d209d46f6f4",
+"t": "The two mechanisms, side by side."
+},
+{
+"id": "6a7ad8f8-bc66-450a-b800-2e46639fd722",
+"t": "Both wrap Hazel’s unchanged checker; neither makes a single definition’s analysis incremental."
+},
+{
+"id": "b8b101fb-57e5-482d-b908-2b264d397f2f",
+"t": "modular editors: DefStatics (#2469, #2939)"
+},
+{
+"id": "20848cfb-fe7f-430c-9848-57a437f974e5",
+"t": "adapton-ml (^report(98)’s design)"
+},
+{
+"id": "1e14ded3-9b32-4e10-9fff-e753ee5be128",
+"t": "unit of reuse"
+},
+{
+"id": "9435112e-c659-487c-9620-805161231f7a",
+"t": "one item of the chain of top-level lets (a module’s members, a nested chain)"
+},
+{
+"id": "948c7b12-583b-46cf-bcf8-a33d963cf725",
+"t": "one top-level definition: a thunk, named by its let’s tile id"
+},
+{
+"id": "e3b2b5da-82e2-4174-8f31-f0cf76937155",
+"t": "identity"
+},
+{
+"id": "b4e2bd55-0173-4a45-9acc-8c36a9f312e0",
+"t": "the item’s tile id; matched between the old chain and the new by id, moves detected"
+},
+{
+"id": "40b923d4-ffe5-456d-be66-643ceb8360a6",
+"t": "the same tile id, as the thunk’s name"
+},
+{
+"id": "654b8175-0cda-4ac9-966a-6a7b35e8396e",
+"t": "is an item the same?"
+},
+{
+"id": "790a612e-7aae-4f24-be02-98de588d2974",
+"t": "head_equal: pointer equality, then structural compare of pattern and definition"
+},
+{
+"id": "e948867e-d0f6-473e-a15a-2a150aba466e",
+"t": "the thunk’s argument compared with the last one (the definition, and the trie version it reads)"
+},
+{
+"id": "fa06a3f4-bffe-490c-a166-1e3f0b50c3be",
+"t": "dependency"
+},
+{
+"id": "395bbc5f-5822-42df-ac1e-11c4dd29edd1",
+"t": "by name: each item’s free value and type names (d_free, d_tfree), read after analysis"
+},
+{
+"id": "771158ef-bbc3-4326-a3cb-b7b116328ebe",
+"t": "by name too: a lookup in the hash trie is a get of that name’s path, recorded as an edge"
+},
+{
+"id": "8295eee7-5833-43c2-88c3-0704269231bd",
+"t": "what travels down"
+},
+{
+"id": "5d4b9f4d-0ba9-49bf-a520-9cb3227ed58d",
+"t": "sets of dirty names, grown by an item whose exports changed (export_delta), shrunk by shadowing"
+},
+{
+"id": "dad2b3f9-60ad-4681-9a0d-ec65347e853c",
+"t": "a put of a changed binding signals the edges that read it"
+},
+{
+"id": "6d1b9577-d0ba-4575-a9c2-02dde9a8305a",
+"t": "early cutoff"
+},
+{
+"id": "f6c54847-70c7-47be-be6a-a9b8b18ce01a",
+"t": "an item whose exports compare equal adds no dirty names"
+},
+{
+"id": "9bd2d62d-45bd-4e60-8f58-833522563907",
+"t": "a put of an equal value is matched and signals nothing"
+},
+{
+"id": "8c9fea66-4c01-46c2-8c69-dc99d5ab2761",
+"t": "clean item downstream of a change"
+},
+{
+"id": "fed5249e-da65-4e3c-a7d1-105afb0ae1bb",
+"t": "kept without analysis; its context going out rebuilt from its exports (prepend_entries)"
+},
+{
+"id": "eae8b246-21a8-43aa-843b-0ed314a2f849",
+"t": "not re-run: none of its edges was signalled"
+},
+{
+"id": "fca1eca2-77c9-4601-80f7-bfa31742fa78",
+"t": "order of work"
+},
+{
+"id": "5afcf80f-b614-45d2-bcef-d5e8d4f03f49",
+"t": "a walk of the whole chain, every edit, item by item"
+},
+{
+"id": "d4d187c3-7bb1-4ad3-95b6-d755b98603be",
+"t": "the level tree over the definitions: a repair walks the changed paths, O(log n) thunks a change"
+},
+{
+"id": "2f0c6a04-ff24-4a02-9d66-c57f9591b147",
+"t": "also done"
+},
+{
+"id": "2c1a3576-e9b3-46f6-8932-145796fec961",
+"t": "a bottom-up summing pass (root infos, co-contexts, unused warnings, the grafted elaboration), from the lowest changed item"
+},
+{
+"id": "80aa1fc4-57bd-4313-9da0-037580cd4819",
+"t": "none here: each definition’s info is its own"
+},
+{
+"id": "060d72fb-853c-4de0-952e-24d441a1b0e1",
+"t": "where the state lives"
+},
+{
+"id": "957ecb2a-1032-4d83-a323-aca021008154",
+"t": "the previous result, passed in (~prev); a cache of 8 results by root"
+},
+{
+"id": "d77c6a9d-0b4f-4f7b-bbb8-896cc1a62149",
+"t": "the engine’s graph: nodes, edges, cells"
+},
+{
+"id": "bdbfae31-3bc0-48cf-b379-22aa0d42fe29",
+"t": "checked"
+},
+{
+"id": "0f4940a7-ebb4-48ef-ae47-3d612b0d29c3",
+"t": "parity tests against monolithic statics and a cold run (DefStaticsCheck)"
+},
+{
+"id": "2ea64ffd-e975-47ad-b98b-d346ce888f88",
+"t": "^report(98)’s node-by-node check against the whole program; the engine against the Adapton standard"
+},
+{
+"id": "84792ab2-bfcf-4e98-9359-9ff958169182",
+"t": "Each edit, calc_chain walks the old chain and the new one together, item by item, and decides for each whether to reuse it."
+},
+{
+"id": "0ff13448-9e08-479f-8bf4-b4590bab0ace",
+"t": "An item is clean when it was not moved, its head (pattern and definition) is equal to the old one’s, and it uses no dirty name (Figure 1)."
+},
+{
+"id": "330ed251-e291-4afa-98d7-4e31db680097",
+"t": "A clean item whose incoming context is the very same object is reused outright; one whose context changed only in names it does not use keeps its analysis, and its outgoing context is rebuilt by prepending its exports."
+},
+{
+"id": "3ba71851-73e3-4e74-879f-f453d9e6399a",
+"t": "Figure 1."
+},
+{
+"id": "fce0e0a9-019c-45d0-9c7a-819861756da9",
+"t": "DefStatics’ reuse test, in calc_chain’s walk: an item is clean if its head is equal and it uses no dirty name; a clean item keeps its analysis, and only its outgoing context is rebuilt when the incoming one changed."
+},
+{
+"id": "148a06f5-7558-41b0-946a-b760239bcf52",
+"t": "(DefStatics.re lines 2697–2743 at f209d529f6.)"
+},
+{
+"id": "bc5186b0-2df1-4ac4-a109-89e7a0b9961f",
+"t": "Dependency is by name."
+},
+{
+"id": "0cfe89ea-0ab6-482b-8e3e-4208738bf3a4",
+"t": "After analysis, each item records the free value and type names its pattern and definition use; an item is stale when one of them is dirty."
+},
+{
+"id": "428f8024-2492-4f18-9daf-048f652ace80",
+"t": "The sentinel \"*\" stands for names it could not determine, and makes the item depend on any change (Figure 2)."
+},
+{
+"id": "d7639d13-0b56-4ef3-8965-65504f70a4da",
+"t": "Figure 2."
+},
+{
+"id": "0bf20943-543b-4759-8e7b-1214a02c7a9a",
+"t": "Whether an item uses a dirty name: depends and stale."
+},
+{
+"id": "a08baa96-aed9-48a1-adcd-7c1d706f0cae",
+"t": "(DefStatics.re lines 564–581 at f209d529f6.)"
+},
+{
+"id": "18f302ee-3dcf-4380-ac45-d3413c9c6dbb",
+"t": "A re-analyzed item’s exports are compared entry by entry with its old ones, and only the names whose entries changed go dirty: that is DefStatics’ early cutoff, the analogue of Adapton’s matched put (Figure 3)."
+},
+{
+"id": "ad30c065-fe53-4282-9442-d143e2a5fb61",
+"t": "Figure 3."
+},
+{
+"id": "053fd8cc-24eb-42e2-a6e7-6d94f5a46c47",
+"t": "The exports compared (export_delta), and, in calc_chain, the dirty names carried down: shadowed by this item’s exports, then grown by its own delta."
+},
+{
+"id": "f43b6625-fa12-420f-8ba0-870f8392a091",
+"t": "(DefStatics.re lines 534–556 at f209d529f6, lightly elided.)"
+},
+{
+"id": "7517c0ca-fb21-461b-a147-5fe7a184bf65",
+"t": "The analysis of one item is Hazel’s unchanged statics on the item “hollowed”: its body replaced by a fresh hole, whose info gives the context going out (Figure 4)."
+},
+{
+"id": "f4b33314-4053-4e48-8c85-d3d6ce70b0c6",
+"t": "^report(98)’s design analyzes a definition the same way."
+},
+{
+"id": "e7507340-33d6-44ec-9df6-de0234b2847c",
+"t": "Figure 4."
+},
+{
+"id": "dc9c0fae-28ef-4bdb-b175-893319ef8cff",
+"t": "One item’s analysis, calc_plain_item: the seam where Adapton replaces DefStatics’ bookkeeping in this comparison."
+},
+{
+"id": "0fae1b66-6699-4004-9958-b5474b416d58",
+"t": "(DefStatics.re lines 1910–1929 at f209d529f6.)"
+},
+{
+"id": "cfc64218-2920-4379-8c34-769e4519f0b7",
+"t": "In the Adapton arm, each definition is a step of an adapton-ml loop; the step looks up the names its definition mentions in a hash trie of cells and analyzes the definition in a thunk named by its tile id, with DefStatics’ calc_plain_item as the analysis when item_mode is set (Figure 5)."
+},
+{
+"id": "40c1155d-3471-4f7f-8daf-0156928539ca",
+"t": "The thunk’s argument is the trie version it reads and the definition; re-running the step with an equal argument reuses the thunk’s result."
+},
+{
+"id": "75cadb81-b5a6-4db1-a688-e98d198012a4",
+"t": "Figure 5."
+},
+{
+"id": "93490108-98f1-48cb-9428-dba01688ceb7",
+"t": "One definition’s analysis in the Adapton arms (test/Test_StaticsAdapton.re): with item_mode, DefStatics’ own item analysis; without, uexp_to_info_map on the hollowed let (^report(98))."
+},
+{
+"id": "c623dddb-cc27-4849-adf4-59275dff2417",
+"t": "Then the trie lookups: the context is built from the names the definition mentions."
+},
+{
+"id": "7a9457b7-0da8-4fb6-8811-3f58188427ab",
+"t": "(Test_StaticsAdapton.re lines 129–233 at cf048dc86d.)"
+},
+{
+"id": "eac9395c-4e6f-4462-b66b-f5da9502d255",
+"t": "A step reads the version of the trie before it from a cell, runs the analysis in its own thunk, and adds what its pattern binds, each binding a put (Figure 6)."
+},
+{
+"id": "2ee8a7f5-aa1f-4f01-8ee9-5774408ef902",
+"t": "A put of an equal entry is matched and signals nothing; a changed one signals only the gets that read that name’s path: Adapton’s early cutoff, and its dependency by name."
+},
+{
+"id": "b5405e40-3aae-424c-b69b-73cbe635c482",
+"t": "Figure 6."
+},
+{
+"id": "067c9362-0e3e-4302-826d-0dff46408a1f",
+"t": "A definition’s step: the trie version before it, the analysis in a thunk named analyze-<tile id>, and the bindings put into the trie."
+},
+{
+"id": "19e9f5e8-07b5-4202-b3ed-8479c4a23177",
+"t": "(Test_StaticsAdapton.re lines 235–275 at cf048dc86d.)"
+},
+{
+"id": "dc813ffb-2d1f-4627-9452-30264f1a5705",
+"t": "The steps are a level tree of thunks (adapton-ml’s Loop): an edit replaces one step’s input, and running the loop repairs only the paths the change marked (Figure 7), O(log n) thunks for a change that stops at its users, where DefStatics walks all n items."
+},
+{
+"id": "9d6dd9db-2f6f-4cf4-8a0d-56aa6a37ca53",
+"t": "Figure 7."
+},
+{
+"id": "3071c180-7572-4c9f-913d-539893a2f0ad",
+"t": "adapton-ml’s Loop (OCaml): the tree over the steps, run and replace; and the experiment’s edit, which replaces one step and runs the loop. (loop.ml lines 49–106 at cf048dc86d, lightly elided.)"
+},
+{
+"id": "8c8f3ced-0a8e-4464-b4f8-cd7ed089d1b3",
+"t": "At 5,000 small definitions, an edit takes 117 ms with DefStatics and 0.7 ms with Adapton around the same item analysis, against 315 ms for dev’s whole analysis; DefStatics re-analyzes at most 2 items an edit, Adapton 2."
+},
+{
+"id": "531603b5-f3d0-486f-897f-2edfa8bd0d37",
+"t": "Table 2."
+},
+{
+"id": "05d04dfa-33f5-43f4-b488-4c883e016054",
+"t": "An edit’s statics on the modular editors’ branch, four ways, on ^report(98)’s programs and edits. dev: the monolithic Statics.mk, the whole program again."
+},
+{
+"id": "76ff4001-2edb-4e9e-8d65-04bc27533755",
+"t": "DefStatics: the modular editors’ item cache, DefStatics.calc with ~prev, its summing pass included."
+},
+{
+"id": "12347ce8-401e-451c-aa71-fb455e4c817c",
+"t": "Adapton-item: adapton-ml’s level tree of thunks and hash trie of cells (^report(98)’s design), each thunk running DefStatics’ own item analysis, calc_plain_item: Adapton in place of DefStatics’ bookkeeping, nothing else changed; no summing pass."
+},
+{
+"id": "f351e148-15d1-42ea-a1be-f5501eb6e584",
+"t": "^report(98)’s design: the same, each thunk running uexp_to_info_map on the hollowed let, as in ^report(98)."
+},
+{
+"id": "a72a3607-a67d-4d79-89fd-087ff19efd89",
+"t": "All at K = 0."
+},
+{
+"id": "6acc636b-5e9c-4149-afc3-5575b95756b3",
+"t": "Medians of six edits, then across 1 run (49666896420); JavaScript build."
+},
+{
+"id": "124eb27c-a798-49e7-9525-52c401109d10",
+"t": "Re-analyzed: the most over the six edits."
+},
+{
+"id": "31b5d20e-4fc6-4888-99fa-19f551d3925a",
+"t": "shape"
+},
+{
+"id": "29f43c88-220a-4a2d-88de-1de83c2ec213",
+"t": "definitions"
+},
+{
+"id": "fc93b2cc-9e34-4a51-bc03-c2b65effcb2a",
+"t": "dev: whole = edit"
+},
+{
+"id": "dfde2440-3074-4b27-9fdc-c402b1228594",
+"t": "modular editors (DefStatics): first run"
+},
+{
+"id": "0b49f261-9f38-418f-8c77-f956c5457777",
+"t": "DefStatics: edit"
+},
+{
+"id": "d3015907-2c5f-4e70-81ef-dc6a10c0c9d2",
+"t": "DefStatics: items re-analyzed, most"
+},
+{
+"id": "80fb49ac-1737-414d-b275-a07e00feea13",
+"t": "Adapton around DefStatics’ item analysis: first run"
+},
+{
+"id": "d7038ff0-c745-40d1-997a-5edb9e2d2590",
+"t": "Adapton-item: edit"
+},
+{
+"id": "4e2cfee4-68fc-4563-84cf-71056b8c830a",
+"t": "Adapton-item: items re-analyzed, most"
+},
+{
+"id": "dcb63967-4334-4101-9590-3676dd85dced",
+"t": "edit: DefStatics ÷ Adapton-item"
+},
+{
+"id": "1b52afce-607d-478d-8f9e-80eb2f78fb1b",
+"t": "Adapton, ^report(98)’s design: first run"
+},
+{
+"id": "fe7cbd10-8fad-47e3-be55-57086b0801f6",
+"t": "^report(98)’s design: edit"
+},
+{
+"id": "05ed825e-6167-4708-9905-cd0da1d00b4d",
+"t": "small"
+},
+{
+"id": "4e74428e-bd47-4d31-be4b-f1f820340d02",
+"t": "100"
+},
+{
+"id": "bcd2e971-1596-43a5-a6cd-5fb1483ff456",
+"t": "2.8 ms"
+},
+{
+"id": "476952be-fbaf-45d2-a12b-cc7e7db11d1a",
+"t": "9.7 ms"
+},
+{
+"id": "cf582635-ca30-4c1f-baa7-84c3a106683e",
+"t": "1.7 ms"
+},
+{
+"id": "826924f7-56fc-4193-9d02-4a15a8412013",
+"t": "2"
+},
+{
+"id": "e603f20e-c923-4474-8411-5ef5e81622ee",
+"t": "17 ms"
+},
+{
+"id": "a7f4df87-c429-4446-b39f-f4be1768eb90",
+"t": "0.3 ms"
+},
+{
+"id": "8218b174-a56b-4e20-bbcf-3a3053942719",
+"t": "2"
+},
+{
+"id": "69a5e8c4-af9a-4c73-821c-10c6d023c61d",
+"t": "6.3×"
+},
+{
+"id": "f90889a5-0245-41a6-8a00-c1456a08ceb5",
+"t": "21 ms"
+},
+{
+"id": "4ad5e812-742b-4950-8133-bf5bc7f357c4",
+"t": "0.7 ms"
+},
+{
+"id": "1ae732b2-de8a-42bc-90fd-eeaa7d64f876",
+"t": "small"
+},
+{
+"id": "751b8afb-db0c-4d56-b35f-9d5a5daabe00",
+"t": "400"
+},
+{
+"id": "9a13f86e-7ce8-4afd-ae82-fc186b1d5bc5",
+"t": "18 ms"
+},
+{
+"id": "dc3def5a-dfc1-4383-8550-c2a672f38108",
+"t": "32 ms"
+},
+{
+"id": "ac1bd188-584e-4192-aebf-eb7b88e21803",
+"t": "7.0 ms"
+},
+{
+"id": "a7f2666f-73cc-48d2-bb5c-7865aaaba562",
+"t": "2"
+},
+{
+"id": "2f085b2c-acd4-4648-8d5c-31fb5a9bc172",
+"t": "59 ms"
+},
+{
+"id": "1ccb7d11-1635-41ba-8b75-c722ae170d9f",
+"t": "0.3 ms"
+},
+{
+"id": "5f6a18eb-abef-4aa2-9b51-722379e13d24",
+"t": "2"
+},
+{
+"id": "5f720680-263a-4e0a-acbe-d479e9bd8660",
+"t": "22×"
+},
+{
+"id": "868d3ec6-631e-4822-8ede-a2ffc672f0e4",
+"t": "62 ms"
+},
+{
+"id": "556ce635-ef1e-4871-943f-ef55d43a14b6",
+"t": "0.3 ms"
+},
+{
+"id": "9a2f4e01-a10c-4629-b3a9-1bd698485524",
+"t": "small"
+},
+{
+"id": "e273d985-17a2-45a3-8f31-66c0457e2ba6",
+"t": "1,000"
+},
+{
+"id": "45c16b1a-018e-4fbb-aded-373e9213d7b9",
+"t": "45 ms"
+},
+{
+"id": "1863fcde-b07f-4560-8297-2c7623a4a559",
+"t": "90 ms"
+},
+{
+"id": "4b0df8ed-25a9-4fb9-8f05-7cb3f6dee005",
+"t": "20 ms"
+},
+{
+"id": "d1267381-f482-4fde-86e4-22fa7e3e1ca8",
+"t": "2"
+},
+{
+"id": "6222a9a6-2ec7-49a0-91d9-6350989ec803",
+"t": "148 ms"
+},
+{
+"id": "2766684f-bb9e-4adc-835e-b9328a6f1271",
+"t": "0.5 ms"
+},
+{
+"id": "65d6b741-faf8-4a96-a589-be89ee5f8318",
+"t": "2"
+},
+{
+"id": "e33cb09c-29ef-4983-8648-a6540f7f572c",
+"t": "37×"
+},
+{
+"id": "a7a6bc5e-d386-4225-953a-559fe46eebed",
+"t": "151 ms"
+},
+{
+"id": "9f067adb-da8f-4d13-8bee-b44588f4562b",
+"t": "0.4 ms"
+},
+{
+"id": "a8abeed8-5b14-4415-9b36-25e5617bccb0",
+"t": "small"
+},
+{
+"id": "81d998ca-f1b6-49b3-b2e6-682e4b2b1da1",
+"t": "2,000"
+},
+{
+"id": "b4af59a4-e740-4363-915a-9a4344a13d52",
+"t": "92 ms"
+},
+{
+"id": "6fac8c9d-fe4e-458c-a589-19d49dc4ec86",
+"t": "210 ms"
+},
+{
+"id": "726a30b7-c114-4b80-bc23-8192d34b7240",
+"t": "37 ms"
+},
+{
+"id": "8c2d1a15-6aa7-4a37-ab64-e928ab0d01fc",
+"t": "2"
+},
+{
+"id": "7d299ec8-689f-49c7-9f46-4c2d0c4b28a4",
+"t": "335 ms"
+},
+{
+"id": "076e7517-25c3-4c82-b27a-e9011a520e7b",
+"t": "0.6 ms"
+},
+{
+"id": "452b412d-826b-4c79-bc12-8a66f48c6b8e",
+"t": "2"
+},
+{
+"id": "5fcf04cc-fb07-4ec3-8188-23734b0aa941",
+"t": "67×"
+},
+{
+"id": "da37da0c-48d7-4ae0-938b-87d077404821",
+"t": "569 ms"
+},
+{
+"id": "c24f6323-6b13-48ee-a48d-ddc3d772bca2",
+"t": "0.5 ms"
+},
+{
+"id": "d9912a01-5fa1-4024-9503-88f5ce2b9d8a",
+"t": "small"
+},
+{
+"id": "278b5daa-d2a4-4f55-a4ca-b7049deb9819",
+"t": "5,000"
+},
+{
+"id": "f3ce5764-34fe-4791-93ef-72182fb64bdb",
+"t": "315 ms"
+},
+{
+"id": "ae09ee5b-045c-4345-b0ee-2f9de131068e",
+"t": "1,059 ms"
+},
+{
+"id": "9bfd90a6-da4a-4197-b344-c3f25cebfcf9",
+"t": "117 ms"
+},
+{
+"id": "1ccbfa3c-9ae2-44c5-a774-5fd64710c4f7",
+"t": "2"
+},
+{
+"id": "287b8c64-431c-438f-b076-5155a298a791",
+"t": "842 ms"
+},
+{
+"id": "27f29e25-b05b-4ab6-a376-d9b241361dfb",
+"t": "0.7 ms"
+},
+{
+"id": "488d6b04-2c19-45d3-88c2-7e95e0b7f015",
+"t": "2"
+},
+{
+"id": "db005da7-bee5-46ac-abc7-a90bc12f7b6a",
+"t": "168×"
+},
+{
+"id": "b353f782-e5a1-41d3-a331-583a08fc0ad5",
+"t": "929 ms"
+},
+{
+"id": "97a5e9e3-4260-4dd7-990e-f083f056acb6",
+"t": "0.7 ms"
+},
+{
+"id": "aaad2cae-4449-40a1-bc51-508d641b019a",
+"t": "large"
+},
+{
+"id": "6358ecf0-4b29-40d0-b61b-f117e6c6e63e",
+"t": "100"
+},
+{
+"id": "9e7bf2a1-d01d-465e-a2b0-8195c9813f35",
+"t": "58 ms"
+},
+{
+"id": "4a152203-82a4-4276-8af3-9db0fb953a0d",
+"t": "62 ms"
+},
+{
+"id": "dfe229de-af22-4598-b3ad-035733932488",
+"t": "4.9 ms"
+},
+{
+"id": "a1c75230-52ad-4863-86c2-9c3b3baa386c",
+"t": "2"
+},
+{
+"id": "8d1eeff6-d3bc-449d-9388-7b0d56beab21",
+"t": "48 ms"
+},
+{
+"id": "0cf66c1d-6325-4729-8a0c-43753d3f21bb",
+"t": "0.7 ms"
+},
+{
+"id": "8fd27693-a7eb-44a8-80c2-b27bfd876559",
+"t": "2"
+},
+{
+"id": "6bbd1101-a009-4c65-a749-18fed8856a02",
+"t": "6.7×"
+},
+{
+"id": "e2a43452-d70b-4418-a949-6ccf66230d76",
+"t": "55 ms"
+},
+{
+"id": "8e2b11ef-c2b4-41df-aae2-bafba00fe9de",
+"t": "0.6 ms"
+},
+{
+"id": "4b5dc45d-eecc-4e30-ab40-48613ee37727",
+"t": "large"
+},
+{
+"id": "6b8a8239-fc99-43f4-8a52-65fb7eeaf9db",
+"t": "400"
+},
+{
+"id": "ad41fa46-2ab5-4fef-a17a-c5ce4a5bbc6b",
+"t": "237 ms"
+},
+{
+"id": "e21ce91f-dcb4-482d-87a4-c76073df1439",
+"t": "323 ms"
+},
+{
+"id": "be59decf-cbc2-4609-a228-c64952c96a94",
+"t": "23 ms"
+},
+{
+"id": "d3e62255-93d7-4df3-8df1-4d97d6619c19",
+"t": "2"
+},
+{
+"id": "48f74296-b655-4074-96d6-80bd84934afe",
+"t": "237 ms"
+},
+{
+"id": "58e0b289-7e27-4059-8be6-7da38f0b34ec",
+"t": "0.9 ms"
+},
+{
+"id": "d1dc423d-7d4a-4d41-818a-1ec0f6942317",
+"t": "2"
+},
+{
+"id": "4fd5e38b-f27a-402f-81eb-5ffaeb25762c",
+"t": "25×"
+},
+{
+"id": "39dfa0fa-167b-4c56-8de6-f9337822f674",
+"t": "180 ms"
+},
+{
+"id": "bd47bb05-4104-46f3-9d55-7f697fbf9934",
+"t": "0.9 ms"
+},
+{
+"id": "2f52e756-b12d-48ef-add1-53b5c607011d",
+"t": "large"
+},
+{
+"id": "5608e08c-9e9e-4933-9f3d-ca0de8d862f9",
+"t": "1,000"
+},
+{
+"id": "d35207f0-2fc6-4508-9a04-7314195dbba7",
+"t": "818 ms"
+},
+{
+"id": "0659c1ec-b5bf-4067-ab25-dafe38a972d2",
+"t": "2,562 ms"
+},
+{
+"id": "fb22ef58-a767-4b0f-8c96-784508f24adc",
+"t": "56 ms"
+},
+{
+"id": "60eb3db8-c985-4207-b35c-eaec1cfba78e",
+"t": "2"
+},
+{
+"id": "6cb7c26f-001f-4b3c-a737-58b12bd0af3c",
+"t": "798 ms"
+},
+{
+"id": "f8042281-fda0-4053-b4b4-51f98c5a257c",
+"t": "1.2 ms"
+},
+{
+"id": "03be63e5-871e-45d4-922f-fdba248d0643",
+"t": "2"
+},
+{
+"id": "59cbbf83-d860-4d01-a61d-e49baabfba58",
+"t": "46×"
+},
+{
+"id": "75bdc3da-f904-492f-80bc-ae0432c61f0b",
+"t": "658 ms"
+},
+{
+"id": "32f35040-5122-4cef-a23a-66ad12acf0d2",
+"t": "1.0 ms"
+},
+{
+"id": "2da99ddd-785b-4eaf-b837-23d7155c871e",
+"t": "large"
+},
+{
+"id": "5d66b0d9-c9d9-437b-9326-f0b2125e5469",
+"t": "2,000"
+},
+{
+"id": "cdf0e7af-6c33-46a7-a4d9-ee91493c4485",
+"t": "4,102 ms"
+},
+{
+"id": "fbc1ed33-955c-43da-bfcf-48dfb485ea56",
+"t": "6,926 ms"
+},
+{
+"id": "2ae92bd3-b48a-42c5-9e21-1814b0db7426",
+"t": "144 ms"
+},
+{
+"id": "91bb9e43-34ba-4dc5-891c-262b046906fa",
+"t": "2"
+},
+{
+"id": "fea1b72e-0d6e-4cfd-972c-a3fc0a92718b",
+"t": "4,467 ms"
+},
+{
+"id": "2a677e6f-07a4-4fd6-91f4-757aa6cd7b06",
+"t": "1.3 ms"
+},
+{
+"id": "84235327-a090-4fd1-a9fe-21575440b6cf",
+"t": "2"
+},
+{
+"id": "5171ad77-d439-4503-932f-4ff808a17277",
+"t": "115×"
+},
+{
+"id": "748ac02d-60cb-45ec-a118-147395dffe6b",
+"t": "4,842 ms"
+},
+{
+"id": "396f6d5d-725b-4aa8-a555-4c8034466cd5",
+"t": "1.3 ms"
+},
+{
+"id": "9a1f9898-1da9-413d-bb66-b1ff90ccf78c",
+"t": "(a) The crossover: total time against edits."
+},
+{
+"id": "658e40dd-3f3d-4391-9b04-e12410fc6276",
+"t": "(b) adapton-ml’s counts in one repair, stacked, against definitions."
+},
+{
+"id": "39fcf62c-6a4a-4041-a006-0ef9e0b309d8",
+"t": "Figure 8."
+},
+{
+"id": "09614a4f-28cd-4f33-8b04-7f0f089bae14",
+"t": "(a) The crossover, one panel per shape and size: total time against the number of edits, linear scales."
+},
+{
+"id": "4df04e10-5b57-4cc6-bc75-bfe2877a10ae",
+"t": "Dev’s line rises by a whole analysis per edit; each incremental checker’s starts at its first run and rises by one edit’s repair per edit."
+},
+{
+"id": "09a2d0a5-acbd-4241-b79a-88d8536643ea",
+"t": "Orange: the modular editors’ DefStatics; blue: Adapton around DefStatics’ item analysis; teal, dashed: ^report(98)’s design. (b) adapton-ml’s counts in one Adapton-item repair, stacked (each line adds a counter to those below it), against definitions, log scales, at K = 0, the only K measured here; faint guides O(log n) (dotted) and O(n) (dashed) from the smallest size’s total."
+},
+{
+"id": "5d08607a-fd87-464a-988f-f9a36bbf0689",
+"t": "Runs 49666896420."
+},
+{
+"id": "aa5d7af7-2b9d-48c0-8324-dc5f489c2e2e",
+"t": "Hover a point for its numbers."
+},
+{
+"id": "cdf81315-5582-478a-b459-4f4b9a8dc8bf",
+"t": "Table 3."
+},
+{
+"id": "841a793d-02d9-4981-8bed-68af698996db",
+"t": "The crossovers (Figure 8a): the fewest edits after which each incremental checker’s total, its first run and then a repair per edit, is no more than dev’s, a whole analysis to start and again after every edit; 0: its first run already costs less."
+},
+{
+"id": "f9927659-7756-4a69-8932-89ee885ee868",
+"t": "The last six columns are adapton-ml’s counts in one Adapton-item repair, the mean over the six edits."
+},
+{
+"id": "9a3502de-548c-45e6-8655-e6c9f5b9b283",
+"t": "DefStatics has no such counters; its own count is the items it re-analyzed (Table 2)."
+},
+{
+"id": "315a4b8e-5dec-4349-b3e9-3d1af88022e6",
+"t": "Times as in Table 2."
+},
+{
+"id": "88ebd51b-e876-40c0-93e1-3cabdbd352e1",
+"t": "shape"
+},
+{
+"id": "656a35b1-d952-41aa-83de-af84086accb3",
+"t": "definitions"
+},
+{
+"id": "94147c85-0437-4892-a6ee-0c30d5b20c5a",
+"t": "dev: a whole analysis"
+},
+{
+"id": "3f0f2144-19ff-4245-8289-597e4a2ce1ba",
+"t": "DefStatics: first run"
+},
+{
+"id": "a104002b-a682-4a6a-848e-cc5a2f094b1e",
+"t": "DefStatics: an edit"
+},
+{
+"id": "c5ae7637-05cd-4837-860e-2f0743654846",
+"t": "DefStatics ahead of dev after (edits)"
+},
+{
+"id": "4d6f961e-8223-450c-a260-b520260a2f4f",
+"t": "Adapton-item: first run"
+},
+{
+"id": "67b6993c-eef7-45d8-ade4-00a1e8238fa3",
+"t": "Adapton-item: an edit"
+},
+{
+"id": "b19c188b-47f4-4d86-a184-f27b1c73771e",
+"t": "Adapton-item ahead of dev after (edits)"
+},
+{
+"id": "3181f4e2-69a1-4f1e-8a77-57cee89ea3dc",
+"t": "puts"
+},
+{
+"id": "bba7f666-3725-47de-b8e6-42ff9cf3d9ad",
+"t": "gets"
+},
+{
+"id": "d84ab181-4c95-4348-a286-4e64c18c8722",
+"t": "forces"
+},
+{
+"id": "0508de39-cee1-4b04-922a-9855ea5a57f0",
+"t": "misses"
+},
+{
+"id": "f43d0359-d49b-4af6-b9a4-242a57919f44",
+"t": "re-evaluations"
+},
+{
+"id": "7ddd0b48-caad-4b9f-813a-270563a35ea9",
+"t": "reuses"
+},
+{
+"id": "943ffeb2-63b5-4c63-a4db-ce0f5919e9cf",
+"t": "small"
+},
+{
+"id": "eaf36422-cb64-4c03-b6cf-6141c5085d8b",
+"t": "100"
+},
+{
+"id": "aa16fa69-a8b9-41d9-b1e3-f3f7a4712cf1",
+"t": "2.8 ms"
+},
+{
+"id": "f5487ac2-b5ba-47e5-abbc-8d0c4d81de87",
+"t": "9.7 ms"
+},
+{
+"id": "bac383c5-57b3-4ec1-8e8d-16c3454dcb7e",
+"t": "1.7 ms"
+},
+{
+"id": "ae03c0dc-6ffb-4eea-bb38-a4d92984d735",
+"t": "7"
+},
+{
+"id": "5ea06e90-e1c4-4542-8ae9-0eec6e1ab34f",
+"t": "17 ms"
+},
+{
+"id": "5fdf2304-f4b3-4270-9b00-e339543e9dd1",
+"t": "0.3 ms"
+},
+{
+"id": "fa4df53d-56f2-44c9-b88d-1322ca6aa076",
+"t": "6"
+},
+{
+"id": "032d8f57-7a5d-45a3-86b7-162652d066b5",
+"t": "20.5"
+},
+{
+"id": "b5c2335a-e8a9-4681-b362-37b777c56cde",
+"t": "24.2"
+},
+{
+"id": "7afbee02-41bf-42a6-8e88-7d16992dd696",
+"t": "3.2"
+},
+{
+"id": "47c9becf-3c0e-4fea-8006-30f8dc870903",
+"t": "2.0"
+},
+{
+"id": "c6737dcb-553a-49f6-843d-8260619878d7",
+"t": "1.7"
+},
+{
+"id": "dc299fc8-bd2b-4034-bf99-19796dc9e92d",
+"t": "11.7"
+},
+{
+"id": "6102fd1c-c2a1-4d55-a5d7-59cfb3ae2157",
+"t": "small"
+},
+{
+"id": "358fa204-ce12-43c5-b714-5bf8a7110817",
+"t": "400"
+},
+{
+"id": "4b059e85-54be-428b-98f6-5c7b27e0875a",
+"t": "18 ms"
+},
+{
+"id": "9cacec6d-2870-44e6-8a82-6d16b420099c",
+"t": "32 ms"
+},
+{
+"id": "3c684284-73d5-4af4-b33d-3d3ded561abe",
+"t": "7.0 ms"
+},
+{
+"id": "25d218ab-104f-4888-bed3-bcd3d24452fe",
+"t": "2"
+},
+{
+"id": "ac45291a-2cd3-4dc2-98b2-2b46011edc5f",
+"t": "59 ms"
+},
+{
+"id": "e3879450-112e-4b96-beb1-ddf1fcf92066",
+"t": "0.3 ms"
+},
+{
+"id": "e858272f-c9ac-4e6e-a91d-538d4dc6fefa",
+"t": "3"
+},
+{
+"id": "4634a75b-5c5b-4566-a4fe-a49d7e253fa0",
+"t": "19.3"
+},
+{
+"id": "9256a1cd-cfa2-45a5-8275-f19ce9ce1bf7",
+"t": "25.2"
+},
+{
+"id": "2791fe9c-0429-4414-b9fc-cc329bff76ba",
+"t": "2.7"
+},
+{
+"id": "7fea04c5-f19d-4029-8101-48733f7481aa",
+"t": "2.0"
+},
+{
+"id": "69ff1a33-c83f-46ac-9dd0-2cf878a3784c",
+"t": "1.2"
+},
+{
+"id": "a0a40446-a6bc-4f4d-9177-2921e8fcb28c",
+"t": "9.7"
+},
+{
+"id": "14caf1f9-5484-4dee-b468-0e236f28f00b",
+"t": "small"
+},
+{
+"id": "f0e490fa-85b9-409a-85b0-d5ae754f8904",
+"t": "1,000"
+},
+{
+"id": "28f9de76-9415-4e26-b5fa-4f410f7a5cbc",
+"t": "45 ms"
+},
+{
+"id": "5691c3ef-4a0e-4d42-a83e-21cad1f654d0",
+"t": "90 ms"
+},
+{
+"id": "0b2718f9-b8e1-439e-9bb9-6c3c1cde8718",
+"t": "20 ms"
+},
+{
+"id": "8f4152d4-8f2d-441c-b5f8-be34df414c88",
+"t": "2"
+},
+{
+"id": "630aa562-8bf1-482b-9e34-b5c33c22c7cb",
+"t": "148 ms"
+},
+{
+"id": "ba16ffc5-1390-4d8b-8014-7e361daf2250",
+"t": "0.5 ms"
+},
+{
+"id": "3c6b12fc-c37e-4c00-9c15-d2f5f9f1a58f",
+"t": "3"
+},
+{
+"id": "9cbb45dc-003f-41da-9963-13303ee4e9ec",
+"t": "23.0"
+},
+{
+"id": "b9bc8640-ea79-4e07-87e5-7f4e5c2e3c4c",
+"t": "29.5"
+},
+{
+"id": "1539b517-1c2e-4ed0-ad7e-1254a47f1506",
+"t": "2.8"
+},
+{
+"id": "bf354959-851d-48ef-8f5d-f2dd7475188d",
+"t": "2.0"
+},
+{
+"id": "fc579d7a-d6b9-4a5c-9401-0fa23a24092a",
+"t": "1.3"
+},
+{
+"id": "be038eab-e24d-4d88-b1c6-3aa6fb41ebce",
+"t": "15.3"
+},
+{
+"id": "bf55a8b9-7905-4cde-a9e2-286dc59fe14f",
+"t": "small"
+},
+{
+"id": "a360a56d-8733-4005-85a0-e0582b02f496",
+"t": "2,000"
+},
+{
+"id": "6fc0e006-77ab-459c-914b-df802533cf0e",
+"t": "92 ms"
+},
+{
+"id": "d4811ed5-3a81-4e9c-b811-9413443b16f5",
+"t": "210 ms"
+},
+{
+"id": "fd56883c-55ca-42cd-9c68-33685e1b4db4",
+"t": "37 ms"
+},
+{
+"id": "ed6faa22-4648-422c-81d9-b3be89f3dc43",
+"t": "3"
+},
+{
+"id": "d86a8619-c14b-478d-820b-1c17ce2e044e",
+"t": "335 ms"
+},
+{
+"id": "ed855dff-7f81-4c5a-9a5f-252679729666",
+"t": "0.6 ms"
+},
+{
+"id": "958aaaef-971c-4e6c-bc5c-4de82a67c01d",
+"t": "3"
+},
+{
+"id": "40ce2387-b928-4594-a696-0b970573ef05",
+"t": "22.7"
+},
+{
+"id": "504f0c00-d5ab-4257-8504-e1feb8b2f8a4",
+"t": "30.2"
+},
+{
+"id": "0fe8cc67-d0a8-45f9-8f13-3779e398ff1b",
+"t": "2.7"
+},
+{
+"id": "7b621b8a-dcec-4f8e-96c5-2d9d19cd0a50",
+"t": "2.0"
+},
+{
+"id": "846fc726-7858-477f-a477-240777138646",
+"t": "1.2"
+},
+{
+"id": "71e666f3-bf07-41b1-bf40-2de3d19d157c",
+"t": "12.2"
+},
+{
+"id": "316056ab-06ce-466a-a5a4-7f35878a86b9",
+"t": "small"
+},
+{
+"id": "2cde6ced-ebb9-4d95-a18f-25124894b032",
+"t": "5,000"
+},
+{
+"id": "5cf7487a-dfb6-4e80-9fdb-98aa58bcf68e",
+"t": "315 ms"
+},
+{
+"id": "51660a6b-daa2-4623-871d-9204cfdb693b",
+"t": "1,059 ms"
+},
+{
+"id": "7a263165-3dd9-4717-ba75-8d01555c5ebc",
+"t": "117 ms"
+},
+{
+"id": "f6d011e8-b616-4259-a686-56d16429b8c5",
+"t": "4"
+},
+{
+"id": "1b335821-2db6-4a95-b778-eb9ed9d838b8",
+"t": "842 ms"
+},
+{
+"id": "49d2bd5c-4762-400b-a7ca-c05ee9838fe0",
+"t": "0.7 ms"
+},
+{
+"id": "fcb4228d-e7a4-4cda-a632-9419b20b08c4",
+"t": "2"
+},
+{
+"id": "5e59d858-f4e0-4a6c-a61a-638e9aa98e29",
+"t": "28.5"
+},
+{
+"id": "2360effe-1277-497c-bc03-65aed59e255b",
+"t": "37.5"
+},
+{
+"id": "8ec07fe1-417a-46c9-8bc1-e004d31d98b9",
+"t": "2.8"
+},
+{
+"id": "ccae5647-7bee-418e-9afa-13a2c2df312a",
+"t": "2.0"
+},
+{
+"id": "53774dbe-f98a-49c2-9833-f5ff6361dc59",
+"t": "1.3"
+},
+{
+"id": "c30c47fe-2acc-42d5-9455-aeebdb990365",
+"t": "18.5"
+},
+{
+"id": "c0f6e1c4-d12f-44b7-8c84-33b45b90920d",
+"t": "large"
+},
+{
+"id": "9b7c69ab-d60b-4593-8e26-afc6d83b2ea5",
+"t": "100"
+},
+{
+"id": "f384d247-7afd-4b13-b759-291bd1642e2a",
+"t": "58 ms"
+},
+{
+"id": "63334a6d-d93d-4046-8c66-e609c016cc7c",
+"t": "62 ms"
+},
+{
+"id": "64901ed8-ed9f-47c3-b521-e9952eca19ff",
+"t": "4.9 ms"
+},
+{
+"id": "81e5da48-f10f-4f7d-8285-aa850118fbe6",
+"t": "1"
+},
+{
+"id": "86d909ed-2451-4d6f-b28a-eb99a1d3567f",
+"t": "48 ms"
+},
+{
+"id": "533bd21a-ef76-4d21-8f17-40a930204373",
+"t": "0.7 ms"
+},
+{
+"id": "8531a8ab-7f5d-49b0-a71c-01bb1d710132",
+"t": "0"
+},
+{
+"id": "87e5c1fe-7f85-4230-bb60-5fad0e781b3a",
+"t": "20.5"
+},
+{
+"id": "f887a586-dede-401a-8998-e259e17a0621",
+"t": "24.2"
+},
+{
+"id": "dad164f5-7788-4666-a8f7-f39478258f75",
+"t": "3.2"
+},
+{
+"id": "8bc35e46-f63d-4550-83a4-97575021a31c",
+"t": "2.0"
+},
+{
+"id": "a540af1c-e281-4031-9f79-b1060519080c",
+"t": "1.7"
+},
+{
+"id": "4bac682a-1ef7-4e69-8500-17e5bf0e5584",
+"t": "12.8"
+},
+{
+"id": "c5fbc26b-6c15-4ab8-bcc5-ccbb3feb96cd",
+"t": "large"
+},
+{
+"id": "9be39f2f-c26a-4926-828c-e7f046b5c495",
+"t": "400"
+},
+{
+"id": "86011ca8-e119-43e5-931b-f80ea1d0735b",
+"t": "237 ms"
+},
+{
+"id": "f3e33d7e-341b-4a38-9676-9a550b64bad7",
+"t": "323 ms"
+},
+{
+"id": "dd01f385-b54b-4862-9607-dd945b636c34",
+"t": "23 ms"
+},
+{
+"id": "2ef99eea-f71c-45db-9725-b5387a805f30",
+"t": "1"
+},
+{
+"id": "c6713a00-7ee7-4ab8-8006-0985713631a2",
+"t": "237 ms"
+},
+{
+"id": "6ab4d484-5d3e-4612-a4de-c33c359e57f3",
+"t": "0.9 ms"
+},
+{
+"id": "3a2ac440-8705-4ad9-b462-91af8338fb13",
+"t": "0"
+},
+{
+"id": "3675c9dd-829b-4beb-91c0-847b1a84f0a2",
+"t": "19.3"
+},
+{
+"id": "e4f5ee42-986d-4de5-95a6-6a811d9700ba",
+"t": "25.2"
+},
+{
+"id": "bd38e227-7694-4f7f-8f2d-433e5fffbda9",
+"t": "2.7"
+},
+{
+"id": "032b0cb9-c8b6-4abe-a380-59a968c39dd6",
+"t": "2.0"
+},
+{
+"id": "64a84383-8b77-437e-a955-2bb17d3a7cab",
+"t": "1.2"
+},
+{
+"id": "b58f2e14-2860-4388-bcf7-4ea2c7ef76f6",
+"t": "11.0"
+},
+{
+"id": "ea7eec3b-b2d4-4efb-b868-7bc9f66efc52",
+"t": "large"
+},
+{
+"id": "651068e1-a4c4-499a-9d48-c55794758d72",
+"t": "1,000"
+},
+{
+"id": "3e32c724-9477-46fb-aa96-4b0eed22c2a4",
+"t": "818 ms"
+},
+{
+"id": "5faf8062-df40-4817-a4df-2ed3441d311e",
+"t": "2,562 ms"
+},
+{
+"id": "7eea1712-451a-4b0a-8f86-f4cd9173b073",
+"t": "56 ms"
+},
+{
+"id": "a035407b-7d7c-4c95-837a-d4676d55dd3e",
+"t": "3"
+},
+{
+"id": "c12f8051-3dbb-498f-8d7e-605bbc184d64",
+"t": "798 ms"
+},
+{
+"id": "33b78059-13ec-4077-971f-2a7cf91f8874",
+"t": "1.2 ms"
+},
+{
+"id": "a2510c80-f79f-40c6-b071-4548b0b9afae",
+"t": "0"
+},
+{
+"id": "27239a42-3254-42aa-8e78-c7785d732039",
+"t": "23.0"
+},
+{
+"id": "a4e493b4-fdff-4ecb-a9b5-d0e2a782c06c",
+"t": "29.5"
+},
+{
+"id": "0350b190-7b4e-4c09-aa8f-a898382dc2e3",
+"t": "2.8"
+},
+{
+"id": "db43a4e5-15a3-4241-ba85-088c9a091be1",
+"t": "2.0"
+},
+{
+"id": "92fbfd17-3af3-4cb1-948d-7cc1d6be320f",
+"t": "1.3"
+},
+{
+"id": "da882933-f87d-4df4-bf89-05a5c21ddf51",
+"t": "15.2"
+},
+{
+"id": "24a53a2d-0f53-450a-b50a-4ed014487cb0",
+"t": "large"
+},
+{
+"id": "e338dc8a-33db-4da6-abdb-d2d790ec32f4",
+"t": "2,000"
+},
+{
+"id": "010d8757-4849-4608-9673-c3ab38738775",
+"t": "4,102 ms"
+},
+{
+"id": "8a0983f0-23b0-4af2-868e-be2e4248d223",
+"t": "6,926 ms"
+},
+{
+"id": "b3f9cf8f-0a2a-4173-8ef5-044886fa21a0",
+"t": "144 ms"
+},
+{
+"id": "4be8b4c7-4bb8-4cf4-b17a-20523b7c2700",
+"t": "1"
+},
+{
+"id": "8a0e6501-a087-487c-a57a-c8be63f1856c",
+"t": "4,467 ms"
+},
+{
+"id": "fef95ab7-cb4c-48f6-a420-3f0fa4de3c43",
+"t": "1.3 ms"
+},
+{
+"id": "2a703e90-5b2c-4c86-8d9c-7b66fd87d4a7",
+"t": "1"
+},
+{
+"id": "f7ccedb0-8346-4dee-9e85-a4441ddcff82",
+"t": "22.7"
+},
+{
+"id": "0f3cb771-2753-491e-a03d-53f111bbf8db",
+"t": "30.2"
+},
+{
+"id": "49fdcebe-fce6-494a-9ff5-25d674bb28ba",
+"t": "2.7"
+},
+{
+"id": "d3220932-8558-4241-9786-39c2fbd75eaa",
+"t": "2.0"
+},
+{
+"id": "e7a7d89c-75bd-44f4-9e87-638496547135",
+"t": "1.2"
+},
+{
+"id": "0390e435-9ea8-402d-bbda-38553326a225",
+"t": "11.7"
+},
+{
+"id": "e1ccee30-a446-439b-87ec-3ae2024fa616",
+"t": "Both checkers re-analyze the same 2 definitions at most; what differs is everything around the analysis."
+},
+{
+"id": "c43eb6a9-b9d1-469f-b9b0-cccbebe6ecaf",
+"t": "DefStatics’ edit grows with the program, from 1.7 ms at 100 small definitions to 117 ms at 5,000, and from 4.9 to 144 ms on large ones, about 20 to 70 µs for each definition in the chain, while Adapton around the same item analysis stays between 0.3 and 1.3 ms: 6× faster at 100 definitions, 115× to 168× at the largest sizes."
+},
+{
+"id": "caec78aa-56bb-4b2d-9f8c-9834d9d2adab",
+"t": "Against dev’s whole analysis, DefStatics is 1.6× to 2.7× faster on small definitions and 10× to 28× on large ones, where an item’s analysis dominates."
+},
+{
+"id": "fb261ac3-3a17-46c1-b2b4-06b03fb9e4ae",
+"t": "DefStatics’ time has two parts that both grow with the chain: its walk, and its summing pass (Table 4)."
+},
+{
+"id": "dd0de603-cd59-4371-9de0-e2609be12dcc",
+"t": "An edit at the start of 5,000 small definitions sums 1 or 2 items and still takes 32 to 44 ms: the walk over every item, testing each head and rebuilding contexts."
+},
+{
+"id": "c35b6198-8ffb-4fdb-82d4-b957250b2775",
+"t": "An edit at the end sums all 5,000 and takes 140 to 200 ms."
+},
+{
+"id": "89538779-c7a2-4b3f-9ed8-29a874af7f93",
+"t": "Adapton’s repair does the same handful of operations wherever the edit is: about 20 to 29 puts, 24 to 38 gets, 2 misses and at most 2 re-evaluations at every size (Table 3, Figure 8b), because a put signals only the edges that read the changed name, and the level tree gives the repair a path of O(log n) thunks."
+},
+{
+"id": "09d6c006-c380-41c2-b9cb-dc0a262de608",
+"t": "Table 4."
+},
+{
+"id": "e6bc1adb-1977-40ef-a0cd-9d7239dfd3f4",
+"t": "DefStatics’ edit by where it falls in the chain, at each shape’s largest size, one run (49666896420; single timings, so a row can carry a collection pause)."
+},
+{
+"id": "190c990f-117a-4325-ae61-cee7715a7637",
+"t": "Items summed is DefStatics’ own counter (summed): the summing pass redoes the items from the top of the chain down to the edited one."
+},
+{
+"id": "418d8c00-bd5b-472d-8ee4-cd42cbb2b280",
+"t": "shape"
+},
+{
+"id": "4313bcf3-49c4-4ce8-a960-c46060d442cb",
+"t": "definitions"
+},
+{
+"id": "273a2480-476d-4520-97a3-bdd99eb75768",
+"t": "edit at"
+},
+{
+"id": "39166c1d-f9fa-46de-a85b-7578496d8be5",
+"t": "edit"
+},
+{
+"id": "553bdae3-c678-4dd6-969c-31d4862b695c",
+"t": "DefStatics: edit"
+},
+{
+"id": "7b6fdf7e-0e79-4d90-aeae-92aa9a854af3",
+"t": "items re-analyzed"
+},
+{
+"id": "9f7989c9-30bf-4a2f-af02-7af077c1debb",
+"t": "items summed"
+},
+{
+"id": "67bb1451-7d09-4bd7-a8a0-e8149416db6c",
+"t": "Adapton-item: edit"
+},
+{
+"id": "444ec99b-8ef2-4788-a8dd-bfec7f32259a",
+"t": "small"
+},
+{
+"id": "603fef76-2599-475c-bee0-23af214d698c",
+"t": "5,000"
+},
+{
+"id": "509c3bd6-8901-4b06-abc2-021651c24109",
+"t": "start"
+},
+{
+"id": "62f81c65-e1fa-43ba-9321-238bfaf16500",
+"t": "same type"
+},
+{
+"id": "bd44a73b-f682-4617-be3c-69cd3589564b",
+"t": "32 ms"
+},
+{
+"id": "48b44e53-eb2a-422d-b6a5-139d219e43ee",
+"t": "1"
+},
+{
+"id": "a2b29bd3-b78b-492f-aac1-c7d2fb7e0320",
+"t": "1"
+},
+{
+"id": "b887bd62-d702-499c-86a4-ff7cd02879cf",
+"t": "0.5 ms"
+},
+{
+"id": "d7359e92-eed8-4196-bbd4-b937202f9f51",
+"t": "small"
+},
+{
+"id": "24370b8f-2202-4f10-8299-a56d730dbac7",
+"t": "5,000"
+},
+{
+"id": "1d422bed-de38-4019-91ae-cc9a23f71a5c",
+"t": "start"
+},
+{
+"id": "0870416d-3405-436a-8c7d-a290429caa20",
+"t": "new type"
+},
+{
+"id": "4a4f19d0-6621-4dd2-8f1b-c0685ba7bab9",
+"t": "44 ms"
+},
+{
+"id": "ab766d9f-430f-47ff-ac28-f2b8d314975d",
+"t": "2"
+},
+{
+"id": "8f192f63-14f8-4ec6-808b-48135832856a",
+"t": "2"
+},
+{
+"id": "c4f5257c-f5bc-4066-9289-14e0b254f8fa",
+"t": "0.9 ms"
+},
+{
+"id": "86a0a46b-2a07-4e12-88d3-961386682e40",
+"t": "small"
+},
+{
+"id": "c8deb3cc-1e5a-4872-8f27-65a7a534b9ca",
+"t": "5,000"
+},
+{
+"id": "0a4a1440-c0b0-4592-9e6a-f93fde0627c1",
+"t": "middle"
+},
+{
+"id": "9523a565-fdea-48c8-8a3c-0486775f6fdd",
+"t": "same type"
+},
+{
+"id": "7f6d5619-b207-4b5b-bf6d-2e3d841bc4f7",
+"t": "624 ms"
+},
+{
+"id": "4250876d-2bbd-47a6-843a-abe9ace5663b",
+"t": "1"
+},
+{
+"id": "4dbe4f99-7c6e-492f-afdb-0622092237eb",
+"t": "2,501"
+},
+{
+"id": "1e080a5b-e7e0-445c-b331-f133be84d01c",
+"t": "0.5 ms"
+},
+{
+"id": "4bc0574e-eedb-4d4f-964b-4fe0e24dc659",
+"t": "small"
+},
+{
+"id": "c64504db-2f25-4a18-ba92-7807e3888c26",
+"t": "5,000"
+},
+{
+"id": "f36973e7-903b-4ad1-8a65-58dd759311d1",
+"t": "middle"
+},
+{
+"id": "500b0254-0f59-47f7-bdf6-ccc33ab84ba7",
+"t": "new type"
+},
+{
+"id": "c327fa2d-8e48-4834-8c21-00649e2b0bdd",
+"t": "96 ms"
+},
+{
+"id": "23ee9637-72a1-46ae-bf9a-4c7f0c69f091",
+"t": "2"
+},
+{
+"id": "26aaa84c-c287-4d22-ab3f-cc8e3ccb5edf",
+"t": "2,502"
+},
+{
+"id": "db8cb830-6b7d-4c72-b9d9-2dfa96f1135f",
+"t": "1.0 ms"
+},
+{
+"id": "ae40fb14-ce1e-4757-acaa-38fa0e1811b3",
+"t": "small"
+},
+{
+"id": "5482df88-e2cc-4c10-a183-8007c1b47f66",
+"t": "5,000"
+},
+{
+"id": "795b8681-15df-471c-90fa-1d5a24a9c65b",
+"t": "end"
+},
+{
+"id": "c1e76550-ef12-4d95-a121-e898996c0f61",
+"t": "same type"
+},
+{
+"id": "2ff9f752-2dd0-42d5-915c-41cc6e634b1e",
+"t": "138 ms"
+},
+{
+"id": "f87df594-dc91-41dc-9950-4e95e40c57b9",
+"t": "1"
+},
+{
+"id": "26c24e08-5292-4053-9332-87c629a0ef5c",
+"t": "4,999"
+},
+{
+"id": "1f54f482-340f-4cf7-bd55-c20bf122b300",
+"t": "0.5 ms"
+},
+{
+"id": "ea4982a0-eb81-4762-99b8-843c695a52d0",
+"t": "small"
+},
+{
+"id": "ca5e980e-7fd4-4a52-b935-4b73e64da309",
+"t": "5,000"
+},
+{
+"id": "f1819cd0-d29e-4255-bb31-c97741832beb",
+"t": "end"
+},
+{
+"id": "ba17c619-e691-4489-8400-79827e3f28ba",
+"t": "new type"
+},
+{
+"id": "6e72280f-35d1-4073-9f53-be21dbec126f",
+"t": "198 ms"
+},
+{
+"id": "edd3c5db-6c73-46f6-bf9d-3f2922bd93d2",
+"t": "2"
+},
+{
+"id": "b4e1be31-9b5a-4642-939b-580653365763",
+"t": "5,000"
+},
+{
+"id": "0cc9b9a2-21ff-42aa-ad85-d4db8cd37b29",
+"t": "1.1 ms"
+},
+{
+"id": "1629c5bd-fcb7-4a6e-8d8a-6047bc0d7d12",
+"t": "large"
+},
+{
+"id": "05d06068-8621-442e-8074-957f69632366",
+"t": "2,000"
+},
+{
+"id": "44e60439-0c42-40ab-8c91-5687e84b196d",
+"t": "start"
+},
+{
+"id": "7762e112-3737-4c38-8e3e-edccbd0cbafb",
+"t": "same type"
+},
+{
+"id": "f166a542-5030-45c6-a2f3-912f7560db9a",
+"t": "73 ms"
+},
+{
+"id": "eb1e3876-eb5c-4edc-ab35-91073118884c",
+"t": "1"
+},
+{
+"id": "7c649d02-d7b1-47fd-8b59-ff5f3fb32100",
+"t": "1"
+},
+{
+"id": "6e9059de-6983-4661-b1c9-a0e374a43809",
+"t": "0.5 ms"
+},
+{
+"id": "31daa3d7-6195-4019-ac32-32335aef2170",
+"t": "large"
+},
+{
+"id": "d98b03e6-b37d-433c-9dd2-fb8756f637d2",
+"t": "2,000"
+},
+{
+"id": "41131fed-b99e-4a2f-9df4-87f44ac5446d",
+"t": "start"
+},
+{
+"id": "8edd8286-3a10-45cd-984d-14e9b4da8c0f",
+"t": "new type"
+},
+{
+"id": "379252ea-10f8-47e1-bac5-be3e7175b1ff",
+"t": "97 ms"
+},
+{
+"id": "73c214e5-cd44-4def-89b8-a51d636f257a",
+"t": "2"
+},
+{
+"id": "f8bb24db-ff1b-4bc9-ae40-89d360ef8ffd",
+"t": "2"
+},
+{
+"id": "c8dcf0fe-1401-42ff-ae3e-c8ecd2bce668",
+"t": "2.0 ms"
+},
+{
+"id": "1d1111fb-9195-4c74-9c82-ce87c1a664bf",
+"t": "large"
+},
+{
+"id": "b5c1afb8-d448-460d-9a0e-c71d0394b1c1",
+"t": "2,000"
+},
+{
+"id": "3a5958ef-adc2-4b82-8f43-77a39c2304fe",
+"t": "middle"
+},
+{
+"id": "27e7ac92-1810-4d07-8f1e-74c5f76fddc6",
+"t": "same type"
+},
+{
+"id": "99f589e0-ce4b-4f32-ac11-8567de4088b4",
+"t": "139 ms"
+},
+{
+"id": "e34294b2-d1cd-4cc6-aba7-793fe1829483",
+"t": "1"
+},
+{
+"id": "27fcb5d8-6f69-4508-b5bf-48b96cfd63fe",
+"t": "1,001"
+},
+{
+"id": "c52b29d1-28ef-489c-964f-2479ec4d521f",
+"t": "0.5 ms"
+},
+{
+"id": "3d77caa0-6344-4f8a-97b4-f898ee736161",
+"t": "large"
+},
+{
+"id": "c50ed491-b6f3-4703-9a99-05f0f9ec7219",
+"t": "2,000"
+},
+{
+"id": "3ca1a5b5-8f8d-4c53-b070-818d7a2608d3",
+"t": "middle"
+},
+{
+"id": "73d550db-d048-4418-8fa3-d5f900dc950d",
+"t": "new type"
+},
+{
+"id": "669a5fde-d455-4201-b9a4-fbeb81cfe5ed",
+"t": "149 ms"
+},
+{
+"id": "a0aa607a-eeff-4052-9bac-34ab294c2616",
+"t": "2"
+},
+{
+"id": "e0e2a4f6-3e7f-4abd-8670-2afa7043d349",
+"t": "1,002"
+},
+{
+"id": "f991269f-c0c9-48ab-82c1-f4dadc0d5470",
+"t": "2.6 ms"
+},
+{
+"id": "df98b3f7-6f68-407d-9091-01405e1aed7d",
+"t": "large"
+},
+{
+"id": "5a0bf938-ed3c-4a24-9dd3-21a9ff0abd97",
+"t": "2,000"
+},
+{
+"id": "13d47d35-4cea-4b45-9a2e-b337b207e2af",
+"t": "end"
+},
+{
+"id": "0b3ce91f-a49f-46c0-91c5-6535fc47c4ae",
+"t": "same type"
+},
+{
+"id": "f7f70170-8020-4edb-8672-5dee8d86b986",
+"t": "181 ms"
+},
+{
+"id": "cb1b7d80-4800-476f-83bd-6249b7d84e38",
+"t": "1"
+},
+{
+"id": "d2daef2b-0845-4110-9aab-279dcb5fa121",
+"t": "1,999"
+},
+{
+"id": "8edf84b8-297a-461f-a6ba-fe7fc4015039",
+"t": "0.5 ms"
+},
+{
+"id": "90ac286c-d9de-4700-96bf-27e93e605eba",
+"t": "large"
+},
+{
+"id": "b7f97122-d129-438a-bec8-146eb984c701",
+"t": "2,000"
+},
+{
+"id": "1cae1ac6-cb15-4968-9cc4-8ede4da2c1aa",
+"t": "end"
+},
+{
+"id": "a3d341d0-df5a-467f-b2e4-3a0b41a6ef18",
+"t": "new type"
+},
+{
+"id": "588851ee-4211-4a41-a3ff-79ac2f55282c",
+"t": "186 ms"
+},
+{
+"id": "31a87976-259b-4eff-9230-8323c33ee636",
+"t": "2"
+},
+{
+"id": "f08f274c-94d8-41c7-a92b-2d4f7a716f3b",
+"t": "2,000"
+},
+{
+"id": "b7882c0c-28cf-4356-9b6b-d5301e629c45",
+"t": "2.3 ms"
+},
+{
+"id": "ddd4ca0a-ac75-492d-853d-1e23615d9fe0",
+"t": "The first runs are close, and none is cheap."
+},
+{
+"id": "62f9c045-fb35-4540-93fc-3044f21bb18f",
+"t": "DefStatics’ first run costs 1.8 to 3.5× dev’s whole analysis on small definitions; Adapton-item’s costs 2.7 to 6×."
+},
+{
+"id": "98acb017-e724-433b-a5cd-6188993ad24e",
+"t": "On large definitions all three are within about 2× of each other, except DefStatics at 1,000 (2.6 s against dev’s 0.8 s); the largest sizes run near node’s heap limit (5,000 large definitions ran out of memory, as in ^report(98)), so their first runs, one run each, are the least trustworthy numbers here."
+},
+{
+"id": "6f718e30-b1de-4b6f-ab80-732a2259eca8",
+"t": "Each incremental checker is ahead of dev within 7 edits at every size, and within 3 from 400 definitions on, but for DefStatics at 5,000 small (4) (Table 3, Figure 8a)."
+},
+{
+"id": "5d750487-0d39-462e-830e-f9d9d19521f4",
+"t": "Running DefStatics’ item analysis inside the thunks costs about what ^report(98)’s uexp_to_info_map does: the two Adapton arms’ edits are within 0.2 ms of each other from 400 definitions on (Table 2’s last columns), so the item analysis, elaboration included, is not what separates the designs."
+},
+{
+"id": "9ef6945c-52e9-4e71-a90d-43929d1c24a8",
+"t": "Stale contexts."
+},
+{
+"id": "edf4bccf-bc9b-43f1-b3e2-c044a472ce15",
+"t": "DefStatics keeps a reused item’s infos with the context it was analyzed in, which may differ from today’s in names the item does not use (ctx_stale), and re-analyzes it when the caret enters it (refresh)."
+},
+{
+"id": "6313aa5c-64d7-45d7-8b05-d9d1d334856d",
+"t": "Adapton’s trie design analyzes a definition in only the names it looks up, so neither re-runs for unrelated names; the results agree on errors (checked for DefStatics against a cold run, edit by edit), not on every info’s context."
+},
+{
+"id": "9eb69096-5d99-48e8-8b37-6239657af601",
+"t": "The summing pass."
+},
+{
+"id": "7ac5f492-bd99-4e52-974b-9ad0b74fc944",
+"t": "DefStatics’ times include its bottom-up summing (root infos, co-contexts, unused-binding warnings across items, the grafted elaboration); the Adapton arms have no such pass."
+},
+{
+"id": "236bdf00-6273-45e2-a31d-0d398c8366a9",
+"t": "A fair final comparison gives the Adapton arm the same outputs."
+},
+{
+"id": "6dc7b113-fd6a-4aee-902f-7694b9ad3bef",
+"t": "Modules and members."
+},
+{
+"id": "0cb6eb09-7941-4ea6-a852-88c1adeccd80",
+"t": "DefStatics also handles module literals and their members (calc_member, mk_segment); these programs are chains of plain lets, so that part is not exercised."
+},
+{
+"id": "31f3c314-341c-4c52-bb2a-f3bfc771265b",
+"t": "One branch, one machine per run."
+},
+{
+"id": "7aed5945-450a-4acb-99fc-1334975e9b19",
+"t": "Each run is one GitHub runner; dev’s time moved up to 2× between runners in ^report(98), so the ratios to dev are loose, while the incremental checkers’ ratios to each other, measured in one process, are firmer."
+},
+{
+"id": "ea951ab1-4b09-48ff-9f49-d9767a94c757",
+"t": "Give the Adapton arm DefStatics’ outputs too (the merged map, the summing pass’s co-contexts and warnings), as thunks, so both produce the same result."
+},
+{
+"id": "c0b1cde8-ba24-4f5d-a3e8-731e6b9c26fc",
+"t": "Count DefStatics’ own work per edit (items visited, heads compared: its head_compares and summed) beside adapton-ml’s counts."
+},
+{
+"id": "b3487e95-c38c-449b-a192-6d40f636022f",
+"t": "Programs with modules and members, and Hazel’s own documentation slides, beside the synthetic chains."
+},
+{
+"id": "f31ec8d4-34d6-4241-b6d1-38bd599ca774",
+"t": "Show this to Andrew before drawing conclusions about his design."
+},
+{
+"id": "b3f2906b-a5c5-48d8-9955-9d1e07e3bc0e",
+"t": "Table 5."
+},
+{
+"id": "d7021af5-7bd3-4409-855c-570351fd561a",
+"t": "Where the numbers come from."
+},
+{
+"id": "d5f70ac7-8a6d-4fd4-a55c-ce249def3fd9",
+"t": "branch"
+},
+{
+"id": "ae8f9a07-0c5a-4c6f-834f-6ffe90bbd0ef",
+"t": "hazelgrove/hazel statics-defstatics-adapton at cf048dc86d: #2939’s per-item/5-per-item-statics (f209d529f6) with ^report(98)’s experiment (test/Test_StaticsAdapton.re) and adapton-ml (vendored in src/adapton_ml), plus the DefStatics and Adapton-item arms"
+},
+{
+"id": "2cc84861-d0ed-4547-8c0d-3d41ad19c6ec",
+"t": "runs"
+},
+{
+"id": "0c790d90-b6ba-4b6f-9eb0-446f14dca962",
+"t": "49666896420"
+},
+{
+"id": "ec9509d0-eb71-4dae-afa0-a98d2e86ebcf",
+"t": "runner"
+},
+{
+"id": "bef254d5-35d8-427a-bc63-2b5e772985e6",
+"t": "4 AMD EPYC 9V45 96-Core Processor"
+},
+{
+"id": "3f1d8388-f499-4a28-b713-45a99a7631d9",
+"t": "programs and edits"
+},
+{
+"id": "b2db0fc7-f922-426b-ba3a-e091fc497bde",
+"t": "^report(98)’s: n pairs let a_i = i in let b_i = a_i + b_(i-1) (small) or a sum of six conditionals (large); six edits, a_k’s literal replaced by one of the same type or by a float, at the start, middle and end"
+},
+{
+"id": "e09599b8-9d6a-4a12-8585-cab41c8cc0f6",
+"t": "timing"
+},
+{
+"id": "25195c41-74a6-48bf-9f7b-73ce3d0c8ed1",
+"t": "the test bundle built without instrumentation, run under node; performance.now() around each call; no node-by-node check during timing"
+}
+]

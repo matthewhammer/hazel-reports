@@ -1,0 +1,556 @@
+[
+ {
+  "section": "2. Two mechanisms, side by side#copy link",
+  "section_id": "mechanisms",
+  "columns": [
+   "",
+   "modular editors: DefStatics (#2469, #2939)",
+   "adapton-ml (^report(98)’s design)"
+  ],
+  "rows": [
+   [
+    "unit of reuse",
+    "one item of the chain of top-level lets (a module’s members, a nested chain)",
+    "one top-level definition: a thunk, named by its let’s tile id"
+   ],
+   [
+    "identity",
+    "the item’s tile id; matched between the old chain and the new by id, moves detected",
+    "the same tile id, as the thunk’s name"
+   ],
+   [
+    "is an item the same?",
+    "head_equal: pointer equality, then structural compare of pattern and definition",
+    "the thunk’s argument compared with the last one (the definition, and the trie version it reads)"
+   ],
+   [
+    "dependency",
+    "by name: each item’s free value and type names (d_free, d_tfree), read after analysis",
+    "by name too: a lookup in the hash trie is a get of that name’s path, recorded as an edge"
+   ],
+   [
+    "what travels down",
+    "sets of dirty names, grown by an item whose exports changed (export_delta), shrunk by shadowing",
+    "a put of a changed binding signals the edges that read it"
+   ],
+   [
+    "early cutoff",
+    "an item whose exports compare equal adds no dirty names",
+    "a put of an equal value is matched and signals nothing"
+   ],
+   [
+    "clean item downstream of a change",
+    "kept without analysis; its context going out rebuilt from its exports (prepend_entries)",
+    "not re-run: none of its edges was signalled"
+   ],
+   [
+    "order of work",
+    "a walk of the whole chain, every edit, item by item",
+    "the level tree over the definitions: a repair walks the changed paths, O(log n) thunks a change"
+   ],
+   [
+    "also done",
+    "a bottom-up summing pass (root infos, co-contexts, unused warnings, the grafted elaboration), from the lowest changed item",
+    "none here: each definition’s info is its own"
+   ],
+   [
+    "where the state lives",
+    "the previous result, passed in (~prev); a cache of 8 results by root",
+    "the engine’s graph: nodes, edges, cells"
+   ],
+   [
+    "checked",
+    "parity tests against monolithic statics and a cold run (DefStaticsCheck)",
+    "^report(98)’s node-by-node check against the whole program; the engine against the Adapton standard"
+   ]
+  ]
+ },
+ {
+  "section": "5. Results#copy link",
+  "section_id": "results",
+  "columns": [
+   "shape",
+   "definitions",
+   "dev: whole = edit",
+   "modular editors (DefStatics): first run",
+   "DefStatics: edit",
+   "DefStatics: items re-analyzed, most",
+   "Adapton around DefStatics’ item analysis: first run",
+   "Adapton-item: edit",
+   "Adapton-item: items re-analyzed, most",
+   "edit: DefStatics ÷ Adapton-item",
+   "Adapton, ^report(98)’s design: first run",
+   "^report(98)’s design: edit"
+  ],
+  "rows": [
+   [
+    "small",
+    "100",
+    "2.8 ms",
+    "9.7 ms",
+    "1.7 ms",
+    "2",
+    "17 ms",
+    "0.3 ms",
+    "2",
+    "6.3×",
+    "21 ms",
+    "0.7 ms"
+   ],
+   [
+    "small",
+    "400",
+    "18 ms",
+    "32 ms",
+    "7.0 ms",
+    "2",
+    "59 ms",
+    "0.3 ms",
+    "2",
+    "22×",
+    "62 ms",
+    "0.3 ms"
+   ],
+   [
+    "small",
+    "1,000",
+    "45 ms",
+    "90 ms",
+    "20 ms",
+    "2",
+    "148 ms",
+    "0.5 ms",
+    "2",
+    "37×",
+    "151 ms",
+    "0.4 ms"
+   ],
+   [
+    "small",
+    "2,000",
+    "92 ms",
+    "210 ms",
+    "37 ms",
+    "2",
+    "335 ms",
+    "0.6 ms",
+    "2",
+    "67×",
+    "569 ms",
+    "0.5 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "315 ms",
+    "1,059 ms",
+    "117 ms",
+    "2",
+    "842 ms",
+    "0.7 ms",
+    "2",
+    "168×",
+    "929 ms",
+    "0.7 ms"
+   ],
+   [
+    "large",
+    "100",
+    "58 ms",
+    "62 ms",
+    "4.9 ms",
+    "2",
+    "48 ms",
+    "0.7 ms",
+    "2",
+    "6.7×",
+    "55 ms",
+    "0.6 ms"
+   ],
+   [
+    "large",
+    "400",
+    "237 ms",
+    "323 ms",
+    "23 ms",
+    "2",
+    "237 ms",
+    "0.9 ms",
+    "2",
+    "25×",
+    "180 ms",
+    "0.9 ms"
+   ],
+   [
+    "large",
+    "1,000",
+    "818 ms",
+    "2,562 ms",
+    "56 ms",
+    "2",
+    "798 ms",
+    "1.2 ms",
+    "2",
+    "46×",
+    "658 ms",
+    "1.0 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "4,102 ms",
+    "6,926 ms",
+    "144 ms",
+    "2",
+    "4,467 ms",
+    "1.3 ms",
+    "2",
+    "115×",
+    "4,842 ms",
+    "1.3 ms"
+   ]
+  ]
+ },
+ {
+  "section": "5. Results#copy link",
+  "section_id": "results",
+  "columns": [
+   "shape",
+   "definitions",
+   "dev: a whole analysis",
+   "DefStatics: first run",
+   "DefStatics: an edit",
+   "DefStatics ahead of dev after (edits)",
+   "Adapton-item: first run",
+   "Adapton-item: an edit",
+   "Adapton-item ahead of dev after (edits)",
+   "puts",
+   "gets",
+   "forces",
+   "misses",
+   "re-evaluations",
+   "reuses"
+  ],
+  "rows": [
+   [
+    "small",
+    "100",
+    "2.8 ms",
+    "9.7 ms",
+    "1.7 ms",
+    "7",
+    "17 ms",
+    "0.3 ms",
+    "6",
+    "20.5",
+    "24.2",
+    "3.2",
+    "2.0",
+    "1.7",
+    "11.7"
+   ],
+   [
+    "small",
+    "400",
+    "18 ms",
+    "32 ms",
+    "7.0 ms",
+    "2",
+    "59 ms",
+    "0.3 ms",
+    "3",
+    "19.3",
+    "25.2",
+    "2.7",
+    "2.0",
+    "1.2",
+    "9.7"
+   ],
+   [
+    "small",
+    "1,000",
+    "45 ms",
+    "90 ms",
+    "20 ms",
+    "2",
+    "148 ms",
+    "0.5 ms",
+    "3",
+    "23.0",
+    "29.5",
+    "2.8",
+    "2.0",
+    "1.3",
+    "15.3"
+   ],
+   [
+    "small",
+    "2,000",
+    "92 ms",
+    "210 ms",
+    "37 ms",
+    "3",
+    "335 ms",
+    "0.6 ms",
+    "3",
+    "22.7",
+    "30.2",
+    "2.7",
+    "2.0",
+    "1.2",
+    "12.2"
+   ],
+   [
+    "small",
+    "5,000",
+    "315 ms",
+    "1,059 ms",
+    "117 ms",
+    "4",
+    "842 ms",
+    "0.7 ms",
+    "2",
+    "28.5",
+    "37.5",
+    "2.8",
+    "2.0",
+    "1.3",
+    "18.5"
+   ],
+   [
+    "large",
+    "100",
+    "58 ms",
+    "62 ms",
+    "4.9 ms",
+    "1",
+    "48 ms",
+    "0.7 ms",
+    "0",
+    "20.5",
+    "24.2",
+    "3.2",
+    "2.0",
+    "1.7",
+    "12.8"
+   ],
+   [
+    "large",
+    "400",
+    "237 ms",
+    "323 ms",
+    "23 ms",
+    "1",
+    "237 ms",
+    "0.9 ms",
+    "0",
+    "19.3",
+    "25.2",
+    "2.7",
+    "2.0",
+    "1.2",
+    "11.0"
+   ],
+   [
+    "large",
+    "1,000",
+    "818 ms",
+    "2,562 ms",
+    "56 ms",
+    "3",
+    "798 ms",
+    "1.2 ms",
+    "0",
+    "23.0",
+    "29.5",
+    "2.8",
+    "2.0",
+    "1.3",
+    "15.2"
+   ],
+   [
+    "large",
+    "2,000",
+    "4,102 ms",
+    "6,926 ms",
+    "144 ms",
+    "1",
+    "4,467 ms",
+    "1.3 ms",
+    "1",
+    "22.7",
+    "30.2",
+    "2.7",
+    "2.0",
+    "1.2",
+    "11.7"
+   ]
+  ]
+ },
+ {
+  "section": "5. Results#copy link",
+  "section_id": "results",
+  "columns": [
+   "shape",
+   "definitions",
+   "edit at",
+   "edit",
+   "DefStatics: edit",
+   "items re-analyzed",
+   "items summed",
+   "Adapton-item: edit"
+  ],
+  "rows": [
+   [
+    "small",
+    "5,000",
+    "start",
+    "same type",
+    "32 ms",
+    "1",
+    "1",
+    "0.5 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "start",
+    "new type",
+    "44 ms",
+    "2",
+    "2",
+    "0.9 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "middle",
+    "same type",
+    "624 ms",
+    "1",
+    "2,501",
+    "0.5 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "middle",
+    "new type",
+    "96 ms",
+    "2",
+    "2,502",
+    "1.0 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "end",
+    "same type",
+    "138 ms",
+    "1",
+    "4,999",
+    "0.5 ms"
+   ],
+   [
+    "small",
+    "5,000",
+    "end",
+    "new type",
+    "198 ms",
+    "2",
+    "5,000",
+    "1.1 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "start",
+    "same type",
+    "73 ms",
+    "1",
+    "1",
+    "0.5 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "start",
+    "new type",
+    "97 ms",
+    "2",
+    "2",
+    "2.0 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "middle",
+    "same type",
+    "139 ms",
+    "1",
+    "1,001",
+    "0.5 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "middle",
+    "new type",
+    "149 ms",
+    "2",
+    "1,002",
+    "2.6 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "end",
+    "same type",
+    "181 ms",
+    "1",
+    "1,999",
+    "0.5 ms"
+   ],
+   [
+    "large",
+    "2,000",
+    "end",
+    "new type",
+    "186 ms",
+    "2",
+    "2,000",
+    "2.3 ms"
+   ]
+  ]
+ },
+ {
+  "section": "Appendix. How this was measured#copy link",
+  "section_id": "method",
+  "columns": [
+   "",
+   ""
+  ],
+  "rows": [
+   [
+    "branch",
+    "hazelgrove/hazel statics-defstatics-adapton at cf048dc86d: #2939’s per-item/5-per-item-statics (f209d529f6) with ^report(98)’s experiment (test/Test_StaticsAdapton.re) and adapton-ml (vendored in src/adapton_ml), plus the DefStatics and Adapton-item arms"
+   ],
+   [
+    "runs",
+    "49666896420"
+   ],
+   [
+    "runner",
+    "4 AMD EPYC 9V45 96-Core Processor"
+   ],
+   [
+    "programs and edits",
+    "^report(98)’s: n pairs let a_i = i in let b_i = a_i + b_(i-1) (small) or a sum of six conditionals (large); six edits, a_k’s literal replaced by one of the same type or by a float, at the start, middle and end"
+   ],
+   [
+    "timing",
+    "the test bundle built without instrumentation, run under node; performance.now() around each call; no node-by-node check during timing"
+   ]
+  ]
+ }
+]

@@ -397,7 +397,25 @@ def thumb099():
             x += w
     return svg("".join(body))
 
-MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097, "098": thumb098, "099": thumb099}
+def thumb100():
+    # two bookkeepings over one chain of items: on the left the chain walked item by item (DefStatics), on the right a
+    # level tree over the same items (Adapton), the edited item a hazelnut, its path up the tree marked
+    body = ['<rect class="ground" x="0" y="178" width="320" height="22"/>']
+    for i in range(7):
+        y0 = 30 + i * 20
+        body.append(f'<rect class="{"tile2" if i == 2 else "tile"}" x="22" y="{y0}" width="96" height="15" rx="3" stroke-width="1.2"/>')
+        if i < 6: body.append(f'<path class="tile2" stroke-width="1.4" fill="none" d="M126 {y0 + 8} q8 10 0 20"/>')
+    body.append(hazelnut(14, 66, 0.9, -6))
+    pts = {0: (240, 36), 1: (200, 76), 2: (280, 76), 3: (180, 116), 4: (220, 116), 5: (260, 116), 6: (300, 116)}
+    for c, par in ((1, 0), (2, 0), (3, 1), (4, 1), (5, 2), (6, 2)):
+        (x1, y1), (x2, y2) = pts[par], pts[c]
+        body.append(f'<line class="tile2" stroke-width="{3 if c in (4, 1) else 1.4}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}"/>')
+    for c, (x, y) in pts.items():
+        body.append(f'<circle class="{"tile2" if c in (0, 1, 4) else "tile"}" cx="{x}" cy="{y}" r="9" stroke-width="1.4"/>')
+    body.append(hazelnut(220, 128, 1.0, 4))
+    return svg("".join(body))
+
+MAKE = {"093": thumb093, "094": thumb094, "095": thumb095, "096": thumb096, "097": thumb097, "098": thumb098, "099": thumb099, "100": thumb100}
 for num in sys.argv[1:]:
     p = os.path.join(ROOT, num, "img", "thumb.svg")
     os.makedirs(os.path.dirname(p), exist_ok=True)
