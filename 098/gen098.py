@@ -43,6 +43,19 @@ RUN5 = load_run(RUN_LOG) if os.path.exists(RUN_LOG) else None
 FIX_RUN = "49325911749"; FIX_LOG = os.path.join(HERE, "data", f"run-{FIX_RUN}.log")
 RUNB = RUN5
 RUNF = load_run(FIX_LOG) if os.path.exists(FIX_LOG) else None
+# (the same experiment again with adapton-ml at main, bad5330, with Adapton/adapton-ml#4's engine: dev with the fix,
+# Adapton's edits and its first runs, all in one run; section 3's Table 2 and Figure 3 are made from it, and the
+# first published ones, from RUNF and VER_RUN, are appendix E's)
+NEW_RUNS = ["49615541867", "49615645637", "49615746929"]
+# (the three runs with the node-by-node check, which found no difference in 144 edits; not timed, as the check's
+# whole-program analyses slow every later size's dev about 2x)
+CHECK_RUNS = ["49603877960", "49609264714", "49609335832"]
+NEW_LOGS = [os.path.join(HERE, "data", f"run-{r}.log") for r in NEW_RUNS]
+NEW_LOGS = [p for p in NEW_LOGS if os.path.exists(p)]
+NEW_RUN = ", ".join(r for r in NEW_RUNS if os.path.exists(os.path.join(HERE, "data", f"run-{r}.log")))
+NEW_LOG = NEW_LOGS[0] if NEW_LOGS else None
+# (several runs, a list: medians() and the first runs take each value's median across them)
+RUNN = [load_run(p) for p in NEW_LOGS] or None
 HAS_LARGE = bool(RUN5) and any(k[0] == "large" for k in RUN5["dev"])
 PARSE_RUN = "49311718486"; PARSE_LOG = os.path.join(HERE, "data", f"run-{PARSE_RUN}.log")
 PRUN = load_run(PARSE_LOG) if os.path.exists(PARSE_LOG) else None
@@ -275,14 +288,16 @@ def tab_trie(n, shape="small"):
                  f'<td class="z-d">all {d:,}</td><td class="z-d">{ms(dm)}</td><td class="z-d">{ms(da)}</td></tr>')
     return "".join(t) + "</table></div>"
 
-def fig_cross():
+def fig_cross(runf=None, run_label=None):
+    runf = runf or RUNN
+    run_label = run_label or f"runs {NEW_RUN}, medians across them, adapton-ml at main (bad5330, with Adapton/adapton-ml#4)"
     FIG[0] += 1; num = FIG[0]
     # time per edit against definitions, log-log, medians of six edits: dev before the fix (RUNB), dev with it, and the
     # Adapton design at K = 0, 2, 4 (both RUNF, one runner); one panel per shape; each point's bubble its ratio to dev
     cols = {"before": "#b0b0b0", "after": "#707070", 0: "#3d7be0", 2: "#7b5cd6", 4: "#1aa39a"}
     figs = []
     for shape in ("small", "large"):
-        b, a = medians(RUNB, shape), medians(RUNF, shape)
+        b, a = medians(RUNB, shape), medians(runf, shape)
         sizes = sorted(set(b) | set(a))
         if not sizes: continue
         series = [("dev, before the fix", cols["before"], True, [(d, b[d]["dev"], "every definition analyzed") for d in sizes if d in b]),
@@ -293,7 +308,7 @@ def fig_cross():
         figs.append(ill096.plot(f"{num}{'a' if shape == 'small' else 'b'}", f"Time per edit against definitions, {shape} definitions", series,
                                 "definitions", "time per edit", f"({'a' if shape == 'small' else 'b'}) {shape} definitions.", xlog=True, ylog=True,
                                 xticks=sizes, xfmt=lambda v: f"{v:,}", W=900, H=360))
-    cap = (f"Figure {num}. An edit’s statics against the number of definitions, log scales, medians of six edits: dev before the fix (light grey, dashed; run {TR_RUN}), dev with it (grey), and the Adapton design with its loop chunked at <i>K</i> = 0, 2 and 4 (chunks of about 2<sup><i>K</i></sup> definitions; run {FIX_RUN}, the same runner as dev with the fix). "
+    cap = (f"Figure {num}. An edit’s statics against the number of definitions, log scales, medians of six edits: dev before the fix (light grey, dashed; run {TR_RUN}), dev with it (grey), and the Adapton design with its loop chunked at <i>K</i> = 0, 2 and 4 (chunks of about 2<sup><i>K</i></sup> definitions; {run_label}, the same runner as dev with the fix). "
            "Adapton’s lines are flat: an edit re-analyzes at most 2 definitions at every size. Hover a point for its ratio to dev.")
     return f'<div id="figure-{num}">{"".join(figs)}<p class="figcap">{cap}</p></div>'
 
@@ -424,6 +439,14 @@ def load_kv(path, tag):
 VER_RUN = "49336334171"; CHAIN_RUN = "49336353682"
 SETUP = {(d["shape"], int(d["defs"])): float(d["first_run_ms"]) for d in load_kv(os.path.join(HERE, "data", f"run-{VER_RUN}.log"), "STATICS-ADAPTON-SETUP") if d["kc"] == "0"}
 VERIFY = load_kv(os.path.join(HERE, "data", f"run-{VER_RUN}.log"), "STATICS-VERIFY") + load_kv(os.path.join(HERE, "data", f"run-{CHAIN_RUN}.log"), "STATICS-VERIFY")
+def _setup_medians(logs):
+    import statistics as stx
+    acc = {}
+    for p in logs:
+        for d in load_kv(p, "STATICS-ADAPTON-SETUP"):
+            if d["kc"] == "0": acc.setdefault((d["shape"], int(d["defs"])), []).append(float(d["first_run_ms"]))
+    return {k: stx.median(v) for k, v in acc.items()}
+SETUP_N = _setup_medians(NEW_LOGS)
 SETUP_CHAIN = {int(d["defs"]): float(d["first_run_ms"]) for d in load_kv(os.path.join(HERE, "data", f"run-{CHAIN_RUN}.log"), "STATICS-ADAPTON-SETUP") if d["kc"] == "0"}
 CHAIN = load_run(os.path.join(HERE, "data", f"run-{CHAIN_RUN}.log")) if os.path.exists(os.path.join(HERE, "data", f"run-{CHAIN_RUN}.log")) else None
 
@@ -432,27 +455,32 @@ def medians(run, shape):
     import statistics as stx
     out = {}
     if not run: return out
-    for (sh, d, e, k), v in run["dev"].items():
-        if sh != shape: continue
-        out.setdefault(d, {"dev": [], "trie": {0: [], 2: [], 4: []}, "re": 0})["dev"].append(v[1])
-    for (sh, d, e, k, kc), (re_, ms, _) in run["trie"].items():
-        if sh != shape or d not in out: continue
-        out[d]["trie"][kc].append(ms); out[d]["re"] = max(out[d]["re"], re_)
+    for one in (run if isinstance(run, list) else [run]):
+        for (sh, d, e, k), v in one["dev"].items():
+            if sh != shape: continue
+            out.setdefault(d, {"dev": [], "trie": {0: [], 2: [], 4: []}, "re": 0})["dev"].append(v[1])
+    for one in (run if isinstance(run, list) else [run]):
+        for (sh, d, e, k, kc), (re_, ms, _) in one["trie"].items():
+            if sh != shape or d not in out: continue
+            out[d]["trie"][kc].append(ms); out[d]["re"] = max(out[d]["re"], re_)
     return {d: {"dev": stx.median(v["dev"]), "trie": {kc: (stx.median(x) if x else None) for kc, x in v["trie"].items()}, "re": v["re"]} for d, v in out.items()}
 
-def tab_summary(n):
+def tab_summary(n, runf=None, setup=None, runs=None):
+    runf = runf or RUNN; setup = setup or SETUP_N
+    runs = runs or (f"Dev before the fix: CI run {TR_RUN}; dev with it, Adapton’s edits and Adapton’s first runs: runs {NEW_RUN}, each value the median across them (each run one runner), "
+                    f"adapton-ml at its main (bad5330), with Adapton/adapton-ml#4’s engine; dev’s time varied up to 2× between these runs, on different GitHub machines. ")
     rows = []
     f = lambda v: "—" if v is None else (f"{v:,.0f} ms" if v >= 10 else f"{v:.1f} ms")
     for shape in ("small", "large"):
-        b, a = medians(RUNB, shape), medians(RUNF, shape)
+        b, a = medians(RUNB, shape), medians(runf, shape)
         for d in sorted(set(b) | set(a)):
             db = b.get(d, {}).get("dev"); da = a.get(d, {}).get("dev"); tr = a.get(d, {}).get("trie", {}).get(0)
-            re_ = a.get(d, {}).get("re"); su = SETUP.get((shape, d))
+            re_ = a.get(d, {}).get("re"); su = setup.get((shape, d))
             ratio = (f"{da / tr:.1f}×" if da / tr < 10 else f"{da / tr:,.0f}×") if da and tr else "—"
             rows.append([shape, f"{d:,}", f(db), f(da), f(su), f"<b>{f(tr)}</b>" if tr else "—", str(re_) if re_ else "—", ratio])
     return table(["shape", "definitions", "dev before the fix: whole = edit", "dev with the fix: whole = edit", "Adapton: whole (first run)", "Adapton: edit", "definitions re-analyzed, most (DCG thunks re-run)", "edit: dev with the fix ÷ Adapton"], rows,
                  f"An edit’s statics, by program size. <b>whole</b>: analyzing the whole program; <b>edit</b>: bringing the statics up to date after one edit. Dev has no incremental mode: after an edit it analyzes the whole program again, so for dev the two are one number. Adapton’s first run builds its graph over the whole program; after that, an edit costs only what it reaches. "
-                 f"Dev before the fix: CI run {TR_RUN}; dev with it and Adapton’s edits: run {FIX_RUN} (one runner); Adapton’s first runs: run {VER_RUN}. Medians of six edits: <code>a<sub>k</sub></code>’s literal replaced by one of the same type or by a float, at the start, middle and end; these programs’ type changes stop at their one user (section 1). "
+                 + runs + "Medians of six edits: <code>a<sub>k</sub></code>’s literal replaced by one of the same type or by a float, at the start, middle and end; these programs’ type changes stop at their one user (section 1). "
                  "Definitions re-analyzed: the most whose statics ran again after one edit, each a DCG thunk (<code>check-x</code>) re-run; the least possible is 1 when a type is kept and 2 when it changes. At 5,000 large definitions, node ran out of memory in dev’s pass. JavaScript build, statics only.", n)
 
 def tab_chain(n):
@@ -499,12 +527,12 @@ body = f'''<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 098 · Hazel, incremental computation · 2026-12-13, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1068), after <a href="../096/">report 096</a> and <a href="../097/">report 097</a></p>
 <h1>{TITLE}</h1>
 <p class="subtitle">Matthew, 2026-12-13: what could adapton-ml do inside Hazel’s type checking, and how does that compare with Hazel’s own incremental work?</p>
-<p class="main-idea"><b>The main idea.</b> Hazel type checks the whole program again after every edit. On long chains of top-level definitions that was quadratic, from one list length counted at every <code>let</code>; the fix (#3265) makes it about linear, though Hazel’s real programs see no change. Either way, an edit pays for every definition. With Adapton, each definition’s check is a thunk named by its tile’s id, the context is a hash trie of cells, and the definitions are a level tree: an edit then re-checks only the definitions its type change reaches, in about 1 ms when that is one or two. These three pieces are now part of the Adapton standard: four implementations agree on them, event for event.</p>
+<p class="main-idea"><b>The main idea.</b> Hazel type checks the whole program again after every edit. On long chains of top-level definitions that was quadratic, from one list length counted at every <code>let</code>; the fix (#3265) makes it about linear, though Hazel’s real programs see no change. Either way, an edit pays for every definition. With Adapton, each definition’s check is a thunk named by its tile’s id, the context is a hash trie of cells, and the definitions are a level tree: an edit then re-checks only the definitions its type change reaches, in under 1 ms when that is one or two. These three pieces are now part of the Adapton standard: four implementations agree on them, event for event.</p>
 <ul class="findings">
 <li><b>Today</b>: the statics were quadratic in top-level definitions; the fix makes them about linear, and leaves real programs as they were (<a href="#today">1</a>).</li>
 <li><b>Still per edit</b>: MakeTerm, at 2–4× the statics, also grows faster than the program (<a href="#today">1</a>).</li>
 <li><b>The design</b>: a thunk per definition, a hash trie of cells read by projected gets, a level tree over the definitions (<a href="#design">2</a>).</li>
-<li><b>Measured</b>: a type change that stops at its user re-checks 2 definitions in about 1 ms, against the fixed dev’s 2.6 ms to 1.4 s; one that cascades costs more than from scratch (<a href="#results">3</a>).</li>
+<li><b>Measured</b>: a type change that stops at its user re-checks 2 definitions in 0.4–1.1 ms, against the fixed dev’s 2.8 ms to 2.4 s; one that cascades costs more than from scratch (<a href="#results">3</a>).</li>
 <li><b>Where it pays</b>: where checking a definition costs more than its bookkeeping, unlike a toy checker (<a href="#where">4</a>).</li>
 <li><b>Related work</b>: Porter et al.’s incremental typing is precise at every expression; the draft paper ideas re-use evaluation by id (<a href="#related">6</a>).</li>
 <li><b>The standard</b>: the toy checker and its three pieces are Adapton standard version 2, adopted 12-14 by all four implementations (<a href="#standard">7</a>).</li>
@@ -520,7 +548,7 @@ body = f'''<body><main>
 <li>7. <a href="#standard">The Adapton standard, version 2</a></li>
 <li>8. <a href="#next">What next</a></li>
 <li>9. <a href="#method">How this was measured</a></li>
-<li>Appendices: <a href="#app-list">A. The first experiment</a> · <a href="#app-eval">B. Dev’s incremental evaluator</a> · <a href="#names">C. The editor’s ids</a> · <a href="#app-data">D. Per-edit data</a></li>
+<li>Appendices: <a href="#app-list">A. The first experiment</a> · <a href="#app-eval">B. Dev’s incremental evaluator</a> · <a href="#names">C. The editor’s ids</a> · <a href="#app-data">D. Per-edit data</a> · <a href="#app-before-4">E. Table 2 and Figure 3 before adapton-ml#4</a></li>
 </ol>
 
 <h2 id="today">1. What an edit costs in Hazel today</h2>
@@ -542,14 +570,14 @@ body = f'''<body><main>
 {fig_loop()}
 
 <h2 id="results">3. Results</h2>
-<p><b>An edit re-checks at most 2 definitions at every size (the least possible: 1 when a type is kept, 2 when it changes), in about 1 ms, while dev, even with the fix, takes time in proportion to the program: Adapton is 2.6× faster at 100 small definitions, 290× at 5,000, and 900× at 2,000 large ones.</b> Each figure is the median of six edits: <code>a<sub>k</sub></code>’s literal replaced by one of the same type, or by a float, at the start, middle and end of the program.</p>
-<p><b>The results are checked node by node.</b> After every edit, up to 2,000 definitions, each definition’s analysis on the Adapton side is compared with the whole edited program’s, from scratch: the same nodes, the same types (an expression’s synthesized and expected types, a pattern’s type) and the same error status. Each analysis is read back by forcing its thunk with the current arguments, so one left stale by the repair would run again and be counted. Over 72 edits (CI runs {VER_RUN} and {CHAIN_RUN}), about 1.07 million node comparisons in all (6,000 per edit at 2,000 small definitions, 86,000 at 2,000 large ones), there were no differences and no stale analyses.</p>
-<p><b>Adapton’s first run costs more than dev’s whole program.</b> Building the graph over every definition took 1.6 s at 5,000 small definitions, against 282 ms for dev with the fix: the price paid once, on opening a program, for each later edit’s 1 ms.</p>
-{tab_summary(nt()) if RUNF else ""}
-{fig_cross() if RUNF else ""}
+<p><b>An edit re-checks at most 2 definitions at every size (the least possible: 1 when a type is kept, 2 when it changes), in 0.4–1.1 ms, while dev, even with the fix, takes time in proportion to the program: Adapton is 2.7× faster at 100 small definitions, about 1,000× at 5,000, and about 2,700× at 2,000 large ones.</b> Each figure is the median of six edits (<code>a<sub>k</sub></code>’s literal replaced by one of the same type, or by a float, at the start, middle and end of the program), then the median across three runs. Adapton’s edits are faster than when this report first appeared (0.5–1.6 ms; appendix E), since adapton-ml’s engine took up Jane Street Incremental’s ideas (Adapton/adapton-ml#4). Most of the ratios’ rise is dev’s, though: dev’s own time moved up to 2× from one GitHub runner to the next (545 to 1,182 ms at 5,000 small definitions, against 282 ms on the run behind the first Table 2), while Adapton’s moved little, so the large ratios are loose.</p>
+<p><b>The results are checked node by node.</b> After every edit, up to 2,000 definitions, each definition’s analysis on the Adapton side is compared with the whole edited program’s, from scratch: the same nodes, the same types (an expression’s synthesized and expected types, a pattern’s type) and the same error status. Each analysis is read back by forcing its thunk with the current arguments, so one left stale by the repair would run again and be counted. Over 72 edits (CI runs {VER_RUN} and {CHAIN_RUN}), about 1.07 million node comparisons in all (6,000 per edit at 2,000 small definitions, 86,000 at 2,000 large ones), there were no differences and no stale analyses. Three more runs with adapton-ml#4’s engine ({', '.join(CHECK_RUNS)}), 144 edits, found none either; the timing runs leave the check out, since its whole-program analyses slow every later size’s dev.</p>
+<p><b>Adapton’s first run now costs about as much as dev’s whole program.</b> Building the graph over every definition took 0.96 s at 5,000 small definitions (1.6 s before adapton-ml#4), against 0.72 s for dev with the fix on the same runners, and 1.1 s at 2,000 large ones, against dev’s 2.4 s: the price paid once, on opening a program, for each later edit’s fraction of a millisecond.</p>
+{tab_summary(nt()) if RUNN else ""}
+{fig_cross() if RUNN else ""}
 <p><b>A type change that cascades re-checks every definition it reaches, and then costs about as much as dev or more.</b> In a chain where each <code>b<sub>i</sub></code> has its predecessor’s type (<code>b<sub>i</sub> = if a<sub>i</sub> &gt; 0 then b<sub>i−1</sub> else b<sub>i−1</sub></code>), a Float at <code>a<sub>0</sub></code> changes every <code>b</code>’s type. Adapton re-checks exactly those, 2,501 at 5,000 definitions, the least possible, and takes 1.1–4.4× dev’s time before the fix (Table 3; 1.1× at 5,000 definitions); other edits in the same chain still take about 1 ms. In section 4’s toy checker, whose checks are far cheaper, the same cascade is 250–1,000× slower than checking from scratch: the engine’s work is linear in what it re-checks (per definition, about 2.4 re-evaluations, 38 gets and 19 puts, mostly the new trie version’s path), but each operation costs microseconds.</p>
 {tab_chain(nt()) if CHAIN else ""}
-<p><b>Chunking does not pay here.</b> With <i>K</i> = 2 or 4, the re-analyses are the same, but the time is up to several times higher: re-running a chunk costs more than the thunks it saves. Adapton’s own time per edit, about 1 ms in the JavaScript build, is bookkeeping: replacing the edited step, walking one path of the level tree, comparing what the edit reached.</p>
+<p><b>Chunking does not pay here.</b> With <i>K</i> = 2 or 4, the re-analyses are the same, but the time is up to several times higher: re-running a chunk costs more than the thunks it saves. Adapton’s own time per edit, under 1 ms in the JavaScript build, is bookkeeping: replacing the edited step, walking one path of the level tree, comparing what the edit reached.</p>
 
 <h2 id="where">4. Where Adapton pays: a toy checker</h2>
 <p><b>Adapton pays where checking a definition costs more than its bookkeeping. A toy checker, a thousand times cheaper a definition than Hazel’s statics, needs it only for large definitions or thousands of small ones.</b> The toy has integers, floats, variables, arithmetic, a comparison and <code>if</code>, the same programs and edits, and the same three pieces around it (it is the standard’s <code>typecheck</code> experiment, section 7). Its checker is one recursive pass with an association list as the context.</p>
@@ -562,6 +590,7 @@ body = f'''<body><main>
 <h2 id="engine">5. The engine’s own cost</h2>
 <p><b>Adapton’s bookkeeping is the engine’s graph, and keeping it in mutable hash tables instead of persistent maps made repairs about 1.5× faster natively and 1.6–1.8× in JavaScript.</b> The graph is four tables: nodes by symbol, edges by number, each node’s readers, and the top level’s newest edge by name. The data the engine stores, the trie’s versions among it, stays persistent. Semantics are unchanged: adapton-ml’s tests pass in both modes, and the standard’s experiments agree. A repair is many small lookups and updates to the graph, each a log-time walk and a rebuilt path in a persistent map, and one hash and write in a table; a first run is mostly the program itself.</p>
 {tab_engine(nt())}
+<p><b>Since then, adapton-ml’s engine has gone further, and Table 2’s edits are the result.</b> Adapton/adapton-ml#4 (2026-12-14) took up Jane Street Incremental’s ideas: the graph by pointer, a slot per name holding its node and readers, found once in an open-addressing table; the engine’s state mutated in place; a re-run thunk’s old edges reused; no edges recorded at the top level; a hash that allocates nothing. No history changed. On the toy checker’s large programs at 5,000 definitions, a first run went from 356 to 165 ms, a repair from 117 to 38 µs and the peak heap from 100 to 73 MB, natively; in Hazel’s JavaScript build, an edit’s statics went from 0.5–1.6 ms to 0.4–1.1 ms (Table 2, against appendix E). adapton-rs has since taken the same steps (Adapton/adapton-rs#6).</p>
 
 <h2 id="related">6. Related work on Hazel</h2>
 <p><b>Hazel’s team has incremental designs for type checking and for evaluation; each is precise where this design is coarse, and this design is generic where they are specific.</b></p>
@@ -576,11 +605,13 @@ body = f'''<body><main>
 {tab_standard(nt())}
 <p><b>How it was adopted.</b> As the standard’s workflow says, a new semantics is proposed by one member and adopted only when all four reproduce it: adapton-ml’s history was proposed (Adapton/adapton-consensus #2), adapton-rs (Adapton/adapton-rs #4, published as 0.2.0), Fumola (Adapton/fumola #164) and adapton-lean (Adapton/adapton-lean #1) reproduced it, edge statuses included, and the five pull requests merged together, each implementation then pinned at its main. adapton-consensus’s CI builds the four at their pins and compares their histories on every change.</p>
 
+<p><b>Version 3, adopted 12-15 (HISTORY entry 10).</b> It adds the list-tree experiments (a list becomes a chunked level tree by a DCG, edited as a list or as a tree, the merge sort’s preparation step) and two more parts to what the four implementations must agree on: where each timed span begins and ends in the history, and the engine’s counts within each span (puts, gets, forces, misses, re-evaluations, reuses). So the times each implementation reports are for the same spans, and its counts are the same counts; adapton-lean defines both from its derivation tree. The merge sort on the list tree is proposed next.</p>
+
 <h2 id="next">8. What next</h2>
 <ol>
 <li>Land #3265 (or #2469’s context changes on their own). Then MakeTerm: <a href="../099/">report 099</a> found that its appends alone gain little on real programs, so the remedy is per-item work (Andrew’s #2935–#2941), measured on Gnome World and the mega corpus as well as the synthetic programs.</li>
 <li>Take the trie into the editor: keys by binder ids, the builtins in it, driven by the tile ids an edit changes, definitions inside functions and modules, Hazel’s own programs.</li>
-<li>Propose to the standard, as version 3: destination passing as a thunk form of its own, a thunk given its destination’s symbol, ending in a put to it, so its readers are signaled only when its result changes.</li>
+<li>Propose to the standard, in a later version: destination passing as a thunk form of its own, a thunk given its destination’s symbol, ending in a put to it, so its readers are signaled only when its result changes.</li>
 <li>A standard notation for records and arrays as values, now that projected gets are in the standard, so each implementation’s history shows them alike.</li>
 <li>Try Adapton inside calls for evaluation, where dev’s evaluator caches nothing.</li>
 </ol>
@@ -604,6 +635,10 @@ body = f'''<body><main>
 <p>Each edit of section 3’s run before the fix, with the association list where it ran (up to 400 definitions).</p>
 {tab_trie(nt())}
 {tab_trie(nt(), "large") if HAS_LARGE else ""}
+<h3 id="app-before-4">E. Table 2 and Figure 3 as first published, before adapton-ml#4</h3>
+<p><b>Moved here on 2026-12-15, when adapton-ml’s engine changed under them.</b> Adapton/adapton-ml#4 brought Jane Street Incremental’s ideas into adapton-ml’s engine: the graph by pointer (a slot per name in an open-addressing table, in place of hash tables of nodes, edges and readers), mutable engine state, edges reused when a thunk re-runs, no edges recorded at the top level, and a hash that allocates nothing. It changes no history: the standard’s experiments agree item for item before and after. Section 3’s Table 2 and Figure 3 are now made from the same experiment with adapton-ml at its main after that change (bad5330), the medians of three runs; these are the first published ones, from one run each: dev with the fix and Adapton’s edits from run {FIX_RUN}, Adapton’s first runs from run {VER_RUN}, adapton-ml as #3 left it.</p>
+{tab_summary(nt(), RUNF, SETUP, f"Dev before the fix: CI run {TR_RUN}; dev with it and Adapton’s edits: run {FIX_RUN} (one runner); Adapton’s first runs: run {VER_RUN}; adapton-ml as Adapton/adapton-ml#3 left it, before #4. ") if RUNF else ""}
+{fig_cross(RUNF, f"run {FIX_RUN}, adapton-ml before Adapton/adapton-ml#4") if RUNF else ""}
 </main></body>'''
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
