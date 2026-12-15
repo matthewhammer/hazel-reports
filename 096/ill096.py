@@ -25,7 +25,7 @@ def fig_edit(num):
                     "the pull repairs only the marked edges.</figcaption></figure>")
 
 # ---------------------------------------------------------------- Figure: one new edge, in each port's persistent maps
-def fig_paths(num):
+def fig_paths(num, pre=""):
     """what recording one edge writes, in im-rc's hash array mapped trie (adapton-rs) and in OCaml's balanced tree
     (adapton-ml): the path from the root to the entry is copied, the rest shared"""
     p = "f-paths"; W, H = 900, 470
@@ -76,9 +76,70 @@ def fig_paths(num):
              '<text class="small" x="470" y="436">A read compares the name at every level (the hash first, so</text>'
              '<text class="small" x="470" y="452">almost always one integer compare), about 17 compares in all.</text>')
     o.append("</svg>")
-    return _fig(num, "".join(o), "What recording one edge writes in each port’s persistent maps (made up, not measured: 100,000 nodes, as in the sort at 100,000 elements and K = 12). "
-                "Both maps copy the path from the root to what changed and share the rest, which is what makes <code>scratch</code> free. adapton-rs’s trie copies a few wide nodes; "
-                "adapton-ml’s tree copies many small ones. A new edge writes three such maps (the edges, the target’s readers, and the engine’s record of both).")
+    return _fig(num, "".join(o), pre + "What recording one edge wrote in each port’s persistent maps (made up, not measured: 100,000 nodes, as in the sort at 100,000 elements and K = 12). "
+                "Both maps copied the path from the root to what changed and shared the rest, which is what made <code>scratch</code> free. adapton-rs’s trie copied a few wide nodes; "
+                "adapton-ml’s tree copied many small ones. A new edge wrote three such maps (the edges, the target’s readers, and the engine’s record of both).")
+
+# ---------------------------------------------------------------- Figure: the graph by pointer and by index (2026-12-15)
+def fig_slots(num, old="?"):
+    """how both engines keep the graph since Adapton/adapton-ml#4 and Adapton/adapton-rs#6: one table from names to
+    slots, a slot holding its node and its readers, each edge naming its target's slot: by pointer in OCaml, by index
+    into an arena in Rust"""
+    p = "f-slots"; W, H = 900, 400
+    o = [f'<svg class="ill" viewBox="0 0 {W} {H}" role="img" aria-label="One name, one slot: the graph by pointer in adapton-ml and by index in adapton-rs">', _markers(p)]
+    o.append(f'<text class="lbl" x="20" y="24" font-weight="600" fill="{COL["ocaml"]}">(a) adapton-ml: objects that point at one another</text>')
+    o.append(f'<text class="lbl" x="470" y="24" font-weight="600" fill="{COL["rust"]}">(b) adapton-rs: two arenas, and indexes into them</text>')
+    def box(x, y, w, h, label, hot=False, sub=None):
+        stroke = "var(--accent)" if hot else "var(--ink)"
+        fill = "color-mix(in srgb, var(--accent) 16%, var(--paper))" if hot else "var(--paper)"
+        t = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{fill}" stroke="{stroke}" stroke-width="1.6"/>'
+        t += f'<text class="small" x="{x + w / 2:.0f}" y="{y + (h / 2 + 4 if not sub else 17):.0f}" text-anchor="middle" font-weight="600">{E(label)}</text>'
+        if sub:
+            for i, l in enumerate(sub):
+                t += f'<text class="small" x="{x + w / 2:.0f}" y="{y + 33 + i * 15}" text-anchor="middle">{E(l)}</text>'
+        return t
+    # (a) OCaml: the name table, a slot, its thunk and trace, an edge, the target's slot
+    o.append('<text class="small" x="20" y="52">the name table</text>')
+    for i in range(6):
+        hot = i == 2
+        o.append(box(20, 60 + i * 24, 44, 24, "hash" if hot else "", hot)); o.append(box(64, 60 + i * 24, 44, 24, "slot" if hot else "", hot))
+    o.append(box(160, 60, 130, 82, "slot of “sort ab”", True, ["node: the thunk", "readers: edges", "that read it"]))
+    o.append(_edge(p, 108, 120, 158, 104, "ink"))
+    o.append(box(160, 180, 130, 82, "thunk", False, ["body, result", "trace: an array", "of its edges"]))
+    o.append(_edge(p, 225, 142, 225, 178, "ink"))
+    o.append(box(330, 180, 110, 82, "edge", False, ["8 words", "target: a slot", "(a pointer)"]))
+    o.append(_edge(p, 290, 221, 328, 221, "ink"))
+    o.append(box(330, 60, 110, 82, "slot of “leaf a”", False, ["node: the thunk", "readers: [this", "edge, …]"]))
+    o.append(_edge(p, 385, 180, 385, 144, "ink"))
+    o.append('<text class="small" x="20" y="300">A name is hashed and found once, by open addressing, in</text>'
+             '<text class="small" x="20" y="316">one table. Its slot holds the node and the edges that read</text>'
+             '<text class="small" x="20" y="332">it. Recording an edge writes the edge and one entry of its</text>'
+             '<text class="small" x="20" y="348">target’s reader list, in place. A thunk that runs again takes</text>'
+             '<text class="small" x="20" y="364">up its old edges where it reads the same names in the same</text>'
+             '<text class="small" x="20" y="380">order. Memory no longer reachable goes to the collector.</text>')
+    # (b) Rust: the same shapes, in arenas, by index
+    o.append('<text class="small" x="470" y="52">the slots’ arena</text>')
+    for i in range(8):
+        hot = i in (2, 5)
+        o.append(box(470 + i * 50, 60, 50, 34, f"slot {i}" if hot else str(i), hot))
+    o.append('<text class="small" x="470" y="150">the edges’ arena</text>')
+    for i in range(8):
+        hot = i == 3
+        o.append(box(470 + i * 50, 158, 50, 34, f"edge {i}" if hot else str(i), hot))
+    o.append(_edge(p, 620, 158, 594, 96, "ink", label="source: 2", lx=-74, ly=6))
+    o.append(_edge(p, 660, 158, 742, 96, "ink", label="target: 5", lx=14, ly=6))
+    o.append(box(470, 222, 190, 40, "slot 2’s trace: [edge 3, …]"))
+    o.append(box(680, 222, 190, 40, "slot 5’s readers: [edge 3, …]"))
+    o.append('<text class="small" x="470" y="300">The same slots and edges, kept in two arenas and named by</text>'
+             '<text class="small" x="470" y="316">their indexes. An edge is 48 bytes and holds its source’s and</text>'
+             '<text class="small" x="470" y="332">target’s slots; an edge reference carries a generation, so a</text>'
+             '<text class="small" x="470" y="348">removed edge’s place can be used again. Nothing is a pointer,</text>'
+             '<text class="small" x="470" y="364">so a copy of the engine (what scratch runs on) needs no</text>'
+             '<text class="small" x="470" y="380">pointer fixed.</text>')
+    o.append("</svg>")
+    return _fig(num, "".join(o), "One name, one slot: how both ports keep the graph since Adapton/adapton-ml#4 and Adapton/adapton-rs#6 (made up, not measured; drawn from the two READMEs). "
+                "A name is looked up once to find its slot; the slot holds the node and its readers; an edge names its target’s slot, by pointer in OCaml (a) and by index in Rust (b); "
+                "a thunk’s trace is an array of its edges. The engine’s state is changed in place. Before, both kept the graph in persistent maps and copied a path of them for every edge (Figure " + str(old) + ", in appendix B).")
 
 # ---------------------------------------------------------------- plots
 def _ticks_log(lo, hi):
