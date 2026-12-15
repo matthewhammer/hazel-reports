@@ -17,4 +17,4 @@ open(p, "w").write(s)
 PY
 
 # (2026-12-01) closed: its last section, Since this report, and the mark closed
-python3 tools/close_reports.py 46; python3 tools/add_anchors.py $P; python3 tools/add_highlights.py $P
+python3 tools/close_reports.py 46; python3 tools/add_anchors.py $P; python3 tools/add_table_blocks.py $P; python3 tools/add_highlights.py $P

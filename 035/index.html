@@ -144,7 +144,7 @@ h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:f
 .copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
 :target { scroll-margin-top: 12px; }
 </style>
-</head>
+<style id="tblock-css">.tblock{background:var(--paper,var(--bg,Canvas));padding:10px 14px 12px;margin:1em -14px;border-radius:6px;display:flow-root}.tblock>.tcap{margin-top:0}.tblock>.wrap{margin-bottom:0}</style></head>
 <body><main>
 <p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>35<b>)</b></code> · Hazel's evaluator · 2026-10-26 · <span class="closed">closed 2026-12-01</span> · after <a href="../029/"><code class="ref"><b>^report(</b>29<b>)</b></code></a></p>
 <!-- listen: begin -->
@@ -338,7 +338,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <rect x="675" y="204" width="12" height="12" fill="var(--bad)" opacity="0.85"/><text x="692" y="215" font-size="12" fill="var(--ink)">fresh ids: idea 5</text>
 </svg></div>
 <figcaption>Figure 1. Where a Hazel call's time goes, by the OCaml file each profile sample's code came from (js_of_ocaml's runtime helpers counted with their caller). These are <a href="../029/"><code class="ref"><b>^report(</b>29<b>)</b></code></a>'s profiles of the calls alone, set-up excluded, on a build that keeps OCaml's names (<code>embed-520</code>'s dev build, 2026-10-21, whose evaluator is the same shape as the timing build's). Profiled times run long, so read the shares, not the milliseconds. Under the bars: which of the ideas below aims at each part.</figcaption></figure>
-<table>
+<div class="tblock"><table>
 <tr><th>part of the time</th><th class="n">count(5000)</th><th class="n">sumbuild(1000)</th><th class="n">h_ref(3,000)</th></tr>
 <tr><td>the evaluator's stages (Evaluator.re, EvaluatorState.re, IncrEval.re)</td><td class="n">25.0%</td><td class="n">5.8%</td><td class="n">43.6%</td></tr>
 <tr><td>trampolines (Trampoline.re)</td><td class="n">11.7%</td><td class="n">3.5%</td><td class="n">22.4%</td></tr>
@@ -350,12 +350,12 @@ document.addEventListener("DOMContentLoaded", () => {
 <tr><td>the step's rule (Transition.re, PatternMatch.re, Unboxing.re)</td><td class="n">7.0%</td><td class="n">3.0%</td><td class="n">6.7%</td></tr>
 <tr><td>everything else</td><td class="n">7.3%</td><td class="n">6.8%</td><td class="n">11.8%</td></tr>
 <tr><td>total, profiled</td><td class="n">2,836 ms</td><td class="n">2,508 ms</td><td class="n">1,238 ms</td></tr>
-</table>
+</table></div><!--/tblock-->
 <p>The list loop's ids and re-typing are a separate story, already fixed on a trial branch (<a href="../029/"><code class="ref"><b>^report(</b>29<b>)</b></code></a>, <a href="../029/#re-type">#re-type</a>: <code>sumbuild</code> of 3,000 went from 6.1 s to 0.69 s). This report is about the rest: the cost every pass pays for features that are not in use.</p>
 
 <h2 id="ideas">The ideas<a class="anchor" href="#ideas" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="ideas" title="copy this section's address">copy link</button></h2>
 <p>For each: what it removes, what is known about the saving (<span class="meas">measured</span>, or an <span class="est">estimate</span> from Figure 1's shares, as an upper bound), what it would cost the live features, and how much code it touches. Line counts are from the files at <code>baa35eab57</code>.</p>
-<div class="scroll"><table class="ideas">
+<div class="scroll"><div class="tblock"><table class="ideas">
 <tr><th>idea</th><th>removes</th><th>saving</th><th>costs the features</th><th>touches</th></tr>
 <tr><td><a href="#i1">1. fast path for values</a></td><td>the five stages, for a term already final</td><td><span class="meas">measured:</span> a third of a loop's passes, ~8% of its time; a held list's reference 32x</td><td>nothing: taken only when no feature is in use</td><td>~90 lines, Evaluator.re</td></tr>
 <tr><td><a href="#i2">2. step in place</a></td><td>re-entering the stages after each step</td><td><span class="est">estimate:</span> at most ~37% of a loop (stages and trampolines), likely much less</td><td>nothing: the same conditions as 1</td><td>~30 lines, Evaluator.re</td></tr>
@@ -365,7 +365,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <tr><td><a href="#i6">6. pay per watched term</a></td><td>the stages' layers, where a term is not watched</td><td><span class="est">estimate:</span> most of 2's and 3's, in the editor too</td><td>all features must keep working through a rewrite</td><td>the stages, ~350 lines of Evaluator.re</td></tr>
 <tr><td><a href="#i7">7. remember finals</a></td><td>visiting a value again, by identity</td><td><span class="est">estimate:</span> the editor's share of what 1 saves</td><td>none known; memory for the table</td><td>~60 lines, Evaluator.re</td></tr>
 <tr><td><a href="#i8">8. values as their own type</a></td><td>the cause: values are expressions, so they are visited</td><td><span class="est">estimate:</span> all re-visits, by construction</td><td>the stepper shows values as expressions; probes sample them</td><td>Transition.re (1,412), Unboxing, PatternMatch, Substitution, the stepper</td></tr>
-</table></div>
+</table></div><!--/tblock--></div>
 
 <h3 id="i1">1. A fast path for values (built, measured)<a class="anchor" href="#i1" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="i1" title="copy this section's address">copy link</button></h3>
 <p>When an evaluation has no probe targets, no previous run to reuse and no outbox to publish to (the library's calls and an app's update; the editor always has statics, so it never takes this path), a term that is already final is returned at once: an atom, a constructor, a function's closure, or a list or tuple of these, followed 16 levels deep. The step count goes up by the passes the stages would have made, so it reads the same. On trial branches <code>trial/r25-fastpath</code> (with pass counters) and <code>trial/r25-fastpath-best</code> (<code>baa35eab57</code>, for times), CI green on both. <a href="../029/"><code class="ref"><b>^report(</b>29<b>)</b></code></a>'s <a href="../029/#fix-fast-path">table</a> has every program. The loop gets about 8% faster for a third fewer passes, because a pass that finds a value is cheaper than one that steps. The reference to a held list drops to 7 passes at every size, since the library writes the held list into the function as a literal and the fast path now skips it whole.</p>
