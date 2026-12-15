@@ -52,6 +52,12 @@ LN_FN = set(("eval forceNamed repair evaluate walk putNode signal newEdge setSig
              # (adapton-lean's Exp constructors, so a form reads the same in a listing and in a table)
              "put get force thunk poke peek within sym symCall symTag symOf symLevel var lam app fix lett nat bool unit prim ite "
              "pair fst snd nil cons caseList caseOpt").split())
+# (2026-12-15, ^report(100)) Reason and OCaml, by data-lang only: Hazel's own source (Reason) and adapton-ml (OCaml);
+# OCaml's comments are (* ... *), Reason's /* ... */
+RE_KW = set(("let rec and in fun switch if else type module open include mutable when as of true false try exception "
+             "assert lazy external private constraint struct sig functor begin end then with match function method object").split())
+RE_FN = set(("Some None Ok Error ref incr ignore fst snd not List Array Option Id Map Ctx Exp Pat Statics Adapton Engine Symbol "
+             "Printf Stdlib force thunk memo get put cell cell_at").split())
 OPS = ["===", "!==", "<-", "->", "=>", ":=", "::", "==", "!=", "<=", ">=", "&&", "||", "+.", "-.", "*.", "/.", "<.", ">.", "==."]
 
 def tokens(text, lang):
@@ -60,6 +66,7 @@ def tokens(text, lang):
     if lang == "hazel": rules.append(("com", re.compile(r"#[^#\n]*#?")))
     elif lang in ("python", "bash"): rules.append(("com", re.compile(r"#[^\n]*")))
     elif lang == "lean": rules += [("com", re.compile(r"--[^\n]*")), ("com", re.compile(r"/-[\s\S]*?-/"))]
+    elif lang == "ocaml": rules.append(("com", re.compile(r"\(\*[\s\S]*?\*\)")))
     else: rules += [("com", re.compile(r"//[^\n]*")), ("com", re.compile(r"/\*[\s\S]*?\*/"))]
     rules += [("str", re.compile(r'"(\\.|[^"\\\n])*"?')), ("str", re.compile(r"'(\\.|[^'\\\n])*'?" if lang == "js" else r"(?!x)x")),
               ("str", re.compile(r"`[^`]*`?" if lang == "js" else r"`[A-Za-z_]\w*" if lang == "fumola" else r"(?!x)x")),
@@ -72,7 +79,7 @@ def tokens(text, lang):
             if m and m.end() > i:
                 w = m.group(0)
                 if k == "w":
-                    kw, fn = {"hazel": (HZ_KW, HZ_FN), "fumola": (FU_KW, FU_FN), "rust": (RS_KW, RS_FN), "python": (PY_KW, PY_FN), "bash": (SH_KW, SH_FN), "lean": (LN_KW, LN_FN)}.get(lang, (JS_KW, JS_FN))
+                    kw, fn = {"hazel": (HZ_KW, HZ_FN), "fumola": (FU_KW, FU_FN), "rust": (RS_KW, RS_FN), "python": (PY_KW, PY_FN), "bash": (SH_KW, SH_FN), "lean": (LN_KW, LN_FN), "reason": (RE_KW, RE_FN), "ocaml": (RE_KW, RE_FN)}.get(lang, (JS_KW, JS_FN))
                     k = "kw" if w in kw else "fn" if w in fn else "ty" if w[0].isupper() else None
                 if k == "num" and i > 0 and (text[i - 1].isalnum() or text[i - 1] in "_$"): k = None   # (a digit inside a name, as x1)
                 out.append((k, w)); i = m.end(); break
@@ -82,7 +89,7 @@ def tokens(text, lang):
 
 def lang_of(attrs, text):
     m = re.search(r'data-lang="(\w+)"', attrs)
-    if m: return "js" if m.group(1) in ("js", "javascript") else m.group(1) if m.group(1) in ("fumola", "rust", "python", "bash", "lean") else "hazel"
+    if m: return "js" if m.group(1) in ("js", "javascript") else m.group(1) if m.group(1) in ("fumola", "rust", "python", "bash", "lean", "reason", "ocaml") else "hazel"
     # (a case's arms are => in Hazel too, so => counts for neither)
     hz = len(re.findall(r"#[^#\n]+#|\bin\s*$|\bfun\b|\bthen\b|\bcase\b|\bend\b|\blet \w+ :|[-+*/<>]\.|<-|:=|use Float in|\btype\b \w+ =", text, re.M))
     js = len(re.findall(r"\bconst\b|\bfunction\b|\bvar\b|;\s*$|===|!==|//|\breturn\b|[{}]", text, re.M))
