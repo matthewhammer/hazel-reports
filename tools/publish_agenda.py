@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.expanduser("~/matthewhammer.github.io")
 nnn = f"{int(sys.argv[1]):03d}"
 what = sys.argv[2] if len(sys.argv) > 2 else "updated"
-TRAILER = "\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+TRAILER = "\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
 
 
 def run(*cmd, cwd=ROOT):
@@ -20,7 +20,7 @@ def run(*cmd, cwd=ROOT):
 
 
 run("python3", f"{nnn}/drivers/gen{nnn}.py")
-for tool in ("report_refs", "link_prs", "add_theme", "add_anchors", "add_syntax", "add_highlights"):   # (add_syntax: 2026-11-30, every code listing coloured; add_highlights: 2026-11-27, Matthew's sentence highlights, every report from 066 on)
+for tool in ("report_refs", "link_prs", "add_theme", "add_anchors", "add_syntax", "add_table_blocks", "add_highlights"):   # (add_syntax: 2026-11-30, every code listing coloured; add_highlights: 2026-11-27, Matthew's sentence highlights, every report from 066 on)
     run("python3", f"tools/{tool}.py", f"{nnn}/index.html")
 run("python3", "tools/theme_variants.py", f"{nnn}/img/thumb.svg")
 
