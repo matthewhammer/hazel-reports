@@ -440,7 +440,7 @@ body = f'''<body><main>
 </ol>
 
 <h2 id="method">Appendix A. How this was measured</h2>
-{table(["", ""], [["branch", f'hazelgrove/hazel <code>statics-defstatics-adapton</code> at <code>{OURS}</code>: #2939’s <code>per-item/5-per-item-statics</code> (<code>{PER_ITEM}</code>) with report 98’s experiment (<code>test/Test_StaticsAdapton.re</code>) and adapton-ml (vendored in <code>src/adapton_ml</code>), plus the DefStatics and Adapton-item arms'],
+{table(["", ""], [["branch", f'hazelgrove/hazel <code>statics-defstatics-adapton</code> at <code>{OURS}</code>: #2939’s <code>per-item/5-per-item-statics</code> (<code>{PER_ITEM}</code>) with report 98’s experiment (<code>test/Test_StaticsAdapton.re</code>) and adapton-ml (vendored in <code>src/adapton_ml</code> as of Adapton/adapton-ml#4, <code>bad5330</code>, the copy report 98’s Table 2 was measured with; its main has since taken a speed review of the merge sort and a fix for a live heap that grew with every edit, Adapton/adapton-ml#6 and Adapton/adapton-ml#7, neither of which changed the edit times of report 98’s experiment when it moved to them), plus the DefStatics and Adapton-item arms'],
                    ["runs", ", ".join(f'<a href="https://github.com/hazelgrove/hazel/actions/runs/{r}">{r}</a>' for r in RUNS) or "pending"],
                    ["runner", E(RS[0]["machine"]) if RS and RS[0]["machine"] else "—"],
                    ["programs and edits", "report 98’s: n pairs <code>let a_i = i in let b_i = a_i + b_(i-1)</code> (small) or a sum of six conditionals (large); six edits, a_k’s literal replaced by one of the same type or by a float, at the start, middle and end"],
