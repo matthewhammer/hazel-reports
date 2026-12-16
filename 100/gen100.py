@@ -587,7 +587,7 @@ ul.findings li { margin: 0.25rem 0; }
 pre.code { overflow-x: auto; font-size: 0.82em; line-height: 1.4; }
 .lst { margin: 1.2rem 0 1.6rem; }
 .lgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem); column-gap: 1.1rem; align-items: start; }
-.lgrid pre.code.seg { grid-column: 1; margin: 0; border-radius: 0; border-top: 0; border-bottom: 0; padding-top: 0; padding-bottom: 0; }
+.lgrid pre.code.seg { grid-column: 1; align-self: stretch; margin: 0; border-radius: 0; border-top: 0; border-bottom: 0; padding-top: 0; padding-bottom: 0; }
 .lgrid pre.code.seg.first { border-top: 1px solid var(--line); border-radius: 8px 8px 0 0; padding-top: 10px; }
 .lgrid pre.code.seg.last { border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-bottom: 10px; }
 .lgrid pre.code.seg.first.last { border-radius: 8px; }
