@@ -106,13 +106,116 @@ def table(head, body, label, n):
     t = [f'<p class="tcap" id="table-{n}"><b>Table {n}.</b> {label}</p><div class="wrap"><table><tr>' + "".join(f"<th>{h}</th>" for h in head) + "</tr>"]
     for r in body: t.append("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>")
     return "".join(t) + "</table></div>"
+# ---- listings with margin notes and emphasis (Matthew, 2026-12-16: "please use syntax highlighting, and other emphasis,
+# and margin notes on 100"). For a listing: `cut`, stretches to leave out, each from the first line holding one text to
+# the line before the first line holding another (or to the end); `notes`, each anchored at the first line holding a
+# text, shown in the margin beside the stretch of code that starts there; `em`, texts to emphasize wherever they occur.
+ANNOT = {
+    "ds_clean": dict(
+        notes=[("| (ps, [n, ...nt]) =>", "<b>One step of the walk.</b> It runs for every item of the chain, on every edit: <code>ps</code> is last time's items, <code>n</code> this time's next node."),
+               ("let (prev_it, moved_in, ps) =", "<b>Identity is the tile id.</b> The old item with this node's id is its previous self; one found elsewhere has moved; none is an insertion."),
+               ("let clean =", "<b>The reuse test.</b> Not moved, the same head (pattern and definition), and no name it uses is dirty."),
+               ("switch (clean, prev_it) {", "<b>Reuse.</b> The same context object: the old item whole. A context that changed only in names it does not use: keep its analysis, and rebuild what it passes on from its exports.")],
+        em=["head_equal(q.d_node, n)", "!stale(q, dirty_vars, dirty_tnames)", "phys_equal(ctx, q.d_ctx_in)", "Ctx.prepend_entries(ctx, q.d_exports)", "q.d_id == nid"]),
+    "ds_stale": dict(
+        notes=[("let depends =", "<b>Dependency by name.</b> An item depends on a change if a dirty name is among its free names. <code>\"*\"</code> stands for free names it could not determine: then it depends on any change."),
+               ("let stale =", "<b>Stale</b> if a dirty value name or type name is one it uses. Adapton's counterpart is an edge from the item's lookup of that name.")],
+        em=["List.mem(free, v, ~equal=Poly.equal)", "q.d_free", "q.d_tfree"]),
+    "ds_delta": dict(
+        notes=[("let export_delta =", "<b>The cutoff.</b> A re-analyzed item's exports are compared with its old ones, entry by entry. Only names whose entry changed become dirty."),
+               ("vars == [] && tnames == []", "<b>Unchanged</b> exports dirty nothing below. Adapton's counterpart: a put of an equal value is matched and signals nothing."),
+               ("let delta = export_delta(p_exports, it.d_exports);", "<b>In the walk.</b> The dirty sets travel down the chain: this item's exports shadow incoming dirty names, then its own changed names are added.")],
+        em=["entry_equal(o, n)", "Unchanged", "shadow_filter(it.d_exports, dirty_vars)", "seed_delta(delta, incoming, incoming_t)"]),
+    "ds_item": dict(
+        notes=[("and calc_plain_item =", "<b>The seam.</b> One item, given the context coming in. This is the function both designs call: DefStatics from its walk, Adapton from a thunk."),
+               ("let hole = Exp.fresh(EmptyHole);", "<b>Hollowed.</b> The item's body is replaced by a fresh hole, so the analysis sees the definition and not the rest of the program."),
+               ("let (map, elab) =", "<b>Hazel's unchanged checker,</b> on the hollowed item. The context going out is read from the hole's info.")],
+        em=["Statics.mk_unmemoized(~probe_ids, settings, ctx_in, hollow)", "incr(last_analyzed)", "rebuild(hole)"]),
+    "ad_analyze": dict(
+        cut=[("let incremental =", "/* one definition's statics, its context looked up in the trie")],
+        notes=[("let analyze =", "<b>The thunk's body.</b> One definition, hollowed as DefStatics hollows it."),
+               ("item_mode^", "<b>Item mode:</b> DefStatics' own item analysis, with this definition's part of each aggregate (its errors, warnings and names) returned beside it."),
+               (": {", "<b>Otherwise,</b> report 98's design: Hazel's checker on the hollowed let."),
+               ("let analyze_trie =", "<b>The context is looked up, not passed.</b> Each name the definition mentions is found in the hash trie; each <code>H.find</code> is a get of that name's path, and so an edge. A change to another name signals nothing here.")],
+        em=["DefStatics.calc_plain_item(", "H.find(trie, Adapton.Symbol.text(x))", "Statics.uexp_to_info_map(~ctx, ~ancestors=[], e, Id.Map.empty)"]),
+    "ad_step": dict(
+        notes=[("let check_step =", "<b>A step of the loop,</b> one per definition. It reads the trie version before it from a cell."),
+               ("let (m, entries, extra) =", "<b>The analysis is a thunk named by the tile id.</b> Re-running the step with an equal argument reuses its result: no analysis."),
+               ("switch (extra) {", "<b>Item mode.</b> The step records which item changed, for the summing pass, and puts its parts where the reductions read them. A put of an equal part signals nothing."),
+               ("let vars =", "<b>What it binds goes into the trie,</b> a put per binding. An unchanged entry is matched; a changed one signals only the definitions that looked that name up.")],
+        em=["Adapton.memo(", 'Adapton.Symbol.text("analyze-" ++ id)', "Adapton.get(before)", 'Adapton.cell(Adapton.Symbol.text("err-" ++ id), errs)', "H.add("]),
+    "ad_loop": dict(
+        cut=[("(** [make ~name ?k items ~init f]", "(** Bring the loop up to date"), ("(** The cell holding the value after step [i]. *)", "(* ... and the experiment's edit")],
+        notes=[("let run_node", "<b>A tree node</b> forces its left subtree, its own step, then its right subtree: the steps run in order."),
+               ("let rec tree lp thunks lo hi =", "<b>The level tree.</b> In each range the step whose symbol has the highest level is the node. The shape depends on the symbols, not on positions, so an insertion moves little."),
+               ("let run (lp", "<b>Run</b> forces the root. After an edit only the paths the change marked are repaired, O(log n) thunks."),
+               ("let replace (lp", "<b>An edit</b> gives one step a new input."),
+               ("let edit_trie =", "<b>The experiment's edit:</b> replace one definition's step, then run. Nothing walks the other definitions.")],
+        em=["Option.iter force lp.root", "if level c > level !split then split := c", "Adapton.Loop.replace(r.lp, j, (let_e.annotation, p, def, r.ids[j]))", "Adapton.Loop.run(r.lp)"]),
+    "ad_agg_node": dict(
+        notes=[("let rope_node =", "<b>A reduction's node,</b> for a list kept as a rope (errors, warnings): left subtree, this definition's part from its cell, right subtree. Top-level functions, so the thunks keep their identity."),
+               ("let names_node =", "<b>The same shape</b> for the names summary, combined with <code>names_cat</code>.")],
+        em=["Adapton.get(c)", "~f=Adapton.force", "rcat(rcat(a, m), b)", "names_cat(names_cat(a, m), b)"]),
+    "ad_names_cat": dict(
+        notes=[("let names_cat =", "<b>Two stretches of the program, combined.</b> <code>l</code> is above <code>r</code>."),
+               ("List.fold_left(", "<b>Each binder of <code>l</code> still waiting for a use:</b> used by <code>r</code>, it is settled as used; rebound by <code>r</code> first, as unused; otherwise it keeps waiting. A hole in <code>r</code> clears them, as in DefStatics."),
+               ("nm_free:", "<b>Free names:</b> <code>l</code>'s, and <code>r</code>'s that <code>l</code> does not bind.")],
+        em=["List.mem(r.nm_free, name, ~equal=String.equal)", "List.mem(r.nm_bound, name, ~equal=String.equal)", "s_diff(r.nm_free, l.nm_bound, [])"]),
+    "ad_agg_tree": dict(
+        cut=[("let agg_make =", "  let rec go = (lo: int, hi: int) =>"), ("  let (root, top) = go(0, n);", "let agg_force =")],
+        notes=[("type agg('s) = {", "<b>A reduction:</b> its root thunk, each definition's node, and its cell."),
+               ("  let rec go = (lo: int, hi: int) =>", "<b>Built in the loop's shape:</b> the highest level in a range is its node. One thunk per definition, named by the definition's symbol."),
+               ("let agg_force =", "<b>The whole program's answer:</b> force the root. Unchanged, that is one cached force."),
+               ("let agg_suffix =", "<b>One item's own sum, on demand:</b> its part, its right subtree, and for each ancestor with it on the left, that ancestor's part and right subtree. O(log n) cached forces.")],
+        em=["Adapton.thunk(", "Adapton.Symbol.call(Adapton.Symbol.text(prefix), syms[c])", "~f=Adapton.force", "cat(here(c), outer)"]),
+    "ad_eager": dict(
+        notes=[("let eager_pass =", "<b>Every item's sum, kept as DefStatics keeps them.</b> Plain data beside the graph."),
+               ("let tail_item =", "<b>The tail expression</b> is an item too, analyzed by a thunk of its own."),
+               ("for (j in eager_dirty^ downto 0) {", "<b>From the lowest item that changed up to the first.</b> Every sum above an edit changes, so this loop is the floor for any design that keeps them all."),
+               ("let s =", "<b>DefStatics' own function,</b> over the sum below: the same outputs by the same code."),
+               ("eager_overlay :=", "<b>The patched infos</b> go into a persistent map, as DefStatics writes them.")],
+        em=["DefStatics.summarize(", "for (j in eager_dirty^ downto 0) {", "Adapton.memo("]),
+}
+
+def _apply_cuts(lines, cuts):
+    for a, b in cuts or []:
+        i = next(k for k, l in enumerate(lines) if a in l)
+        j = next((k for k in range(i + 1, len(lines)) if b in lines[k]), len(lines))
+        open_, close = ("(*", "*)") if any(l.lstrip().startswith("(*") for l in lines) and not any(l.lstrip().startswith("/*") for l in lines[:i]) else ("/*", "*/")
+        lines = lines[:i] + [f"{open_} … {j - i} lines left out … {close}", ""] + lines[j:]
+    return lines
+
 def listing(key, cap):
     it = LST["items"].get(key)
     if not it: return f'<p class="pending">(listing {E(key)} not extracted yet)</p>'
     FIG[0] += 1
+    an = ANNOT.get(key, {})
+    lines = _apply_cuts(it["text"].split("\n"), an.get("cut"))
+    # the stretches: a new one starts at each note's line
+    starts = {}
+    for anchor, note in an.get("notes", []):
+        k = next((k for k, l in enumerate(lines) if anchor in l), None)
+        assert k is not None, (key, anchor)
+        assert k not in starts, (key, anchor, "two notes on one line")
+        starts[k] = note
+    cutpoints = sorted(set([0] + list(starts)))
+    segs = [(a, (cutpoints[n + 1] if n + 1 < len(cutpoints) else len(lines))) for n, a in enumerate(cutpoints)]
+    def code(a, b):
+        t = E("\n".join(lines[a:b]))
+        for e in an.get("em", []):
+            assert E(e) in E("\n".join(lines)), (key, e)
+            t = t.replace(E(e), f'<mark class="em">{E(e)}</mark>')
+        return t
+    rows = []
+    for n, (a, b) in enumerate(segs):
+        cls = "code seg" + (" first" if n == 0 else "") + (" last" if n == len(segs) - 1 else "")
+        note = starts.get(a)
+        rows.append((f'<aside class="mn" style="grid-row:{n + 1}">{note}</aside>' if note else "")
+                    + f'<pre class="{cls}" data-lang="{it["lang"]}" style="grid-row:{n + 1}">{code(a, b)}</pre>')
     src = f'<a href="https://github.com/hazelgrove/hazel/blob/{it["commit"]}/{it["path"]}#L{it["lo"]}-L{it["hi"]}"><code>{E(it["path"].split("/")[-1])}</code> lines {it["lo"]}–{it["hi"]}</a> at <code>{it["commit"][:10]}</code>'
-    return (f'<figure id="figure-{FIG[0]}"><pre class="code" data-lang="{it["lang"]}">{E(it["text"])}</pre>'
-            f'<figcaption>Figure {FIG[0]}. {cap} ({src}{", lightly elided" if it.get("elided") else ""}.)</figcaption></figure>')
+    elided = it.get("elided") or an.get("cut")
+    return (f'<figure id="figure-{FIG[0]}" class="lst"><div class="lgrid">{"".join(rows)}</div>'
+            f'<figcaption>Figure {FIG[0]}. {cap} ({src}{", with stretches left out" if elided else ""}.) Emphasis and margin notes are this report’s.</figcaption></figure>')
 f_ms = lambda v: "—" if v is None else (f"{v:,.0f} ms" if v >= 10 else f"{v:.1f} ms" if v >= 0.1 else f"{v:.2f} ms")
 f_x = lambda v: "—" if v is None else (f"{v:.1f}×" if v < 10 else f"{v:,.0f}×")
 def cross(dev, first, edit):
@@ -482,6 +585,23 @@ ul.findings li { margin: 0.25rem 0; }
 .pending { color: var(--muted); }
 .figcap { color: var(--muted); font-size: 0.9em; margin: 6px 0 1.2rem; max-width: 80ch; }
 pre.code { overflow-x: auto; font-size: 0.82em; line-height: 1.4; }
+.lst { margin: 1.2rem 0 1.6rem; }
+.lgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem); column-gap: 1.1rem; align-items: start; }
+.lgrid pre.code.seg { grid-column: 1; margin: 0; border-radius: 0; border-top: 0; border-bottom: 0; padding-top: 0; padding-bottom: 0; }
+.lgrid pre.code.seg.first { border-top: 1px solid var(--line); border-radius: 8px 8px 0 0; padding-top: 10px; }
+.lgrid pre.code.seg.last { border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-bottom: 10px; }
+.lgrid pre.code.seg.first.last { border-radius: 8px; }
+.lgrid .mn { grid-column: 2; font-size: 0.86rem; line-height: 1.38; border-left: 3px solid var(--accent); padding: 0.05rem 0 0.05rem 0.65rem; margin: 0 0 0.6rem; }
+.lgrid .mn b { color: var(--accent); }
+.lgrid pre.code.seg:has(+ .mn), .lgrid .mn + pre.code.seg { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+.lgrid pre.code.seg.first { box-shadow: none; }
+pre.code mark.em { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+@media (max-width: 900px) {
+  .lgrid { grid-template-columns: minmax(0, 1fr); }
+  .lgrid .mn, .lgrid pre.code.seg { grid-column: 1; grid-row: auto !important; }
+  .lgrid .mn { margin: 0.6rem 0 0.25rem; }
+  .lgrid pre.code.seg { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-shadow: none; }
+}
 """
 head = ("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
         f"<title>{TITLE}</title>\n<meta name=\"description\" content=\"{E(BLURB)}\">\n<style>" + CSS + EXTRA + MORE + "</style>\n</head>\n")
