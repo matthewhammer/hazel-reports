@@ -259,6 +259,17 @@ def named():
                 mmin=min(ratios_main), mmax=max(ratios_main), big_ratio=L["ds"] / L["it"], big_slow=sum(1 for x in big_ds if x > 2000), big_n=len(big_ds),
                 rep98=(min(rep98), max(rep98)))
 N = named() if HAVE and HAS_AGG else None
+def slow_edits():
+    """over every run, old and new: DefStatics' timed edits, and those over three times their group's median"""
+    tot, slow = 0, []
+    for r in RUNS_OLD + RUNS_NEW:
+        pth = os.path.join(HERE, "data", f"run-{r}.log")
+        if not os.path.exists(pth): continue
+        for (sh, n), vs in load(pth)["ds"].items():
+            ms = [v[0] for v in vs]; tot += len(ms); m = stx.median(ms)
+            slow += [(r, sh, n, i, x, ms) for i, x in enumerate(ms) if x > 3 * m and x > 100]
+    return tot, slow
+SLOW_TOT, SLOW = slow_edits()
 def results_lead():
     S = N["S"]
     return (f"With both producing the same whole-program outputs, an edit at {N['sn']:,} small definitions takes {f_ms(S['ds'])} with DefStatics and {f_ms(S['it'])} with Adapton around the same item analysis, "
@@ -332,7 +343,7 @@ body = f'''<body><main>
 <p><b>The two now produce the same outputs, and they agree.</b> After each of {N['edits']} edits, outside the clock, the Adapton arm’s whole-program error ids, its warning ids with the unused binders, the program’s free names, and the edited item’s own sum (its errors and whether a hole lies at or below it) are compared with DefStatics’ analysis of the edited program from scratch: {N['agree']} of {N['edits']} agree on all four. DefStatics’ own incremental result agrees with its cold run on its errors in {N['ds_agree']} of {N['ds_edits']} edits. Both re-analyze at most 2 definitions an edit.</p>
 <p><b>DefStatics’ edit grows with the chain in both of its parts, and the walk alone is {N['walk_lo'] * 100:.0f} to {N['walk_hi'] * 100:.0f}% of it</b> (Table 2’s split, the median of six edits; Table 4 by position). At {N['sn']:,} small definitions its edit takes {f_ms(N['S']['ds'])}: {f_ms(N['S']['ds_walk'])} walking the chain (testing every item’s head, rebuilding contexts) and {f_ms(N['S']['ds_sum'])} in the summing pass. The summing pass redoes every item from the top of the chain down to the edited one, so it is small for an edit at the start and largest for one at the end; grafting elaborations is at most {N['graft_hi'] * 100:.0f}% of it. Even an edit that sums one item pays the walk.</p>
 <p><b>Adapton’s aggregates cost {f_ms(N['agg_lo'])} to {f_ms(N['agg_hi'])} an edit.</b> Each output is a reduction over the level tree of definitions (section 4): after an edit that changes no output, as when a literal keeps its type, the three roots are three cached forces; after one that adds an error, the errors tree re-runs the thunks on the changed definitions’ paths to the root, a few dozen at most, while the names and warnings trees are cut off at their leaves (Table 3’s last column). The whole edit, repair and aggregates, stays between {f_ms(N['it_lo'])} and {f_ms(N['it_hi'])} at every size.</p>
-<p><b>At {N['ln']:,} large definitions the ratio reads {f_x(N['big_ratio'])}, and should not be leaned on.</b> That size runs at node’s heap limit: {N['big_slow']} of DefStatics’ {N['big_n']} edits there took over 2 s, with the summing pass alone at 2 to 6 s for work that takes 0.3 to 0.5 s in the other edits (Table 4), which looks like the collector, not the algorithm.</p>
+<p><b>{len(SLOW)} of DefStatics’ {SLOW_TOT} timed edits, over both runs, took several times as long as the same work beside them, and the cause is not established.</b> All are at the largest size of their run: {"; ".join(f"{f_ms(x)} at {n:,} {sh} definitions (run {r}), where the next edit, summing the same items and one more, took {f_ms(ms[i + 1])}" for r, sh, n, i, x, ms in SLOW)}. The slow one at 5,000 small definitions took {f_ms(RS[0]['ds'][('small', 5000)][2][0])} in the other run: the same program, edit and code. So the time is not the algorithm’s steady cost, and not a first-use cost either, since smaller sizes show none. A collection at a nearly full heap is the likely cause, but these runs logged no collections, so that is a guess. The medians leave these edits out. The {f_x(N['big_ratio'])} at {N['ln']:,} large definitions is weak for another reason: it is the median of six edits in one run, at a size that fills node’s heap.</p>
 {tab_position(nt())}
 <p><b>An item’s own sum, which DefStatics keeps for every item, is computed here only when asked for, and costs {f_ms(N['sfx_lo'])} to {f_ms(N['sfx_hi'])}.</b> It combines the O(log n) cached subtrees to the item’s right. The cost is not in the graph but in the names summary: a stretch’s free and bound names are kept as sorted lists, and combining two long stretches merges lists as long as their names, so the sum of an item near the start of {N['sn']:,} definitions merges thousands of names. A names summary kept in a trie would make that logarithmic too; it is not done here.</p>
 <p><b>The first run is where each pays: DefStatics’ costs {f_x(N['ds_first'][0])} to {f_x(N['ds_first'][1])} dev’s whole analysis, and Adapton-item’s {f_x(N['it_first'][0])} to {f_x(N['it_first'][1])}.</b> Adapton’s first run now also builds the three reductions and puts a cell for every node’s info, and it is the costlier of the two on small definitions up to 2,000 ({f_ms(row('small', 2000)['it0'])} against {f_ms(row('small', 2000)['ds0'])} there), about even at {N['sn']:,} ({f_ms(N['S']['it0'])} against {f_ms(N['S']['ds0'])}), and the cheaper on large ones from 1,000 up. Table 3 and Figure {XF}a give the edits after which each is ahead of dev. The largest sizes’ first runs, one run each at the heap’s limit, are the least trustworthy numbers here.</p>
@@ -351,6 +362,7 @@ body = f'''<body><main>
 <h2 id="next">7. What next</h2>
 <ol>
 <li>The remaining outputs: each root’s patched info as a thunk over its own sum, and the elaboration consumed per item, where #2941 sends the evaluation request in pieces, so that no one nested term is rebuilt.</li>
+<li>The slow edits’ cause: a run that times each DefStatics edit three times from the same state and logs node’s collections.</li>
 <li>Edits that change names (a rename, a new binder), and a names summary kept in a trie so that combining stretches is logarithmic.</li>
 <li>A reduction over a loop’s tree as part of adapton-ml’s <code>Loop</code>, and then of the Adapton standard: here it is built beside the loop, in the experiment.</li>
 <li>Count DefStatics’ own work per edit (items visited, heads compared: its <code>head_compares</code> and <code>summed</code>) beside adapton-ml’s counts.</li>
