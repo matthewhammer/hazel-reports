@@ -173,9 +173,9 @@ GROUPS = [
     ("the merge's loop", r"Level_tree\.loop|chunk_merge"),
     # (the comparison the leaf sort is handed is an anonymous function: flambda names it by its place, level_tree.ml:161;
     # the plain compiler numbers it, fun_1252 in the first published build and fun_1352 in the new one)
-    ("the leaf sort (stable sort, its comparison)", r"Array\.loop|Array\.isortto|Array\.merge|Array\.sortto|stable_sort|level_tree\.ml:161|Level_tree\.fun_1[23]52|Array\.fill|leaf_sort"),
+    ("the leaf sort (stable sort, its comparison)", r"Array\.loop|Array\.isortto|Array\.merge|Array\.sortto|stable_sort|level_tree\.ml:161|Level_tree\.fun_1[23]52|Array\.fill|leaf_sort|Level_tree\.(merge|insertion|sort)_\d"),
     ("calls of the comparator closure", r"caml_apply|caml_curry|nat_le"),
-    ("lists made into arrays", r"List\.rev|Array\.list_length|Array\.of_list|Array\.tolist|List\.length"),
+    ("lists made into arrays", r"List\.rev|Array\.list_length|Array\.of_list|Array\.tolist|List\.length|Level_tree\.fill|array_of_rev"),
     ("the graph (the engine, and its maps and sets)", r"Stdlib\.Map|Stdlib\.Set|Engine\.find_opt|Engine\.|im_rc|hamt"),
     ("symbols (compare, hash)", r"Symbol\.|Siphash"),
 ]
@@ -227,7 +227,9 @@ def numbers():
                     ratios.setdefault((a, "repair", d), []).append(ca["repair"] / cr["repair"])
                     ratios.setdefault((a, "first", d), []).append(ca["build"] / cr["build"])
         cr = cell("demand", "rust", n, ks[0], "all"); co = cell("demand", "ocaml", n, ks[0], "all")
-        if cr and co: NUM[f"{t}_plain_rs"] = ms(cr["plain"]); NUM[f"{t}_plain_ml"] = ms(co["plain"]); NUM[f"{t}_plain_rx"] = rx(co["plain"], cr["plain"])
+        if cr and co:
+            NUM[f"{t}_plain_rs"] = ms(cr["plain"]); NUM[f"{t}_plain_ml"] = ms(co["plain"]); NUM[f"{t}_plain_rx"] = rx(co["plain"], cr["plain"])
+            RAW[f"{t}_plain_rs"] = cr["plain"]; RAW[f"{t}_plain_ml"] = co["plain"]
     for (a, what, d), xs in ratios.items():
         tag = {"ocaml": "ml", "ocaml-s4M": "s4", "flambda": "fl"}[a]
         NUM[f"{tag}_{what}_{d.replace(':', '').replace('.', '')}_lo"] = f"{min(xs):.1f}"; NUM[f"{tag}_{what}_{d.replace(':', '').replace('.', '')}_hi"] = f"{max(xs):.1f}"
@@ -239,7 +241,8 @@ def numbers():
                     c = cell("demand", a, n, k, d)
                     if c:
                         x = cross(c); q = f"n{n // 1000}k_k{k}_{d}_{tag}"
-                        NUM[q + "_cross"] = "never" if x is None else f"{x:.2f}"; NUM[q + "_over"] = f"{c['build'] / c['plain']:.2f}"
+                        # (a first run that costs less than one plain sort is ahead before any edit: 0)
+                        NUM[q + "_cross"] = "never" if x is None else "0" if x <= 0 else f"{x:.2f}"; NUM[q + "_over"] = f"{c['build'] / c['plain']:.2f}"
                         if c.get("minor_words"):
                             NUM[q + "_alloc"] = f"{c['minor_words'] / 1e6:.1f}"; NUM[q + "_prom"] = f"{c['promoted'] / 1e6:.1f}"; NUM[q + "_minors"] = f"{c['minors']:.0f}"
     for k in KS:
@@ -256,6 +259,8 @@ def numbers():
             if v is not None: NUM[f"live_n{n // 1000}k_{arm}"] = f"{v:+.2f}".replace("-", "−"); NUM[f"liveu_n{n // 1000}k_{arm}"] = f"{abs(v):.2f}"
             w = mem_growth("ocaml", n, k, arm)
             if v is not None and w: NUM[f"live_share_n{n // 1000}k_{arm}"] = f"{100 * v / w:.0f}%"
+            r_ = mem_growth("rust", n, k, arm)
+            if w and r_: NUM[f"mem_x_n{n // 1000}k_{arm}"] = f"{w / r_:.0f}"
     for a, tag in (("ocaml", "ml"), ("flambda", "fl")):
         pp = profile(a)
         if pp and pp.get("in_repairs"):
@@ -358,14 +363,16 @@ def repr_new(num):
         ["from a name to its node", "one lookup, by the symbol's own hash, finds the name's slot", "one lookup, by open addressing (each entry's hash beside it in an array of integers), finds the name's slot"],
         ["the graph", "slots and edges in two arenas, named by index; an edge is 48 bytes and holds its source's and target's slots", "objects that point at one another: a slot holds its node and the edges that read it; an edge is 8 words and points at its target's slot"],
         ["the engine's state", "changed in place", "changed in place"],
+        ["a name seen before", "the symbol remembers its slot, so a get, force or put looks nothing up (since Adapton/adapton-rs#7)", "looked up again, once per operation"],
         ["a thunk that runs again", "takes up its old edges where it reads the same names in the same order", "the same"],
         ["reads at the top level", "record no edge (performance mode)", "the same"],
         ["<code>scratch</code> (undo an edit and its repair)", "runs on a copy of the engine, made in time linear in the graph", "runs on a copy of the graph, made in time linear in the graph"],
         ["a value", "<code>Rc&lt;dyn DynVal&gt;</code>: reference-counted, typed at run time by a downcast", "<code>Obj.t</code>: any OCaml value, untyped"],
         ["is it the same value?", "the type's own <code>Eq</code>, through <code>eq_dyn</code>", "OCaml's structural <code>compare</code>, which stops at physically equal parts"],
         ["a thunk", "a function pointer and its arguments", "a function (physically) and its argument"],
+        ["a removed edge", "frees what it saw at once", "marked dead in its target's readers until they are compacted; drops what it saw at once (since Adapton/adapton-ml#7, section 3.7)"],
         ["memory", "freed when the last reference goes (reference counts)", "a generational garbage collector"],
-        ["the merge sort, the names, the levels", "the same, item for item (adapton-consensus)", "the same, item for item (adapton-consensus)"],
+        ["the sorts, the names, the levels", "the same, count for count", "the same, count for count"],
     ], f"How the two ports keep the same graph, since Adapton/adapton-ml#4 and Adapton/adapton-rs#6 (builds 1 to 4 of run {RUN_ID}). As first published: Table {APP_T['repr']}, in appendix B.", num)
 def repr_old(num):
     return table(["", "adapton-rs (Rust)", "adapton-ml (OCaml)"], [
@@ -378,14 +385,24 @@ def repr_old(num):
     ], PRE + "How the two ports kept the same graph.", num)
 
 # ---- section 4: the merge sort on the list tree (adapton-consensus's bench-listtree run) and the standard's bench
-LT_RUN = "49661060619"; SB_RUN = "49661066118"
-LT_DIR = os.path.join(HERE, "data", f"listtree-{LT_RUN}"); SB_DIR = os.path.join(HERE, "data", f"bench-{SB_RUN}")
-LT = json.load(open(os.path.join(LT_DIR, "summary.json")))
-LT_ROWS = [json.loads(l) for l in open(os.path.join(LT_DIR, "bench.jsonl")) if l.startswith("{")]
-LT_SIZES = sorted(set(r["n"] for r in LT)); LT_KS = sorted(set(r["k"] for r in LT_ROWS)); LT_K = LT_KS[0]
-assert len(LT_KS) == 1, "the list-tree bench measured more than one K: the count-stack plot must choose one"
-LT_ROUNDS = len(set(r["round"] for r in LT_ROWS if r["run"] == "bench"))
-LT_EDITS = max(sum(1 for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "ocaml" and r["mode"] == "sort-tree" and r["n"] == n and r["step"] != "first") for n in LT_SIZES)
+def lt_bind(lt_run, sb_run, rs_sha, ml_sha):
+    """bind section 4 to one bench-listtree run and one bench run of adapton-consensus, and the commits they pin"""
+    global LT_RUN, SB_RUN, LT, LT_ROWS, LT_SIZES, LT_K, LT_ROUNDS, LT_EDITS, LT_SAME, LT_TOT, SBR, SBM, LT_RS, LT_ML
+    LT_RUN, SB_RUN, LT_RS, LT_ML = lt_run, sb_run, rs_sha, ml_sha
+    LT_DIR = os.path.join(HERE, "data", f"listtree-{LT_RUN}"); SB_DIR = os.path.join(HERE, "data", f"bench-{SB_RUN}")
+    LT = json.load(open(os.path.join(LT_DIR, "summary.json")))
+    LT_ROWS = [json.loads(l) for l in open(os.path.join(LT_DIR, "bench.jsonl")) if l.startswith("{")]
+    LT_SIZES = sorted(set(r["n"] for r in LT)); LT_KS = sorted(set(r["k"] for r in LT_ROWS)); LT_K = LT_KS[0]
+    assert len(LT_KS) == 1, "the list-tree bench measured more than one K: the count-stack plot must choose one"
+    LT_ROUNDS = len(set(r["round"] for r in LT_ROWS if r["run"] == "bench"))
+    LT_EDITS = max(sum(1 for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "ocaml" and r["mode"] == "sort-tree" and r["n"] == n and r["step"] != "first") for n in LT_SIZES)
+    # the two languages count the same: every step of the counting runs, counter for counter
+    ck = lambda r: (r["mode"], r["n"], r["step"])
+    ca = {ck(r): tuple(r[c] for c in CNAMES) for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "ocaml"}
+    cb = {ck(r): tuple(r[c] for c in CNAMES) for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "rust"}
+    LT_SAME = sum(ca[k] == cb.get(k) for k in ca); LT_TOT = len(ca)
+    SBR = [json.loads(l) for l in open(os.path.join(SB_DIR, "bench.jsonl")) if l.startswith("{")]
+    SBM = json.load(open(os.path.join(SB_DIR, "machine.json")))
 CNAMES = ("puts", "gets", "forces", "misses", "reevals", "reuses")
 CNAME = {"puts": "puts", "gets": "gets", "forces": "forces", "misses": "misses", "reevals": "re-evaluations", "reuses": "reuses"}
 CCOL = {"puts": "#3d7be0", "gets": "#1aa39a", "forces": "#7b5cd6", "misses": "#d98b2b", "reevals": "#d0457a", "reuses": "#8a8f98"}
@@ -402,12 +419,6 @@ def lt_cross(r):
     nat, first, step = lt_native(r), lt_first(r), lt_step(r)
     if first <= nat: return 0
     return math.ceil((first - nat) / (nat - step)) if nat > step else None
-# the two languages count the same: every step of the counting runs, counter for counter
-_ck = lambda r: (r["mode"], r["n"], r["step"])
-_ca = {_ck(r): tuple(r[c] for c in CNAMES) for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "ocaml"}
-_cb = {_ck(r): tuple(r[c] for c in CNAMES) for r in LT_ROWS if r["run"] == "counts" and r["impl"] == "rust"}
-LT_SAME = sum(_ca[k] == _cb.get(k) for k in _ca); LT_TOT = len(_ca)
-
 def us(x): return "—" if x is None else ms(x)
 def _svg(f): return f[f.index("<svg"): f.index("</svg>") + 6]
 
@@ -430,7 +441,7 @@ def fig_lt_spans(num):
              xlog=True, ylog=True, xticks=LT_SIZES, xfmt=lambda n: f"{n:,}", H=340, legend_right=190)
     b = plot("x", f"The first run against size, the merge sort on the list tree, K = {LT_K}", series("first"), "elements (log scale)", "the first run (log)", "",
              xlog=True, ylog=True, xticks=LT_SIZES, xfmt=lambda n: f"{n:,}", H=340, legend_right=190)
-    cap = (f"Figure {num}. The merge sort on the list tree, K = {LT_K}, in Rust and in OCaml (adapton-rs <code>5f2d10fa67</code> and adapton-ml <code>57a1eaca0d</code>, the commits builds 1 and 2 are made from, in adapton-consensus’s drivers), "
+    cap = (f"Figure {num}. The merge sort on the list tree, K = {LT_K}, in Rust and in OCaml (adapton-rs <code>{LT_RS}</code> and adapton-ml <code>{LT_ML}</code>, the commits builds 1 and 2 are made from, in adapton-consensus’s drivers), "
            f"against the input’s size, log scales. (a) An edit and its repair, the spans <code>edit</code> + <code>repair</code>: solid, the edits made on the tree; dotted, on the list; dashed, the language’s own native sort of the whole edited input. "
            f"(b) The first run, the spans <code>inputTree</code> + <code>outputTree</code>, and the same native sorts. Medians over {LT_EDITS} edits (removals and replacements of one element) in each of {LT_ROUNDS} rounds, Timing mode, the two languages alternating in one job; "
            f"adapton-consensus run {LT_RUN}. Hover a point for its numbers.")
@@ -468,7 +479,7 @@ def fig_lt_cross(num, tab):
         p = plot("x", f"The engine's counts in one repair against size, {LMODE[mode]}, K = {LT_K}", ser, "elements (log scale)", "counts in one edit and its repair, stacked (log)", "", xlog=True, ylog=True,
                  xticks=LT_SIZES, xfmt=lambda v: f"{v:,}", yfmt=lambda v: f"{v:,.0f}", W=440, H=330, legend_right=118)
         stacks.append(f'<div class="xpanel"><div class="xt"><b>{LMODE[mode]}, K = {LT_K}:</b> from {t0:,.0f} to {run_tot[LT_SIZES[-1]]:,.0f} counts, {n0:,} to {LT_SIZES[-1]:,} elements</div>{_svg(p)}</div>')
-    cap = (f"Figure {num}. The merge sort on the list tree, K = {LT_K} (the only K this run measured), edits on the tree; adapton-rs <code>5f2d10fa67</code> and adapton-ml <code>57a1eaca0d</code>, adapton-consensus run {LT_RUN}. "
+    cap = (f"Figure {num}. The merge sort on the list tree, K = {LT_K} (the only K this run measured), edits on the tree; adapton-rs <code>{LT_RS}</code> and adapton-ml <code>{LT_ML}</code>, adapton-consensus run {LT_RUN}. "
            f"(a) The crossover, one panel per language and size: total time against the number of edits, linear scales. The native sort (dashed) sorts the input once to start and again after every edit, so its line rises by a whole sort per edit. "
            f"Adapton’s line starts at its first run (<code>inputTree</code> + <code>outputTree</code>) and rises by one <code>edit</code> + <code>repair</code> per edit. Where Adapton’s line passes under the native sort’s, its first run has paid for itself; each panel’s heading says after how many edits (Table {tab}). "
            f"(b) The count-stack plot: the engine’s six counts in one edit and its repair, against the input’s size, log scales. Each line adds one counter to those below it, so the top line is the total. "
@@ -487,7 +498,7 @@ def tab_lt_spans(num):
                          us(lt_native(r)), us(lt_native(o)) + (f" ({rx(lt_native(o), lt_native(r))})" if lt_native(r) else ""), f"{r['peak_mb']:,.0f} MB", f"{o['peak_mb']:,.0f} MB ({rx(o['peak_mb'], r['peak_mb'])})"])
     return table(["elements", "program and edits", "inputTree, Rust", "inputTree, OCaml", "outputTree, Rust", "outputTree, OCaml", "edit, Rust", "edit, OCaml", "repair, Rust", "repair, OCaml",
                   "native sort, Rust", "native sort, OCaml", "peak memory, Rust", "peak memory, OCaml"], body,
-                 f"The list-tree program’s timed spans, K = {LT_K}, in Rust (adapton-rs <code>5f2d10fa67</code>) and OCaml (adapton-ml <code>57a1eaca0d</code>), each OCaml figure with its ratio to Rust’s. <code>inputTree</code> and <code>outputTree</code> are the first run; "
+                 f"The list-tree program’s timed spans, K = {LT_K}, in Rust (adapton-rs <code>{LT_RS}</code>) and OCaml (adapton-ml <code>{LT_ML}</code>), each OCaml figure with its ratio to Rust’s. <code>inputTree</code> and <code>outputTree</code> are the first run; "
                  f"<code>edit</code> and <code>repair</code> are medians over {LT_EDITS} edits in each of {LT_ROUNDS} rounds. The native sort is the language’s own stable sort of the whole edited input (the merge sort’s rows only), timed after each step. Peak memory is the process’s largest resident set. "
                  f"Timing mode; adapton-consensus run {LT_RUN}.", num)
 
@@ -507,8 +518,6 @@ def tab_lt_cross(num, fig):
                  f"a sort to start and again after every edit. “never”: an edit and its repair cost more than a sort. The last seven columns are the engine’s counts in one edit and its repair (Figure {fig}b): cells and thunks put, cell reads, thunk forces, "
                  f"thunk bodies run for want of a result, thunk bodies run again because an input changed, and forces answered from a cached result; each its median over the {LT_EDITS} edits. Times as in Table {num - 1}; adapton-consensus run {LT_RUN}.", num)
 
-SBR = [json.loads(l) for l in open(os.path.join(SB_DIR, "bench.jsonl")) if l.startswith("{")]
-SBM = json.load(open(os.path.join(SB_DIR, "machine.json")))
 def sb_rows():
     """the standard's bench, medians as its own report.md takes them: (experiment, size label, K, {impl: (first ms, repair ms, peak MB)})"""
     out = []
@@ -535,9 +544,16 @@ def tab_sb(num):
         r, o = d["rust"], d["ocaml"]
         body.append([exp, size, str(k), us(r[0]), us(o[0]) + f" ({rx(o[0], r[0])})", us(r[1]), us(o[1]) + f" ({rx(o[1], r[1])})", f"{r[2]:.1f} MB", f"{o[2]:.1f} MB ({rx(o[2], r[2])})"])
     return table(["experiment", "size", "K", "first run, Rust", "first run, OCaml", "repair, Rust", "repair, OCaml", "peak memory, Rust", "peak memory, OCaml"], body,
-                 f"The standard’s two older experiments on the new engines (adapton-rs <code>5f2d10fa67</code>, adapton-ml <code>57a1eaca0d</code>), each OCaml figure with its ratio to Rust’s: the standard’s merge sort (20 removals, each repaired) and its type checker (nine edits to one definition, each repaired). "
+                 f"Two older experiments on the same engines (adapton-rs <code>{LT_RS}</code>, adapton-ml <code>{LT_ML}</code>), each OCaml figure with its ratio to Rust’s: the older merge sort as the standard held it until version 4 (20 removals, each repaired) and the standard’s type checker (nine edits to one definition, each repaired). "
                  f"Medians: the first run over {SBM['rounds']} rounds, the repair over every edit of every round; performance mode, Rust and OCaml alternating, one process per configuration, on one runner ({E(SBM['cpu'])}). adapton-consensus run {SB_RUN}.", num)
 
+def lt_raw():
+    """the bound list-tree run's times (ms), for comparing two runs: {(what, impl, n): ms}, the sort with edits on the tree"""
+    out = {}
+    for impl in ("rust", "ocaml"):
+        for n in LT_SIZES:
+            r = lt("sort-tree", impl, n); out[("rep", impl, n)] = lt_step(r); out[("first", impl, n)] = lt_first(r); out[("nat", impl, n)] = lt_native(r)
+    return out
 def lt_numbers():
     N = {"lt_run": LT_RUN, "lt_k": str(LT_K), "lt_edits": str(LT_EDITS), "lt_rounds": str(LT_ROUNDS), "lt_same": f"{LT_SAME:,}", "lt_same_of": f"{LT_TOT:,}",
          "lt_n_lo": f"{LT_SIZES[0]:,}", "lt_n_hi": f"{LT_SIZES[-1]:,}", "lt_n_x": f"{LT_SIZES[-1] / LT_SIZES[0]:.0f}", "sb_run": SB_RUN, "sb_rounds": str(SBM["rounds"]), "sb_machine": SBM["cpu"]}
@@ -701,22 +717,92 @@ MOVED = table(["as first published", "now, in this appendix", "what", "its place
                   ("mem", "resident memory's growth over kept edits", "the same, from the new run"), ("profile", "where a repair's time goes", "the same, from the new run"))],
               "Where the first published tables and figures went. Tables 7 to 9 and Figures 1, 10 and 11 did not move: Table 7 names the runs, Figure 1 is a drawing, and Tables 8 and 9 and Figures 10 and 11 are the two variants, which were measured on the first published engine and are marked so.", 19)
 
-# ---- the main body: the new run bound
+# ---- this afternoon's revision (2026-12-15, public for about three hours): its numbers only, for Table 20 and the
+# prose's "this afternoon ... tonight" (rev1_name), from 096/ci-rev1 and the two adapton-consensus runs it used
+bind("ci-rev1")
+REV1, REV1_RAW = numbers()
+REV1_RUN_ID, REV1_VERS = RUN_ID, dict(VERS)
+lt_bind("49661060619", "49661066118", "5f2d10fa67", "57a1eaca0d")
+REV1_LT = lt_numbers(); REV1_LTRAW = lt_raw()
+NUMALL.update({"rev1_" + k: v for k, v in REV1.items()}); NUMALL.update({"rev1_" + k: v for k, v in REV1_LT.items()})
+
+# ---- the heap fix's same-job run (Adapton/adapton-ml#7): arm `ocaml` is adapton-ml's main before the fix, `heapfix` after
+bind("ci-heapfix")
+HF_RUN_ID = RUN_ID; HF_SHA = VERS.get("variant", "").split(" ")[-1][:10]; HF_MAIN = VERS.get("adapton-ml", "")[:10]
+NUMALL.update({"hf_run": HF_RUN_ID, "hf_sha": HF_SHA, "hf_main": HF_MAIN, "hf_rounds": str(RUN["rounds"]), "hf_kept": str(RUN["kept"])})
+for n, k, arms in RUN["mem"]:
+    for arm in arms:
+        if arm == "plain": continue
+        for a, tag in (("ocaml", "main"), ("heapfix", "fix")):
+            v = live_growth(a, n, k, arm); w = mem_growth(a, n, k, arm)
+            NUMALL[f"hf_live_n{n // 1000}k_{arm}_{tag}"] = f"{v:+.2f}".replace("-", "−"); NUMALL[f"hf_rss_n{n // 1000}k_{arm}_{tag}"] = f"{w:.2f}"
+_hf = [cell("demand", "heapfix", n, k, d)["repair"] / cell("demand", "ocaml", n, k, d)["repair"] for n, ks in SIZES for k in ks for d in ("one", "all")]
+NUMALL["hf_rep_x_med"] = f"{st.median(_hf):.2f}×"; NUMALL["hf_rep_x_lo"] = f"{min(_hf):.2f}"; NUMALL["hf_rep_x_hi"] = f"{max(_hf):.2f}"
+
+# ---- the main body: tonight's run bound
 bind("ci-new")
 NUM, RAW = numbers()
+lt_bind("49692694630", "49692698954", VERS.get("adapton-rs", "")[:10], VERS.get("adapton-ml", "")[:10])   # (adapton-consensus pins these same two commits)
 NUMALL.update(NUM); NUMALL.update(lt_numbers())
+# tonight's list-tree times over this afternoon's, by language: a repair, a first run, and the native sort (the
+# yardstick between the two runners: no Adapton in it)
+_lr = lt_raw()
+for what in ("rep", "first", "nat"):
+    for impl, it in (("rust", "rs"), ("ocaml", "ml")):
+        xs = [_lr[(what, impl, n)] / REV1_LTRAW[(what, impl, n)] for n in LT_SIZES if (what, impl, n) in REV1_LTRAW]
+        NUMALL[f"y_lt_{what}_{it}_lo"] = f"{min(xs):.2f}"; NUMALL[f"y_lt_{what}_{it}_hi"] = f"{max(xs):.2f}"
+_rev1 = {}
 fx = lambda v: f"{v:.1f}×" if v < 10 else f"{v:.0f}×"
 # the work is the same in the two runs too: each run's counts, chunks and nodes against the first published run's
 _old = {(r["exp"], r["arm"], tuple(r["args"])): r for r in OLD_ROWS if r["exp"] != "mem"}
 _xs = [(r, _old.get((r["exp"], r["arm"], tuple(r["args"])))) for r in ROWS if r["exp"] != "mem"]
+NUMALL["rounds_runs"] = f"{len(_xs):,}"
 NUMALL["x_same"] = f"{sum(1 for r, o in _xs if o and o['counts'] == r['counts'] and o['chunks'] == r['chunks'] and o['nodes'] == r['nodes']):,}"; NUMALL["x_same_of"] = f"{len(_xs):,}"
 for q in RAW:
-    if q in OLD_RAW: NUMALL["x_" + q] = fx(OLD_RAW[q] / RAW[q])     # how many times faster the new run is
+    if q in OLD_RAW: NUMALL["x_" + q] = fx(OLD_RAW[q] / RAW[q])     # how many times faster tonight's run is than the first published
+    if q in REV1_RAW: NUMALL["y_" + q] = f"{RAW[q] / REV1_RAW[q]:.2f}×"   # tonight's time over this afternoon's
+# the yardstick between this afternoon's runner and tonight's: each language's plain sort, which no engine or library
+# change touched
+for t_ in ("rs", "ml"):
+    ys = [RAW[q] / REV1_RAW[q] for q in RAW if re.match(r"ks\d+_(one|all)_" + t_ + "$", q) and q in REV1_RAW]
+    NUMALL[f"y_ks_{t_}_lo"] = f"{min(ys):.2f}"; NUMALL[f"y_ks_{t_}_hi"] = f"{max(ys):.2f}"; NUMALL[f"y_ks_{t_}_med"] = f"{st.median(ys):.2f}"
+_yard = [RAW[q] / REV1_RAW[q] for q in RAW if "_plain_" in q and q in REV1_RAW]
+NUMALL["y_plain_lo"] = f"{100 * (min(_yard) - 1):.0f}%"; NUMALL["y_plain_hi"] = f"{100 * (max(_yard) - 1):.0f}%"
+_yo = [RAW[q] / OLD_RAW[q] for q in RAW if "_plain_" in q and q in OLD_RAW]
+NUMALL["x_plain_lo"] = f"{100 * (min(_yo) - 1):.0f}%"; NUMALL["x_plain_hi"] = f"{100 * (max(_yo) - 1):.0f}%"
 # what moved between the two runs where neither engine's change shows: the K sweep at K = 12 and above, both
 # languages, both demands
 moves = [RAW[q] / OLD_RAW[q] - 1 for q in RAW if q in OLD_RAW and re.match(r"ks(\d+)_", q) and int(re.match(r"ks(\d+)_", q).group(1)) >= 12]
 NUMALL["x_big_lo"] = f"{100 * min(moves):+.0f}%".replace("-", "−"); NUMALL["x_big_hi"] = f"{100 * max(moves):+.0f}%"; NUMALL["x_big_abs"] = f"{100 * max(abs(m) for m in moves):.0f}%"
-NUMALL.update({"old_run_date": "2026-12-13", "new_run_date": "2026-12-15"})
+NUMALL.update({"old_run_date": "2026-12-13", "rev1_run_date": "the afternoon of 2026-12-15", "new_run_date": "the evening of 2026-12-15"})
+
+def tab_rev1(num):
+    """this afternoon's revision's headline numbers beside tonight's (Table 20): a reader who saw the afternoon's page
+    can see what changed, and which pull requests moved it"""
+    A = lambda k: NUMALL["rev1_" + k]; B = lambda k: NUMALL[k]
+    both = lambda f: (f(A), f(B))
+    ML6, ML7, RS7 = "Adapton/adapton-ml#6 (the speed review)", "Adapton/adapton-ml#7 (a removed edge drops what it saw)", "Adapton/adapton-rs#7 (a symbol remembers its slot)"
+    rows = [
+        ["report 92's bench: run, and commits", f"run {REV1_RUN_ID}: adapton-ml <code>{REV1['ml_sha']}</code>, adapton-rs <code>{REV1['rs_sha']}</code>", f"run {RUN_ID}: adapton-ml <code>{NUM['ml_sha']}</code>, adapton-rs <code>{NUM['rs_sha']}</code>", f"{ML6}, {ML7}, {RS7}"],
+        ["each language's plain sort, 1,000,000 elements (no engine in it: the yardstick between the two runners)", *both(lambda g: f"Rust {g('n1000k_plain_rs')}, OCaml {g('n1000k_plain_ml')}"), "nothing: a slower runner tonight"],
+        ["OCaml ÷ Rust, a repair of the whole output (3.3)", *both(lambda g: f"{g('ml_repair_all_lo')}–{g('ml_repair_all_hi')}×, median {g('ml_repair_all_med')}×"), f"{ML6}"],
+        ["OCaml ÷ Rust, a repair of the first chunk (3.3)", *both(lambda g: f"{g('ml_repair_one_lo')}–{g('ml_repair_one_hi')}×, median {g('ml_repair_one_med')}×"), f"{ML6}"],
+        ["OCaml ÷ Rust, the first run, whole output (3.3)", *both(lambda g: f"{g('ml_first_all_lo')}–{g('ml_first_all_hi')}×, median {g('ml_first_all_med')}×"), f"{ML6}"],
+        ["OCaml ÷ Rust, a first-chunk repair, K = 6 to 16 at 100,000 elements (3.5)", *both(lambda g: f"{g('ks_one_lo')}–{g('ks_one_hi')}×"), f"{ML6}"],
+        ["a first-chunk repair at K = 6, 100,000 elements (3.5)", *both(lambda g: f"Rust {g('ks6_one_rs')}, OCaml {g('ks6_one_ml')} ({g('ks6_one_rx')})"), "not moved beyond the runner"],
+        ["OCaml's live heap over kept removals, 1,000,000 elements, whole output (3.7)", *both(lambda g: f"{g('live_n1000k_all')} MB an edit"), f"{ML7}"],
+        ["OCaml's profile at K = 12: array work, and the engine and graph (3.8)", *both(lambda g: f"{g('prof_ml_array')}%, {g('prof_ml_the_graph_1')}%"), f"{ML6}"],
+        ["the list tree's bench: run", f"adapton-consensus run {A('lt_run')}", f"adapton-consensus run {B('lt_run')}", "the same three pull requests, and the standard's version 4"],
+        [f"the sort on the list tree, K = {B('lt_k')}: an edit and its repair in Rust, {B('lt_n_lo')} to {B('lt_n_hi')} elements (4.2)", *both(lambda g: f"{g('lt_st_rs_rep_lo')} to {g('lt_st_rs_rep_hi')}"), f"{RS7}"],
+        ["the same, OCaml ÷ Rust (4.2)", *both(lambda g: f"{g('lt_st_rep_x_lo')}–{g('lt_st_rep_x_hi')}×"), f"{RS7}"],
+        ["its first run, OCaml ÷ Rust (4.2)", *both(lambda g: f"{g('lt_st_first_x_lo')}–{g('lt_st_first_x_hi')}×"), f"{ML6}"],
+        ["its crossover against the native sort, edits (4.3)", *both(lambda g: f"OCaml {g('lt_st_ml_cross_lo')}–{g('lt_st_ml_cross_hi')}; Rust {g('lt_st_rs_cross_lo')}–{g('lt_st_rs_cross_hi')}, never at {g('lt_st_rs_never')}"), f"{ML6}, {RS7}"],
+        ["its six counts in one edit and its repair (4.3)", *both(lambda g: f"{g('lt_st_tot_lo')} to {g('lt_st_tot_hi')}"), "nothing: the counts are the standard's"],
+        ["the older merge sort in adapton-consensus's bench, a repair, OCaml ÷ Rust (4.4)", *both(lambda g: f"{g('sb_mergesort_rep_lo')}–{g('sb_mergesort_rep_hi')}×"), f"{RS7}"],
+    ]
+    return table(["", "this afternoon's revision (2026-12-15)", "tonight's", "moved by"], rows,
+                 "This afternoon's revision beside tonight's. The afternoon's page was public for about three hours on 2026-12-15, made from the runs in its column; its data is kept in 096/ci-rev1 and 096/data. "
+                 "Each run is one run. Times are not compared between the two columns without the yardstick in the second row. The last column names the change most likely behind each move; only the heap fix (3.7) was measured apart from the others, in a job of its own.", num)
 
 variant_rows = "".join(f"<tr><td>{V['build']} · {V['display']}</td><td>adapton-ml's <code>{V['branch']}</code> branch at <code>{NUMALL[V['pfx'] + 'sha']}</code>, a branch of the engine first published (before Adapton/adapton-ml#4)</td>"
                        f"<td>as the first published build 2; measured in a run of its own (run {V['id']}) beside the first published builds 1 and 2, and compared only with them (3.{V['build'] + 4})</td></tr>" for V in VARIANTS)
@@ -734,6 +820,7 @@ prov = table(["", "the main body (Figures 3 to 9, Tables 3 to 6)", "appendix B, 
     ["runner", E(NUM["machine"]), E(OLD["machine"])],
     ["rounds", f"{RUN['rounds']} rounds; {RUN['removals']} removals a run, each repaired in scratch from the first run; {RUN['kept']} kept removals in the memory runs", "the same"],
     ["results checked", f"{len(ROWS):,} runs, every result compared with a sort from scratch: " + ("all right" if ALL_OK else "<b>NOT ALL RIGHT</b>"), f"{OLD_ROWS_N:,} runs, all right"],
+    ["section 3.7's same-job comparison", f'<a href="https://github.com/Adapton/adapton-ml/actions/runs/{HF_RUN_ID}">Adapton/adapton-ml run {HF_RUN_ID}</a>: adapton-ml <code>{HF_MAIN}</code> (arm <code>ocaml</code>) against the fix at <code>{HF_SHA}</code> (arm <code>heapfix</code>), copied in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/096/ci-heapfix">096/ci-heapfix</a>', "not in the first published report"],
     ["section 4", f'adapton-consensus runs <a href="https://github.com/Adapton/adapton-consensus/actions/runs/{LT_RUN}">{LT_RUN}</a> (bench-listtree) and <a href="https://github.com/Adapton/adapton-consensus/actions/runs/{SB_RUN}">{SB_RUN}</a> (bench), '
                   f'copied in <a href="https://github.com/matthewhammer/hazel-performance-analysis/tree/main/096/data">096/data</a>', "not in the first published report"],
 ], "Where the numbers come from.", 7)
@@ -741,19 +828,19 @@ prov = table(["", "the main body (Figures 3 to 9, Tables 3 to 6)", "appendix B, 
 body = f"""<body><main>
 <p class="series"><a href="../">Hazel reports</a> · report 096 · OCaml and Rust, incremental computation · 2026-12-13, revised {updated} MST · <span class="wip">work in progress</span> · ^ticket(1063), after <a href="../094/">report 094</a> and <a href="../095/">report 095</a></p>
 <h1>{TITLE}</h1>
-<p class="subtitle">Matthew, 2026-12-13: “please create a report that compares the OCaml version of Adapton to the Rust version”. Measured again on 2026-12-15, after both engines were rebuilt.</p>
+<p class="subtitle">Matthew, 2026-12-13: “please create a report that compares the OCaml version of Adapton to the Rust version”. Measured again twice on 2026-12-15, as both engines changed.</p>
 {T("main_idea")}
 {T("findings")}
 <h2 id="outline">Outline</h2>
 <ol class="outline" style="list-style: none; padding-left: 0">
 <li>1. <a href="#intro">Two ports of one semantics</a>: what is compared, and what changed since this report first appeared.</li>
 <li>2. <a href="#background">Background</a>: what the two share, and how each keeps the graph now.<ol style="list-style: none"><li>2.1 <a href="#bg-shared">What the two share</a></li><li>2.2 <a href="#bg-differ">How they keep the graph</a></li></ol></li>
-<li>3. <a href="#experiments">Experiments: the first published bench, on the new engines</a>: report 92’s merge sort in both languages, run again.<ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#same-work">The same work</a></li><li>3.3 <a href="#speed">First runs and repairs, by size</a></li><li>3.4 <a href="#crossovers">Crossovers</a></li><li>3.5 <a href="#ksweep">The chunk level</a></li><li>3.6 <a href="#gc">The garbage collector and flambda</a></li><li>3.7 <a href="#memory">Memory</a></li><li>3.8 <a href="#profile">Where the time goes</a></li>{'<li>3.9 <a href="#variant">A variant, on the first published engine: the merge into a Dynarray</a></li>' if any(V['build'] == 5 for V in VARIANTS) else ''}{'<li>3.10 <a href="#variant2">A variant, on the first published engine: the merge into a scratch array</a></li>' if any(V['build'] == 6 for V in VARIANTS) else ''}</ol></li>
-<li>4. <a href="#listtree">The merge sort on the list tree</a>: the rebuilt sort, its spans, crossovers and counts in both languages.<ol style="list-style: none"><li>4.1 <a href="#lt-program">The program</a></li><li>4.2 <a href="#lt-spans">Times per span</a></li><li>4.3 <a href="#lt-cross">Crossovers and counts</a></li><li>4.4 <a href="#lt-standard">The standard’s older experiments</a></li></ol></li>
+<li>3. <a href="#experiments">Experiments: the first published bench, on tonight’s engines</a>: report 92’s merge sort in both languages, run again.<ol style="list-style: none"><li>3.1 <a href="#setup">Setup</a></li><li>3.2 <a href="#same-work">The same work</a></li><li>3.3 <a href="#speed">First runs and repairs, by size</a></li><li>3.4 <a href="#crossovers">Crossovers</a></li><li>3.5 <a href="#ksweep">The chunk level</a></li><li>3.6 <a href="#gc">The garbage collector and flambda</a></li><li>3.7 <a href="#memory">Memory</a></li><li>3.8 <a href="#profile">Where the time goes</a></li>{'<li>3.9 <a href="#variant">A variant, on the first published engine: the merge into a Dynarray</a></li>' if any(V['build'] == 5 for V in VARIANTS) else ''}{'<li>3.10 <a href="#variant2">A variant, on the first published engine: the merge into a scratch array</a></li>' if any(V['build'] == 6 for V in VARIANTS) else ''}</ol></li>
+<li>4. <a href="#listtree">The merge sort on the list tree</a>: the rebuilt sort, its spans, crossovers and counts in both languages.<ol style="list-style: none"><li>4.1 <a href="#lt-program">The program</a></li><li>4.2 <a href="#lt-spans">Times per span</a></li><li>4.3 <a href="#lt-cross">Crossovers and counts</a></li><li>4.4 <a href="#lt-standard">Two older experiments</a></li></ol></li>
 <li>5. <a href="#why">Where OCaml is slower, and where it is not</a>: what the three benches say together.</li>
 <li>6. <a href="#next">What next</a></li>
 <li>Appendix A. <a href="#appendix-a">Measuring it again</a></li>
-<li>Appendix B. <a href="#appendix-b">As first published, before adapton-ml#4 and adapton-rs#6</a>: the first run’s tables and figures, and what they said.</li>
+<li>Appendix B. <a href="#appendix-b">As first published, before adapton-ml#4 and adapton-rs#6</a>: the first run’s tables and figures, what they said, and this afternoon’s revision beside tonight’s.</li>
 </ol>
 <h2 id="intro">1. Two ports of one semantics</h2>
 {T("intro")}
@@ -767,7 +854,7 @@ body = f"""<body><main>
 {repr_new(2)}
 {ill096.fig_slots(2, APP_F["paths"])}
 {T("bg_differ2")}
-<h2 id="experiments">3. Experiments: the first published bench, on the new engines</h2>
+<h2 id="experiments">3. Experiments: the first published bench, on tonight’s engines</h2>
 <h3 id="setup">3.1 Setup</h3>
 {T("setup")}
 {builds_table(1, variant_rows)}
@@ -812,7 +899,7 @@ body = f"""<body><main>
 {fig_lt_cross(13, 11)}
 {tab_lt_cross(11, 13)}
 {T("lt_counts")}
-<h3 id="lt-standard">4.4 The standard’s older experiments</h3>
+<h3 id="lt-standard">4.4 Two older experiments</h3>
 {T("lt_standard")}
 {tab_sb(12)}
 <h2 id="why">5. Where OCaml is slower, and where it is not</h2>
@@ -853,12 +940,15 @@ body = f"""<body><main>
 <h3 id="old-profile">B.7 Where the time went</h3>
 {T("old_profile")}
 {OLD_HTML["profile"]}
+<h3 id="rev1">B.8 This afternoon’s revision, beside tonight’s</h3>
+{T("rev1")}
+{tab_rev1(20)}
 </main></body>"""
 
 # every figure and table number appears once, in order of its number within the main body and then appendix B
 _f = [m for m in re.findall(r'id="figure-(\d+)"', body)]; _t = [m for m in re.findall(r'id="table-(\d+)"', body)]
 assert sorted(_f, key=int) == [str(i) for i in range(1, 22)] and len(set(_f)) == len(_f), _f
-assert sorted(_t, key=int) == [str(i) for i in range(1, 20)] and len(set(_t)) == len(_t), _t
+assert sorted(_t, key=int) == [str(i) for i in range(1, 21)] and len(set(_t)) == len(_t), _t
 
 G92 = open(os.path.join(ROOT, "092", "gen092.py")).read()
 EXTRA = G92[G92.index('EXTRA = """') + 11: G92.index('"""', G92.index('EXTRA = """') + 11)]
@@ -890,7 +980,9 @@ json.dump({"title": TITLE, "blurb": BLURB, "builds": {a: NAME[a] for a in ARMS},
            "first_published": {"runs": f"Adapton/adapton-ml run {OLD_RUN_ID}", "versions": OLD_VERS, "same_work": OLD_SAME, "where": "appendix B"},
            "list_tree": {"runs": f"Adapton/adapton-consensus run {LT_RUN} (bench-listtree)", "K": LT_K, "sizes": LT_SIZES, "counts_agree": f"{LT_SAME} of {LT_TOT}"},
            "standard_bench": {"runs": f"Adapton/adapton-consensus run {SB_RUN} (bench)", "machine": SBM["cpu"], "rounds": SBM["rounds"]},
-           "files": ["gen096.py", "ill096.py", "fetch096.py", "data/text.json", "ci-new/", "ci/", "ci-variant/", "ci-variant2/", f"data/listtree-{LT_RUN}/", f"data/bench-{SB_RUN}/"]},
+           "this_afternoon": {"runs": f"Adapton/adapton-ml run {REV1_RUN_ID}; adapton-consensus runs 49661060619, 49661066118", "versions": REV1_VERS, "where": "appendix B.8, Table 20"},
+           "heap_fix": {"runs": f"Adapton/adapton-ml run {HF_RUN_ID}", "main": HF_MAIN, "fix": HF_SHA, "where": "section 3.7"},
+           "files": ["gen096.py", "ill096.py", "fetch096.py", "text096.py", "data/text.json", "ci-new/", "ci-rev1/", "ci-heapfix/", "data/listtree-49661060619/", "data/bench-49661066118/", "ci/", "ci-variant/", "ci-variant2/", f"data/listtree-{LT_RUN}/", f"data/bench-{SB_RUN}/"]},
           open(os.path.join(HERE, "data", "meta.json"), "w"), indent=1)
 json.dump(NUMALL, open(os.path.join(HERE, "data", "numbers.json"), "w"), indent=0, sort_keys=True)
 print("wrote 096/index.html;", updated, f"{len(ROWS)} runs,", "all right" if ALL_OK else "NOT ALL RIGHT", f"; same work {SAME}/{TOT}; list tree counts agree {LT_SAME}/{LT_TOT}")
