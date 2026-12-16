@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-16 08:55 MST"
+UPDATED = "2026-12-16 09:05 MST"
 AS_OF = "2026-12-16 08:45 MST (git and gh on hazelgrove/hazel, and the deployed builds, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 B994 = "https://build.hazel.org/trial/994-pinball-livelit/"
@@ -225,6 +225,27 @@ statics_three = {
     "meeting": "Which outputs does the editor read after every edit: every item's patched info and the grafted elaboration, or the program's errors and the item under the caret? That decides whether the floor is 64 ms or 1 ms. And: shall I show this to Andrew?",
 }
 
+mm_queue = {
+    "id": "mm-queue", "title": "Mergemageddon: 73 findings wait on Matthew's decision, across 20 PRs", "asked": "Matthew (added 12-16, from his dashboard)", "ticket": None,
+    "status": "read from the mm CLI this morning (mm next, mm my-prs); nothing decided yet",
+    "tone": "warn", "as_of": "2026-12-16 08:55 MST (mm my-prs on the mm-hazel dashboard)",
+    "body": (
+        "<p><b>The reviews in item 3.1 leave their open findings with the PR's author to decide, and Matthew's queue holds 73 of them on 20 of his 46 open PRs.</b> Under the process an author decides each finding on their own PR (fix here, won't fix, file an issue, or invalid); a shepherd recommends and a maintainer can override.</p>"
+        "<table class=\"nums\"><thead><tr><th class=\"l\">what waits on Matthew</th><th>count</th><th class=\"l\">where</th></tr></thead><tbody>"
+        "<tr><td class=\"l\">findings to decide</td><td>73</td><td class=\"l\">#2859 (8); #2614, #2807, #2828 (6 each); #2676, #2729, #2808, #2810, #2815 (5 each); #2673 (4); #2606, #2608, #2610 (3 each); #2697, #2809 (2 each); #2671, #2698, #2749, #3265, #3273 (1 each)</td></tr>"
+        "<tr><td class=\"l\">findings sent to him to fix</td><td>5</td><td class=\"l\">#2681, one of them a bug</td></tr>"
+        "<tr><td class=\"l\">questions addressed to him</td><td>3</td><td class=\"l\">#2583, #2698, #2809</td></tr>"
+        "<tr><td class=\"l\">PRs with merge conflicts</td><td>10</td><td class=\"l\">#2616, #2650, #2689, #2690, #2691, #2711, #2717, #2819, #2873, #3202</td></tr>"
+        "<tr><td class=\"l\">PRs with CI failing</td><td>4</td><td class=\"l\">#2597, #2616, #2650, #3202</td></tr>"
+        "<tr><td class=\"l\">reviews requested of him</td><td>2 of a cap of 5</td><td class=\"l\">#2872 (John's probes in mixed mode's compiled calls), #2766 (Cyrus's projector wrappers, a draft)</td></tr>"
+        "</tbody></table><ul>"
+        "<li><b>Many are confirmations, not design:</b> a good share carry the review's own suggestion, \"won't fix\", with its reason (catch-all patterns on closed types, comment-length nits, tests of cases that cannot arise).</li>"
+        "<li><b>The design questions cluster</b> on #2676 (the cursor inspector's full types), #2729 (a module's sum types open after it), #2614 and #2610 (the two load-path PRs, which conflict with each other), and #2673 (trusting equal Merkle hashes).</li>"
+        "<li><b>The next move mm names:</b> #2606, the eval worker's cache, three findings; two have a suggested fix commit ready.</li>"
+        "</ul>"),
+    "meeting": "Is it right that the author decides each of these alone, or does Cyrus want to see the design questions first? And which of the two load-path PRs lands first, #2610 or #2614?",
+}
+
 DECIDED = []
 
 A = {
@@ -240,7 +261,7 @@ A = {
     "short": [
         "<b>Foreign:</b> the idea now has a slide that shows why it is needed, a tape that grows by 12,800 cells a click while the text stays one line. That slide exposed two faults, both fixed this morning. Pinball and Gnome Dig run at 55–59 fps; Gnome World is new, a whole game as one foreign livelit.",
         "<b>hazel-jit:</b> compiled view and update are what make the three games playable. Gnome World's first frame is at 5.0 s, from 9.5 s. The Full tests job on the game branches is still not green. The jit's own PR stack has not moved since 12-10, and the games run an older copy.",
-        f"<b>PRs:</b> {len(PRS)} open; yes, Cyrus's account added {N_NEW} review entries on {N_PRS} of them since 12-11, two more this morning. Most end with no bugs and a few questions for a person.",
+        f"<b>PRs:</b> {len(PRS)} open; yes, Cyrus's account added {N_NEW} review entries on {N_PRS} of them since 12-11, two more this morning. Most end with no bugs. They leave 73 findings for Matthew to decide in Mergemageddon, across 20 PRs.",
         "<b>Bonus:</b> after one edit, dev re-checks everything (383 ms at 5,000 small definitions), the modular editors' cache takes 166 ms, adapton-ml 64 ms with the same outputs, or 1 ms keeping only the top-level ones.",
     ],
     "sections": [
@@ -250,8 +271,8 @@ A = {
         {"id": "jit", "title": "2. hazel-jit in the same projects", "intro": "What the jit does for the three games, what it costs, and where its own PRs stand.",
          "items": [jit_games, jit_world, jit_stack],
          "next": ["Read the timed test run when it ends, and get the Full tests job green on #3010 and #3202.", "Pin the float rules Cyrus named, in #2859's agreement tests.", "Choose: the stack to dev first, or the livelits line onto the stack's jit."]},
-        {"id": "prs", "title": "3. Open PRs, and Cyrus's reviews", "intro": "Every open PR of Matthew's with a review entry from Cyrus's account since the last meeting.",
-         "items": [prs_reviews], "next": ["Add the one test #3265's review asks for.", "Answer the reviews' open questions; merge what is clean."]},
+        {"id": "prs", "title": "3. Open PRs, Cyrus's reviews, and what they leave for Matthew", "intro": "Every open PR of Matthew's with a review entry from Cyrus's account since the last meeting, then what those reviews leave waiting on him in Mergemageddon.",
+         "items": [prs_reviews, mm_queue], "next": ["Decide the 73 findings in Mergemageddon, the confirmations first.", "Add the one test #3265's review asks for.", "Resolve the conflicts on the PRs that are not backburner (#2873, #3202)."]},
         {"id": "statics", "title": "4. Bonus: type checking after an edit, three ways", "intro": "Dev with the fix, the modular editors' item cache, and adapton-ml.",
          "items": [statics_three], "next": ["Show report 100 to Andrew before drawing conclusions about his design."]},
     ],
