@@ -1,0 +1,1594 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end --><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Direct binding cells in Hazel’s incremental type checker</title><style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  ol.discussion > li { margin: 0.9em 0; }
+  .response { margin: 0.45em 0 0; padding: 0.35em 0 0.35em 0.8em; border-left: 3px solid var(--line); }
+  .response .who { color: var(--muted); }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  svg .small, svg text { font-size: 12px; fill: var(--ink); }
+  svg .lbl { font-size: 12.5px; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+.xgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 0.6rem 1rem; }
+.xpanel .xt { font-size: 0.9rem; color: var(--muted); }
+.xpanel .xt b { color: var(--ink); font-weight: 600; }
+.xsub { margin: 1rem 0 0.3rem; color: var(--muted); }
+.subtitle { color: var(--muted); margin-top: -0.4rem; }
+.main-idea { border-left: 4px solid var(--accent); padding: 0.5rem 0.9rem; margin: 1rem 0; background: color-mix(in srgb, var(--accent) 7%, var(--paper)); }
+ul.findings li { margin: 0.25rem 0; }
+.wrap { overflow-x: auto; max-width: 100%; }
+.pending { color: var(--muted); }
+.figcap { color: var(--muted); font-size: 0.9em; margin: 6px 0 1.2rem; max-width: 80ch; }
+pre.code { overflow-x: auto; font-size: 0.82em; line-height: 1.4; }
+.lst { margin: 1.2rem 0 1.6rem; }
+.lgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 19rem); column-gap: 1.1rem; align-items: start; }
+.lgrid pre.code.seg { grid-column: 1; align-self: stretch; margin: 0; border-radius: 0; border-top: 0; border-bottom: 0; padding-top: 0; padding-bottom: 0; }
+.lgrid pre.code.seg.first { border-top: 1px solid var(--line); border-radius: 8px 8px 0 0; padding-top: 10px; }
+.lgrid pre.code.seg.last { border-bottom: 1px solid var(--line); border-radius: 0 0 8px 8px; padding-bottom: 10px; }
+.lgrid pre.code.seg.first.last { border-radius: 8px; }
+.lgrid .mn { grid-column: 2; font-size: 0.86rem; line-height: 1.38; border-left: 3px solid var(--accent); padding: 0.05rem 0 0.05rem 0.65rem; margin: 0 0 0.6rem; }
+.lgrid .mn b { color: var(--accent); }
+.lgrid pre.code.seg:has(+ .mn), .lgrid .mn + pre.code.seg { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 35%, transparent); }
+.lgrid pre.code.seg.first { box-shadow: none; }
+pre.code mark.em { background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+@media (max-width: 900px) {
+  .lgrid { grid-template-columns: minmax(0, 1fr); }
+  .lgrid .mn, .lgrid pre.code.seg { grid-column: 1; grid-row: auto !important; }
+  .lgrid .mn { margin: 0.6rem 0 0.25rem; }
+  .lgrid pre.code.seg { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; box-shadow: none; }
+}
+
+.plots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(335px,100%),1fr));gap:26px}
+.pair{display:grid;grid-template-columns:48px 1fr 60px;align-items:center;border-top:1px solid var(--line);padding:7px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.bar{display:flex;gap:6px;align-items:center}.bar i{display:inline-block;height:10px;border-radius:0 3px 3px 0}.pair strong{text-align:right;color:var(--accent2)}table{white-space:nowrap}td,th{font-variant-numeric:tabular-nums;text-align:right;padding:6px 8px}figure{margin:22px 0;padding:15px;background:var(--paper);border:1px solid var(--line);border-radius:12px}figcaption{font-size:14px;color:var(--muted);margin-top:14px}
+</style><style id="anchors-css">
+h2 .anchor, h3 .anchor, .lh .anchor { margin-left: 8px; color: var(--muted); text-decoration: none; font-weight: 400; opacity: 0.35; }
+h2:hover .anchor, h3:hover .anchor, .lh:hover .anchor, .anchor:focus { opacity: 1; }
+li.anchored .anchor { margin-left: 6px; color: var(--muted); text-decoration: none; opacity: 0.5; } li.anchored .copyanchor { opacity: 0.8; }
+.copyanchor { margin-left: 6px; font: 400 0.62em system-ui, sans-serif; vertical-align: middle; padding: 1px 6px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; opacity: 0.45; }
+h2:hover .copyanchor, h3:hover .copyanchor, .lh:hover .copyanchor, .copyanchor:focus { opacity: 1; }
+.copyanchor.done { color: var(--good); border-color: var(--good); opacity: 1; }
+:target { scroll-margin-top: 12px; }
+</style>
+<style id="tblock-css">.tblock{background:var(--paper,var(--bg,Canvas));padding:10px 14px 12px;margin:1em -14px;border-radius:6px;display:flow-root}.tblock>.tcap{margin-top:0}.tblock>.wrap{margin-bottom:0}</style></head><body><main>
+<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>102<b>)</b></code> · 16 December 2026 · Experiment</p>
+<!-- listen: begin -->
+<style>
+  .listen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; font: 13px system-ui, sans-serif; color: var(--muted, GrayText); }
+  .listen[hidden] { display: none; }
+  .listen button { font: inherit; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; }
+  .listen button[aria-pressed="true"] { border-color: var(--accent, #6d28d9); color: var(--accent, #6d28d9); }
+  .listen select { font: inherit; max-width: 16em; border-radius: 6px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); }
+  .listen input[type=range] { width: 8em; vertical-align: middle; accent-color: var(--accent, #6d28d9); }
+  .listen .speed { min-width: 3.2em; display: inline-block; font-variant-numeric: tabular-nums; }
+  .listen-now { outline: 2px solid color-mix(in srgb, var(--accent, #6d28d9) 55%, transparent); outline-offset: 3px; border-radius: 4px;
+    background: color-mix(in srgb, var(--accent, #6d28d9) 8%, transparent); }
+  @media print { .listen { display: none; } }
+</style>
+<div class="listen" hidden role="group" aria-label="Listen to this report">
+  <button type="button" class="listen-play" aria-pressed="false">🔊 Listen</button>
+  <button type="button" class="listen-stop">⏹ Stop</button>
+  <label>speed <input type="range" class="listen-rate" min="0.5" max="2" step="0.1" value="1"> <span class="speed">1.0×</span></label>
+  <select class="listen-voice" aria-label="voice"></select>
+  <span class="listen-time"></span>
+</div>
+<script>
+/* (^ticket(573)) Listen: the report read aloud by this browser's own voices; nothing leaves the page. */
+// (once the whole page is parsed: this runs where the bar is, near the top, before the report's sections exist)
+document.addEventListener("DOMContentLoaded", () => {
+  const S = window.speechSynthesis, bar = document.querySelector(".listen");
+  if (!S || !bar || typeof SpeechSynthesisUtterance === "undefined") return;
+  bar.hidden = false;
+  const main = document.querySelector("main") || document.body;
+  const play = bar.querySelector(".listen-play"), stop = bar.querySelector(".listen-stop"), rate = bar.querySelector(".listen-rate"),
+        speed = bar.querySelector(".speed"), voiceSel = bar.querySelector(".listen-voice"), timeEl = bar.querySelector(".listen-time");
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) { return null; } };
+  // the blocks to read, in order: prose only, each once (a point holding paragraphs is read as its paragraphs)
+  const SKIP = "table, pre, svg, script, style, .listen, .theme-toggle, details:not([open]), [aria-hidden=true], button, nav, #report-data";
+  const blocks = [...main.querySelectorAll("h1, .sub, h2, h3, h4, p, li, blockquote, figcaption, summary")]
+    .filter(el => !el.closest(SKIP) && !el.querySelector("p, li, blockquote") && !el.matches(".series"));
+  const textOf = el => { const c = el.cloneNode(true); c.querySelectorAll(".anchor, .copyanchor, button, sup").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
+  const texts = blocks.map(textOf), words = texts.reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+  const WPM = 160;
+  let i = 0, playing = false, voices = [];
+  const r = () => +rate.value;
+  const showTime = () => {
+    speed.textContent = r().toFixed(1) + "×";
+    const left = texts.slice(playing || i ? i : 0).reduce((n, t) => n + (t ? t.split(" ").length : 0), 0);
+    const min = Math.max(1, Math.round(left / (WPM * r())));
+    timeEl.textContent = (i && left < words ? "about " + min + " min left" : "about " + min + " min to listen") + " at " + r().toFixed(1) + "×";
+  };
+  const fill = () => {
+    voices = S.getVoices().filter(v => !document.documentElement.lang || v.lang.slice(0, 2) === document.documentElement.lang.slice(0, 2) || v.lang.startsWith("en"));
+    const want = store("listen-voice");
+    voiceSel.replaceChildren(...voices.map(v => { const o = document.createElement("option"); o.value = v.name; o.textContent = v.name + (v.localService ? "" : " (online)"); return o; }));
+    voiceSel.hidden = !voices.length;
+    if (want && voices.some(v => v.name === want)) voiceSel.value = want;
+    else { const d = voices.find(v => v.default) || voices[0]; if (d) voiceSel.value = d.name; }
+  };
+  fill(); if ("onvoiceschanged" in S) S.onvoiceschanged = fill;
+  const saved = parseFloat(store("listen-rate")); if (saved >= 0.5 && saved <= 2) rate.value = saved;
+  const mark = el => { document.querySelectorAll(".listen-now").forEach(x => x.classList.remove("listen-now")); if (el) { el.classList.add("listen-now"); el.scrollIntoView({ block: "nearest", behavior: "smooth" }); } };
+  // one block at a time (a long utterance is cut short in some browsers); the next when it ends
+  const speak = () => {
+    while (i < blocks.length && !texts[i]) i++;
+    if (i >= blocks.length) { end(); return; }
+    const u = new SpeechSynthesisUtterance(texts[i]), v = voices.find(v => v.name === voiceSel.value);
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = r();
+    u.onend = () => { if (!playing) return; i++; showTime(); speak(); };
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return; i++; if (playing) speak(); };
+    mark(blocks[i]); S.speak(u);
+  };
+  const end = () => { playing = false; S.cancel(); i = 0; mark(null); play.textContent = "🔊 Listen"; play.setAttribute("aria-pressed", "false"); showTime(); };
+  play.onclick = () => {
+    if (playing && !S.paused) { S.pause(); play.textContent = "▶ Resume"; return; }
+    if (playing && S.paused) { S.resume(); play.textContent = "⏸ Pause"; return; }
+    playing = true; play.textContent = "⏸ Pause"; play.setAttribute("aria-pressed", "true"); S.cancel(); speak();
+  };
+  stop.onclick = end;
+  // a new speed or voice takes effect from the block being read, said again from its start
+  const again = () => { if (playing) { S.cancel(); setTimeout(speak, 0); } };
+  rate.oninput = () => { store("listen-rate", rate.value); showTime(); };
+  rate.onchange = again;
+  voiceSel.onchange = () => { store("listen-voice", voiceSel.value); again(); };
+  addEventListener("pagehide", () => S.cancel());
+  showTime();
+});
+</script>
+<!-- listen: end -->
+<h1>Direct binding cells in Hazel’s incremental type checker</h1>
+<p class="subtitle">How much time does an edit take when Hazel reads each variable’s binding directly and still produces every item’s summary? The comparison is Andrew Blinn’s modular editor cache, <code>DefStatics</code>, on the same programs as <a href="../100/"><code class="ref"><b>^report(</b>100<b>)</b></code></a>.</p>
+<ol class="outline"><li><a href="#edits">Full edit times</a></li><li><a href="#cells">Which dependencies change</a></li><li><a href="#position">Why position matters</a></li><li><a href="#first">When setup pays off</a></li><li><a href="#validation">Renaming and shadowing</a></li><li><a href="#next">What next</a></li><li><a href="#method">How this was put together</a></li></ol>
+<h2 id="edits">Full edit times<a class="anchor" href="#edits" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="edits" title="copy this section's address">copy link</button></h2>
+<p><b>Direct cells took less time in 9 of 10 comparisons.</b> Across the ten programs, the ratio of DefStatics time to direct-cell time ranged from 0.97× to 4.15×. The 100-definition small case split between runners (0.93× and 1.04×), so it has no clear winner. At 5,000 definitions the small and large cases favor direct cells by 2.20× and 4.15× respectively. These ratios compare against DefStatics. They do not isolate the effect of replacing the trie. The figures include the work of producing each item’s summary and grafting the elaboration.</p>
+<figure><b>Milliseconds per edit</b> · <span style="color:#bd641d">■</span> DefStatics above · <span style="color:#1974bb">■</span> direct cells below
+<div class="plots"><div><h3 id="small-bodies">Small bodies<a class="anchor" href="#small-bodies" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="small-bodies" title="copy this section's address">copy link</button></h3><div class="pair"><b>100</b><div><div class="bar"><i style="background:#bd641d;width:64.66%"></i>2.47</div><div class="bar"><i style="background:#1974bb;width:67.00%"></i>2.56</div></div><strong>0.97×</strong></div><div class="pair"><b>400</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>7.06</div><div class="bar"><i style="background:#1974bb;width:43.44%"></i>4.58</div></div><strong>1.54×</strong></div><div class="pair"><b>1,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>23.76</div><div class="bar"><i style="background:#1974bb;width:39.49%"></i>14.00</div></div><strong>1.70×</strong></div><div class="pair"><b>2,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>39.12</div><div class="bar"><i style="background:#1974bb;width:31.01%"></i>18.11</div></div><strong>2.16×</strong></div><div class="pair"><b>5,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>119.78</div><div class="bar"><i style="background:#1974bb;width:30.51%"></i>54.54</div></div><strong>2.20×</strong></div></div><div><h3 id="large-bodies">Large bodies<a class="anchor" href="#large-bodies" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="large-bodies" title="copy this section's address">copy link</button></h3><div class="pair"><b>100</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>5.99</div><div class="bar"><i style="background:#1974bb;width:29.16%"></i>2.61</div></div><strong>2.30×</strong></div><div class="pair"><b>400</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>19.70</div><div class="bar"><i style="background:#1974bb;width:23.21%"></i>6.82</div></div><strong>2.89×</strong></div><div class="pair"><b>1,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>60.05</div><div class="bar"><i style="background:#1974bb;width:17.97%"></i>16.11</div></div><strong>3.73×</strong></div><div class="pair"><b>2,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>116.17</div><div class="bar"><i style="background:#1974bb;width:19.13%"></i>33.17</div></div><strong>3.50×</strong></div><div class="pair"><b>5,000</b><div><div class="bar"><i style="background:#bd641d;width:67.00%"></i>336.67</div><div class="bar"><i style="background:#1974bb;width:16.14%"></i>81.09</div></div><strong>4.15×</strong></div></div></div><figcaption>Figure 1. Each pair shares a linear scale starting at zero. Scales vary between pairs. Left, definition count. Right, DefStatics divided by direct cells. Values above 1 favor direct cells.</figcaption></figure>
+<h2 id="cells">Which dependencies change<a class="anchor" href="#cells" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="cells" title="copy this section's address">copy link</button></h2>
+<p>Each program alternates a literal binding and a consumer. A small body adds the new value to the preceding result. A large one combines six conditionals. For example, changing <code>a1</code> from an integer to a float can change the analysis of <code>b1</code>.</p>
+<pre><code>let a0 = 0 in let b0 = a0 + 0 in
+let a1 = 1 in let b1 = a1 + b0 in
+let a2 = 2 in let b2 = a2 + b1 in b2</code></pre>
+<p>In <a href="../100/"><code class="ref"><b>^report(</b>100<b>)</b></code></a> each step extended a persistent hash trie. Here, the first traversal associates each generated name with its binding’s tile ID. Every use reads the corresponding context entry with <code>Adapton.get</code> inside a memoized analysis. The demanded computation graph records the dependency. Writing an equal entry leaves its readers clean. The loop carries a constant empty context between definitions.</p>
+<p>This adapts the <a href="https://adapton.github.io/adapton-consensus/reports/003/">adapton-ml binding optimization</a> to Hazel. Both paths call the modular editor’s item checker. DefStatics walks the chain to find reusable items. The direct path receives the edited index and repairs the graph. Both call <code>DefStatics.summarize</code> to rebuild the affected summaries.</p>
+<h2 id="position">Why position matters<a class="anchor" href="#position" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="position" title="copy this section's address">copy link</button></h2>
+<p>An early edit leaves few enclosing summaries to rebuild. The last literal has almost the whole chain above it. Even when only one item needs analysis, every enclosing summary can incorporate the changed elaboration.</p>
+<div style="overflow:auto"><div class="tblock"><table><thead><tr><th>Body</th><th>Position</th><th>Edit</th><th>DefStatics ms</th><th>Cells ms</th><th>Repair + roots ms</th><th>Summaries ms</th><th>Analyzed D</th><th>Analyzed C</th><th>Summed D</th><th>Summed C</th></tr></thead><tbody><tr><td>small</td><td>first</td><td>new-type</td><td>62.57</td><td>1.20</td><td>1.02</td><td>0.18</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>small</td><td>first</td><td>same-type</td><td>46.88</td><td>0.66</td><td>0.52</td><td>0.14</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>small</td><td>middle</td><td>new-type</td><td>119.22</td><td>53.10</td><td>0.91</td><td>52.19</td><td>2</td><td>2</td><td>2502</td><td>2502</td></tr><tr><td>small</td><td>middle</td><td>same-type</td><td>120.34</td><td>55.98</td><td>0.47</td><td>55.51</td><td>1</td><td>1</td><td>2501</td><td>2501</td></tr><tr><td>small</td><td>last</td><td>new-type</td><td>201.20</td><td>101.52</td><td>1.07</td><td>100.45</td><td>2</td><td>2</td><td>5000</td><td>5000</td></tr><tr><td>small</td><td>last</td><td>same-type</td><td>219.03</td><td>96.76</td><td>0.48</td><td>96.28</td><td>1</td><td>1</td><td>4999</td><td>4999</td></tr><tr><td>large</td><td>first</td><td>new-type</td><td>223.12</td><td>2.60</td><td>2.43</td><td>0.16</td><td>2</td><td>2</td><td>2</td><td>2</td></tr><tr><td>large</td><td>first</td><td>same-type</td><td>197.99</td><td>0.61</td><td>0.48</td><td>0.12</td><td>1</td><td>1</td><td>1</td><td>1</td></tr><tr><td>large</td><td>middle</td><td>new-type</td><td>350.67</td><td>85.51</td><td>2.60</td><td>82.92</td><td>2</td><td>2</td><td>2502</td><td>2502</td></tr><tr><td>large</td><td>middle</td><td>same-type</td><td>322.67</td><td>76.67</td><td>0.49</td><td>76.18</td><td>1</td><td>1</td><td>2501</td><td>2501</td></tr><tr><td>large</td><td>last</td><td>new-type</td><td>455.79</td><td>151.02</td><td>2.26</td><td>148.76</td><td>2</td><td>2</td><td>5000</td><td>5000</td></tr><tr><td>large</td><td>last</td><td>same-type</td><td>411.37</td><td>181.98</td><td>0.49</td><td>181.49</td><td>1</td><td>1</td><td>4999</td><td>4999</td></tr></tbody></table></div><!--/tblock--></div>
+<p>Table 1. All six edits at 5,000 definitions. D denotes DefStatics and C direct cells. Counts come from the two implementations. Repair includes the three root aggregates. The columns show separate medians. The independent suffix lookup is excluded.</p>
+<p>For the last type-preserving edit in the large program, the direct checker reanalyzed 1 item and rebuilt 4,999 summaries. Of its 181.98 ms, 181.49 ms went into those summaries. The first type-preserving edit needed just 1 summary and took 0.61 ms overall.</p>
+<h2 id="first">When setup pays off<a class="anchor" href="#first" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="first" title="copy this section's address">copy link</button></h2>
+<div style="overflow:auto"><div class="tblock"><table><thead><tr><th>Body</th><th>Defs</th><th>D setup</th><th>C setup</th><th>D edit</th><th>C edit</th><th>D/C</th><th>C repair + roots</th><th>C summaries</th><th>Break-even edits</th><th>D/C run 1</th><th>D/C run 2</th></tr></thead><tbody><tr><td>small</td><td>100</td><td>19.46</td><td>48.10</td><td>2.47</td><td>2.56</td><td>0.97</td><td>0.79</td><td>1.53</td><td>—</td><td>0.93</td><td>1.04</td></tr><tr><td>small</td><td>400</td><td>46.81</td><td>125.31</td><td>7.06</td><td>4.58</td><td>1.54</td><td>0.56</td><td>4.10</td><td>32</td><td>1.44</td><td>1.71</td></tr><tr><td>small</td><td>1000</td><td>122.78</td><td>270.33</td><td>23.76</td><td>14.00</td><td>1.70</td><td>0.74</td><td>13.27</td><td>16</td><td>2.32</td><td>1.17</td></tr><tr><td>small</td><td>2000</td><td>369.05</td><td>543.75</td><td>39.12</td><td>18.11</td><td>2.16</td><td>0.72</td><td>17.36</td><td>9</td><td>2.14</td><td>2.19</td></tr><tr><td>small</td><td>5000</td><td>1686.78</td><td>1260.41</td><td>119.78</td><td>54.54</td><td>2.20</td><td>0.72</td><td>53.85</td><td>0</td><td>2.07</td><td>2.36</td></tr><tr><td>large</td><td>100</td><td>79.28</td><td>110.86</td><td>5.99</td><td>2.61</td><td>2.30</td><td>1.27</td><td>1.17</td><td>10</td><td>2.21</td><td>2.44</td></tr><tr><td>large</td><td>400</td><td>383.42</td><td>410.10</td><td>19.70</td><td>6.82</td><td>2.89</td><td>1.46</td><td>4.77</td><td>3</td><td>2.62</td><td>3.20</td></tr><tr><td>large</td><td>1000</td><td>1671.08</td><td>1015.20</td><td>60.05</td><td>16.11</td><td>3.73</td><td>1.33</td><td>14.78</td><td>0</td><td>3.59</td><td>3.89</td></tr><tr><td>large</td><td>2000</td><td>5750.86</td><td>2232.46</td><td>116.17</td><td>33.17</td><td>3.50</td><td>1.36</td><td>31.05</td><td>0</td><td>3.05</td><td>4.08</td></tr><tr><td>large</td><td>5000</td><td>38680.76</td><td>6104.14</td><td>336.67</td><td>81.09</td><td>4.15</td><td>1.38</td><td>79.55</td><td>0</td><td>4.25</td><td>4.03</td></tr></tbody></table></div><!--/tblock--></div>
+<p>Table 2. Times in milliseconds. Break-even estimates the first whole number of typical edits at which the initial check plus repairs costs no more with direct cells. A dash means there is no sustained advantage at these rates. This model assumes the same edit mix throughout. It does not measure a long editing session.</p>
+<p>Using the median of three DefStatics calls per edit to reduce sensitivity to pauses gives direct cells the lower median in 9 of 10 cases. The main comparison follows <a href="../100/"><code class="ref"><b>^report(</b>100<b>)</b></code></a> and uses the first call. Only DefStatics has these repeated calls. Small differences should be treated cautiously.</p>
+<h2 id="validation">Renaming and shadowing<a class="anchor" href="#validation" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="validation" title="copy this section's address">copy link</button></h2>
+<p><b>Direct binding cells survived renaming and shadowing once each use tracked which binder it resolved to.</b> The timed version above maps each spelling to one binding. A second implementation adds a resolution cell keyed by the definition and spelling. Each analysis reads that cell, then reads the selected binding’s entry. The binding retains its tile ID through a rename.</p>
+<pre><code>let x = 1 in
+let y = x + x in
+let x = 1.5 in
+let w = x + y in w</code></pre>
+<p>Renaming the outer <code>x</code> rewrites both uses in <code>y</code>. Renaming the inner one rewrites only the use in <code>w</code>. Renaming the inner binder to <code>y</code> would capture the existing use of <code>y</code>. The refactoring rejects that candidate before updating the graph by checking every occurrence’s binding ID.</p>
+<p>We also deliberately changed just the inner binding site to <code>z</code>. The unchanged <code>x</code> in <code>w</code> then denotes the outer integer instead of the float. The checker had to remove a type error and restore it on undo.</p>
+<div style="overflow:auto"><div class="tblock"><table><thead><tr><th>Program</th><th>Repairs</th><th>Rejected captures</th><th>Nodes compared</th></tr></thead><tbody><tr><td>Shadowing example</td><td>5</td><td>1</td><td>60</td></tr><tr><td>Small</td><td>60</td><td>4</td><td>67950</td></tr><tr><td>Large</td><td>60</td><td>4</td><td>973950</td></tr></tbody></table></div><!--/tblock--></div>
+<p>Table 3. The <a href="https://github.com/hazelgrove/hazel/actions/runs/49852478467">validation run</a> at <a href="https://github.com/hazelgrove/hazel/commit/68c1a32c62ad3a1e07c12ecb72cbde8576afbe8d">68c1a32c62</a> completed 125 repairs and rejected nine captures. For both body sizes we tested 10, 100, 400 and 1,000 definitions. Each program included eight seeded random choices of binder plus targeted edits to outer, inner, middle and final bindings and resets.</p>
+<p>Across 1,041,960 node comparisons there were zero type or error-status differences, extra nodes or stale analyses. We checked definition nodes against a fresh whole-program analysis. Both the repaired graph and warm DefStatics agreed with cold DefStatics on every summary’s diagnostic IDs, free names, hole flag, overlay IDs and elaboration under <code>Exp.fast_equal</code>. This compares syntax without annotation identity.</p>
+<p>The scope is nonrecursive chains of single-variable lets. This validation rebuilds the lexical index over the entire program on each edit. The timing figures above exclude that cost and do not establish rename speedups.</p>
+<h2 id="next">What next<a class="anchor" href="#next" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="next" title="copy this section's address">copy link</button></h2>
+<ol><li>Measure end-to-end rename costs with incremental name resolution and extend the cases to nested functions and patterns.</li><li>Measure the old trie and direct cells in alternating order in the same build to isolate the effect of changing the representation.</li></ol>
+<h2 id="method">How this was put together<a class="anchor" href="#method" aria-label="a link to this section">#</a><button type="button" class="copyanchor" data-id="method" title="copy this section's address">copy link</button></h2>
+<p>Starting from <a href="https://github.com/hazelgrove/hazel/commit/a98b8beb9aa8b05fd4e12315d03c1b5e42126058">a98b8beb9a</a>, the full-output experiment on the <a href="https://github.com/hazelgrove/hazel/pull/2939">per-item branch #2939</a> of <a href="https://github.com/hazelgrove/hazel/pull/2469">the modular editors #2469</a>, this study holds the baseline at <a href="https://github.com/hazelgrove/hazel/commit/f209d529f6491f58888ed73a82b3e06ca4a8b238">f209d529f6</a>. The earlier dev comparisons remain in <a href="../100/"><code class="ref"><b>^report(</b>100<b>)</b></code></a>.</p>
+<p>GitHub Actions, Ubuntu, js_of_ocaml under Node, Dune dev profile without coverage, K = 0. <a href="https://github.com/hazelgrove/hazel/actions/runs/49844570151">run 49844570151</a> at <a href="https://github.com/hazelgrove/hazel/commit/79b9d649e46f950d882601f61fa500895f0e8f3f">79b9d649e4</a>, <a href="https://github.com/hazelgrove/hazel/actions/runs/49845209624">run 49845209624</a> at <a href="https://github.com/hazelgrove/hazel/commit/8524408aff3d3a0213ab6250342ca79c2683781c">8524408aff</a>. Runner CPU counts and models in that order were 4 AMD EPYC 7763 64-Core Processor and 4 AMD EPYC 9V45 96-Core Processor. Compare within each run first. The combined ratio divides the two combined times. Each process checks both shapes at 100, 400, 1,000, 2,000 and 5,000 definitions. Each edit starts from the original program, replacing the first, middle or last literal with another integer or the float 1.5. Timing excludes parsing, edit construction, undo, validation and the optional suffix query. Each point takes the median of six edits within a run, then the median across runs. These six cases represent different work, so their spread is not a noise estimate.</p>
+<p>For all 120 paired edits, DefStatics’ error IDs matched a cold check. Direct cells passed the aggregate and suffix checks and matched the cold check on each summary’s error IDs, warning and unused IDs, free names, hole flag and overlay IDs. The harness constructs elaborations but does not compare complete elaboration trees or every type annotation.</p>
+
+<!-- data-line: begin -->
+<h2 id="data">The data</h2>
+<ul>
+  <li><b>The numbers, for programs too:</b> every table in this report, and what its numbers measure, is also in this page as JSON, in its <code>&lt;script type="application/json" id="report-data"&gt;</code> element, so a reader or an agent that fetches the page alone has the dataset. The same, with any raw files from both runs, is in <a href="data/meta.json"><code>data/meta.json</code></a>.</li>
+</ul>
+<!-- data-line: end -->
+
+</main><!-- refs: begin -->
+<style>
+  code.ref { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; white-space: nowrap; }
+  code.ref b { font-weight: 800; }
+</style>
+<!-- refs: end -->
+<!-- ref-cards: begin -->
+<style>
+  /* above the nav bar (nav.js draws it at z-index 2147483000-2147483002), or a card on a link in it opens underneath */
+  .ref-card { position: absolute; z-index: 2147483003; width: max-content; max-width: min(400px, calc(100vw - 32px)); box-sizing: border-box;
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line, #d0d7de); background: var(--paper, var(--bg, Canvas));
+    color: var(--ink, CanvasText); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font: 13px/1.45 system-ui, sans-serif; pointer-events: none; }
+  .ref-card .rc-head { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-title { font-weight: 600; margin: 3px 0 4px; }
+  .ref-card .rc-meta { color: var(--muted, GrayText); font-size: 12px; }
+  .ref-card .rc-note { color: var(--muted, GrayText); font-size: 11px; margin-top: 5px; font-style: italic; }
+  .rc-state { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; color: #fff; margin-left: 6px;
+    vertical-align: 1px; background: #6e7781; }
+  .rc-state.current { background: #1f883d; } .rc-state.queued { background: #9a6700; } .rc-state.open { background: #0969da; }
+  .rc-state.done { background: #8250df; }
+</style>
+<script>
+/* A card for each ^ticket(N) and ^report(N) link, on hover or focus: a
+   ticket from the work dashboard's data (its area, its status, its first
+   line), carried by the dashboard's own pages and read live from the
+   published data anywhere else; a report from its own page, live (its
+   title, date and opening). Once per page load each. */
+(() => {
+  const PUBLIC = "https://matthewhammer.org/hazel-work-notes/dashboard-data/data.json";
+  const DATA = location.port === "8000" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "/data.json" : PUBLIC;
+  /* the dashboard itself carries its tickets (made with the page, changed
+     with it); any other page asks the published data */
+  const EMBED = null;
+  let data = EMBED ? Promise.resolve(EMBED) : null;
+  const loadData = () => data || (data = fetch(DATA, { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null));
+  const pages = new Map();
+  const loadReport = url => {
+    if (!pages.has(url)) pages.set(url, fetch(url).then(r => r.ok ? r.text() : Promise.reject(r.status)).then(t => {
+      const doc = new DOMParser().parseFromString(t, "text/html"), h1 = doc.querySelector("h1");
+      let p = h1 && h1.nextElementSibling;
+      while (p && p.tagName !== "P") p = p.nextElementSibling;
+      const label = (doc.querySelector(".series") || {}).textContent || "";
+      return { title: h1 ? h1.textContent.trim() : doc.title, date: (label.match(/\d{4}-\d{2}-\d{2}/) || [""])[0],
+               lead: p ? p.textContent.replace(/\s+/g, " ").trim() : "" };
+    }).catch(() => null));
+    return pages.get(url);
+  };
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const cut = (t, n) => t.length <= n ? t : t.slice(0, n).replace(/\s+\S*$/, "") + "…";
+  const plain = h => new DOMParser().parseFromString("<div>" + (h || "") + "</div>", "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const lead = h => { const m = /^\s*<b>([\s\S]*?)<\/b>/.exec(h || ""); return m ? plain(m[1]) : cut(plain(h), 200); };
+  const ticketCard = (n, d) => {
+    const open = (d.tickets || []).find(t => t.id === n), closed = (d.closed_tickets || []).find(t => t.id === n), t = open || closed;
+    if (!t) return `<div class="rc-head">^ticket(${n})</div><div class="rc-note">Not on the dashboard.</div>`;
+    const q = (d.queue || []).indexOf(n);
+    const [cls, state] = closed ? ["done", `${t.status || "closed"}, ${t.closed || ""}`]
+      : d.current_ticket === n ? ["current", "current" + (d.current_waiting ? " · ✋❔ waiting on Matthew" : "")]
+      : q >= 0 ? ["queued", `queued, ${q + 1} in line`] : ["open", "open"];
+    return `<div class="rc-head">^ticket(${n}) · ${esc(t.area || "")}<span class="rc-state ${cls}">${esc(state)}</span></div>` +
+      `<div class="rc-title">${esc(lead(t.text))}</div>` +
+      `<div class="rc-meta">${t.added ? "added " + esc(t.added) + " · " : ""}from ${esc(plain(t.source || "") || "?")}</div>` +
+      (closed && t.outcome ? `<div class="rc-meta">${esc(cut(plain(t.outcome), 180))}</div>` : "");
+  };
+  const reportCard = (n, r) => r
+    ? `<div class="rc-head">^report(${n}) · Hazel reports${r.date ? " · " + esc(r.date) : ""}</div>` +
+      `<div class="rc-title">${esc(r.title)}</div>` + (r.lead ? `<div class="rc-meta">${esc(cut(r.lead, 240))}</div>` : "")
+    : `<div class="rc-head">^report(${n})</div><div class="rc-note">The report's page didn't load just now.</div>`;
+  let card = null, over = null, timer = null;
+  const place = a => {
+    const r = a.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = (Math.max(16, Math.min(r.left, document.documentElement.clientWidth - w - 16)) + scrollX) + "px";
+    card.style.top = ((r.bottom + 6 + h < innerHeight ? r.bottom + 6 : r.top - 6 - h) + scrollY) + "px";
+  };
+  const refOf = a => { const c = a.querySelector("code.ref"); const m = c && /^\^(ticket|report)\((\d+)\)$/.exec(c.textContent.trim()); return m && { kind: m[1], n: Number(m[2]) }; };
+  const hide = () => { clearTimeout(timer); over = null; if (card) card.hidden = true; };
+  const show = (a, ref) => {
+    over = a; clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (!card) { card = document.createElement("div"); card.className = "ref-card"; card.setAttribute("role", "tooltip"); document.body.append(card); }
+      card.innerHTML = `<div class="rc-head">^${ref.kind}(${ref.n})</div><div class="rc-note">loading…</div>`;
+      card.hidden = false; place(a);
+      let html;
+      if (ref.kind === "ticket") { const d = await loadData(); html = d ? ticketCard(ref.n, d) : `<div class="rc-head">^ticket(${ref.n})</div><div class="rc-note">The dashboard's data didn't load just now.</div>`; }
+      else html = reportCard(ref.n, await loadReport(a.href));
+      if (over !== a) return;
+      card.innerHTML = html; place(a);
+    }, 250);
+  };
+  const linkOf = t => t && t.closest && t.closest("a[href]");
+  document.addEventListener("mouseover", e => { const a = linkOf(e.target), r = a && refOf(a); if (r && a !== over) show(a, r); });
+  document.addEventListener("mouseout", e => { const a = linkOf(e.target); if (a && a === over && !a.contains(e.relatedTarget)) hide(); });
+  document.addEventListener("focusin", e => { const a = linkOf(e.target), r = a && refOf(a); if (r) show(a, r); });
+  document.addEventListener("focusout", hide);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
+  addEventListener("scroll", () => { if (over && card && !card.hidden) place(over); }, { passive: true });
+})();
+</script>
+<!-- ref-cards: end -->
+
+<!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+<!-- anchors (tools/add_anchors.py) -->
+<script id="anchors-js">
+/* each section's "copy link": its public address, whichever copy of the page this is (tools/add_anchors.py) */
+(() => {
+  const n = (location.pathname.match(/(\d{3})\/?(index\.html)?$/) || [])[1];
+  const base = n ? "https://matthewhammer.org/hazel/reports/" + n + "/" : location.origin + location.pathname;
+  document.querySelectorAll(".copyanchor").forEach(b => b.addEventListener("click", async () => {
+    const url = base + "#" + b.dataset.id;
+    try { await navigator.clipboard.writeText(url); b.textContent = "copied"; b.classList.add("done"); }
+    catch (e) { prompt("this section's address", url); }
+    setTimeout(() => { b.textContent = "copy link"; b.classList.remove("done"); }, 1500);
+  }));
+})();
+</script>
+<!-- steps: begin -->
+<style>
+  button.mint { margin-left: 4px; font: inherit; font-size: 0.75em; padding: 0 6px; border: 1px solid var(--line, #ccc);
+    border-radius: 4px; background: transparent; color: var(--muted, #666); cursor: pointer; vertical-align: 1px; }
+  button.mint:hover { color: inherit; }
+  button.mint.done { color: var(--good, #15803d); border-color: var(--good, #15803d); }
+  a.step-link { color: var(--muted, #666); text-decoration: none; font-size: 0.85em; margin-left: 4px; }
+  a.step-link:hover { text-decoration: underline; }
+  li:target { background: color-mix(in srgb, var(--good, #15803d) 12%, transparent); border-radius: 6px; }
+</style>
+<script>
+/* Each "What next" step: a link to it, and a button copying a request to
+   mint a ticket for it (to paste to Claude): the report, the step, its URL. */
+(() => {
+  const h = document.getElementById("next");
+  if (!h) return;
+  let list = h.nextElementSibling;
+  while (list && !/^(OL|UL)$/.test(list.tagName)) {
+    if (list.tagName === "H2") return;
+    list = list.nextElementSibling;
+  }
+  if (!list) return;
+  /* the report's number, from its label: ^report(13) (before 2026-10-14, "Issue 013") */
+  const label = (document.querySelector(".series") || document.body).textContent;
+  const m = label.match(/\^(?:report|issue)\((\d+)\)/) || label.match(/Issue (\d{3})/);
+  const report = m ? String(Number(m[1])) : "?";
+  const base = "http://matthewhammer.org/hazel/reports/" + report.padStart(3, "0") + "/";
+  [...list.children].filter(li => li.tagName === "LI").forEach((li, i) => {
+    const n = i + 1;
+    if (!li.id) li.id = "step-" + n;
+    /* (its lead in bold, if it has one; not the bold inside a ^ticket(N) or ^report(N) chip, whose first part is
+       "^ticket(": Matthew, 2026-11-07, a step ending in a chip was copied as "^ticket(") */
+    const b = [...li.querySelectorAll("b, strong")].find(x => !x.closest("code.ref"));
+    const title = (b ? b.textContent : li.textContent).replace(/\s+/g, " ").trim().replace(/[:.,;]$/, "").slice(0, 160);
+    const url = base + "#" + li.id;
+    const text = "Mint a ticket for this step: Hazel reports, ^report(" + report +
+      "), What next, step " + n + ': "' + title + '". ' + url;
+    const a = document.createElement("a");
+    a.href = "#" + li.id; a.className = "step-link"; a.textContent = "#" + n; a.title = "A link to this step";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "mint"; btn.textContent = "copy for a ticket";
+    btn.title = "Copies a request to mint a ticket for this step, to paste to Claude";
+    btn.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(text); }
+      catch (_) {
+        const t = document.createElement("textarea"); t.value = text; document.body.append(t);
+        t.select(); document.execCommand("copy"); t.remove();
+      }
+      btn.textContent = "copied"; btn.classList.add("done");
+      setTimeout(() => { btn.textContent = "copy for a ticket"; btn.classList.remove("done"); }, 1500);
+    });
+    li.append(" ", a, " ", btn);
+  });
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+<!-- steps: end -->
+<!-- highlights: begin -->
+<style>
+  .hl-s { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .15s, color .15s; }
+  @media (hover: hover) { .hl-s:not([data-hl]):hover { background: color-mix(in srgb, #facc15 22%, transparent); cursor: pointer; } .hl-s[data-hl]:hover { cursor: pointer; } }
+  .hl-s[data-hl="1"], .hl-chip[data-hl="1"] { background: #fde047; color: #111827; }
+  .hl-s[data-hl="2"], .hl-chip[data-hl="2"] { background: #475569; color: #f1f5f9; }
+  .hl-s[data-hl="3"], .hl-chip[data-hl="3"] { background: #f9a8d4; color: #3b0a1f; }
+  #cnav .hl-nav { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 5px; }
+  #cnav li.hl-nav-top { list-style: none; }
+  #cnav a.hl-navchip { display: inline-block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box;
+    font: 600 11px/1.6 system-ui, sans-serif; padding: 0 7px; border-radius: 999px; text-decoration: none !important; }
+  #cnav a.hl-navchip[data-hl="1"] { background: #fde047 !important; color: #111827 !important; }
+  #cnav a.hl-navchip[data-hl="2"] { background: #475569 !important; color: #f1f5f9 !important; }
+  #cnav a.hl-navchip[data-hl="3"] { background: #f9a8d4 !important; color: #3b0a1f !important; }
+  .hl-vdot { font: inherit; background: none; border: none; padding: 0 2px 0 0; margin: 0; cursor: pointer; color: #16a34a; font-size: 0.85em; line-height: 1; vertical-align: 1px; }
+  .hl-vdot[aria-pressed="false"] { color: var(--muted, GrayText); }
+  /* (Matthew, 2026-12-10) in a table of numbers, a highlighted cell keeps its dot and its value on one line */
+  table.nums td:has(.hl-vdot) { white-space: nowrap; }
+  .hl-vdot:focus-visible { outline: 2px solid #f59e0b; outline-offset: 1px; border-radius: 3px; }
+  #cnav a.hl-navchip .hl-vdot { color: inherit; padding-right: 4px; }
+  #cnav a.hl-navchip.hl-visited { opacity: 0.8; }
+  @media print { .hl-vdot { display: none; } }
+  #cnav a.hl-navchip.hl-seen { outline: 2.5px solid #f59e0b; outline-offset: 1px; font-weight: 800; }
+  .hl-s[data-hl] code { background: transparent; color: inherit; }
+  .hl-s.hl-flash { outline: 3px solid var(--accent, #6d28d9); outline-offset: 2px; }
+  #highlights h2 { margin-top: 56px; }
+  #highlights .hl-help { color: var(--muted, GrayText); }
+  #highlights ol { padding-left: 1.6em; }
+  #highlights li { margin: .5em 0; cursor: pointer; }
+  #highlights li:hover .hl-text { text-decoration: underline; text-decoration-color: var(--line, #ccc); }
+  .hl-chip { display: inline-block; font: 600 0.78em system-ui, sans-serif; padding: 1px 8px; border-radius: 999px; margin-right: 6px; white-space: nowrap; vertical-align: 1px; }
+  .hl-gone { color: var(--muted, GrayText); font-style: italic; }
+  .hl-tools button { font: inherit; font-size: 0.9em; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--ink, CanvasText); cursor: pointer; margin-right: 6px; }
+  .hl-dock { position: fixed; right: 14px; bottom: 14px; z-index: 40; display: flex; gap: 6px; align-items: center; }
+  .hl-dock[hidden] { display: none; }
+  .hl-badge, .hl-dock .hl-agent { padding: 6px 12px; border-radius: 999px; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    text-decoration: none; background: var(--paper, Canvas); color: var(--ink, CanvasText); border: 1px solid var(--line, #ccc); box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+  @media print { .hl-dock, .hl-tools { display: none; } .hl-s:not([data-hl]) { background: none; } }
+</style>
+<script>
+/* Sentence highlights (tools/add_highlights.py): a click on a sentence cycles it through not highlighted, pre discussion and
+   post discussion; kept in this browser for this report; one list of them at the end, in the order they appear. */
+(() => {
+  "use strict";
+  const KEY = "hazel-reports/highlights:" + location.pathname.replace(/index\.html$/, "");
+  const main = document.querySelector("main") || document.body;
+  const SKIP = "script,style,pre,svg,math,button,input,textarea,select,nav,h1,h2,h3,h4,h5,h6,.series,.hl-skip,#highlights,.hl-badge,.hl-dock,.theme-toggle";
+  const BLOCKS = "p,li,figcaption,td,th,dd,dt,blockquote";
+  const NAMES = { 1: "pre discussion", 2: "post discussion", 3: "to revise" };
+  const load = () => { try { const m = JSON.parse(localStorage.getItem(KEY)); return m && typeof m === "object" ? m : {}; } catch (e) { return {}; } };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(marks)); } catch (e) { /* this visit only */ } };
+  const hash = t => { let x = 0x811c9dc5; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 0x01000193); } return (x >>> 0).toString(36); };
+  const norm = t => t.replace(/\s+/g, " ").trim();
+  // 1. the text, block by block: each paragraph, item, caption or cell's own text nodes, in order
+  const groups = new Map(), walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode()); ) {
+    const el = n.parentElement; if (!el || !n.data.trim() || el.closest(SKIP)) continue;
+    const b = el.closest(BLOCKS); if (!b || !main.contains(b)) continue;
+    if (!groups.has(b)) groups.set(b, []); groups.get(b).push(n);
+  }
+  // 2. each block's sentences: a cut after . ! ? or …, and closing quotes or brackets, where the next word starts with a capital,
+  // a digit, a quote or an opening bracket; each sentence known by its words, a second of the same words numbered
+  // (Matthew, 2026-12-01: "as a rule, each Figure is its own sentence, and can be highlighted independently of the description
+  // that follows") a figure's or a table's label, "Figure 1." or "Table 2.", is a sentence whatever word follows it
+  const END = /\bFigure\s+\d+[a-z]?\.(?=\s)|\bTable\s+\d+[a-z]?\.(?=\s)|[.!?…]+["”’)\]]*(?=\s+["“‘(\[]*[\p{Lu}\d^¹²³\p{Extended_Pictographic}])/gu;
+  // each sentence's UUID, by the hash of its words (a second of the same words, the second in the list); from the build
+  const IDS = {"12l070":["967b280e-86e0-425d-90a1-74d701b801ca"],"11920sv":["2418221c-d7e0-42fe-ba47-04b6a3fd851e"],"dulde6":["4af4e06d-1671-4ae0-8e1f-2bfe4ba7f812"],"8vb5wp":["e91c3bf6-1ab1-4ce3-af23-ebbf080656ed"],"1j61fx6":["2b74e988-6d43-4a3a-b171-73cd0101ec84"],"v1x4t2":["6cc7a9a1-bfa3-40ce-b6ac-9244a8cbee1e"],"1jg5pd5":["b6977b67-4fa2-43d2-8f25-73b1aeecccae"],"1t63sdc":["f6387910-3fd2-4d45-8879-cdbbf7fa7b64"],"zxpyb7":["92192e98-bf86-4d24-a968-1777a0876b61"],"9hdrqw":["07fc2f74-eb6d-4121-b978-04143475a4ea"],"1xvfk0l":["0a0e2843-8e8f-4455-b971-5a5bf9751511"],"bzoxdm":["4091432e-35a8-4f4b-b077-7d210aadb442"],"sax09j":["33dc1370-aed8-43fb-bba3-f87ff82e50d3"],"wuvkrw":["8e65b13b-41a0-406c-97b3-b9bedb09a78e"],"1eds6on":["df4efc73-fecb-43f8-9382-14e528ea61e8"],"aejsqj":["71b9ad96-89f5-4d08-9328-8cb430bf07d2"],"1rh2se8":["4f8de5ca-cde8-4a78-8f91-ae30b6674fa7"],"1npr5oj":["69e572fe-5ea5-4b2d-904a-ee6935661c46"],"d2ngmv":["bb19b7ba-7edc-48d8-9080-0dc4cb61753c"],"1avbwjc":["431b1c11-a529-4460-8fd2-df7e48d63155"],"10tdywb":["01bd2296-888a-437d-97e1-96e431d2689b"],"l5upij":["a0a6675d-5777-4eae-bd4a-19bde9e85890"],"1jotaoi":["9dfa47db-d3cb-4646-a086-3c7d7f169357"],"18kbhkz":["43149b44-322e-4b1b-8de5-d92951aa07d5"],"dogn5i":["d3a8803d-4cdd-4b89-b99a-40af8cfb920a"],"aq2jbr":["06c19f4b-80f4-4a28-8362-fda99c5c9fbd"],"sqldkw":["6c57c1e5-f9af-4c05-ac64-323ac6d9911f"],"fz6b8e":["580fcf88-fb58-494e-9146-8b6a97a8d82c"],"gddvn5":["6800c0b1-0c9c-4564-8939-b53b101a37bb"],"1ag25pt":["d97aa095-8989-426f-952f-328f86b6c89a"],"zug5a5":["212b3905-c4c1-414d-a727-47d02e0b0d6e"],"16kgdy8":["8973e872-f395-49d6-afe0-c6a96d805045"],"5dal8z":["e79a082d-6472-4d7c-8ce3-16d91c2232f9"],"104gkji":["57819b0d-4995-4650-9538-fdcbbeadc3d5"],"1h3zmdi":["8447a821-7fda-4fab-a34c-8850dfd7c88b"],"1lb0f08":["8348e486-e24f-4018-99c4-da001da1253c"],"m8t2qm":["32513228-2caa-463c-84d5-3682e8c0a693"],"1ugc4dh":["776c27cc-fc95-4905-bf9c-0e049dce4e2e"],"s97kt2":["d116cb9c-a91f-493a-b3aa-17c417dbcda9"],"152p4r":["d2fb614c-1031-4deb-91fc-2bd9fb0a77cd"],"ign4wl":["ab802ce5-a14d-4d52-b5d0-7dd49b37e511","75135b08-2bfc-406d-b1c7-0744f66dd785"],"1quewx6":["a59a7619-23b8-4f3c-bb04-349592f81875"],"1i1lcq9":["2ca7e355-d4c5-43e3-9d79-e7a9127b5f6a"],"c61de5":["11928e1b-163b-4c46-ad9d-241e465bb728"],"1x9ccmu":["d13140fc-4642-41dc-8e1d-2c1ef0deb8cd"],"dp245o":["f3872a1c-c4bf-498c-ba88-2da29796ce1d"],"nrqmml":["207b7fa2-9b91-450c-9a7a-a1a4b442bb50"],"1ae232p":["4523b96c-e7f2-4b6d-9f2d-1d4a7dc8ae0c"],"1ao1oro":["a94887d7-07bc-443e-98c1-1b8e62ff688a"],"msplei":["90352dd5-0a40-4fb6-b65f-da7b40b659b7"],"lerkxn":["2f29adc7-d605-4aee-bf96-fdde98afe64f"],"195uvm4":["5f7a5d67-b3fe-4b04-9aa5-2dc1001b68a1","803abf2b-976a-4211-acee-6c526c6f489c","2d797c31-d43a-4c87-8932-f8b4f2e9cec2","91e4902d-f6aa-472f-8ea5-7c39a87c9ae2","9d0bac00-2aa0-4187-9ad7-541c20fc9b23","8503a880-44cf-4a0a-a4d7-64bed536576a","ee70ea21-f258-4f90-ba6c-b19131c1afa0","abafd1e6-b687-422c-a631-4d64914f6b87","8ac8e70e-6242-4dce-8e5d-a6e727c468f9","9168fa89-48e0-4127-816b-466d8f86f8be","93a00217-adec-4c59-8b82-1bbdb06d16c8"],"k495j5":["6d99dee1-937f-4685-8416-e76df94f34f3","0c052006-97a8-4186-931a-a2a2492040d0","b4f1b787-1c9a-4e78-831d-c180c582002b","78499938-ba4b-48e5-8542-ad4cb947308d"],"163c8v0":["33e9530f-f77f-49f9-ad2e-476f468ef93d","6a8bed9d-86f6-4f7c-8562-bcfaa26caabd","ca3171b5-6441-4c6f-8f18-1aad52a91969","e604bdad-ad12-4799-8cff-cf7c628c18d9","616a8e6e-c53a-4b20-bcc6-4ea0eaf3e397","bf30283c-141d-405a-af85-35377787c33e"],"xr4n4t":["ccd4c087-bfea-4d96-87eb-34d6267b85e7"],"d1zn3o":["3a2c790f-fea8-4c48-9539-9cddb78e48d0"],"6yeou8":["7eaca4ff-bb50-49da-9703-4ef057d2d332"],"xgdvkq":["4494ebbd-6a77-4689-bf50-906aefda3c3f"],"f9vgt1":["71d9ae93-e742-4dac-9d59-70105e4944cb","51b4b65f-97d0-4321-b445-f012d341c71b","2e126639-ba31-4674-b18f-2ef986a90df1","6be7dd01-31a8-4539-94cc-af0002c6bd56","9b8a0418-68e3-46d8-875a-443b4053a2bd","71c90011-0af0-4783-9111-ee54c05bc778","c4825e77-9f78-4f68-ab6f-c6eed656098d","26f9764c-1581-4e9d-bf35-c17d9b16463d","c5c6488f-b841-42d3-bc76-1be66fc08bc7","e8043174-a9e0-4cd2-80d7-6469ad066521","d81f47a9-7f2f-4952-afc7-ce0ce55ee6ed","c7e94041-32fa-4bbe-9901-643581aeabe1","0295da04-fd47-4650-9a28-35dfcf685aa6","8f30d1e9-4ece-4c95-b374-a200c3ba47f5","8cc98ab3-6c1c-427a-a36c-fc2cca00581d","a7ac657d-1443-44cc-a46f-fdc942ebd7cb"],"3fbkz6":["d285d698-3b65-4ce0-ad61-0cc8a1597209","d4a6948b-0cb6-486e-a12f-e2f74d8904cf","cb2d20ea-f48e-4dcf-99bd-b85bf32848ac","38c4668a-1ebe-44de-b4ee-7dd08d69e729","8556f6d9-81ed-48aa-88db-6c8fb2a23519","1c826050-6ee0-4b04-80d4-b37e43080c18"],"sx53rf":["8616f271-eba5-4001-89d4-eac9a04df8a8"],"yklquj":["f0e8919e-8869-40eb-966b-4b820772e309"],"1rzirvk":["198dd3e3-c864-4cff-97b2-7c7e5eeee3a8"],"u4in92":["2d7bcd39-1957-40a2-a0d9-9d4ff3edcd7d"],"efwnq4":["1e0efeaf-ec4a-4ae5-b2c8-36039368e7cc","82fc97d0-cdab-4d85-a450-7dc7175b160c","3cf995e9-badd-4929-a904-3ac375ea0569","46d7ea08-1eab-44d6-82a2-e10291e5ef6b","5a3a4d50-4f13-40a1-88fc-4426dd4b5d08","2012c156-94a8-43de-b634-c4a98346b738","33f6754a-68d8-434b-ae23-ecfc86baba2a","8f36b625-d022-4639-a220-254133d7c499","4ff856e6-4b47-475b-a99b-8bc714175dc3","3e93f11f-52ce-4cd9-8836-f5358cbd1cfb","a2dd1a94-3c3e-480f-9144-20e7576bd31a","3de0eb12-82fd-45e1-9537-c2a28b9712d1","18f328d9-4696-420b-a6f2-b9e8bed843e5","1ed94909-a15d-4ff1-b538-4be67f94b1cb","d7dd48ff-17c9-4612-96c1-0f6b1a87b599","6c488c3d-0aca-4a9a-9814-e990206f2ebc","1e63d335-e4cc-491d-b7b8-e5ccd3be418f"],"1jwtwrc":["91165336-513f-43d0-8f3c-58e33cb6a843","4a34efa4-7712-49cb-92da-b122573301fb","b09eb3c5-2bad-4f26-8fca-dd3c0c35c6ea","87f8f889-6ddc-42ea-9c81-b0378dd91146"],"1p78z08":["af2c1086-0ed1-4b48-ad77-f20cb9fc7db9"],"u51s5w":["9d0734cd-f10b-41a1-a5d1-2bba5943942e"],"zz1qf1":["ab4463f3-cfa1-427c-9375-d1aebeae52fb"],"1om4ifq":["8f73c86c-5351-4d97-a2b7-30f90b9069da"],"77jvza":["74471f7a-fb45-4800-9c75-cd8bc3896b34","b807e881-4102-4f3e-8437-1c821318c343","f53f0b2c-887c-4746-8589-6133b25a9ca0","969bfbda-f78c-425b-9974-dc368eb17020"],"i4526f":["8d3078d0-427d-4b52-95fb-bfec15452bed"],"11z6jb6":["1968c80d-caf9-43ee-9027-ffcf63212860"],"1tdjxue":["dd2a3e34-a631-4ed4-97aa-80a8e9356448"],"1xbit3d":["850a5cac-b734-496b-8433-a80794feb972"],"6xkaab":["b884a423-68cc-4f5d-9a3c-c436a8c475b7","17657f73-2d15-4de7-b6bb-def370cc2de1","f1280fa7-f8ef-4028-a544-990ce4d64202","776324ff-c80e-456a-a94b-36f47fb532c3"],"rpp1cp":["129d6e0c-0ca8-4c79-9c55-4e870cd6f5d1","f246d250-1093-433f-bcc3-fba2f371335d","a68beac0-7602-47fb-b0a8-fafb621c1403","6122abff-3e0b-40d2-a060-46830f710b05"],"1x8k67y":["b1f7d4db-3fc0-433b-a65d-5216f1f2f359"],"bcl15s":["8020c0ee-303c-4e7c-a267-d43bd3eb8200"],"8ccpb3":["079e7b04-78f2-4839-9fb6-10a337f934a1"],"1qsoj55":["b29b65c2-d7e5-44fb-aa94-e574ab7e4cfb"],"98fgxs":["9799dd6b-b675-44ba-8406-fe1cba81403a","2a359848-d90f-41ed-aae0-934b9d1e0e0a","57da0470-3231-45f2-84dc-1fef40708be9","4615d515-8706-47e6-8a14-5a2f669569af","08efa8df-126e-4a79-973c-4b2dc4af1de2","469e44b2-5bc1-4760-b98d-e2c70a021e3a"],"1n1zqgu":["3cd8096d-dd28-4bb6-b5d8-bca45f9b0d5f"],"v880b5":["f8525a67-50f9-429e-9e4a-81dcc9fa2544"],"1wffkh3":["594b14b2-ba5b-428e-9d36-568ae23b2f0d","955ebc8c-d905-467c-87bb-29c315075f49"],"1tmcr82":["810b7588-a4e7-4d7b-864e-ae20a6e8c70f"],"khqbms":["5f36fd37-8102-47b5-978e-b6736f6c2133","bbb4fb54-5365-4771-a2db-22750d4fb587","28d181db-4277-4ef9-9358-d296ff88a84d","d68b71ef-a150-43d5-9c66-71c0045f4ef7"],"l19yus":["05e7275a-c468-49f2-a93f-639c7df68dc8","12587b6d-e2b3-4fa4-aeee-c8066d70dd7b","ee916d54-ddab-4f4f-930c-f75c14492d84","ba3faf4c-d294-4932-8f1b-02ade001ad4e","f3d5bc3d-d4ae-4f9d-8bbe-8e799b1a8b42","8f5b4e39-52ad-423c-be52-80ab63b47e8f","56a28735-b7a0-4eab-907b-f1c19ab7a8da","8cb9839c-290b-4e81-930b-3a69a6d7ab86","e8465fb5-feab-42a1-b3f5-c36337e1b75a","128911fd-ce51-4480-aaf0-2d9f989ba87a","e5265277-5967-4114-a90f-51a68ea8626c"],"16ku8qv":["1e9c8183-f468-44eb-9849-5aef78adc87b"],"17xyfhb":["e670826c-283b-49c7-b3c0-061accd96edf","cc31266f-3172-4572-9894-724731d5ef80"],"1cnld9w":["6d388dc2-e31d-476e-b27f-0419c94e9240"],"tkjfv4":["054aa7f6-39e3-41b7-8a92-af18381b2527"],"1qrkfbc":["5abf4524-afe5-4fc2-9528-05ce94cc10b3"],"zyjrbe":["8c9e95ed-c116-48e0-96a5-26817abc5cf0"],"uohun0":["f2623fc1-77d5-498b-b2ad-d8da1ddba52a"],"x456dk":["d41f5a1c-6994-437c-ad2f-f0ff9cf5c56b"],"1bvqute":["48957f5a-75ed-4a05-9dd7-0a33ac67d23b"],"71hozo":["54794c59-9a7d-41c4-8c42-5dd99b135c23"],"vpyt8n":["0ec6743e-e3d2-4606-859a-e2778e3f74f8"],"1p62nfd":["2dbd83d3-3de3-451a-9b58-a505e5c7d0dc"],"1w5fys4":["bb10ff9c-80d8-40b2-956a-aa136fd0722f","1f757fcc-a962-4afa-9e55-a825884604d6"],"1pzyb0b":["dd65bcd2-7b4d-4b12-a3f2-efc1cd8a233a"],"129r2qp":["b6d90f67-5d99-4907-b65f-79c286ebcfe4"],"1z0g3vq":["78b29254-b2b9-4e82-af84-d5d131ba7307"],"cav4el":["3dd0e96f-e3ab-4bb3-8e9e-48079aebb88c"],"1qwuekj":["d1f03ca5-0e1c-42cb-b177-5806bb9ca8d0"],"1l3r6oz":["c51d02f4-d2b2-4d2e-a93d-6881c873ac2f"],"ol33fu":["ca17c8b0-4598-45fa-ab49-1e35df9a7ed5"],"nsdp24":["844f0351-1c50-4448-8929-53ebda910de9"],"rijrxq":["ad1c0fe0-064d-4b61-8952-2973184b6ace"],"1m9rg2z":["adbb4044-ae4f-4035-a421-b815d22e5b23"],"4skzy1":["77afb6a3-5231-477f-8f5f-a8b61714c2c6"],"19t4hjb":["b4154c75-f4f8-46d9-96af-7e08391f7152"],"1s0izhw":["d05a44e4-c38e-4347-8b93-dd42c96a3bbf"],"19wi03s":["6c766767-a0e7-4f0d-8e92-a61423e122f1"],"11beyux":["48d7d031-94f5-4ce4-90a6-351236c28bfb"],"ea8vsb":["930b0e2c-110d-4c7a-bd30-4e57b2f99ba4"],"3kqib7":["b627f563-e038-4ce1-96ca-b5b7bc7d3a68"],"tp4176":["08c7102e-b6b2-4676-9647-c77e7d615958"],"4xebgt":["df18609d-07dd-4a1b-85ac-77fca82624d4"],"1c1e9d6":["5b9879dd-3040-4490-8ac0-e1a0d386b704"],"zjc6eb":["31d21487-4662-4375-9bc4-12c76644350d"],"1ayjv65":["5a821864-a4a3-4c96-8d0b-7669adc94db1"],"rcrk2y":["ee9cf284-6b70-4398-8b5e-32a432055b60"],"uqti1h":["8839bb19-3333-4d85-8ab2-f431af30681c"],"fjvi87":["045ea58f-bec2-4739-a8cf-ca8918b2214b"],"9rfmde":["d7651a8d-530d-4e77-8921-89a07bb2391a"],"1i0lcua":["4c20088c-f0d6-4806-9832-4c9fbfc46a2e"],"e9oxjf":["abcf08dc-ff45-4472-bd49-d513c3acecbb"],"ejoj8e":["474a8619-a54d-4828-b64d-b7f4faec15d1"],"smuzdo":["34badd4e-8373-48bc-b208-1cae83fb6658","aa26cb9c-52bd-4e0b-8f0d-daffa06a4f08"],"nov23d":["9bb81e36-c6a7-463e-a9c3-92f3b1689da8"],"1bu6v5o":["3fb7abc3-7737-4a40-80d2-c11421f469ee"],"1bjmyi0":["9e94a03d-1748-4883-8236-3e300a99665a"],"bqz2im":["345d78ba-9f19-416e-b610-b6b051596992"],"yb4497":["87b27744-8e8c-4166-932b-8a9a2eacadeb"],"wmldhr":["687e13ce-21c9-4494-9780-0eb25b88a991"],"1b6hebi":["27ab1568-106a-4665-996d-bfa218ca3af1"],"zf2j13":["390f837a-4ecb-413c-8ee7-901cb9ad1442"],"8mcb02":["7f213dec-f8d2-4b57-9634-0554fdb05b71"],"1b7yg2j":["29a14bfa-ece7-4a87-a35d-f179c7ca362f","32d66f60-65dc-4f2e-9493-e22562b35193"],"qf8oio":["04f08691-e1a6-46a7-ac46-3a2873dc7e72"],"og0u4d":["26943e8c-207a-4b73-84f2-624aa152788d"],"7fmhbu":["cc220845-b746-4239-8038-3b507ab64d34"],"1imamnu":["35b5ee94-48f5-4596-9d31-4322623a6ea3"],"1c0g7ef":["cd1230ed-eb0d-45ac-9519-e7b4ce7d5420"],"1t3h6ng":["6e4040c6-8bec-4b8b-8255-c0c1e3478941"],"eoaodi":["d571f8fe-96d8-4a11-8d00-91fd0d970fa1"],"115vjo0":["7d1f1021-d25a-4c54-9cca-54f6dc8ff751"],"184im6u":["be9b85de-d818-4397-a5cd-79b016a93974"],"17agnly":["93b0fa04-e668-4e75-b208-663f3d0ca3cc"],"9ljetg":["1d089705-9308-4624-a18f-b203f60c1017","9f75ba72-4e0c-4dd6-ba90-6445e56c0dc9"],"96tbut":["2d951593-3cb7-46a8-b3de-55af7088b65c"],"pmvl1u":["81fee7dd-af41-431e-82e3-106cfcce9bbc"],"5aa6ot":["48f0f32c-fb55-48c2-b908-6b78872195e6"],"9g6o9e":["09ce14d2-343c-47ca-bbe0-d4c79340e4fb"],"17kg9ax":["c2f00cfe-73a0-4794-9295-e446ec9014cf"],"xgk6ko":["5db84045-45c7-4eff-becc-cf7101e88bea"],"1kwgozm":["447a60ca-3f40-4e68-86b8-ac384f5bae36"],"76w5r2":["4f9f83f8-7102-4407-98c0-5f3648e3dca7"],"8exj70":["ee0eceff-50e8-46dd-9cea-f49981b1e143"],"17v0zli":["0cc12123-a225-498a-83b8-2ab1e977c34f","167e54de-84e7-424d-bd6d-4685243a59ec"],"1mbg87r":["50ed1060-3271-4eff-be14-ff53887ac624","116fdc97-4b38-4700-9fae-386d88d80d6c"],"v4ci2c":["48a4fb81-51d7-4d1b-8a2f-8f8b9acf1c21"],"1ln8eq5":["b6483085-5a15-4547-8cb7-9837383d4b38"],"vlbsn6":["15fe9a8f-326a-460a-b7fe-4a069ebcdf67"],"1lhb1l8":["370d980c-4e48-40d6-9347-de5721fc4077"],"16tbqlu":["533ba002-9d6a-4b2f-b445-7491438d28a3"],"z4hsqi":["af4c929e-7995-4db1-bae7-988da263920c","f25269d6-04c5-41af-bcf2-975b6f71a399"],"1b2bl6s":["7b408e14-fd5f-4d16-abb7-24e906294a1a"],"gnth9w":["493a6d5e-29e0-49c4-857c-0cd8c356e984"],"169cj7w":["07948ad0-4f37-4ad4-aaf0-ff75935f233f"],"17najor":["2f9b5deb-6601-435d-8747-57aeabdbfe5d"],"lvdo4h":["568c7a93-af27-451f-b6df-74a997892e82"],"12yzoth":["15c0f313-c7af-4e14-a229-500dcb79ba1d"],"nghk63":["ccd30dcd-eede-421a-a064-d2e60d655c62"],"ztsfb":["34561326-dcae-4d1e-8fc2-273d2583affe"],"amxi8r":["82609747-c194-475a-bc48-de07eed59f9e"],"1pingna":["d1ab750a-bf45-439f-bbce-1fcdd5057e75"],"epw9f3":["f58569a3-6faa-4c82-9b70-b9dc9d11b683","1e3b0345-8483-45c3-9059-381200dc2e43","c491bfaf-e92d-4c0d-9f78-7ad7a9095bb3","f5840d5d-903a-4f0e-8e41-b43bb4a9c5de"],"7kvkm4":["bf0ebb45-1b49-4c77-a020-3c02eb133138"],"7az4f4":["30822760-8e5f-46e2-b2eb-e395e08748f6"],"5a6gbf":["16c13332-ea8a-4677-b559-938dd280bc6f"],"1rsoe9z":["c5682a1c-f3b4-4484-bf21-374ab9342e93"],"uecrog":["ae57e94d-deec-4b1f-9668-91407f234f27"],"17nytsc":["1f3dc937-38d7-4227-9614-1ec9bd6d2a3a"],"8ywqky":["ed691757-bc67-457a-96e2-6c2558d28fb5"],"cs01ep":["d3b8823b-920d-4f09-a0d6-7c3e21aba901"],"7qvd50":["57d29907-da04-4911-8b66-53b7d2ea9d5e"],"acxwjs":["18d3d68f-8380-491c-9cff-55b310718bd6"],"1cdlrkx":["949742f0-f86c-4777-a3fd-e13e17006d35"],"1yey0ct":["b4ff01d9-dd27-4251-b12d-8ce737d21069"],"15z8jwd":["c49db7e7-93be-4b67-8a24-1a3074c96e85"],"1rmy5vo":["7c1cdc19-1df1-4f7d-8272-67d7d4753224"],"1lul1lb":["3996919e-63be-4413-b3ad-2d7500985efc"],"99kmdi":["95cadb71-6f36-4e45-a141-1312c69f86ee"],"17kjesw":["83698a62-230b-48ef-8431-861f00bb948f"],"1f09hn9":["d934deed-3e78-40b6-89d7-6623c361bccb"],"ezvv42":["e4d88d11-f114-4f22-ae54-0212888a1fa4"],"18hxmv9":["d47c974a-61e7-45d1-9a48-dfe8002ca048"],"14m8oty":["e1d2dfc0-2c49-41bf-b6ce-94a4d35cb362"],"na7od4":["457831e9-2790-4b76-8cc5-426017546701"],"11wqy42":["1cb2f67f-71a1-4f00-8d05-149d47972abf"],"zyxmfc":["c27a1df8-a88c-41db-a98c-5d47a4a108d6"],"cxafom":["9fe96524-425f-4b84-8455-e6c061570df9"],"9984y6":["702b5550-8c7f-48c1-ac0c-0dcc93e8e352"],"dw1lok":["d1372c53-c0e9-4969-9829-101d2901902c"],"1bqxahh":["f76f697c-af90-44b9-9fbd-f4fb04467418"],"173n4z2":["3839e951-93d3-4888-9bb8-85546fee7fff"],"8q3inr":["b528fb86-e792-4e1d-b02b-ba58bd1ea310"],"1coc4bk":["dc860e6c-556d-45a9-a11e-67350af0f0f2"],"1dr81v8":["ac34778d-3ad0-4f3d-b9ad-39a9d26b6532"],"1bh17v3":["bbe7af86-cf48-4391-b949-4c4581ecaf91"],"wfqsrj":["14ebf2c1-2760-4f5d-a041-2e7c846a2c0b"],"155px49":["d5c06fb2-57c2-4ff0-b7d2-2cadb18fa43b"],"d22sln":["220318f6-1618-4a5b-8cc1-90430561450a"],"7c1pce":["20d03b24-be84-4d32-9536-3a1b49b35521"],"9tahu3":["d62aef3a-7961-4302-8ed9-879c8fb1c768"],"1i2tedj":["87c1e550-d9de-4223-8f76-f8eb233072ae"],"1w5o9s3":["f791c534-2dda-47ae-8bbf-4239f2b99e3b"],"ul7qgr":["b0ae52fd-c499-452e-a0a2-d6ec81d88a9e"],"tv3y0":["d22b3c8f-473f-4b60-8445-3274f26c0344"],"1fmuwov":["8cec7dfd-ffce-4498-8582-e452a8166cea"],"g28oud":["881f3fd7-e2b8-4d4d-8368-29afecf696a9"],"ci3l7p":["7158b414-1631-4fcb-bd09-fc64aac9f6ef"],"3wblcj":["8538fb22-4180-4d73-a265-77bce20a7a1a"],"khz6fy":["22131f27-609d-480d-94c8-1e95132046b2"],"1g4w6iq":["2065e63d-2b8f-4091-b62d-f06e7d1d6edd"],"1ipqaex":["8a95d421-a963-4e82-8740-dae23ca45592"],"1ptuwh8":["d58460d9-2df8-4894-a979-42b2a632018a"],"ywmatm":["c3940e11-9453-4473-87bd-2dda3fbe4c5c"],"1p4xunn":["6921d64b-fc07-4a60-8f5a-ecc24ce75b5c"],"nxre5f":["912f0a15-460c-4d5b-81d6-1403fd437088"],"1kdt24j":["1e697c42-d493-417c-89ca-355aecd016e0"],"815r60":["183be9c6-a74e-48a3-bc9d-62aaebd5ee27"],"1j43dia":["13c86bfe-001a-4bf0-b637-c9082cffeb24"],"1sanyrv":["bb4d007c-8a9d-433a-99bb-284b6a788483"],"14wman1":["32d15c91-68bb-4deb-a7a7-d8562cdfce55"],"a2cuwq":["1f65d764-9242-42ac-8780-ade5520bd8fd"],"18x9nvu":["db29835e-c05b-4915-9b2f-26db220f3944"],"38blgf":["ac255f57-1c71-4cc4-9904-2d98b8a36829"],"12pdf5j":["2a864b32-d29d-408f-aa0a-6f2f3e57180d"],"17ietjy":["094ee766-bee2-4d85-b484-9ef91f5f37eb"],"1lf3f8i":["bc934244-65f0-44e0-95f0-4d17950d928b"],"1jv0se":["de62daf2-2ab7-4807-ac31-4de2e87a5c11"],"12xzu6p":["696ed61c-e57e-4267-ba9f-35cc841ef8c2"],"qp6t6z":["57bb4d85-2456-402d-aa41-95f3734a08d2"],"1rill5g":["0086c892-e0b0-4062-a854-eb3ce93a4989"],"170mem6":["226e276c-f430-466f-a79f-5d2e9917af38"],"142kujl":["2e1c8607-49c3-4d48-8202-e0eb7d6acbe2"],"1if8prf":["f67caa56-76e0-4e68-a641-4ff884be1fb2"],"dc3mxx":["891ebdf5-4259-4660-8e51-4bf882307e0f"],"18s1d86":["7236831d-fde1-42c0-8253-c97d0887268b"],"ig06v7":["d236a74d-ce79-4e99-a21b-c71cf636c7bb"],"pw0q7d":["957c94bd-50f4-4a25-b0fc-05e18d1fe774"],"dby8y8":["a3dd27ae-9759-4bc6-9502-1385907d3c92"],"62ulh7":["ebe69430-101d-4d63-ab90-d90f1918d938","dad81b1a-88cf-4c4f-b79a-6ce36e9946ae","35454589-81c0-4828-b0c0-e1410afbc6e4"],"k474fg":["952aa890-e68b-494e-8e0b-13d54eaeb7c1"],"dlxun7":["aca1430e-69c3-445a-b2f4-7aa1391fc6b6","5f1fe33d-7d14-463e-93b1-79ea8956ac70"],"15i40po":["41d2f9c3-6886-40cd-bfdb-6db79a6a2fb5"],"1v0q9n8":["f91b3557-6875-4ce4-b217-22b847bb085d"],"shb8m8":["398f9b97-2dde-4318-9d22-eef58f824772"],"1r1b7q4":["53fd11bb-1bdd-4085-b544-ac2d60a3339e"],"17jkoxt":["bc121a5a-8268-4d10-9328-f6f877d183f4"],"wjhvt8":["287f43ee-631a-4021-8002-1bd358087e17"],"1oqgqrx":["10cd23ac-a223-4a0f-b6eb-919d6945c765"],"1aok6if":["d449f7f0-08f8-46d1-9c51-2ed520635b62"],"1fzj5e6":["e10a49e8-1913-4def-9145-c147f57fee4b"],"196psf":["e1ec8bac-003b-4aa6-adcd-ee324be4380c"],"144iu2n":["897705e5-f149-4d07-9933-ea09fb1d13ee"],"j4z42h":["1a9a488a-c9e9-45b8-835c-408857c52cc6"],"1m53761":["5b183cdd-9d9a-4a5e-8bda-ab8c2d128e2b"],"1ltnipr":["46c9ad3c-522c-41bf-8037-11aa0e6bafb7"],"16n05zr":["34c3742c-0988-471a-acb0-ea94b9152d17"],"1ykqif4":["00ab1036-68cd-47de-bc03-df655a4a6630"],"1fvxe5x":["d5357571-1bb6-4fee-960f-7eafda89da67"],"1mwd34y":["9036bb25-7661-4255-bea3-943116c67b9c"],"1mv1vay":["3390920e-7b84-4fb4-a6d4-776b1a73c657"],"g0zxdc":["58023bdd-c3b4-4a61-827e-910ae2542ca8"],"171ir8r":["814f8c22-9846-420b-85b9-7ed2685d2068"],"1gqud8q":["e593728d-4a34-4045-8596-5044f26ba8a9"],"2r97zu":["764037b0-7524-4f6b-8a4f-89c34b9aaa42"],"1pwa8hn":["65771ab3-9acb-4738-b389-b81e79c3ca08"],"o95n3t":["0c295bbd-8637-4139-9b4b-c858f298baa3"],"bxryuj":["960ab73c-c3fc-4125-81ab-c0e6f4cd2f64"],"uqq6bi":["51cfdeec-2e47-4013-a45d-45cff6cc329b"],"186rq0k":["f6d3f8b9-3037-4751-876b-e4251f644287"],"8hfsk8":["61c75bf7-5327-4aa9-86dc-94edfc70fe6e"],"105ello":["28b700d6-0730-41fc-ac70-7b162a17e219"]};
+  const TEXT = new Map(), ORDER = [], seen = new Map(), OLD = new Map();
+  for (const [b, nodes] of groups) {
+    const full = nodes.map(n => n.data).join(""), cuts = [0];
+    END.lastIndex = 0; for (let m; (m = END.exec(full)); ) cuts.push(m.index + m[0].length);
+    cuts.push(full.length);
+    const sents = [];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      let a = cuts[i], z = cuts[i + 1]; while (a < z && /\s/.test(full[a])) a++; while (z > a && /\s/.test(full[z - 1])) z--;
+      const t = norm(full.slice(a, z)); if (!/[\p{L}\d]/u.test(t)) continue;
+      const h = hash(t), k = seen.get(h) || 0; seen.set(h, k + 1);
+      const old = h + (k ? "-" + k : ""), id = (IDS[h] && IDS[h][k]) || old;
+      if (id !== old) OLD.set(id, old);
+      sents.push({ a, z, id }); TEXT.set(id, t); ORDER.push(id);
+    }
+    // 3. each text node's parts that lie in a sentence, wrapped: a sentence through a link or a chip is several spans, one id
+    let off = 0;
+    for (const n of nodes) {
+      const s0 = off, s1 = off + n.data.length; off = s1;
+      const parts = sents.filter(S => S.a < s1 && S.z > s0); if (!parts.length) continue;
+      const frag = document.createDocumentFragment(); let p = s0;
+      for (const S of parts) {
+        const a = Math.max(S.a, s0), z = Math.min(S.z, s1);
+        if (a > p) frag.append(n.data.slice(p - s0, a - s0));
+        const sp = document.createElement("span"); sp.className = "hl-s"; sp.dataset.s = S.id; sp.textContent = n.data.slice(a - s0, z - s0);
+        frag.append(sp); p = z;
+      }
+      if (p < s1) frag.append(n.data.slice(p - s0));
+      n.replaceWith(frag);
+    }
+  }
+  const rank = new Map(ORDER.map((id, i) => [id, i]));
+  let marks = load();
+  // a highlight made when sentences were known by their hash moves to the sentence's UUID
+  let moved = 0;
+  for (const [id, old] of OLD) if (marks[old] && !marks[id]) { marks[id] = marks[old]; delete marks[old]; moved++; }
+  if (moved) save();
+  window.__hl = { sentences: ORDER.length, byUuid: OLD.size, byHash: ORDER.length - OLD.size, uuids: Object.values(IDS).flat().length, moved };
+  // 4. the list at the end, and a badge that goes to it
+  const sec = document.createElement("section"); sec.id = "highlights";
+  sec.innerHTML = '<h2>Highlighted sentences</h2><p class="hl-help">Click any sentence above to mark it <span class="hl-chip" data-hl="1">pre discussion</span> ' +
+    '(a bookmark, to discuss with Cyrus or the team); again, <span class="hl-chip" data-hl="2">post discussion</span> (a secondary emphasis, still to discuss); again, not highlighted. ' +
+    'Shift-click marks it <span class="hl-chip" data-hl="3">to revise</span> (for the agent to revise, remove or expand, as fits), and again unmarks it. ' +
+    'Each is also a chip in the outline at the left. Kept in this browser, for this report.</p>' +
+    '<div class="hl-list"></div><p class="hl-tools"><button type="button" class="hl-agent">🤖 Copy highlighted sentences for agent</button><button type="button" class="hl-copy">📋 Copy the list</button><button type="button" class="hl-vreset">↺ Reset visited</button><button type="button" class="hl-clear">Clear all</button></p>';
+  const dataEl = main.querySelector('script[type="application/json"]');
+  if (dataEl && dataEl.parentElement === main) main.insertBefore(sec, dataEl); else main.append(sec);
+  const dock = document.createElement("div"); dock.className = "hl-dock"; dock.hidden = true;
+  const badge = document.createElement("a"); badge.className = "hl-badge"; badge.href = "#highlights";
+  const dockAgent = document.createElement("button"); dockAgent.type = "button"; dockAgent.className = "hl-agent"; dockAgent.textContent = "🤖 Copy for agent"; dockAgent.title = "Copy highlighted sentences for agent";
+  const dockReset = document.createElement("button"); dockReset.type = "button"; dockReset.className = "hl-agent hl-vreset"; dockReset.textContent = "↺ Reset visited"; dockReset.title = "Every highlighted thing not visited again";
+  dock.append(dockReset, dockAgent, badge); document.body.append(dock);
+  // (visited: each highlighted thing's dot, kept in this browser apart from the highlights)
+  const VKEY = "hazel-reports/visited:" + location.pathname.replace(/index\.html$/, "");
+  let visited = (() => { try { const v = JSON.parse(localStorage.getItem(VKEY)); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } })();
+  const vsave = () => { try { localStorage.setItem(VKEY, JSON.stringify(visited)); } catch (e) { /* this visit only */ } };
+  const vdot = (id, tag) => `<${tag} class="hl-vdot" ${tag === "button" ? 'type="button"' : 'role="button" tabindex="0"'} data-id="${esc(id)}" aria-pressed="${!!visited[id]}" title="${visited[id] ? "Visited (click: not yet)" : "Not visited yet (click: visited)"}">${visited[id] ? "●" : "○"}</${tag}>`;
+  function visit(id, on) { if (on) visited[id] = new Date().toISOString(); else delete visited[id]; vsave(); paint(); }
+  const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const listed = () => Object.keys(marks).filter(id => marks[id] && (marks[id].s === 1 || marks[id].s === 2 || marks[id].s === 3))
+    .sort((a, b) => (rank.has(a) ? rank.get(a) : 1e9) - (rank.has(b) ? rank.get(b) : 1e9) || String(marks[a].at).localeCompare(String(marks[b].at)));
+  function paint() {
+    for (const el of main.querySelectorAll(".hl-s")) { const m = marks[el.dataset.s]; if (m && m.s) el.dataset.hl = m.s; else delete el.dataset.hl; }
+    const ids = listed(), box = sec.querySelector(".hl-list");
+    box.innerHTML = ids.length ? "<ol>" + ids.map(id => { const m = marks[id], gone = !rank.has(id);
+      return `<li data-id="${esc(id)}">${vdot(id, "button")}<span class="hl-chip" data-hl="${m.s}">${NAMES[m.s]}</span><span class="hl-text">${esc(TEXT.get(id) || m.t || "")}</span>${gone ? ' <span class="hl-gone">(no longer in this report)</span>' : ""}</li>`; }).join("") + "</ol>"
+      : '<p class="hl-gone">None yet.</p>';
+    const pre = ids.filter(id => marks[id].s === 1).length, post = ids.filter(id => marks[id].s === 2).length, rev = ids.filter(id => marks[id].s === 3).length;
+    const nv = ids.filter(id => visited[id]).length;
+    dock.hidden = !ids.length; badge.textContent = `🖍 ${pre} pre · ${post} post discussion` + (rev ? ` · ${rev} to revise` : "") + (nv ? ` · ${nv} of ${ids.length} visited` : "");
+    for (const d of main.querySelectorAll("button.hl-vdot")) if (!d.closest("#highlights")) d.remove();
+    for (const id of ids) { const f = first(id); if (f) f.insertAdjacentHTML("beforebegin", vdot(id, "button")); }
+    navChips();
+  }
+  // 6. (Matthew, 2026-11-30: "for highlighted sentences -- please add the first few words, as a yellow chip, into the outline on
+  // the LHS when that one is selected. Place in order, within the existing outline structure") each highlighted sentence's first
+  // words as a chip in the nav's outline of this page (nav.js's "on this page", built when the page has loaded), under the
+  // heading of the section it is in, in the order they appear; a click on one goes to the sentence
+  const first = id => main.querySelector(`.hl-s[data-s="${CSS.escape(id)}"]`);
+  const FOLLOWS = Node.DOCUMENT_POSITION_FOLLOWING;
+  const sectionOf = (el, heads) => { let at = null; for (const h of heads) { if (h.compareDocumentPosition(el) & FOLLOWS) at = h; else break; } return at; };
+  const firstWords = t => { let w = ""; for (const x of t.split(" ")) { if (w && (w + " " + x).length > 32) break; w = w ? w + " " + x : x; } return w.length < t.length ? w + "…" : w; };
+  let navWait = null;
+  // (Matthew, 2026-11-30: "the highlighted terms get extra emphasis on the LHS nav bar when they are visible on RHS") each
+  // sentence's parts in sight, counted (a sentence through a link is several parts); its chip ringed while any is in the window
+  const seenN = new Map();
+  const markSeen = id => { const on = (seenN.get(id) || 0) > 0; for (const c of document.querySelectorAll(`#cnav a.hl-navchip[data-id="${CSS.escape(id)}"]`)) c.classList.toggle("hl-seen", on); };
+  if (window.IntersectionObserver) {
+    const io = new IntersectionObserver(es => { const ch = new Set();
+      for (const e of es) { const id = e.target.dataset.s; seenN.set(id, Math.max(0, (seenN.get(id) || 0) + (e.isIntersecting ? 1 : -1))); ch.add(id); }
+      for (const id of ch) markSeen(id); });
+    main.querySelectorAll(".hl-s").forEach(x => io.observe(x));
+  }
+  function navChips() {
+    const on = document.querySelector("#cnav .cn-on");
+    if (!on) { if (!navWait && window.MutationObserver) { navWait = new MutationObserver(() => { if (document.querySelector("#cnav .cn-on")) { navWait.disconnect(); navChips(); } });
+        navWait.observe(document.body, { childList: true, subtree: true }); setTimeout(() => navWait.disconnect(), 15000); } return; }
+    on.querySelectorAll(".hl-nav, .hl-nav-top").forEach(x => x.remove());
+    const rows = [...on.children].map(li => { const a = li.querySelector(":scope > a[href^='#']"), h = a && document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+      return h ? { li, a, h } : null; }).filter(Boolean);
+    const byLi = new Map(), heads = rows.map(r => r.h);
+    for (const id of listed()) { const sp = first(id); if (!sp) continue; const h = sectionOf(sp, heads), r = h ? rows[heads.indexOf(h)] : null;
+      if (!byLi.has(r)) byLi.set(r, []); byLi.get(r).push(id); }
+    for (const [r, ids] of byLi) {
+      const box = document.createElement("div"); box.className = "hl-nav";
+      for (const id of ids) { const a = document.createElement("a"), t = TEXT.get(id) || marks[id].t || "";
+        a.className = "hl-navchip" + ((seenN.get(id) || 0) > 0 ? " hl-seen" : "") + (visited[id] ? " hl-visited" : ""); a.href = "#highlights"; a.dataset.hl = marks[id].s; a.dataset.id = id; a.innerHTML = vdot(id, "span") + esc(firstWords(t)); a.title = `${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}: ${t}`; box.append(a); }
+      if (r) r.a.after(box); else { const li = document.createElement("li"); li.className = "hl-nav-top"; li.append(box); on.prepend(li); }
+    }
+  }
+  document.addEventListener("click", e => { const d = e.target.closest(".hl-vdot"); if (d) { e.preventDefault(); e.stopPropagation(); visit(d.dataset.id, !visited[d.dataset.id]); return; }
+    if (e.target.closest(".hl-vreset")) { e.preventDefault(); e.stopPropagation(); visited = {}; vsave(); paint(); return; }
+    const c = e.target.closest("#cnav a.hl-navchip"); if (!c) return; e.preventDefault(); goTo(c.dataset.id); }, true);
+  document.addEventListener("keydown", e => { const d = e.target.closest && e.target.closest("span.hl-vdot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); visit(d.dataset.id, !visited[d.dataset.id]); } });
+  function goTo(id) {
+    const f = first(id); if (!f) return;
+    if (!visited[id]) visit(id, true);   // (going to it is visiting it)
+    f.scrollIntoView({ behavior: "smooth", block: "center" });
+    const all = main.querySelectorAll(`.hl-s[data-s="${CSS.escape(id)}"]`); all.forEach(el => el.classList.add("hl-flash"));
+    setTimeout(() => all.forEach(el => el.classList.remove("hl-flash")), 1400);
+  }
+  // 7. (Matthew, 2026-11-30: "also give me a way to copy all of those selections to you, as a message. 'copy highlighted
+  // sentences for agent'") the highlighted sentences as a message for the agent: the report, what each state asks, then each
+  // sentence under its section's heading, in order, with its state and its UUID (the report's sentences.json)
+  const headText = h => { const c = h.cloneNode(true); c.querySelectorAll("a.anchor, .copyanchor, button").forEach(x => x.remove()); return norm(c.textContent || "").replace(/#\s*$/, "").trim(); };
+  function agentText() {
+    const ids = listed(), heads = [...main.querySelectorAll("h2, h3")].filter(h => !h.closest("#highlights"));
+    const num = (location.pathname.match(/\/reports\/0*(\d+)(?:-draft)?\/?/) || [])[1], count = s => ids.filter(id => marks[id].s === s).length;
+    const out = [`Highlighted sentences${num ? ` in ^report(${num})` : ""}, “${document.title}”`, location.href.split("#")[0],
+      `${count(3)} to revise (pink: revise, remove or expand that part of the report, as fits its context), ${count(1)} pre discussion (yellow: bookmarks, to discuss with Cyrus or the team), ${count(2)} post discussion (grey: a secondary emphasis, also still to discuss).`,
+      "In the order they appear, under their sections; each with its id in the report's sentences.json."];
+    let cur, n = 0; const gone = [];
+    for (const id of ids) {
+      const sp = first(id); if (!sp) { gone.push(id); continue; }
+      const h = sectionOf(sp, heads);
+      if (h !== cur || n === 0) { cur = h; out.push("", h ? `§ ${headText(h)}${h.id ? ` (#${h.id})` : ""}` : "§ (before the first section)"); }
+      out.push(`${++n}. [${NAMES[marks[id].s]}${visited[id] ? ", visited" : ""}] ${TEXT.get(id) || marks[id].t || ""} (id ${id})`);
+    }
+    if (gone.length) { out.push("", "§ no longer in this report (revised since it was highlighted)"); for (const id of gone) out.push(`${++n}. [${NAMES[marks[id].s]}] ${marks[id].t || ""} (id ${id})`); }
+    return out.join("\n");
+  }
+  function copyText(text, b, label, done) {
+    const ok = () => { b.textContent = done; setTimeout(() => { b.textContent = label; }, 1600); };
+    const fallback = () => { const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.append(ta); ta.select();
+      try { if (document.execCommand("copy")) ok(); } catch (err) { /* no clipboard here */ } ta.remove(); };
+    try { navigator.clipboard.writeText(text).then(ok, fallback); } catch (err) { fallback(); }
+  }
+  dockAgent.addEventListener("click", () => copyText(agentText(), dockAgent, "🤖 Copy for agent", "🤖 Copied for the agent"));
+  // 5. a click on a sentence cycles it; a link, a button or a selection of text is left alone
+  // (a shift-click marks it to revise, or unmarks it: the text's own shift-click, extending a selection, kept from it)
+  main.addEventListener("mousedown", e => { if (e.shiftKey && e.target.closest(".hl-s") && !e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) e.preventDefault(); });
+  main.addEventListener("click", e => {
+    if (e.target.closest("a,button,input,select,textarea,summary,label,svg,#highlights")) return;
+    const sel = window.getSelection ? String(window.getSelection()) : ""; if (sel.trim() && !e.shiftKey) return;
+    const sp = e.target.closest(".hl-s"); if (!sp) return;
+    const id = sp.dataset.s, cur = (marks[id] && marks[id].s) | 0, nx = e.shiftKey ? (cur === 3 ? 0 : 3) : cur === 3 ? 0 : (cur + 1) % 3;
+    if (e.shiftKey && window.getSelection) window.getSelection().removeAllRanges();
+    if (nx) marks[id] = { s: nx, t: TEXT.get(id) || sp.textContent, at: (marks[id] && marks[id].at) || new Date().toISOString() }; else delete marks[id];
+    save(); paint();
+  });
+  sec.addEventListener("click", e => {
+    if (e.target.closest(".hl-agent")) { const b = e.target.closest(".hl-agent"); copyText(agentText(), b, "🤖 Copy highlighted sentences for agent", "🤖 Copied for the agent"); return; }
+    if (e.target.closest(".hl-copy")) {
+      const lines = listed().map(id => `- [${NAMES[marks[id].s]}] ${TEXT.get(id) || marks[id].t}`), text = (document.title + "\n" + location.href.split("#")[0] + "\n\n" + lines.join("\n")).trim();
+      copyText(text, e.target.closest(".hl-copy"), "📋 Copy the list", "📋 Copied");
+      return;
+    }
+    if (e.target.closest(".hl-clear")) { const n = listed().length; if (n && confirm(`Clear all ${n} highlighted sentences in this report?`)) { marks = {}; save(); paint(); } return; }
+    const li = e.target.closest("li[data-id]"); if (!li) return;
+    goTo(li.dataset.id);
+  });
+  addEventListener("storage", e => { if (e.key === KEY) { marks = load(); paint(); } });   // (another tab of this report)
+  paint();
+})();
+</script>
+<!-- highlights: end -->
+<!-- report-data: begin -->
+<script type="application/json" id="report-data">
+{
+ "report": 102,
+ "validation": [
+  "VALIDATE n=0 large=false op=outer uses=2 nodes=12 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=0 large=false op=inner uses=1 nodes=12 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=0 large=false op=undo uses=0 nodes=12 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=0 large=false op=rebind uses=0 nodes=12 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=0 large=false op=restore-shadow uses=0 nodes=12 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=shadow uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=outer uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=inner uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=tail uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=middle uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=restore uses=0 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=random uses=1 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=false op=undo uses=0 nodes=30 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=shadow uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=outer uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=inner uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=tail uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=middle uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=restore uses=0 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=random uses=1 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=false op=undo uses=0 nodes=300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=shadow uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=outer uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=inner uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=tail uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=middle uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=restore uses=0 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=random uses=1 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=false op=undo uses=0 nodes=1200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=shadow uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=outer uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=inner uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=tail uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=middle uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=restore uses=0 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=random uses=1 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=false op=undo uses=0 nodes=3000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=shadow uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=outer uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=inner uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=tail uses=1 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=middle uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=restore uses=0 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=random uses=12 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=5 large=true op=undo uses=0 nodes=430 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=shadow uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=outer uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=inner uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=tail uses=1 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=middle uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=restore uses=0 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=1 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=random uses=12 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=50 large=true op=undo uses=0 nodes=4300 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=shadow uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=outer uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=inner uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=tail uses=1 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=middle uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=restore uses=0 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=random uses=12 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=200 large=true op=undo uses=0 nodes=17200 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=shadow uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=outer uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=inner uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=tail uses=1 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=middle uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=restore uses=0 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=random uses=12 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATE n=500 large=true op=undo uses=0 nodes=43000 ty=0 err=0 extra=0 stale=0",
+  "VALIDATION-PASS steps=125 rejected=9 nodes=1041960"
+ ],
+ "machines": [
+  "4 AMD EPYC 7763 64-Core Processor",
+  "4 AMD EPYC 9V45 96-Core Processor"
+ ],
+ "title": "Direct binding cells in Hazel’s incremental type checker",
+ "runs": [
+  "49844570151",
+  "49845209624"
+ ],
+ "commits": {
+  "49844570151": "79b9d649e46f950d882601f61fa500895f0e8f3f",
+  "49845209624": "8524408aff3d3a0213ab6250342ca79c2683781c"
+ },
+ "units": "milliseconds",
+ "raw": [
+  [
+   "STATICS-DEFSTATICS-SETUP shape=small n=50 defs=100 first_run_ms=25.88 analyzed=101 sum_ms=10.13 graft_ms=0.55",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=0 ds_ms=2.88 analyzed=1 summed=1 sum_ms=0.60 graft_ms=0.01 errors_agree=true ds_ms2=0.89 ds_ms3=1.39",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=0 ds_ms=2.61 analyzed=2 summed=2 sum_ms=0.72 graft_ms=0.01 errors_agree=true ds_ms2=7.64 ds_ms3=2.23",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=25 ds_ms=3.53 analyzed=1 summed=51 sum_ms=2.35 graft_ms=0.21 errors_agree=true ds_ms2=2.58 ds_ms3=2.13",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=25 ds_ms=3.16 analyzed=2 summed=52 sum_ms=2.03 graft_ms=0.13 errors_agree=true ds_ms2=3.83 ds_ms3=3.29",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=49 ds_ms=4.34 analyzed=1 summed=99 sum_ms=3.33 graft_ms=0.32 errors_agree=true ds_ms2=4.20 ds_ms3=8.83",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=49 ds_ms=2.57 analyzed=2 summed=100 sum_ms=1.86 graft_ms=0.16 errors_agree=true ds_ms2=2.39 ds_ms3=2.24",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=50 defs=100 kc=0 first_run_ms=57.66 eager_ms=4.19 puts=1502 gets=500 forces=600 misses=600 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=0 kc=0 chunks=100 trie_ms=2.91 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.041 sfx_ms=0.536 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.600 eager_graft_ms=0.027 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=0 kc=0 chunks=100 trie_ms=1.01 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.076 sfx_ms=0.172 agg_puts=0 agg_gets=7 agg_forces=15 agg_misses=0 agg_reevals=7 agg_reuses=14 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.234 eager_graft_ms=0.045 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=25 kc=0 chunks=100 trie_ms=0.56 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=9 agg_ms=0.014 sfx_ms=0.119 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=2.914 eager_graft_ms=0.251 eager_summed=51 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=25 kc=0 chunks=100 trie_ms=1.03 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.101 sfx_ms=0.118 agg_puts=0 agg_gets=5 agg_forces=13 agg_misses=0 agg_reevals=5 agg_reuses=12 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.910 eager_graft_ms=0.187 eager_summed=52 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=49 kc=0 chunks=100 trie_ms=0.41 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=7 agg_ms=0.016 sfx_ms=0.027 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=3.951 eager_graft_ms=0.398 eager_summed=99 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=49 kc=0 chunks=100 trie_ms=0.84 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=8 agg_ms=0.083 sfx_ms=0.019 agg_puts=0 agg_gets=4 agg_forces=9 agg_misses=0 agg_reevals=4 agg_reuses=8 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=2.028 eager_graft_ms=0.224 eager_summed=100 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=200 defs=400 first_run_ms=61.04 analyzed=401 sum_ms=21.46 graft_ms=1.41",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=0 ds_ms=4.38 analyzed=1 summed=1 sum_ms=1.11 graft_ms=0.01 errors_agree=true ds_ms2=7.58 ds_ms3=2.52",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=0 ds_ms=7.36 analyzed=2 summed=2 sum_ms=0.76 graft_ms=0.01 errors_agree=true ds_ms2=3.37 ds_ms3=3.88",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=100 ds_ms=7.85 analyzed=1 summed=201 sum_ms=5.09 graft_ms=0.41 errors_agree=true ds_ms2=7.72 ds_ms3=6.23",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=100 ds_ms=8.36 analyzed=2 summed=202 sum_ms=5.26 graft_ms=0.42 errors_agree=true ds_ms2=7.81 ds_ms3=11.33",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=199 ds_ms=18.29 analyzed=1 summed=399 sum_ms=12.53 graft_ms=1.03 errors_agree=true ds_ms2=13.00 ds_ms3=11.18",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=199 ds_ms=15.99 analyzed=2 summed=400 sum_ms=13.30 graft_ms=0.79 errors_agree=true ds_ms2=16.55 ds_ms3=12.85",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=200 defs=400 kc=0 first_run_ms=147.96 eager_ms=8.15 puts=6002 gets=2000 forces=2400 misses=2400 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=0 kc=0 chunks=400 trie_ms=0.40 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.005 sfx_ms=0.156 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.051 eager_graft_ms=0.006 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=0 kc=0 chunks=400 trie_ms=0.74 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=5 agg_ms=0.035 sfx_ms=0.137 agg_puts=0 agg_gets=3 agg_forces=9 agg_misses=0 agg_reevals=3 agg_reuses=8 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.072 eager_graft_ms=0.007 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=100 kc=0 chunks=400 trie_ms=0.29 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.011 sfx_ms=0.089 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=3.817 eager_graft_ms=0.432 eager_summed=201 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=100 kc=0 chunks=400 trie_ms=0.85 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=11 agg_ms=0.073 sfx_ms=0.082 agg_puts=0 agg_gets=9 agg_forces=21 agg_misses=0 agg_reevals=9 agg_reuses=20 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=6.625 eager_graft_ms=0.418 eager_summed=202 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=199 kc=0 chunks=400 trie_ms=0.30 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=11 agg_ms=0.007 sfx_ms=0.016 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=6.859 eager_graft_ms=0.801 eager_summed=399 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=199 kc=0 chunks=400 trie_ms=0.66 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=13 agg_ms=0.081 sfx_ms=0.015 agg_puts=0 agg_gets=12 agg_forces=25 agg_misses=0 agg_reevals=12 agg_reuses=24 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=6.617 eager_graft_ms=0.768 eager_summed=400 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=500 defs=1000 first_run_ms=153.51 analyzed=1001 sum_ms=81.44 graft_ms=2.25",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=0 ds_ms=8.94 analyzed=1 summed=1 sum_ms=1.18 graft_ms=0.01 errors_agree=true ds_ms2=7.65 ds_ms3=5.99",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=0 ds_ms=17.78 analyzed=2 summed=2 sum_ms=3.23 graft_ms=0.02 errors_agree=true ds_ms2=55.24 ds_ms3=40.56",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=250 ds_ms=27.30 analyzed=1 summed=501 sum_ms=18.11 graft_ms=1.13 errors_agree=true ds_ms2=27.96 ds_ms3=25.65",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=250 ds_ms=32.13 analyzed=2 summed=502 sum_ms=19.30 graft_ms=1.27 errors_agree=true ds_ms2=19.58 ds_ms3=23.92",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=499 ds_ms=33.78 analyzed=1 summed=999 sum_ms=28.23 graft_ms=2.22 errors_agree=true ds_ms2=34.51 ds_ms3=35.07",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=499 ds_ms=48.75 analyzed=2 summed=1000 sum_ms=39.59 graft_ms=2.71 errors_agree=true ds_ms2=48.96 ds_ms3=48.75",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=500 defs=1000 kc=0 first_run_ms=310.55 eager_ms=25.53 puts=15002 gets=5000 forces=6000 misses=6000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=0 kc=0 chunks=1000 trie_ms=0.60 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.012 sfx_ms=0.787 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.096 eager_graft_ms=0.009 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=0 kc=0 chunks=1000 trie_ms=1.16 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.119 sfx_ms=1.117 agg_puts=0 agg_gets=9 agg_forces=18 agg_misses=0 agg_reevals=9 agg_reuses=17 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.155 eager_graft_ms=0.015 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=250 kc=0 chunks=1000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.013 sfx_ms=0.251 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=9.868 eager_graft_ms=1.185 eager_summed=501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=250 kc=0 chunks=1000 trie_ms=0.79 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.105 sfx_ms=0.301 agg_puts=0 agg_gets=9 agg_forces=18 agg_misses=0 agg_reevals=9 agg_reuses=17 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=14.405 eager_graft_ms=1.195 eager_summed=502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=499 kc=0 chunks=1000 trie_ms=0.40 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=5 agg_ms=0.011 sfx_ms=0.071 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=24.018 eager_graft_ms=2.642 eager_summed=999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=499 kc=0 chunks=1000 trie_ms=0.73 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.043 sfx_ms=0.017 agg_puts=0 agg_gets=6 agg_forces=12 agg_misses=0 agg_reevals=6 agg_reuses=11 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=22.113 eager_graft_ms=2.217 eager_summed=1000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=1000 defs=2000 first_run_ms=472.67 analyzed=2001 sum_ms=309.86 graft_ms=5.31",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=0 ds_ms=19.39 analyzed=1 summed=1 sum_ms=3.73 graft_ms=0.02 errors_agree=true ds_ms2=16.82 ds_ms3=17.35",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=0 ds_ms=25.96 analyzed=2 summed=2 sum_ms=3.93 graft_ms=0.01 errors_agree=true ds_ms2=18.30 ds_ms3=22.17",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=500 ds_ms=43.08 analyzed=1 summed=1001 sum_ms=27.24 graft_ms=2.17 errors_agree=true ds_ms2=40.52 ds_ms3=40.54",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=500 ds_ms=41.79 analyzed=2 summed=1002 sum_ms=28.52 graft_ms=2.02 errors_agree=true ds_ms2=42.16 ds_ms3=43.48",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=999 ds_ms=88.18 analyzed=1 summed=1999 sum_ms=73.51 graft_ms=5.77 errors_agree=true ds_ms2=84.21 ds_ms3=82.75",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=999 ds_ms=83.80 analyzed=2 summed=2000 sum_ms=69.32 graft_ms=4.64 errors_agree=true ds_ms2=78.41 ds_ms3=77.81",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=1000 defs=2000 kc=0 first_run_ms=541.73 eager_ms=47.22 puts=30002 gets=10000 forces=12000 misses=12000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=0 kc=0 chunks=2000 trie_ms=0.46 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=9 agg_ms=0.010 sfx_ms=1.696 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.094 eager_graft_ms=0.016 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=0 kc=0 chunks=2000 trie_ms=1.13 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.079 sfx_ms=1.350 agg_puts=0 agg_gets=8 agg_forces=17 agg_misses=0 agg_reevals=8 agg_reuses=16 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.110 eager_graft_ms=0.013 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=500 kc=0 chunks=2000 trie_ms=0.57 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.012 sfx_ms=0.753 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=19.278 eager_graft_ms=2.372 eager_summed=1001 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=500 kc=0 chunks=2000 trie_ms=0.78 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=12 agg_ms=0.081 sfx_ms=0.553 agg_puts=0 agg_gets=11 agg_forces=24 agg_misses=0 agg_reevals=11 agg_reuses=23 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=18.998 eager_graft_ms=2.258 eager_summed=1002 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=999 kc=0 chunks=2000 trie_ms=0.39 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=5 agg_ms=0.011 sfx_ms=0.018 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=38.663 eager_graft_ms=4.511 eager_summed=1999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=999 kc=0 chunks=2000 trie_ms=1.01 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=6 agg_ms=0.039 sfx_ms=0.016 agg_puts=0 agg_gets=4 agg_forces=10 agg_misses=0 agg_reevals=4 agg_reuses=9 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=43.008 eager_graft_ms=4.564 eager_summed=2000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=2500 defs=5000 first_run_ms=2120.13 analyzed=5001 sum_ms=1755.44 graft_ms=21.24",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=0 ds_ms=51.63 analyzed=1 summed=1 sum_ms=8.13 graft_ms=0.02 errors_agree=true ds_ms2=44.70 ds_ms3=48.14",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=0 ds_ms=72.82 analyzed=2 summed=2 sum_ms=15.41 graft_ms=0.03 errors_agree=true ds_ms2=57.95 ds_ms3=57.94",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=1250 ds_ms=124.32 analyzed=1 summed=2501 sum_ms=84.07 graft_ms=6.04 errors_agree=true ds_ms2=126.84 ds_ms3=120.81",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=1250 ds_ms=128.49 analyzed=2 summed=2502 sum_ms=85.32 graft_ms=5.54 errors_agree=true ds_ms2=161.51 ds_ms3=145.10",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=2499 ds_ms=227.19 analyzed=1 summed=4999 sum_ms=189.84 graft_ms=12.08 errors_agree=true ds_ms2=251.79 ds_ms3=223.46",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=2499 ds_ms=217.79 analyzed=2 summed=5000 sum_ms=175.80 graft_ms=11.81 errors_agree=true ds_ms2=218.42 ds_ms3=478.85",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=2500 defs=5000 kc=0 first_run_ms=1434.03 eager_ms=126.85 puts=75002 gets=25000 forces=30000 misses=30000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=0 kc=0 chunks=5000 trie_ms=0.49 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.014 sfx_ms=4.939 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.133 eager_graft_ms=0.013 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=0 kc=0 chunks=5000 trie_ms=0.91 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=13 agg_ms=0.103 sfx_ms=4.705 agg_puts=0 agg_gets=12 agg_forces=23 agg_misses=0 agg_reevals=12 agg_reuses=22 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.162 eager_graft_ms=0.013 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=1250 kc=0 chunks=5000 trie_ms=0.45 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=14 agg_ms=0.010 sfx_ms=1.098 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=57.323 eager_graft_ms=5.842 eager_summed=2501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=1250 kc=0 chunks=5000 trie_ms=0.83 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=15 agg_ms=0.073 sfx_ms=1.320 agg_puts=0 agg_gets=9 agg_forces=21 agg_misses=0 agg_reevals=9 agg_reuses=20 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=63.708 eager_graft_ms=6.613 eager_summed=2502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=2499 kc=0 chunks=5000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=9 agg_ms=0.010 sfx_ms=0.024 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=109.451 eager_graft_ms=16.303 eager_summed=4999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=2499 kc=0 chunks=5000 trie_ms=0.82 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.101 sfx_ms=0.034 agg_puts=0 agg_gets=7 agg_forces=16 agg_misses=0 agg_reevals=7 agg_reuses=15 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=108.410 eager_graft_ms=12.079 eager_summed=5000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=50 defs=100 first_run_ms=96.77 analyzed=101 sum_ms=19.12 graft_ms=0.28",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=0 ds_ms=3.00 analyzed=1 summed=1 sum_ms=0.62 graft_ms=0.01 errors_agree=true ds_ms2=2.52 ds_ms3=2.04",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=0 ds_ms=8.25 analyzed=2 summed=2 sum_ms=2.17 graft_ms=0.01 errors_agree=true ds_ms2=7.16 ds_ms3=36.61",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=25 ds_ms=4.31 analyzed=1 summed=51 sum_ms=2.12 graft_ms=0.11 errors_agree=true ds_ms2=3.60 ds_ms3=3.47",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=25 ds_ms=6.54 analyzed=2 summed=52 sum_ms=2.81 graft_ms=0.11 errors_agree=true ds_ms2=5.94 ds_ms3=5.44",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=49 ds_ms=7.63 analyzed=1 summed=99 sum_ms=5.08 graft_ms=0.27 errors_agree=true ds_ms2=4.99 ds_ms3=7.90",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=49 ds_ms=12.93 analyzed=2 summed=100 sum_ms=6.86 graft_ms=0.33 errors_agree=true ds_ms2=12.39 ds_ms3=12.08",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=50 defs=100 kc=0 first_run_ms=134.69 eager_ms=4.55 puts=5502 gets=500 forces=600 misses=600 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=0 kc=0 chunks=100 trie_ms=0.37 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.008 sfx_ms=0.127 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.090 eager_graft_ms=0.009 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=0 kc=0 chunks=100 trie_ms=3.40 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.045 sfx_ms=0.085 agg_puts=0 agg_gets=6 agg_forces=11 agg_misses=0 agg_reevals=6 agg_reuses=10 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.109 eager_graft_ms=0.010 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=25 kc=0 chunks=100 trie_ms=0.34 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.010 sfx_ms=0.053 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.269 eager_graft_ms=0.126 eager_summed=51 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=25 kc=0 chunks=100 trie_ms=4.47 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.047 sfx_ms=0.050 agg_puts=0 agg_gets=6 agg_forces=12 agg_misses=0 agg_reevals=6 agg_reuses=11 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.476 eager_graft_ms=0.152 eager_summed=52 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=49 kc=0 chunks=100 trie_ms=0.43 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.011 sfx_ms=0.023 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=2.419 eager_graft_ms=0.270 eager_summed=99 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=49 kc=0 chunks=100 trie_ms=2.57 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.059 sfx_ms=0.019 agg_puts=0 agg_gets=9 agg_forces=18 agg_misses=0 agg_reevals=9 agg_reuses=17 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=2.607 eager_graft_ms=0.287 eager_summed=100 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=200 defs=400 first_run_ms=475.41 analyzed=401 sum_ms=185.27 graft_ms=1.74",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=0 ds_ms=16.15 analyzed=1 summed=1 sum_ms=4.58 graft_ms=0.02 errors_agree=true ds_ms2=12.12 ds_ms3=9.52",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=0 ds_ms=16.10 analyzed=2 summed=2 sum_ms=5.91 graft_ms=0.01 errors_agree=true ds_ms2=13.35 ds_ms3=10.29",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=100 ds_ms=19.82 analyzed=1 summed=201 sum_ms=12.14 graft_ms=0.64 errors_agree=true ds_ms2=21.35 ds_ms3=16.42",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=100 ds_ms=18.82 analyzed=2 summed=202 sum_ms=9.62 graft_ms=0.42 errors_agree=true ds_ms2=15.36 ds_ms3=18.33",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=199 ds_ms=23.55 analyzed=1 summed=399 sum_ms=15.58 graft_ms=0.85 errors_agree=true ds_ms2=23.04 ds_ms3=19.68",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=199 ds_ms=32.39 analyzed=2 summed=400 sum_ms=19.90 graft_ms=1.12 errors_agree=true ds_ms2=29.57 ds_ms3=24.93",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=200 defs=400 kc=0 first_run_ms=418.00 eager_ms=12.17 puts=22002 gets=2000 forces=2400 misses=2400 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=0 kc=0 chunks=400 trie_ms=0.33 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=3 agg_ms=0.005 sfx_ms=0.144 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.085 eager_graft_ms=0.008 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=0 kc=0 chunks=400 trie_ms=2.81 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=4 agg_ms=0.034 sfx_ms=0.184 agg_puts=0 agg_gets=2 agg_forces=7 agg_misses=0 agg_reevals=2 agg_reuses=6 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.105 eager_graft_ms=0.010 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=100 kc=0 chunks=400 trie_ms=0.38 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=12 agg_ms=0.009 sfx_ms=0.156 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=4.984 eager_graft_ms=0.497 eager_summed=201 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=100 kc=0 chunks=400 trie_ms=5.37 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=13 agg_ms=0.058 sfx_ms=0.130 agg_puts=0 agg_gets=10 agg_forces=22 agg_misses=0 agg_reevals=10 agg_reuses=21 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=4.758 eager_graft_ms=0.499 eager_summed=202 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=199 kc=0 chunks=400 trie_ms=0.35 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.008 sfx_ms=0.020 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=9.022 eager_graft_ms=0.955 eager_summed=399 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=199 kc=0 chunks=400 trie_ms=2.83 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.066 sfx_ms=0.023 agg_puts=0 agg_gets=7 agg_forces=16 agg_misses=0 agg_reevals=7 agg_reuses=15 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=12.845 eager_graft_ms=1.219 eager_summed=400 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=500 defs=1000 first_run_ms=1967.97 analyzed=1001 sum_ms=907.89 graft_ms=3.65",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=0 ds_ms=36.27 analyzed=1 summed=1 sum_ms=10.92 graft_ms=0.02 errors_agree=true ds_ms2=34.70 ds_ms3=38.03",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=0 ds_ms=49.25 analyzed=2 summed=2 sum_ms=15.25 graft_ms=0.02 errors_agree=true ds_ms2=36.16 ds_ms3=36.37",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=250 ds_ms=56.25 analyzed=1 summed=501 sum_ms=33.66 graft_ms=1.63 errors_agree=true ds_ms2=59.09 ds_ms3=54.14",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=250 ds_ms=83.79 analyzed=2 summed=502 sum_ms=51.94 graft_ms=2.46 errors_agree=true ds_ms2=60.00 ds_ms3=55.64",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=499 ds_ms=71.39 analyzed=1 summed=999 sum_ms=48.78 graft_ms=7.13 errors_agree=true ds_ms2=69.08 ds_ms3=75.81",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=499 ds_ms=94.62 analyzed=2 summed=1000 sum_ms=67.20 graft_ms=3.43 errors_agree=true ds_ms2=90.37 ds_ms3=86.08",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=500 defs=1000 kc=0 first_run_ms=1179.04 eager_ms=33.15 puts=55002 gets=5000 forces=6000 misses=6000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=0 kc=0 chunks=1000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.013 sfx_ms=0.642 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.095 eager_graft_ms=0.010 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=0 kc=0 chunks=1000 trie_ms=5.30 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.063 sfx_ms=0.774 agg_puts=0 agg_gets=5 agg_forces=13 agg_misses=0 agg_reevals=5 agg_reuses=12 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.145 eager_graft_ms=0.018 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=250 kc=0 chunks=1000 trie_ms=0.42 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=12 agg_ms=0.012 sfx_ms=0.275 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=19.031 eager_graft_ms=1.615 eager_summed=501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=250 kc=0 chunks=1000 trie_ms=2.37 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=14 agg_ms=0.074 sfx_ms=0.231 agg_puts=0 agg_gets=13 agg_forces=26 agg_misses=0 agg_reevals=13 agg_reuses=25 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=13.602 eager_graft_ms=1.326 eager_summed=502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=499 kc=0 chunks=1000 trie_ms=0.42 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.012 sfx_ms=0.021 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=33.567 eager_graft_ms=2.963 eager_summed=999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=499 kc=0 chunks=1000 trie_ms=6.97 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.035 sfx_ms=0.018 agg_puts=0 agg_gets=4 agg_forces=10 agg_misses=0 agg_reevals=4 agg_reuses=9 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=27.292 eager_graft_ms=2.724 eager_summed=1000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=1000 defs=2000 first_run_ms=5561.66 analyzed=2001 sum_ms=4375.33 graft_ms=6.74",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=0 ds_ms=69.59 analyzed=1 summed=1 sum_ms=20.48 graft_ms=0.02 errors_agree=true ds_ms2=68.54 ds_ms3=68.84",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=0 ds_ms=84.80 analyzed=2 summed=2 sum_ms=30.67 graft_ms=0.02 errors_agree=true ds_ms2=77.76 ds_ms3=80.82",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=500 ds_ms=106.76 analyzed=1 summed=1001 sum_ms=55.74 graft_ms=2.54 errors_agree=true ds_ms2=103.48 ds_ms3=111.17",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=500 ds_ms=121.42 analyzed=2 summed=1002 sum_ms=73.50 graft_ms=2.91 errors_agree=true ds_ms2=116.81 ds_ms3=119.99",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=999 ds_ms=141.55 analyzed=1 summed=1999 sum_ms=95.44 graft_ms=5.09 errors_agree=true ds_ms2=143.87 ds_ms3=145.56",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=999 ds_ms=188.56 analyzed=2 summed=2000 sum_ms=140.06 graft_ms=6.73 errors_agree=true ds_ms2=185.30 ds_ms3=188.80",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=1000 defs=2000 kc=0 first_run_ms=2520.94 eager_ms=72.21 puts=110002 gets=10000 forces=12000 misses=12000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=0 kc=0 chunks=2000 trie_ms=0.49 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.013 sfx_ms=1.648 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.103 eager_graft_ms=0.011 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=0 kc=0 chunks=2000 trie_ms=3.14 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=12 agg_ms=0.144 sfx_ms=1.492 agg_puts=0 agg_gets=11 agg_forces=23 agg_misses=0 agg_reevals=11 agg_reuses=22 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.140 eager_graft_ms=0.016 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=500 kc=0 chunks=2000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=18 agg_ms=0.033 sfx_ms=0.844 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=33.350 eager_graft_ms=2.768 eager_summed=1001 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=500 kc=0 chunks=2000 trie_ms=2.81 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=19 agg_ms=0.111 sfx_ms=0.584 agg_puts=0 agg_gets=15 agg_forces=31 agg_misses=0 agg_reevals=15 agg_reuses=30 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=38.040 eager_graft_ms=2.946 eager_summed=1002 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=999 kc=0 chunks=2000 trie_ms=0.41 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=12 agg_ms=0.013 sfx_ms=0.022 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=52.963 eager_graft_ms=5.017 eager_summed=1999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=999 kc=0 chunks=2000 trie_ms=2.62 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=13 agg_ms=0.076 sfx_ms=0.024 agg_puts=0 agg_gets=8 agg_forces=18 agg_misses=0 agg_reevals=8 agg_reuses=17 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=59.025 eager_graft_ms=5.144 eager_summed=2000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=2500 defs=5000 first_run_ms=44576.14 analyzed=5001 sum_ms=41442.04 graft_ms=17.51",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=0 ds_ms=200.28 analyzed=1 summed=1 sum_ms=65.16 graft_ms=0.02 errors_agree=true ds_ms2=188.38 ds_ms3=188.43",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=0 ds_ms=244.11 analyzed=2 summed=2 sum_ms=92.45 graft_ms=0.02 errors_agree=true ds_ms2=236.81 ds_ms3=236.15",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=1250 ds_ms=335.67 analyzed=1 summed=2501 sum_ms=198.86 graft_ms=7.90 errors_agree=true ds_ms2=324.91 ds_ms3=325.32",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=1250 ds_ms=402.77 analyzed=2 summed=2502 sum_ms=251.36 graft_ms=9.17 errors_agree=true ds_ms2=398.47 ds_ms3=387.29",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=2499 ds_ms=463.78 analyzed=1 summed=4999 sum_ms=332.90 graft_ms=26.43 errors_agree=true ds_ms2=538.75 ds_ms3=454.42",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=2499 ds_ms=535.47 analyzed=2 summed=5000 sum_ms=397.29 graft_ms=15.67 errors_agree=true ds_ms2=586.55 ds_ms3=589.37",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=2500 defs=5000 kc=0 first_run_ms=7557.20 eager_ms=169.77 puts=275002 gets=25000 forces=30000 misses=30000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=0 kc=0 chunks=5000 trie_ms=0.46 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.014 sfx_ms=5.694 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.122 eager_graft_ms=0.012 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=0 kc=0 chunks=5000 trie_ms=2.78 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.138 sfx_ms=5.197 agg_puts=0 agg_gets=9 agg_forces=19 agg_misses=0 agg_reevals=9 agg_reuses=18 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.151 eager_graft_ms=0.012 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=1250 kc=0 chunks=5000 trie_ms=0.43 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=16 agg_ms=0.013 sfx_ms=1.784 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=79.290 eager_graft_ms=6.723 eager_summed=2501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=1250 kc=0 chunks=5000 trie_ms=2.79 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=17 agg_ms=0.128 sfx_ms=1.745 agg_puts=0 agg_gets=15 agg_forces=32 agg_misses=0 agg_reevals=15 agg_reuses=31 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=90.928 eager_graft_ms=7.155 eager_summed=2502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=2499 kc=0 chunks=5000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.012 sfx_ms=0.024 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=170.290 eager_graft_ms=13.872 eager_summed=4999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=2499 kc=0 chunks=5000 trie_ms=2.65 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.044 sfx_ms=0.022 agg_puts=0 agg_gets=4 agg_forces=10 agg_misses=0 agg_reevals=4 agg_reuses=9 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=158.808 eager_graft_ms=13.361 eager_summed=5000 eager_agree=true"
+  ],
+  [
+   "STATICS-DEFSTATICS-SETUP shape=small n=50 defs=100 first_run_ms=13.05 analyzed=101 sum_ms=5.27 graft_ms=0.38",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=0 ds_ms=1.85 analyzed=1 summed=1 sum_ms=0.41 graft_ms=0.01 errors_agree=true ds_ms2=0.63 ds_ms3=0.77",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=0 ds_ms=1.98 analyzed=2 summed=2 sum_ms=0.37 graft_ms=0.01 errors_agree=true ds_ms2=1.38 ds_ms3=0.88",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=25 ds_ms=1.64 analyzed=1 summed=51 sum_ms=1.06 graft_ms=0.10 errors_agree=true ds_ms2=1.42 ds_ms3=1.15",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=25 ds_ms=1.69 analyzed=2 summed=52 sum_ms=0.99 graft_ms=0.09 errors_agree=true ds_ms2=1.69 ds_ms3=1.33",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=same-type k=49 ds_ms=6.54 analyzed=1 summed=99 sum_ms=6.13 graft_ms=0.20 errors_agree=true ds_ms2=3.25 ds_ms3=2.27",
+   "STATICS-DEFSTATICS shape=small n=50 defs=100 edit=new-type k=49 ds_ms=2.89 analyzed=2 summed=100 sum_ms=2.33 graft_ms=0.16 errors_agree=true ds_ms2=2.56 ds_ms3=2.26",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=50 defs=100 kc=0 first_run_ms=32.21 eager_ms=2.15 puts=1502 gets=500 forces=600 misses=600 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=0 kc=0 chunks=100 trie_ms=2.13 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=5 agg_ms=0.020 sfx_ms=0.254 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.334 eager_graft_ms=0.022 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=0 kc=0 chunks=100 trie_ms=0.82 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=7 agg_ms=0.055 sfx_ms=0.101 agg_puts=0 agg_gets=6 agg_forces=12 agg_misses=0 agg_reevals=6 agg_reuses=11 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.178 eager_graft_ms=0.033 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=25 kc=0 chunks=100 trie_ms=0.33 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.010 sfx_ms=0.114 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.532 eager_graft_ms=0.153 eager_summed=51 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=25 kc=0 chunks=100 trie_ms=0.57 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.124 sfx_ms=0.097 agg_puts=0 agg_gets=8 agg_forces=17 agg_misses=0 agg_reevals=8 agg_reuses=16 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.843 eager_graft_ms=0.109 eager_summed=52 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=same-type k=49 kc=0 chunks=100 trie_ms=0.26 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.012 sfx_ms=0.016 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.734 eager_graft_ms=0.251 eager_summed=99 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=50 defs=100 edit=new-type k=49 kc=0 chunks=100 trie_ms=0.44 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=5 agg_ms=0.027 sfx_ms=0.012 agg_puts=0 agg_gets=3 agg_forces=7 agg_misses=0 agg_reevals=3 agg_reuses=6 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.359 eager_graft_ms=0.176 eager_summed=100 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=200 defs=400 first_run_ms=32.58 analyzed=401 sum_ms=13.55 graft_ms=1.16",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=0 ds_ms=3.06 analyzed=1 summed=1 sum_ms=0.61 graft_ms=0.01 errors_agree=true ds_ms2=4.96 ds_ms3=1.70",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=0 ds_ms=6.08 analyzed=2 summed=2 sum_ms=0.71 graft_ms=0.01 errors_agree=true ds_ms2=2.99 ds_ms3=2.73",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=100 ds_ms=5.71 analyzed=1 summed=201 sum_ms=3.75 graft_ms=0.40 errors_agree=true ds_ms2=4.96 ds_ms3=4.48",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=100 ds_ms=5.95 analyzed=2 summed=202 sum_ms=3.67 graft_ms=0.39 errors_agree=true ds_ms2=5.55 ds_ms3=4.96",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=same-type k=199 ds_ms=15.49 analyzed=1 summed=399 sum_ms=13.63 graft_ms=0.96 errors_agree=true ds_ms2=9.77 ds_ms3=8.62",
+   "STATICS-DEFSTATICS shape=small n=200 defs=400 edit=new-type k=199 ds_ms=9.30 analyzed=2 summed=400 sum_ms=7.30 graft_ms=0.80 errors_agree=true ds_ms2=15.61 ds_ms3=9.94",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=200 defs=400 kc=0 first_run_ms=88.63 eager_ms=5.87 puts=6002 gets=2000 forces=2400 misses=2400 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=0 kc=0 chunks=400 trie_ms=0.42 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=7 agg_ms=0.008 sfx_ms=0.161 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.050 eager_graft_ms=0.005 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=0 kc=0 chunks=400 trie_ms=0.59 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=8 agg_ms=0.056 sfx_ms=0.192 agg_puts=0 agg_gets=6 agg_forces=15 agg_misses=0 agg_reevals=6 agg_reuses=14 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.065 eager_graft_ms=0.007 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=100 kc=0 chunks=400 trie_ms=0.22 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.008 sfx_ms=0.123 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=2.853 eager_graft_ms=0.441 eager_summed=201 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=100 kc=0 chunks=400 trie_ms=0.76 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=11 agg_ms=0.069 sfx_ms=0.145 agg_puts=0 agg_gets=10 agg_forces=22 agg_misses=0 agg_reevals=10 agg_reuses=21 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=3.115 eager_graft_ms=0.458 eager_summed=202 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=same-type k=199 kc=0 chunks=400 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.011 sfx_ms=0.022 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=6.006 eager_graft_ms=0.981 eager_summed=399 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=200 defs=400 edit=new-type k=199 kc=0 chunks=400 trie_ms=0.60 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.068 sfx_ms=0.016 agg_puts=0 agg_gets=7 agg_forces=16 agg_misses=0 agg_reevals=7 agg_reuses=15 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=5.367 eager_graft_ms=0.907 eager_summed=400 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=500 defs=1000 first_run_ms=92.05 analyzed=1001 sum_ms=50.67 graft_ms=2.43",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=0 ds_ms=8.01 analyzed=1 summed=1 sum_ms=1.02 graft_ms=0.01 errors_agree=true ds_ms2=5.56 ds_ms3=4.59",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=0 ds_ms=7.03 analyzed=2 summed=2 sum_ms=1.27 graft_ms=0.01 errors_agree=true ds_ms2=5.78 ds_ms3=5.44",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=250 ds_ms=18.09 analyzed=1 summed=501 sum_ms=12.92 graft_ms=1.05 errors_agree=true ds_ms2=20.69 ds_ms3=21.08",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=250 ds_ms=17.52 analyzed=2 summed=502 sum_ms=10.33 graft_ms=1.12 errors_agree=true ds_ms2=19.47 ds_ms3=14.98",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=same-type k=499 ds_ms=27.75 analyzed=1 summed=999 sum_ms=22.89 graft_ms=2.13 errors_agree=true ds_ms2=21.98 ds_ms3=26.71",
+   "STATICS-DEFSTATICS shape=small n=500 defs=1000 edit=new-type k=499 ds_ms=23.57 analyzed=2 summed=1000 sum_ms=19.05 graft_ms=2.30 errors_agree=true ds_ms2=26.41 ds_ms3=27.62",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=500 defs=1000 kc=0 first_run_ms=190.32 eager_ms=14.26 puts=15002 gets=5000 forces=6000 misses=6000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=0 kc=0 chunks=1000 trie_ms=0.43 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=7 agg_ms=0.007 sfx_ms=0.362 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.068 eager_graft_ms=0.008 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=0 kc=0 chunks=1000 trie_ms=0.75 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.071 sfx_ms=0.438 agg_puts=0 agg_gets=8 agg_forces=16 agg_misses=0 agg_reevals=8 agg_reuses=15 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.095 eager_graft_ms=0.009 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=250 kc=0 chunks=1000 trie_ms=0.78 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.011 sfx_ms=0.378 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=14.432 eager_graft_ms=1.731 eager_summed=501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=250 kc=0 chunks=1000 trie_ms=0.75 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=12 agg_ms=0.119 sfx_ms=0.377 agg_puts=0 agg_gets=11 agg_forces=23 agg_misses=0 agg_reevals=11 agg_reuses=22 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=15.115 eager_graft_ms=2.572 eager_summed=502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=same-type k=499 kc=0 chunks=1000 trie_ms=0.51 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=6 agg_ms=0.012 sfx_ms=0.080 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=24.170 eager_graft_ms=3.418 eager_summed=999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=500 defs=1000 edit=new-type k=499 kc=0 chunks=1000 trie_ms=0.74 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=8 agg_ms=0.055 sfx_ms=0.022 agg_puts=0 agg_gets=7 agg_forces=14 agg_misses=0 agg_reevals=7 agg_reuses=13 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=14.379 eager_graft_ms=2.532 eager_summed=1000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=1000 defs=2000 first_run_ms=265.43 analyzed=2001 sum_ms=165.33 graft_ms=5.24",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=0 ds_ms=14.09 analyzed=1 summed=1 sum_ms=2.86 graft_ms=0.02 errors_agree=true ds_ms2=10.25 ds_ms3=13.09",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=0 ds_ms=17.28 analyzed=2 summed=2 sum_ms=3.89 graft_ms=0.01 errors_agree=true ds_ms2=18.87 ds_ms3=15.63",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=500 ds_ms=36.83 analyzed=1 summed=1001 sum_ms=25.95 graft_ms=2.34 errors_agree=true ds_ms2=31.76 ds_ms3=34.74",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=500 ds_ms=34.79 analyzed=2 summed=1002 sum_ms=23.30 graft_ms=2.26 errors_agree=true ds_ms2=36.37 ds_ms3=35.97",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=same-type k=999 ds_ms=74.32 analyzed=1 summed=1999 sum_ms=64.23 graft_ms=8.11 errors_agree=true ds_ms2=66.97 ds_ms3=64.74",
+   "STATICS-DEFSTATICS shape=small n=1000 defs=2000 edit=new-type k=999 ds_ms=59.68 analyzed=2 summed=2000 sum_ms=49.16 graft_ms=4.58 errors_agree=true ds_ms2=63.87 ds_ms3=60.77",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=1000 defs=2000 kc=0 first_run_ms=347.40 eager_ms=151.16 puts=30002 gets=10000 forces=12000 misses=12000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=0 kc=0 chunks=2000 trie_ms=0.51 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.012 sfx_ms=0.757 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.085 eager_graft_ms=0.010 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=0 kc=0 chunks=2000 trie_ms=0.90 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=13 agg_ms=0.107 sfx_ms=1.230 agg_puts=0 agg_gets=12 agg_forces=25 agg_misses=0 agg_reevals=12 agg_reuses=24 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.171 eager_graft_ms=0.020 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=500 kc=0 chunks=2000 trie_ms=0.51 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=13 agg_ms=0.013 sfx_ms=0.338 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=14.522 eager_graft_ms=2.101 eager_summed=1001 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=500 kc=0 chunks=2000 trie_ms=0.95 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=14 agg_ms=0.073 sfx_ms=0.289 agg_puts=0 agg_gets=11 agg_forces=25 agg_misses=0 agg_reevals=11 agg_reuses=24 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=16.647 eager_graft_ms=2.001 eager_summed=1002 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=same-type k=999 kc=0 chunks=2000 trie_ms=0.51 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.021 sfx_ms=0.036 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=29.757 eager_graft_ms=3.991 eager_summed=1999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=1000 defs=2000 edit=new-type k=999 kc=0 chunks=2000 trie_ms=0.85 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.057 sfx_ms=0.021 agg_puts=0 agg_gets=9 agg_forces=19 agg_misses=0 agg_reevals=9 agg_reuses=18 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=29.653 eager_graft_ms=3.992 eager_summed=2000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=small n=2500 defs=5000 first_run_ms=1253.43 analyzed=5001 sum_ms=1036.05 graft_ms=13.63",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=0 ds_ms=42.12 analyzed=1 summed=1 sum_ms=9.64 graft_ms=0.02 errors_agree=true ds_ms2=42.53 ds_ms3=42.27",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=0 ds_ms=52.33 analyzed=2 summed=2 sum_ms=11.90 graft_ms=0.02 errors_agree=true ds_ms2=53.65 ds_ms3=50.53",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=1250 ds_ms=116.36 analyzed=1 summed=2501 sum_ms=79.64 graft_ms=7.04 errors_agree=true ds_ms2=106.90 ds_ms3=110.76",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=1250 ds_ms=109.94 analyzed=2 summed=2502 sum_ms=70.41 graft_ms=6.30 errors_agree=true ds_ms2=119.25 ds_ms3=106.07",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=same-type k=2499 ds_ms=210.87 analyzed=1 summed=4999 sum_ms=175.49 graft_ms=12.62 errors_agree=true ds_ms2=215.18 ds_ms3=187.99",
+   "STATICS-DEFSTATICS shape=small n=2500 defs=5000 edit=new-type k=2499 ds_ms=184.62 analyzed=2 summed=5000 sum_ms=154.24 graft_ms=17.83 errors_agree=true ds_ms2=182.05 ds_ms3=210.59",
+   "STATICS-ADAPTON-ITEM-SETUP shape=small n=2500 defs=5000 kc=0 first_run_ms=854.98 eager_ms=104.97 puts=75002 gets=25000 forces=30000 misses=30000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=0 kc=0 chunks=5000 trie_ms=0.53 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=13 agg_ms=0.014 sfx_ms=3.634 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.138 eager_graft_ms=0.013 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=0 kc=0 chunks=5000 trie_ms=0.90 reanalyzed=2 puts=21 gets=4 forces=3 misses=2 reevals=2 reuses=14 agg_ms=0.123 sfx_ms=3.781 agg_puts=0 agg_gets=12 agg_forces=27 agg_misses=0 agg_reevals=12 agg_reuses=26 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.195 eager_graft_ms=0.020 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=1250 kc=0 chunks=5000 trie_ms=0.47 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=10 agg_ms=0.012 sfx_ms=0.902 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=53.700 eager_graft_ms=6.294 eager_summed=2501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=1250 kc=0 chunks=5000 trie_ms=0.81 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=16 agg_ms=0.108 sfx_ms=0.987 agg_puts=0 agg_gets=15 agg_forces=30 agg_misses=0 agg_reevals=15 agg_reuses=29 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=40.678 eager_graft_ms=5.832 eager_summed=2502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=same-type k=2499 kc=0 chunks=5000 trie_ms=0.49 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=11 agg_ms=0.013 sfx_ms=0.026 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=83.109 eager_graft_ms=11.397 eager_summed=4999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=small n=2500 defs=5000 edit=new-type k=2499 kc=0 chunks=5000 trie_ms=1.13 reanalyzed=2 puts=21 gets=5 forces=3 misses=2 reevals=2 reuses=12 agg_ms=0.085 sfx_ms=0.025 agg_puts=0 agg_gets=7 agg_forces=16 agg_misses=0 agg_reevals=7 agg_reuses=15 errs=1 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=92.492 eager_graft_ms=19.661 eager_summed=5000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=50 defs=100 first_run_ms=61.79 analyzed=101 sum_ms=12.32 graft_ms=0.29",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=0 ds_ms=2.82 analyzed=1 summed=1 sum_ms=0.52 graft_ms=0.01 errors_agree=true ds_ms2=2.10 ds_ms3=1.76",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=0 ds_ms=4.81 analyzed=2 summed=2 sum_ms=1.52 graft_ms=0.01 errors_agree=true ds_ms2=3.61 ds_ms3=3.25",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=25 ds_ms=3.48 analyzed=1 summed=51 sum_ms=1.59 graft_ms=0.11 errors_agree=true ds_ms2=2.87 ds_ms3=2.47",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=25 ds_ms=4.97 analyzed=2 summed=52 sum_ms=2.11 graft_ms=0.11 errors_agree=true ds_ms2=3.85 ds_ms3=3.62",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=same-type k=49 ds_ms=5.85 analyzed=1 summed=99 sum_ms=3.39 graft_ms=0.25 errors_agree=true ds_ms2=4.53 ds_ms3=3.59",
+   "STATICS-DEFSTATICS shape=large n=50 defs=100 edit=new-type k=49 ds_ms=6.24 analyzed=2 summed=100 sum_ms=3.16 graft_ms=0.22 errors_agree=true ds_ms2=5.08 ds_ms3=4.68",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=50 defs=100 kc=0 first_run_ms=80.58 eager_ms=1.89 puts=5502 gets=500 forces=600 misses=600 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=0 kc=0 chunks=100 trie_ms=0.21 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=5 agg_ms=0.004 sfx_ms=0.054 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.039 eager_graft_ms=0.004 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=0 kc=0 chunks=100 trie_ms=1.99 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=6 agg_ms=0.031 sfx_ms=0.074 agg_puts=0 agg_gets=4 agg_forces=11 agg_misses=0 agg_reevals=4 agg_reuses=10 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.080 eager_graft_ms=0.009 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=25 kc=0 chunks=100 trie_ms=0.24 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=9 agg_ms=0.006 sfx_ms=0.065 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.908 eager_graft_ms=0.110 eager_summed=51 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=25 kc=0 chunks=100 trie_ms=2.05 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=14 agg_ms=0.078 sfx_ms=0.052 agg_puts=0 agg_gets=13 agg_forces=23 agg_misses=0 agg_reevals=13 agg_reuses=22 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.032 eager_graft_ms=0.122 eager_summed=52 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=same-type k=49 kc=0 chunks=100 trie_ms=0.24 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.007 sfx_ms=0.019 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.661 eager_graft_ms=0.211 eager_summed=99 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=50 defs=100 edit=new-type k=49 kc=0 chunks=100 trie_ms=1.76 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=5 agg_ms=0.021 sfx_ms=0.018 agg_puts=0 agg_gets=2 agg_forces=6 agg_misses=0 agg_reevals=2 agg_reuses=5 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=1.778 eager_graft_ms=0.217 eager_summed=100 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=200 defs=400 first_run_ms=291.43 analyzed=401 sum_ms=104.93 graft_ms=1.62",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=0 ds_ms=13.21 analyzed=1 summed=1 sum_ms=3.36 graft_ms=0.02 errors_agree=true ds_ms2=11.33 ds_ms3=10.82",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=0 ds_ms=16.06 analyzed=2 summed=2 sum_ms=5.47 graft_ms=0.02 errors_agree=true ds_ms2=13.49 ds_ms3=14.00",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=100 ds_ms=19.51 analyzed=1 summed=201 sum_ms=8.73 graft_ms=0.48 errors_agree=true ds_ms2=17.43 ds_ms3=15.29",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=100 ds_ms=20.67 analyzed=2 summed=202 sum_ms=10.22 graft_ms=0.58 errors_agree=true ds_ms2=19.96 ds_ms3=18.01",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=same-type k=199 ds_ms=20.64 analyzed=1 summed=399 sum_ms=12.94 graft_ms=0.83 errors_agree=true ds_ms2=21.22 ds_ms3=21.66",
+   "STATICS-DEFSTATICS shape=large n=200 defs=400 edit=new-type k=199 ds_ms=23.86 analyzed=2 summed=400 sum_ms=15.25 graft_ms=0.88 errors_agree=true ds_ms2=28.83 ds_ms3=23.90",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=200 defs=400 kc=0 first_run_ms=378.08 eager_ms=11.95 puts=22002 gets=2000 forces=2400 misses=2400 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=0 kc=0 chunks=400 trie_ms=0.48 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=4 agg_ms=0.011 sfx_ms=0.217 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.100 eager_graft_ms=0.010 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=0 kc=0 chunks=400 trie_ms=5.13 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=8 agg_ms=0.065 sfx_ms=0.198 agg_puts=0 agg_gets=7 agg_forces=14 agg_misses=0 agg_reevals=7 agg_reuses=13 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.116 eager_graft_ms=0.010 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=100 kc=0 chunks=400 trie_ms=0.45 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=14 agg_ms=0.009 sfx_ms=0.155 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=4.348 eager_graft_ms=0.488 eager_summed=201 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=100 kc=0 chunks=400 trie_ms=2.15 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=15 agg_ms=0.076 sfx_ms=0.144 agg_puts=0 agg_gets=10 agg_forces=23 agg_misses=0 agg_reevals=10 agg_reuses=22 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=5.004 eager_graft_ms=0.576 eager_summed=202 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=same-type k=199 kc=0 chunks=400 trie_ms=0.56 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.012 sfx_ms=0.064 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=9.709 eager_graft_ms=1.255 eager_summed=399 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=200 defs=400 edit=new-type k=199 kc=0 chunks=400 trie_ms=1.97 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.061 sfx_ms=0.027 agg_puts=0 agg_gets=6 agg_forces=14 agg_misses=0 agg_reevals=6 agg_reuses=13 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=11.525 eager_graft_ms=1.174 eager_summed=400 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=500 defs=1000 first_run_ms=1374.18 analyzed=1001 sum_ms=601.85 graft_ms=9.08",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=0 ds_ms=35.53 analyzed=1 summed=1 sum_ms=10.77 graft_ms=0.02 errors_agree=true ds_ms2=34.47 ds_ms3=34.11",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=0 ds_ms=42.45 analyzed=2 summed=2 sum_ms=15.40 graft_ms=0.02 errors_agree=true ds_ms2=34.17 ds_ms3=36.07",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=250 ds_ms=48.42 analyzed=1 summed=501 sum_ms=26.34 graft_ms=1.35 errors_agree=true ds_ms2=49.60 ds_ms3=47.00",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=250 ds_ms=64.17 analyzed=2 summed=502 sum_ms=37.66 graft_ms=1.67 errors_agree=true ds_ms2=59.83 ds_ms3=60.89",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=same-type k=499 ds_ms=64.15 analyzed=1 summed=999 sum_ms=42.45 graft_ms=2.57 errors_agree=true ds_ms2=64.39 ds_ms3=65.99",
+   "STATICS-DEFSTATICS shape=large n=500 defs=1000 edit=new-type k=499 ds_ms=85.01 analyzed=2 summed=1000 sum_ms=60.83 graft_ms=3.05 errors_agree=true ds_ms2=80.90 ds_ms3=80.13",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=500 defs=1000 kc=0 first_run_ms=795.11 eager_ms=23.09 puts=55002 gets=5000 forces=6000 misses=6000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=0 kc=0 chunks=1000 trie_ms=0.47 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.012 sfx_ms=0.493 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.105 eager_graft_ms=0.011 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=0 kc=0 chunks=1000 trie_ms=2.12 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.075 sfx_ms=0.482 agg_puts=0 agg_gets=9 agg_forces=17 agg_misses=0 agg_reevals=9 agg_reuses=16 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.128 eager_graft_ms=0.011 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=250 kc=0 chunks=1000 trie_ms=0.48 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.012 sfx_ms=0.171 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=15.340 eager_graft_ms=1.444 eager_summed=501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=250 kc=0 chunks=1000 trie_ms=1.88 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.066 sfx_ms=0.192 agg_puts=0 agg_gets=9 agg_forces=18 agg_misses=0 agg_reevals=9 agg_reuses=17 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=11.136 eager_graft_ms=1.260 eager_summed=502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=same-type k=499 kc=0 chunks=1000 trie_ms=0.46 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.012 sfx_ms=0.023 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=31.471 eager_graft_ms=2.889 eager_summed=999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=500 defs=1000 edit=new-type k=499 kc=0 chunks=1000 trie_ms=5.63 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=9 agg_ms=0.061 sfx_ms=0.027 agg_puts=0 agg_gets=7 agg_forces=15 agg_misses=0 agg_reevals=7 agg_reuses=14 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=22.602 eager_graft_ms=2.611 eager_summed=1000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=1000 defs=2000 first_run_ms=5940.06 analyzed=2001 sum_ms=5136.60 graft_ms=6.16",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=0 ds_ms=77.97 analyzed=1 summed=1 sum_ms=25.13 graft_ms=0.02 errors_agree=true ds_ms2=68.64 ds_ms3=66.75",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=0 ds_ms=85.25 analyzed=2 summed=2 sum_ms=34.62 graft_ms=0.02 errors_agree=true ds_ms2=81.04 ds_ms3=85.33",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=500 ds_ms=110.07 analyzed=1 summed=1001 sum_ms=61.13 graft_ms=2.78 errors_agree=true ds_ms2=111.53 ds_ms3=108.88",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=500 ds_ms=126.43 analyzed=2 summed=1002 sum_ms=74.81 graft_ms=3.17 errors_agree=true ds_ms2=120.79 ds_ms3=114.13",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=same-type k=999 ds_ms=130.00 analyzed=1 summed=1999 sum_ms=86.64 graft_ms=4.98 errors_agree=true ds_ms2=177.80 ds_ms3=138.14",
+   "STATICS-DEFSTATICS shape=large n=1000 defs=2000 edit=new-type k=999 ds_ms=169.80 analyzed=2 summed=2000 sum_ms=118.80 graft_ms=5.28 errors_agree=true ds_ms2=169.87 ds_ms3=180.14",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=1000 defs=2000 kc=0 first_run_ms=1814.08 eager_ms=57.69 puts=110002 gets=10000 forces=12000 misses=12000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=0 kc=0 chunks=2000 trie_ms=0.47 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=8 agg_ms=0.016 sfx_ms=4.067 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.161 eager_graft_ms=0.016 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=0 kc=0 chunks=2000 trie_ms=1.96 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.075 sfx_ms=0.919 agg_puts=0 agg_gets=9 agg_forces=19 agg_misses=0 agg_reevals=9 agg_reuses=18 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.120 eager_graft_ms=0.011 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=500 kc=0 chunks=2000 trie_ms=0.44 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=13 agg_ms=0.013 sfx_ms=0.410 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=27.862 eager_graft_ms=2.803 eager_summed=1001 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=500 kc=0 chunks=2000 trie_ms=4.52 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=14 agg_ms=0.116 sfx_ms=0.364 agg_puts=0 agg_gets=12 agg_forces=26 agg_misses=0 agg_reevals=12 agg_reuses=25 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=24.961 eager_graft_ms=2.987 eager_summed=1002 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=same-type k=999 kc=0 chunks=2000 trie_ms=0.45 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=7 agg_ms=0.014 sfx_ms=0.029 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=54.235 eager_graft_ms=5.645 eager_summed=1999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=1000 defs=2000 edit=new-type k=999 kc=0 chunks=2000 trie_ms=1.71 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=8 agg_ms=0.057 sfx_ms=0.024 agg_puts=0 agg_gets=6 agg_forces=14 agg_misses=0 agg_reevals=6 agg_reuses=13 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=50.779 eager_graft_ms=5.380 eager_summed=2000 eager_agree=true",
+   "STATICS-DEFSTATICS-SETUP shape=large n=2500 defs=5000 first_run_ms=32785.37 analyzed=5001 sum_ms=31010.20 graft_ms=15.10",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=0 ds_ms=195.70 analyzed=1 summed=1 sum_ms=60.17 graft_ms=0.02 errors_agree=true ds_ms2=223.86 ds_ms3=199.37",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=0 ds_ms=202.14 analyzed=2 summed=2 sum_ms=77.27 graft_ms=0.02 errors_agree=true ds_ms2=200.05 ds_ms3=191.40",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=1250 ds_ms=309.66 analyzed=1 summed=2501 sum_ms=163.13 graft_ms=7.79 errors_agree=true ds_ms2=268.01 ds_ms3=252.83",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=1250 ds_ms=298.57 analyzed=2 summed=2502 sum_ms=175.61 graft_ms=6.69 errors_agree=true ds_ms2=294.39 ds_ms3=295.61",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=same-type k=2499 ds_ms=358.96 analyzed=1 summed=4999 sum_ms=240.74 graft_ms=12.97 errors_agree=true ds_ms2=419.66 ds_ms3=366.09",
+   "STATICS-DEFSTATICS shape=large n=2500 defs=5000 edit=new-type k=2499 ds_ms=376.10 analyzed=2 summed=5000 sum_ms=259.91 graft_ms=12.91 errors_agree=true ds_ms2=376.18 ds_ms3=426.61",
+   "STATICS-ADAPTON-ITEM-SETUP shape=large n=2500 defs=5000 kc=0 first_run_ms=4332.02 eager_ms=149.28 puts=275002 gets=25000 forces=30000 misses=30000 reevals=0 reuses=0",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=0 kc=0 chunks=5000 trie_ms=0.47 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=9 agg_ms=0.025 sfx_ms=2.829 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.126 eager_graft_ms=0.014 eager_summed=1 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=0 kc=0 chunks=5000 trie_ms=1.87 reanalyzed=2 puts=101 gets=4 forces=3 misses=2 reevals=2 reuses=10 agg_ms=0.079 sfx_ms=3.092 agg_puts=0 agg_gets=8 agg_forces=19 agg_misses=0 agg_reevals=8 agg_reuses=18 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=0.174 eager_graft_ms=0.017 eager_summed=2 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=1250 kc=0 chunks=5000 trie_ms=0.52 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=21 agg_ms=0.016 sfx_ms=1.179 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=73.070 eager_graft_ms=7.369 eager_summed=2501 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=1250 kc=0 chunks=5000 trie_ms=2.10 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=22 agg_ms=0.173 sfx_ms=1.691 agg_puts=0 agg_gets=19 agg_forces=40 agg_misses=0 agg_reevals=19 agg_reuses=39 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=74.908 eager_graft_ms=7.099 eager_summed=2502 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=same-type k=2499 kc=0 chunks=5000 trie_ms=0.52 reanalyzed=1 puts=10 gets=2 forces=2 misses=2 reevals=0 reuses=3 agg_ms=0.017 sfx_ms=0.027 agg_puts=0 agg_gets=0 agg_forces=3 agg_misses=0 agg_reevals=0 agg_reuses=3 errs=0 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=192.689 eager_graft_ms=14.982 eager_summed=4999 eager_agree=true",
+   "STATICS-ADAPTON-ITEM shape=large n=2500 defs=5000 edit=new-type k=2499 kc=0 chunks=5000 trie_ms=1.80 reanalyzed=2 puts=101 gets=5 forces=3 misses=2 reevals=2 reuses=5 agg_ms=0.034 sfx_ms=0.023 agg_puts=0 agg_gets=4 agg_forces=8 agg_misses=0 agg_reevals=4 agg_reuses=7 errs=12 errs_agree=true warns_agree=true free_agree=true suffix_agree=true eager_ms=138.704 eager_graft_ms=14.621 eager_summed=5000 eager_agree=true"
+  ]
+ ],
+ "blurb": "At 5,000 definitions, direct binding cells cut edit time by 2.20× for small bodies and 4.15× for large ones versus DefStatics. A separate check covers renaming, capture and shadowing.",
+ "tables_note": "Every table in the page, cell by cell, as printed (units in the column names or the cells); columns are the header row where the table has one.",
+ "tables": [
+  {
+   "section": "Why position matters#copy link",
+   "section_id": "position",
+   "columns": [
+    "Body",
+    "Position",
+    "Edit",
+    "DefStatics ms",
+    "Cells ms",
+    "Repair + roots ms",
+    "Summaries ms",
+    "Analyzed D",
+    "Analyzed C",
+    "Summed D",
+    "Summed C"
+   ],
+   "rows": [
+    [
+     "small",
+     "first",
+     "new-type",
+     "62.57",
+     "1.20",
+     "1.02",
+     "0.18",
+     "2",
+     "2",
+     "2",
+     "2"
+    ],
+    [
+     "small",
+     "first",
+     "same-type",
+     "46.88",
+     "0.66",
+     "0.52",
+     "0.14",
+     "1",
+     "1",
+     "1",
+     "1"
+    ],
+    [
+     "small",
+     "middle",
+     "new-type",
+     "119.22",
+     "53.10",
+     "0.91",
+     "52.19",
+     "2",
+     "2",
+     "2502",
+     "2502"
+    ],
+    [
+     "small",
+     "middle",
+     "same-type",
+     "120.34",
+     "55.98",
+     "0.47",
+     "55.51",
+     "1",
+     "1",
+     "2501",
+     "2501"
+    ],
+    [
+     "small",
+     "last",
+     "new-type",
+     "201.20",
+     "101.52",
+     "1.07",
+     "100.45",
+     "2",
+     "2",
+     "5000",
+     "5000"
+    ],
+    [
+     "small",
+     "last",
+     "same-type",
+     "219.03",
+     "96.76",
+     "0.48",
+     "96.28",
+     "1",
+     "1",
+     "4999",
+     "4999"
+    ],
+    [
+     "large",
+     "first",
+     "new-type",
+     "223.12",
+     "2.60",
+     "2.43",
+     "0.16",
+     "2",
+     "2",
+     "2",
+     "2"
+    ],
+    [
+     "large",
+     "first",
+     "same-type",
+     "197.99",
+     "0.61",
+     "0.48",
+     "0.12",
+     "1",
+     "1",
+     "1",
+     "1"
+    ],
+    [
+     "large",
+     "middle",
+     "new-type",
+     "350.67",
+     "85.51",
+     "2.60",
+     "82.92",
+     "2",
+     "2",
+     "2502",
+     "2502"
+    ],
+    [
+     "large",
+     "middle",
+     "same-type",
+     "322.67",
+     "76.67",
+     "0.49",
+     "76.18",
+     "1",
+     "1",
+     "2501",
+     "2501"
+    ],
+    [
+     "large",
+     "last",
+     "new-type",
+     "455.79",
+     "151.02",
+     "2.26",
+     "148.76",
+     "2",
+     "2",
+     "5000",
+     "5000"
+    ],
+    [
+     "large",
+     "last",
+     "same-type",
+     "411.37",
+     "181.98",
+     "0.49",
+     "181.49",
+     "1",
+     "1",
+     "4999",
+     "4999"
+    ]
+   ]
+  },
+  {
+   "section": "When setup pays off#copy link",
+   "section_id": "first",
+   "columns": [
+    "Body",
+    "Defs",
+    "D setup",
+    "C setup",
+    "D edit",
+    "C edit",
+    "D/C",
+    "C repair + roots",
+    "C summaries",
+    "Break-even edits",
+    "D/C run 1",
+    "D/C run 2"
+   ],
+   "rows": [
+    [
+     "small",
+     "100",
+     "19.46",
+     "48.10",
+     "2.47",
+     "2.56",
+     "0.97",
+     "0.79",
+     "1.53",
+     "—",
+     "0.93",
+     "1.04"
+    ],
+    [
+     "small",
+     "400",
+     "46.81",
+     "125.31",
+     "7.06",
+     "4.58",
+     "1.54",
+     "0.56",
+     "4.10",
+     "32",
+     "1.44",
+     "1.71"
+    ],
+    [
+     "small",
+     "1000",
+     "122.78",
+     "270.33",
+     "23.76",
+     "14.00",
+     "1.70",
+     "0.74",
+     "13.27",
+     "16",
+     "2.32",
+     "1.17"
+    ],
+    [
+     "small",
+     "2000",
+     "369.05",
+     "543.75",
+     "39.12",
+     "18.11",
+     "2.16",
+     "0.72",
+     "17.36",
+     "9",
+     "2.14",
+     "2.19"
+    ],
+    [
+     "small",
+     "5000",
+     "1686.78",
+     "1260.41",
+     "119.78",
+     "54.54",
+     "2.20",
+     "0.72",
+     "53.85",
+     "0",
+     "2.07",
+     "2.36"
+    ],
+    [
+     "large",
+     "100",
+     "79.28",
+     "110.86",
+     "5.99",
+     "2.61",
+     "2.30",
+     "1.27",
+     "1.17",
+     "10",
+     "2.21",
+     "2.44"
+    ],
+    [
+     "large",
+     "400",
+     "383.42",
+     "410.10",
+     "19.70",
+     "6.82",
+     "2.89",
+     "1.46",
+     "4.77",
+     "3",
+     "2.62",
+     "3.20"
+    ],
+    [
+     "large",
+     "1000",
+     "1671.08",
+     "1015.20",
+     "60.05",
+     "16.11",
+     "3.73",
+     "1.33",
+     "14.78",
+     "0",
+     "3.59",
+     "3.89"
+    ],
+    [
+     "large",
+     "2000",
+     "5750.86",
+     "2232.46",
+     "116.17",
+     "33.17",
+     "3.50",
+     "1.36",
+     "31.05",
+     "0",
+     "3.05",
+     "4.08"
+    ],
+    [
+     "large",
+     "5000",
+     "38680.76",
+     "6104.14",
+     "336.67",
+     "81.09",
+     "4.15",
+     "1.38",
+     "79.55",
+     "0",
+     "4.25",
+     "4.03"
+    ]
+   ]
+  },
+  {
+   "section": "Renaming and shadowing#copy link",
+   "section_id": "validation",
+   "columns": [
+    "Program",
+    "Repairs",
+    "Rejected captures",
+    "Nodes compared"
+   ],
+   "rows": [
+    [
+     "Shadowing example",
+     "5",
+     "1",
+     "60"
+    ],
+    [
+     "Small",
+     "60",
+     "4",
+     "67950"
+    ],
+    [
+     "Large",
+     "60",
+     "4",
+     "973950"
+    ]
+   ]
+  }
+ ],
+ "files": [
+  "data/meta.json",
+  "data/run-49844570151.log",
+  "data/run-49845209624.log",
+  "data/tables.json",
+  "data/validation.log"
+ ],
+ "files_on_github": "data/meta.json"
+}
+</script>
+<!-- report-data: end -->
+</body></html>
