@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<!-- theme: head begin -->
+<script>try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<!-- theme: head end -->
+<!-- nav: begin --><meta name="theme-support" content="data-theme"><script src="https://matthewhammer.org/nav/nav.js"></script><!-- nav: end -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report 92 in Rust: the code measured</title>
+<style>  :root {
+    --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
+    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; --cx: #d6d1c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+      --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b;
+    }
+  }
+  :root[data-theme="dark"] { --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
+    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; --cx: #5d636b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1020px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 2em; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }
+  h3 { font-size: 1.05em; margin: 26px 0 6px; }
+  p, li { max-width: 76ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .series { color: var(--muted); margin: 0 0 6px; font-size: 0.92em; }
+  .headline { background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }
+  .headline > p { margin: 6px 0; }
+  ol.ans { padding-left: 1.4em; margin: 8px 0; }
+  ol.ans > li { max-width: none; margin: 14px 0; }
+  ol.ans > li > .row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: center; }
+  ol.ans > li p { margin: 0; }
+  figure.mini { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  figure.mini figcaption { font-size: 0.8em; margin-top: 4px; }
+  @media (max-width: 760px) { ol.ans > li > .row { grid-template-columns: minmax(0, 1fr); } figure.mini { max-width: 340px; } }
+  a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+  a code { color: var(--link); }
+  a.cl { text-decoration: none; } a.cl:hover code { text-decoration: underline; }
+  sup.at { font-size: 0.68em; color: var(--muted); margin-left: 2px; font-weight: 600; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  figure.fig { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 18px 0; }
+  .figscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  figcaption { color: var(--muted); font-size: 0.9em; margin-top: 6px; max-width: 80ch; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92em; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  code { font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }
+  pre.code { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto;
+             font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin: 6px 0 4px; }
+  pre.code .rm { color: var(--bad); } pre.code .ad { color: var(--good); } pre.code .cm { color: var(--muted); }
+  .codepair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .codepair { grid-template-columns: minmax(0, 1fr); } }
+  .codepair h4 { margin: 6px 0 0; font-size: 0.95em; }
+  .note { color: var(--muted); font-size: 0.9em; }
+  .callout { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent2); border-radius: 6px; padding: 8px 14px; margin: 14px 0; }
+  .callout.warn { border-left-color: var(--warn); }
+  section.q { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 6px 16px 10px; margin: 20px 0; }
+  section.q h3 { margin: 10px 0 6px; line-height: 1.4; }
+  section.q h3 .qn { color: var(--accent); margin-right: 6px; }
+  .tags { margin: 2px 0 8px; }
+  .tag { display: inline-block; font-size: 0.78em; font-weight: 600; padding: 1px 9px; border-radius: 999px; margin: 0 6px 4px 0; border: 1px solid; }
+  .tag.ans { color: var(--good); border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+  .tag.now { color: var(--accent2); border-color: var(--accent2); background: color-mix(in srgb, var(--accent2) 10%, transparent); }
+  .tag.cyrus { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .tag.block { color: var(--warn); border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+  .tag.open { color: var(--muted); border-color: var(--line); }
+  .answer { background: color-mix(in srgb, var(--good) 9%, var(--paper)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--line)); border-radius: 6px; padding: 8px 12px; margin: 8px 0; max-width: 80ch; }
+  .after { max-width: 80ch; }
+  ul.ev { padding-left: 1.2em; } ul.ev li { margin: 5px 0; max-width: 84ch; }
+  ul.ev .refs { color: var(--muted); font-size: 0.92em; }
+  ol.opts li { margin: 6px 0; max-width: 82ch; }
+  .optnote { display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--accent); margin-left: 4px; }
+  .optnote.out { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  button.copylink { margin-left: 8px; font: 600 12px system-ui, sans-serif; padding: 1px 8px; border: 1px solid var(--line);
+    border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; vertical-align: 2px; }
+  button.copylink:hover { color: var(--ink); border-color: var(--muted); }
+  button.copylink.done { color: var(--good); border-color: var(--good); }
+  input.copyfield { display: block; width: 100%; max-width: 640px; margin: 4px 0; font: 13px ui-monospace, monospace;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+  .cyrus { background: var(--paper); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: 4px 16px; }
+  .cyrus li { margin: 8px 0; }
+  details.ev summary { cursor: pointer; color: var(--link); }
+  .wip { color: var(--warn); font-weight: 600; }
+
+svg.fig { width: 100%; height: auto; max-width: 900px; display: block; margin: 0 auto; }
+svg.fig text { font: 13px system-ui, sans-serif; fill: var(--ink); }
+svg.fig .mono { font: 12.5px ui-monospace, monospace; }
+svg.fig .small { font-size: 11px; fill: var(--muted); }
+svg.fig .box { fill: var(--paper); stroke: var(--line); stroke-width: 1.5; }
+svg.fig .hz { fill: color-mix(in srgb, var(--accent) 14%, var(--paper)); stroke: var(--accent); stroke-width: 1.5; }
+svg.fig .game { fill: color-mix(in srgb, var(--warn) 14%, var(--paper)); stroke: var(--warn); stroke-width: 1.5; }
+svg.fig .snap { fill: color-mix(in srgb, var(--accent2) 16%, var(--paper)); stroke: var(--accent2); stroke-width: 1.2; }
+svg.fig .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+svg.fig .ahead { fill: var(--muted); }
+svg.fig .on { fill: var(--accent); } svg.fig .off { fill: var(--line); }
+svg.fig .kindtxt { font-size: 10.5px; }
+figure { margin: 1.6em 0; } figcaption { color: var(--muted); font-size: 0.9em; max-width: 52em; margin: 0.5em auto 0; }
+pre.hz, pre.fu { background: #000; color: #f8f8f2; border-radius: 8px; padding: 10px 12px; overflow: auto; font-size: 0.86em; line-height: 1.5; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.hz .hk { color: #5fd7ff; font-weight: 700; } pre.hz .hC { color: #ff87ff; } pre.hz .hv { color: #f8f8f2; } pre.hz .hs { color: #ffb86c; }
+pre.hz .hn { color: #bd93f9; } pre.hz .hc { color: #87ff87; font-style: italic; } pre.hz .ho { color: #ffd75f; }
+pre.fu .fk { color: #569CD6; } pre.fu .fT { color: #a989d0; } pre.fu .fv { color: #f6ead2; } pre.fu .fs { color: #c87e60; } pre.fu .fc { color: #6A9955; }
+pre.fu .fy { color: #d3a8de; font-weight: 600; } pre.fu .ft { color: #e5c07b; }
+p.part { font: 700 1.5em system-ui, sans-serif; margin: 2.2em 0 0.1em; padding-top: 0.6em; border-top: 3px solid var(--accent); }
+p.part span { color: var(--accent); margin-right: 0.4em; } p.partsub { color: var(--muted); margin: 0 0 1em; font-style: italic; }
+nav.outline { border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; margin: 1em 0; background: var(--paper); }
+nav.outline ol.parts > li { margin: 0.35em 0; } nav.outline ol ol { margin: 0.1em 0 0.3em; font-size: 0.93em; } p.intro { font-size: 1.05em; }
+code.hzi { background: #000; color: #f8f8f2; padding: 1px 6px; border-radius: 5px; font-size: 0.88em; }
+code.hzi .hk { color: #5fd7ff; font-weight: 700; } code.hzi .hC { color: #ff87ff; } code.hzi .hv { color: #f8f8f2; } code.hzi .hs { color: #ffb86c; }
+code.hzi .hn { color: #bd93f9; } code.hzi .ho { color: #ffd75f; }
+.codecap { color: var(--muted); font-size: 0.85em; margin: 0.6em 0 0.2em; }
+a.src code { font-size: 0.85em; }
+table.t { border-collapse: collapse; font-size: 0.9em; } table.t td, table.t th { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.addr { font: 0.86em ui-monospace, monospace; }
+details[data-pic] { border-bottom: 1px solid var(--line); padding: 2px 0; }
+details[data-pic] summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+details[data-pic] summary::-webkit-details-marker { display: none; }
+details[data-pic] summary .addr { color: var(--accent); }
+details[data-pic] summary .what { color: var(--muted); font-size: 0.85em; }
+details[data-pic] .pic { margin: 6px 0 14px; } details[data-pic] .pic .main { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+details[data-pic] .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+details[data-pic] .gallery figure.small img { width: 100%; max-height: none; } details[data-pic] .gallery figcaption { font-size: 0.72em; line-height: 1.25; }
+button.copylink { margin-left: auto; font-size: 0.75em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--muted); cursor: pointer; } details[data-pic] .pic figure { margin: 0; } details[data-pic] .pic figcaption { margin: 2px 0 0; font-size: 0.8em; } details[data-pic] .pic img { max-height: 280px; max-width: min(100%, 560px); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+h3.grp { margin-top: 1.2em; }
+
+  table.ideas td:first-child { font-weight: 600; white-space: nowrap; }
+  .meas { color: var(--good); font-weight: 600; } .est { color: var(--warn); font-weight: 600; }
+
+  pre.code { overflow-x: auto; font-size: 0.82em; }
+  .wrap { overflow-x: auto; max-width: 100%; }   /* (a wide table scrolls in its box, not the page, on a phone) */
+  .viz { --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #9b59d0; --s6: #d1457f; --s7: #6b7f2a; --s8: #5f6b7a; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; } }
+  :root[data-theme="dark"] .viz { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #a66ee0; --s6: #e0659a; --s7: #93a845; --s8: #8b97a6; }
+  .viz .grid { stroke: var(--line); stroke-width: 1; }
+  .viz text { fill: var(--muted); font-size: 11px; }
+  .viz text.lbl { fill: var(--ink); }
+  .viz { cursor: crosshair; }
+  .tcap { margin: 1.2em 0 0.3em; font-size: 0.92em; }
+  .main-idea { border-left: 4px solid var(--accent, #2563eb); padding: 0.4em 0 0.4em 0.9em; margin: 1.2em 0 0.6em; }
+  ul.findings { margin-top: 0.3em; } ul.findings li { margin: 0.25em 0; }
+  tr.edge td { color: var(--muted); font-style: italic; }
+  .bubble { position: fixed; z-index: 50; pointer-events: none; background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+            border-radius: 6px; padding: 8px 12px; font: inherit; font-size: 1rem; line-height: 1.45; box-shadow: 0 2px 10px rgba(0,0,0,0.18); }
+  .bubble .sw { display: inline-block; width: 0.75em; height: 0.75em; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .bubble .k { color: var(--muted); }
+
+  .listing { margin: 1.6em 0; }
+  .listing .lt { margin: 0 0 0.4em; }
+  .seg { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 0 1rem; border-left: 4px solid transparent; padding-left: 8px; }
+  .seg pre.code { margin: 0; padding: 2px 0; white-space: pre; }
+  .seg aside { font-size: 0.86em; color: var(--ink); padding: 2px 0 8px; border-top: 1px solid var(--line); }
+  .seg aside:empty { border-top: none; }
+  .seg.same { border-left-color: #8a96a3; } .seg.new { border-left-color: #1baf7a; } .seg.changed { border-left-color: #eda100; } .seg.timed { border-left-color: #2a78d6; }
+  .chip { display: inline-block; font-size: 0.85em; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); }
+  .chip.same { border-color: #8a96a3; } .chip.new { border-color: #1baf7a; } .chip.changed { border-color: #eda100; } .chip.timed { border-color: #2a78d6; }
+  a.ln { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .legend span { margin-right: 0.8em; }
+  @media (max-width: 860px) { .seg { grid-template-columns: minmax(0, 1fr); } .seg aside { border-top: none; padding-bottom: 10px; } }
+
+  .seg.new92 { border-left-color: #9b59d0; } .chip.new92 { border-color: #9b59d0; }
+  .seg.plain { border-left-color: #c2410c; } .chip.plain { border-color: #c2410c; }
+  .seg.api { border-left-color: #0f766e; } .chip.api { border-color: #0f766e; }
+</style>
+<!-- syntax: begin --><style>
+:root { --sx-kw: #7c3aed; --sx-ty: #0e7490; --sx-num: #b45309; --sx-str: #15803d; --sx-com: #6b7280; --sx-op: #be185d; --sx-fn: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; } }
+:root[data-theme="dark"] { --sx-kw: #c4b5fd; --sx-ty: #67e8f9; --sx-num: #fbbf24; --sx-str: #86efac; --sx-com: #9ca3af; --sx-op: #f9a8d4; --sx-fn: #93c5fd; }
+pre.code .sx-kw { color: var(--sx-kw); font-weight: 600; } pre.code .sx-ty { color: var(--sx-ty); } pre.code .sx-num { color: var(--sx-num); }
+pre.code .sx-str { color: var(--sx-str); } pre.code .sx-com { color: var(--sx-com); font-style: italic; } pre.code .sx-op { color: var(--sx-op); }
+pre.code .sx-fn { color: var(--sx-fn); }
+svg text .sx-kw { fill: var(--sx-kw); font-weight: 600; } svg text .sx-ty { fill: var(--sx-ty); } svg text .sx-num { fill: var(--sx-num); } svg text .sx-str { fill: var(--sx-str); }
+svg text .sx-com { fill: var(--sx-com); font-style: italic; } svg text .sx-op { fill: var(--sx-op); } svg text .sx-fn { fill: var(--sx-fn); }
+</style><!-- syntax: end -->
+</head>
+<body><main>
+<p><a href="./">← This machine’s figures</a> · <a href="https://matthewhammer.org/hazel/reports/092/">Hazel report 92</a></p>
+<h1>Report 92 in Rust: the code measured</h1>
+<p class="sub">The Rust that <code>tools/report92/run.py</code> measured, at <a href="https://github.com/Adapton/adapton-rs/tree/c006a6409a82d4354b2452ded71ecbd0f494bb1a"><code>c006a6409a</code></a>, each piece beside its Fumola original.</p>
+<p class="legend">In the margin: <span><span class="chip api">adapton_rs’s API</span></span><span><span class="chip same">as in Fumola</span></span><span><span class="chip new92">new in report 92</span></span><span><span class="chip plain">a baseline, no graph</span></span><span><span class="chip timed">the clock</span></span></p>
+<div class="listing" id="api"><p class="lt"><b>The API: thunk, force, memo</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L528-L556"><code>src/lib.rs</code>, lines 528–556</a></p><div class="seg api"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> thunk&lt;<span class="sx sx-ty">A</span>: <span class="sx sx-ty">Data</span>, <span class="sx sx-ty">T</span>: <span class="sx sx-ty">Data</span>&gt;(name: <span class="sx sx-ty">Symbol</span>, f: <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">A</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">T</span>, args: <span class="sx sx-ty">A</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Thunk</span>&lt;<span class="sx sx-ty">T</span>&gt; {
+    <span class="sx sx-kw">let</span> id = with(|e| {
+        <span class="sx sx-kw">let</span> id = e.resolve(&amp;name);
+        <span class="sx sx-kw">let</span> node = <span class="sx sx-ty">ThunkNode</span> { body: <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">FnBody</span> { f, args }), space: e.space.clone(), result: <span class="sx sx-kw">None</span>, trace: <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(vec![]) };
+        e.put(&amp;id, <span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Thunk</span>(node));
+        id
+    });
+    stat(|s| s.puts += <span class="sx sx-num">1</span>);
+    <span class="sx sx-ty">Thunk</span> { name: id, _t: <span class="sx sx-ty">PhantomData</span> }
+}
+
+<span class="sx sx-com">/// Force a thunk (Fumola: `force t`): its result, computed now, repaired, or reused, and the force recorded as an edge.</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L528-L539" title="lines 528 to 539 on GitHub">528–539</a> <span class="chip api">adapton_rs’s API</span> <b>A thunk is a function and its arguments</b> (Fumola: <code>name := thunk { body }</code>). Rust closures cannot be compared, and a put must compare the thunk it puts with the one under the name; a function pointer compares by address, and the arguments, like a closure’s environment, by <code>Eq</code>.</aside></div><div class="seg api"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> force&lt;<span class="sx sx-ty">T</span>: <span class="sx sx-ty">Data</span>&gt;(t: &amp;<span class="sx sx-ty">Thunk</span>&lt;<span class="sx sx-ty">T</span>&gt;) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">T</span> {
+    <span class="sx sx-kw">let</span> eid = with(|e| e.new_edge(t.name.clone(), <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Force</span>(<span class="sx sx-kw">None</span>)));
+    <span class="sx sx-kw">let</span> v = compute(&amp;t.name);
+    with(|e| {
+        <span class="sx sx-kw">if</span> <span class="sx sx-kw">let</span> <span class="sx sx-kw">Some</span>(edge) = e.edges.get_mut(&amp;eid) {
+            edge.action = <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Force</span>(<span class="sx sx-kw">Some</span>(v.clone()));
+            edge.signaled = <span class="sx sx-kw">false</span>;
+        }
+    });
+    stat(|s| s.forces += <span class="sx sx-num">1</span>);
+    downcast(&amp;v, <span class="sx sx-str">"thunk"</span>, &amp;t.name)
+}
+
+<span class="sx sx-com">/// Put a thunk and force it (Fumola: `force (name := thunk { body })`), the common case of a named, memoized call.</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L540-L553" title="lines 540 to 553 on GitHub">540–553</a> <span class="chip api">adapton_rs’s API</span> <b>force</b> (Fumola: <code>force t</code>): an edge from the current thunk (or the top level) to this one, the result computed, repaired or reused, and recorded on the edge for the next repair to compare.</aside></div><div class="seg api"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> memo&lt;<span class="sx sx-ty">A</span>: <span class="sx sx-ty">Data</span>, <span class="sx sx-ty">T</span>: <span class="sx sx-ty">Data</span>&gt;(name: <span class="sx sx-ty">Symbol</span>, f: <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">A</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">T</span>, args: <span class="sx sx-ty">A</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">T</span> {
+    force(&amp;thunk(name, f, args))
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L554-L556" title="lines 554 to 556 on GitHub">554–556</a> <span class="chip api">adapton_rs’s API</span> <code>memo</code> is Fumola’s <code>force (name := thunk { body })</code>, the form nearly every recursive step of the level tree takes.</aside></div></div><div class="listing" id="engine"><p class="lt"><b>The engine: force, repair, evaluate</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L664-L760"><code>src/lib.rs</code>, lines 664–760</a></p><div class="seg "><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> compute(id: &amp;<span class="sx sx-ty">Symbol</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Val</span> {
+    <span class="sx sx-kw">let</span> state = with(|e| <span class="sx sx-kw">match</span> e.nodes.get(id) {
+        <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Thunk</span>(t)) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">match</span> &amp;t.result {
+            <span class="sx sx-kw">Some</span>(r) <span class="sx sx-op">=&gt;</span> <span class="sx sx-ty">State</span><span class="sx sx-op">::</span><span class="sx sx-ty">Cached</span>(r.clone(), t.trace.clone()),
+            <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-ty">State</span><span class="sx sx-op">::</span><span class="sx sx-ty">Fresh</span>,
+        },
+        <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Cell</span>(_)) <span class="sx sx-op">=&gt;</span> panic!(<span class="sx sx-str">"adapton_rs: force of `{}`, a cell; get it"</span>, id),
+        <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> panic!(<span class="sx sx-str">"adapton_rs: force of `{}`, which no thunk is named"</span>, id),
+    });
+    <span class="sx sx-kw">match</span> state {
+        <span class="sx sx-ty">State</span><span class="sx sx-op">::</span><span class="sx sx-ty">Cached</span>(result, trace) <span class="sx sx-op">=&gt;</span> {
+            <span class="sx sx-kw">if</span> clean(&amp;trace) {
+                <span class="sx sx-kw">if</span> log_on() {
+                    eprintln!(<span class="sx sx-str">"force {id}: cached, clean"</span>);
+                }
+                stat(|s| s.reuses += <span class="sx sx-num">1</span>);
+                result
+            } <span class="sx sx-kw">else</span> {
+                <span class="sx sx-kw">if</span> log_on() {
+                    eprintln!(<span class="sx sx-str">"force {id}: re-evaluated"</span>);
+                }
+                stat(|s| s.reevaluations += <span class="sx sx-num">1</span>);
+                evaluate(id)
+            }
+        }
+        <span class="sx sx-ty">State</span><span class="sx sx-op">::</span><span class="sx sx-ty">Fresh</span> <span class="sx sx-op">=&gt;</span> {
+            <span class="sx sx-kw">if</span> log_on() {
+                eprintln!(<span class="sx sx-str">"force {id}: fresh"</span>);
+            }
+            stat(|s| s.misses += <span class="sx sx-num">1</span>);
+            evaluate(id)
+        }
+    }
+}
+
+<span class="sx sx-com">/// Algorithm 1's walk of a trace: true if every edge still holds (each marked one checked, in order, and realigned)</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L664-L699" title="lines 664 to 699 on GitHub">664–699</a> A force: a cached result is repaired, and reused if every input still holds; no result, or an input changed, and the body runs.</aside></div><div class="seg "><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> clean(trace: &amp;[<span class="sx sx-ty">EdgeId</span>]) <span class="sx sx-op">-&gt;</span> bool {
+    <span class="sx sx-kw">for</span> id <span class="sx sx-kw">in</span> trace {
+        <span class="sx sx-kw">let</span> edge = <span class="sx sx-kw">match</span> with(|e| e.edges.get(id).cloned()) {
+            <span class="sx sx-kw">Some</span>(edge) <span class="sx sx-op">=&gt;</span> edge,
+            <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">return</span> <span class="sx sx-kw">false</span>,
+        };
+        <span class="sx sx-kw">if</span> !edge.signaled {
+            continue;
+        }
+        <span class="sx sx-kw">let</span> holds = <span class="sx sx-kw">match</span> &amp;edge.action {
+            <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Get</span>(seen) <span class="sx sx-op">=&gt;</span> with(|e| <span class="sx sx-kw">match</span> e.nodes.get(&amp;edge.target) {
+                <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Cell</span>(now)) <span class="sx sx-op">=&gt;</span> now.eq_dyn(&amp;**seen),
+                _ <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">false</span>,
+            }),
+            <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Force</span>(<span class="sx sx-kw">Some</span>(seen)) <span class="sx sx-op">=&gt;</span> {
+                <span class="sx sx-kw">let</span> exists = with(|e| matches!(e.nodes.get(&amp;edge.target), <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Thunk</span>(_))));
+                exists <span class="sx sx-op">&amp;&amp;</span> compute(&amp;edge.target).eq_dyn(&amp;**seen)
+            }
+            <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Force</span>(<span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">false</span>,
+            <span class="sx sx-com">// Nominal Adapton's consistent-action for an allocation: what it allocated is what the name holds now</span>
+            <span class="sx sx-ty">Action</span><span class="sx sx-op">::</span><span class="sx sx-ty">Put</span>(a) <span class="sx sx-op">=&gt;</span> with(|e| e.nodes.get(&amp;edge.target).is_some_and(|n| a.same(n))),
+        };
+        <span class="sx sx-kw">if</span> !holds {
+            <span class="sx sx-kw">return</span> <span class="sx sx-kw">false</span>;
+        }
+        with(|e| {
+            <span class="sx sx-kw">if</span> <span class="sx sx-kw">let</span> <span class="sx sx-kw">Some</span>(edge) = e.edges.get_mut(id) {
+                edge.signaled = <span class="sx sx-kw">false</span>;
+            }
+        });
+    }
+    <span class="sx sx-kw">true</span>
+}
+</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L700-L733" title="lines 700 to 733 on GitHub">700–733</a> <b>Algorithm 1’s walk of a trace</b>, as Fumola’s <code>repair</code>: unmarked edges are clean; a marked read compares the cell now with what was seen; a marked force repairs its target first, then compares results. The first edge that fails stops the walk.</aside></div><div class="seg "><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> evaluate(id: &amp;<span class="sx sx-ty">Symbol</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Val</span> {
+    <span class="sx sx-kw">let</span> body = with(|e| {
+        <span class="sx sx-kw">let</span> t = <span class="sx sx-kw">match</span> e.nodes.get(id) {
+            <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Thunk</span>(t)) <span class="sx sx-op">=&gt;</span> t.clone(),
+            _ <span class="sx sx-op">=&gt;</span> unreachable!(),
+        };
+        <span class="sx sx-kw">if</span> e.stack.iter().any(|f| &amp;f.node <span class="sx sx-op">==</span> id) {
+            panic!(<span class="sx sx-str">"adapton_rs: `{}` forces itself"</span>, id);
+        }
+        <span class="sx sx-kw">for</span> old <span class="sx sx-kw">in</span> t.trace.iter() {
+            e.remove_edge(*old);
+        }
+        <span class="sx sx-kw">let</span> saved_space = std<span class="sx sx-op">::</span>mem<span class="sx sx-op">::</span>replace(&amp;<span class="sx sx-kw">mut</span> e.space, t.space.clone());
+        e.stack.<span class="sx sx-fn">push</span>(<span class="sx sx-ty">Frame</span> { node: id.clone(), trace: vec![], saved_space });
+        t.body
+    });
+    <span class="sx sx-kw">let</span> v = body.run();
+    with(|e| {
+        <span class="sx sx-kw">let</span> frame = e.stack.pop().expect(<span class="sx sx-str">"adapton_rs: the stack"</span>);
+        e.space = frame.saved_space;
+        <span class="sx sx-kw">if</span> <span class="sx sx-kw">let</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Node</span><span class="sx sx-op">::</span><span class="sx sx-ty">Thunk</span>(t)) = e.nodes.get_mut(id) {
+            t.result = <span class="sx sx-kw">Some</span>(v.clone());
+            t.trace = <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(frame.trace);
+        }
+    });
+    v
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/lib.rs#L734-L760" title="lines 734 to 760 on GitHub">734–760</a> Running a body: the old trace leaves the graph first (Fumola’s performance-mode fix), the body runs in the space the thunk was made in, and the new trace and result are kept.</aside></div></div><div class="listing" id="demand"><p class="lt"><b>The demand, and its level</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L397-L450"><code>src/level_tree.rs</code>, lines 397–450</a></p><div class="seg new92"><pre class="code" data-lang="rust"><span class="sx sx-com">/// How much of the sorted output a program asks for (Fumola: `Demand`), said as what it means.</span>
+#[derive(<span class="sx sx-ty">Clone</span>, <span class="sx sx-ty">Copy</span>, <span class="sx sx-ty">Debug</span>, <span class="sx sx-ty">PartialEq</span>)]
+<span class="sx sx-kw">pub</span> <span class="sx sx-kw">enum</span> <span class="sx sx-ty">Demand</span> {
+    <span class="sx sx-com">/// the first chunk alone</span>
+    <span class="sx sx-ty">One</span>,
+    <span class="sx sx-com">/// all of it</span>
+    <span class="sx sx-ty">All</span>,
+    <span class="sx sx-com">/// about this fraction of the chunks</span>
+    <span class="sx sx-ty">Fraction</span>(f64),
+    <span class="sx sx-com">/// about this many chunks</span>
+    <span class="sx sx-ty">Count</span>(u64),
+}
+
+<span class="sx sx-com">/// The whole level a demand stops above (Fumola: `demandLevel`): about `2^(L - k + 1)` chunks come before the first</span>
+<span class="sx sx-com">/// above level L, so a count or a fraction (of `total` chunks) takes the L that makes that about the number asked for,</span>
+<span class="sx sx-com">/// rounded up to a power of two. `None` for [`Demand::One`] and [`Demand::All`], which need no level.</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L397-L412" title="lines 397 to 412 on GitHub">397–412</a> <span class="chip new92">new in report 92</span> <b>The demand, said as what it means</b> (Fumola: <code>Demand</code>), Rust data: <code>One</code>, <code>All</code>, <code>Fraction</code>, <code>Count</code>.</aside></div><div class="seg new92"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> demand_level(d: <span class="sx sx-ty">Demand</span>, total: u64, k: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Option</span>&lt;u64&gt; {
+    <span class="sx sx-kw">let</span> bound_for = |m: u64| {
+        <span class="sx sx-kw">let</span> m = m.max(<span class="sx sx-num">1</span>);
+        <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> j = <span class="sx sx-num">0</span>u64;
+        <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> p = <span class="sx sx-num">1</span>u64;
+        <span class="sx sx-kw">while</span> p &lt; m {
+            p *= <span class="sx sx-num">2</span>;
+            j += <span class="sx sx-num">1</span>;
+        }
+        (k + j).saturating_sub(<span class="sx sx-num">1</span>)
+    };
+    <span class="sx sx-kw">match</span> d {
+        <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">One</span> | <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">All</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">None</span>,
+        <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">Count</span>(m) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">Some</span>(bound_for(m)),
+        <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">Fraction</span>(f) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">Some</span>(bound_for((f * total <span class="sx sx-kw">as</span> f64).floor() <span class="sx sx-kw">as</span> u64)),
+    }
+}
+
+<span class="sx sx-com">/// The level tree over what a demand asks for (Fumola: `chunkStreamTreeDemand`): the first chunk alone, the whole</span>
+<span class="sx sx-com">/// stream, or the stream up to its first chunk above the demand's level. Where it stops depends only on the chunks'</span>
+<span class="sx sx-com">/// own symbols, so no step carries a count an edit could change.</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L413-L433" title="lines 413 to 433 on GitHub">413–433</a> <span class="chip new92">new in report 92</span> The level a count or fraction stops above, rounded up to a power of two (Fumola: <code>demandLevel</code>).</aside></div><div class="seg new92"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> chunk_stream_tree_demand&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(c: &amp;<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, d: <span class="sx sx-ty">Demand</span>, total: u64, k: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Option</span>&lt;<span class="sx sx-ty">Tree</span>&lt;<span class="sx sx-ty">OutChunk</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;&gt; {
+    <span class="sx sx-kw">match</span> d {
+        <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">One</span> <span class="sx sx-op">=&gt;</span> c.as_ref().map(|cl| out_leaf(&amp;cl.name, &amp;cl.chunk)),
+        _ <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">match</span> demand_level(d, total, k) {
+            <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> chunk_stream_tree(c),
+            <span class="sx sx-kw">Some</span>(l) <span class="sx sx-op">=&gt;</span> chunk_stream_tree_up_to_level(c, (l + <span class="sx sx-num">1</span>) * <span class="sx sx-ty">LEVEL_UNIT</span> - <span class="sx sx-num">1</span>),
+        },
+    }
+}
+
+<span class="sx sx-com">/// The level tree over a sorted chunk stream up to its first chunk (after the first) whose symbol's level, raw, is</span>
+<span class="sx sx-com">/// above `l` (Fumola: `chunkStreamTreeUpToLevel`).</span>
+<span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> chunk_stream_tree_up_to_level&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(c: &amp;<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, l: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Option</span>&lt;<span class="sx sx-ty">Tree</span>&lt;<span class="sx sx-ty">OutChunk</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;&gt; {
+    <span class="sx sx-kw">let</span> cell0 = c.as_ref()?;
+    <span class="sx sx-kw">let</span> (tree, _) = chunk_tree_rec(&amp;(force(&amp;cell0.<span class="sx sx-fn">next</span>), out_leaf(&amp;cell0.name, &amp;cell0.chunk), <span class="sx sx-kw">Some</span>(l)));
+    <span class="sx sx-kw">Some</span>(tree)
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L434-L450" title="lines 434 to 450 on GitHub">434–450</a> <span class="chip new92">new in report 92</span> <b>The canonical stop</b>: the first chunk alone, the whole stream, or the stream up to its first chunk above level L, in <code>symbolLevel</code>’s units, 262,144 to a whole level (Fumola: <code>chunkStreamTreeDemand</code>, <code>chunkStreamTreeUpToLevel</code>).</aside></div></div><div class="listing" id="whole-tree"><p class="lt"><b>The output as a level tree</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L379-L395"><code>src/level_tree.rs</code>, lines 379–395</a></p><div class="seg same"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> chunk_tree_rec&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(args: &amp;(<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Tree</span>&lt;<span class="sx sx-ty">OutChunk</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;, <span class="sx sx-fn">Option</span>&lt;u64&gt;)) <span class="sx sx-op">-&gt;</span> (<span class="sx sx-ty">Tree</span>&lt;<span class="sx sx-ty">OutChunk</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;, <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;) {
+    <span class="sx sx-kw">let</span> (c, left, parent) = args;
+    <span class="sx sx-kw">match</span> c {
+        <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> (left.clone(), <span class="sx sx-kw">None</span>),
+        <span class="sx sx-kw">Some</span>(cl) <span class="sx sx-op">=&gt;</span> {
+            <span class="sx sx-kw">let</span> level = cl.name.level();
+            <span class="sx sx-kw">if</span> level_lte(level, *parent) {
+                <span class="sx sx-kw">let</span> right_left = out_leaf(&amp;cl.name, &amp;cl.chunk);
+                <span class="sx sx-kw">let</span> (right, <span class="sx sx-fn">next</span>) = memo(cl.name.tag(<span class="sx sx-str">"orec1"</span>), chunk_tree_rec<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>&gt;, (force(&amp;cl.<span class="sx sx-fn">next</span>), right_left, <span class="sx sx-kw">Some</span>(level)));
+                <span class="sx sx-kw">let</span> left2 = cell(cl.name.tag(<span class="sx sx-str">"obinary"</span>), <span class="sx sx-ty">LevelTree</span><span class="sx sx-op">::</span><span class="sx sx-ty">Binary</span> { symbol: cl.name.clone(), level, left: left.clone(), right });
+                memo(cl.name.tag(<span class="sx sx-str">"orec2"</span>), chunk_tree_rec<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>&gt;, (<span class="sx sx-fn">next</span>, left2, *parent))
+            } <span class="sx sx-kw">else</span> {
+                (left.clone(), c.clone())
+            }
+        }
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L379-L395" title="lines 379 to 395 on GitHub">379–395</a> <span class="chip same">as in Fumola</span> The whole stream’s own recursion (Fumola: <code>chunkTreeRec</code>): a chunk above the parent’s level ends a step; its thunks <code>orec1</code> and <code>orec2</code> are named by the chunk’s symbol and carry no count, so a repair reruns only the steps near the edit.</aside></div></div><div class="listing" id="sort"><p class="lt"><b>The sort over chunks, balanced</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L324-L364"><code>src/level_tree.rs</code>, lines 324–364</a></p><div class="seg same"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> balanced_cut&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(<span class="sx sx-fn">next</span>: &amp;<span class="sx sx-ty">Cell</span>&lt;<span class="sx sx-ty">List</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;, first: &amp;<span class="sx sx-ty">Symbol</span>, n: usize) <span class="sx sx-op">-&gt;</span> (usize, <span class="sx sx-ty">List</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Symbol</span>) {
+    <span class="sx sx-kw">let</span> t = n / <span class="sx sx-num">3</span>;
+    <span class="sx sx-kw">let</span> lo = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { t };
+    <span class="sx sx-kw">let</span> hi = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { n - <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { n - t };
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> best: <span class="sx sx-fn">Option</span>&lt;(usize, <span class="sx sx-ty">List</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Symbol</span>, u64)&gt; = <span class="sx sx-kw">None</span>;
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> cur = get(<span class="sx sx-fn">next</span>);
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> i = <span class="sx sx-num">1</span>;
+    <span class="sx sx-kw">while</span> i <span class="sx sx-op">&lt;=</span> hi {
+        <span class="sx sx-kw">let</span> d = <span class="sx sx-kw">match</span> &amp;cur {
+            <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> break,
+            <span class="sx sx-kw">Some</span>(d) <span class="sx sx-op">=&gt;</span> d.clone(),
+        };
+        <span class="sx sx-kw">if</span> i <span class="sx sx-op">&gt;=</span> lo {
+            <span class="sx sx-kw">let</span> l = d.symbol.level();
+            <span class="sx sx-kw">if</span> best.as_ref().is_none_or(|b| l <span class="sx sx-op">&gt;=</span> b.<span class="sx sx-num">3</span>) {
+                best = <span class="sx sx-kw">Some</span>((i, cur.clone(), d.symbol.clone(), l));
+            }
+        }
+        <span class="sx sx-kw">if</span> i + <span class="sx sx-num">1</span> &gt; hi {
+            break;
+        }
+        cur = get(&amp;d.<span class="sx sx-fn">next</span>);
+        i += <span class="sx sx-num">1</span>;
+    }
+    <span class="sx sx-kw">match</span> best {
+        <span class="sx sx-kw">Some</span>((b, c, s, _)) <span class="sx sx-op">=&gt;</span> (b, c, s),
+        <span class="sx sx-kw">None</span> <span class="sx sx-op">=&gt;</span> (lo, get(<span class="sx sx-fn">next</span>), first.clone()),
+    }
+}
+#[allow(clippy<span class="sx sx-op">::</span>type_complexity)]</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L324-L353" title="lines 324 to 353 on GitHub">324–353</a> <span class="chip same">as in Fumola</span> <b>The balanced cut</b> (Fumola: <code>balancedCut</code>, <code>cutScan</code>): the highest level in the run’s middle third, ties to the later; a loop here where Fumola recurs, the same cells read.</aside></div><div class="seg same"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> balanced_chunk_run&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(args: &amp;(<span class="sx sx-ty">List</span>&lt;<span class="sx sx-ty">InChunk</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;, usize, u64, <span class="sx sx-ty">Le</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Thunk</span>&lt;<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;)) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+    <span class="sx sx-kw">let</span> (xs, n, k, le, nil) = args;
+    <span class="sx sx-kw">let</span> c = xs.as_ref()?;
+    <span class="sx sx-kw">if</span> *n <span class="sx sx-op">&lt;=</span> <span class="sx sx-num">1</span> {
+        <span class="sx sx-kw">return</span> <span class="sx sx-kw">if</span> c.element.is_empty() { <span class="sx sx-kw">None</span> } <span class="sx sx-kw">else</span> { leaf_sorted_by(&amp;c.symbol, &amp;c.element, nil, *le) };
+    }
+    <span class="sx sx-kw">let</span> (best, best_cell, cut) = balanced_cut(&amp;c.<span class="sx sx-fn">next</span>, &amp;c.symbol, *n);
+    <span class="sx sx-kw">let</span> left = memo(cut.tag(<span class="sx sx-str">"CL"</span>), balanced_chunk_run<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>&gt;, (xs.clone(), best, *k, *le, nil.clone()));
+    <span class="sx sx-kw">let</span> right = memo(cut.tag(<span class="sx sx-str">"CR"</span>), balanced_chunk_run<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>&gt;, (best_cell, *n - best, *k, *le, nil.clone()));
+    within_space(&amp;sym!(cmerge).call(&amp;cut), <span class="sx sx-op">||</span> chunk_merge_by(&amp;(left, <span class="sx sx-num">0</span>, right, <span class="sx sx-num">0</span>, *k, nil.clone(), *le)))
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L354-L364" title="lines 354 to 364 on GitHub">354–364</a> <span class="chip same">as in Fumola</span> <b>The run</b> (Fumola: <code>balancedChunkRun</code>): each side a thunk named by the cut (<code>CL</code>, <code>CR</code>), the merge within the cut’s space.</aside></div></div><div class="listing" id="merge"><p class="lt"><b>The lazy merge, a chunk at a time</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L253-L298"><code>src/level_tree.rs</code>, lines 253–298</a></p><div class="seg same"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> chunk_merge_by&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>&gt;(args: &amp;(<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, usize, <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;, usize, u64, <span class="sx sx-ty">Thunk</span>&lt;<span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt;&gt;, <span class="sx sx-ty">Le</span>&lt;<span class="sx sx-ty">X</span>&gt;)) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">ChunkList</span>&lt;<span class="sx sx-ty">X</span>&gt; {
+    <span class="sx sx-kw">let</span> (xc0, i0, yc0, j0, k, nil, le) = args;
+    <span class="sx sx-kw">let</span> (<span class="sx sx-kw">mut</span> xc, <span class="sx sx-kw">mut</span> i, <span class="sx sx-kw">mut</span> yc, <span class="sx sx-kw">mut</span> j) = (xc0.clone(), *i0, yc0.clone(), *j0);
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> acc: <span class="sx sx-fn">Vec</span>&lt;(<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Symbol</span>)&gt; = <span class="sx sx-fn">Vec</span><span class="sx sx-op">::</span>new();
+    <span class="sx sx-kw">loop</span> {
+        <span class="sx sx-kw">let</span> take_x = <span class="sx sx-kw">match</span> (&amp;xc, &amp;yc) {
+            (<span class="sx sx-kw">None</span>, <span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> {
+                <span class="sx sx-kw">if</span> acc.is_empty() {
+                    <span class="sx sx-kw">return</span> <span class="sx sx-kw">None</span>;
+                }
+                counters<span class="sx sx-op">::</span>add(<span class="sx sx-str">"chunkMerged"</span>, acc.len() <span class="sx sx-kw">as</span> u64);
+                <span class="sx sx-kw">let</span> name = acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">1.</span>clone();
+                <span class="sx sx-kw">return</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">ChunkCell</span> { chunk: <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(acc), name, <span class="sx sx-fn">next</span>: nil.clone() });
+            }
+            (<span class="sx sx-kw">Some</span>(_), <span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">true</span>,
+            (<span class="sx sx-kw">None</span>, <span class="sx sx-kw">Some</span>(_)) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">false</span>,
+            (<span class="sx sx-kw">Some</span>(x), <span class="sx sx-kw">Some</span>(y)) <span class="sx sx-op">=&gt;</span> le(&amp;x.chunk[i].<span class="sx sx-num">0</span>, &amp;y.chunk[j].<span class="sx sx-num">0</span>),
+        };
+        <span class="sx sx-kw">let</span> e = <span class="sx sx-kw">if</span> take_x { xc.as_ref().unwrap().chunk[i].clone() } <span class="sx sx-kw">else</span> { yc.as_ref().unwrap().chunk[j].clone() };
+        <span class="sx sx-kw">if</span> !acc.is_empty() <span class="sx sx-op">&amp;&amp;</span> chunk_boundary(&amp;e.<span class="sx sx-num">1</span>, *k) {
+            counters<span class="sx sx-op">::</span>add(<span class="sx sx-str">"chunkMerged"</span>, acc.len() <span class="sx sx-kw">as</span> u64);
+            <span class="sx sx-kw">let</span> <span class="sx sx-fn">next</span> = thunk(e.<span class="sx sx-num">1.</span>clone(), chunk_merge_by<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>&gt;, (xc, i, yc, j, *k, nil.clone(), *le));
+            <span class="sx sx-kw">let</span> name = acc[<span class="sx sx-num">0</span>].<span class="sx sx-num">1.</span>clone();
+            <span class="sx sx-kw">return</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">ChunkCell</span> { chunk: <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(acc), name, <span class="sx sx-fn">next</span> });
+        }
+        acc.<span class="sx sx-fn">push</span>(e);
+        <span class="sx sx-com">// (Fumola's chunkAdvance: the next element of a chunk, or the next cell, forced)</span>
+        <span class="sx sx-kw">if</span> take_x {
+            <span class="sx sx-kw">let</span> c = xc.as_ref().unwrap();
+            <span class="sx sx-kw">if</span> i + <span class="sx sx-num">1</span> &lt; c.chunk.len() {
+                i += <span class="sx sx-num">1</span>;
+            } <span class="sx sx-kw">else</span> {
+                xc = force(&amp;c.<span class="sx sx-fn">next</span>);
+                i = <span class="sx sx-num">0</span>;
+            }
+        } <span class="sx sx-kw">else</span> {
+            <span class="sx sx-kw">let</span> c = yc.as_ref().unwrap();
+            <span class="sx sx-kw">if</span> j + <span class="sx sx-num">1</span> &lt; c.chunk.len() {
+                j += <span class="sx sx-num">1</span>;
+            } <span class="sx sx-kw">else</span> {
+                yc = force(&amp;c.<span class="sx sx-fn">next</span>);
+                j = <span class="sx sx-num">0</span>;
+            }
+        }
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L253-L298" title="lines 253 to 298 on GitHub">253–298</a> <span class="chip same">as in Fumola</span> <b>The lazy merge</b> (Fumola: <code>chunkMergeBy</code>): a loop where Fumola recurs. When the next element starts a chunk, the chunk so far goes out and the rest of the merge becomes a thunk named by that element’s symbol, run only when something forces it.</aside></div></div><div class="listing" id="reduce-up"><p class="lt"><b>reduceUp</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L122-L138"><code>src/level_tree.rs</code>, lines 122–138</a></p><div class="seg same"><pre class="code" data-lang="rust"><span class="sx sx-kw">pub</span> <span class="sx sx-kw">fn</span> reduce_up&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>, <span class="sx sx-ty">Y</span>: <span class="sx sx-ty">Data</span>&gt;(t: &amp;<span class="sx sx-ty">LevelTree</span>&lt;<span class="sx sx-ty">X</span>&gt;, empty: &amp;<span class="sx sx-ty">Y</span>, element: <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">Symbol</span>, &amp;<span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span>, binary: <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">Symbol</span>, &amp;<span class="sx sx-ty">Y</span>, &amp;<span class="sx sx-ty">Y</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span> {
+    <span class="sx sx-kw">match</span> t {
+        <span class="sx sx-ty">LevelTree</span><span class="sx sx-op">::</span><span class="sx sx-ty">Empty</span> <span class="sx sx-op">=&gt;</span> empty.clone(),
+        <span class="sx sx-ty">LevelTree</span><span class="sx sx-op">::</span><span class="sx sx-ty">Element</span> { symbol, element: x } <span class="sx sx-op">=&gt;</span> element(symbol, x),
+        <span class="sx sx-ty">LevelTree</span><span class="sx sx-op">::</span><span class="sx sx-ty">Binary</span> { symbol, .. } <span class="sx sx-op">=&gt;</span> memo(symbol.clone(), reduce_up_gap<span class="sx sx-op">::</span>&lt;<span class="sx sx-ty">X</span>, <span class="sx sx-ty">Y</span>&gt;, (t.clone(), empty.clone(), element, binary)),
+    }
+}
+#[allow(clippy<span class="sx sx-op">::</span>type_complexity)]
+<span class="sx sx-kw">fn</span> reduce_up_gap&lt;<span class="sx sx-ty">X</span>: <span class="sx sx-ty">Data</span>, <span class="sx sx-ty">Y</span>: <span class="sx sx-ty">Data</span>&gt;(args: &amp;(<span class="sx sx-ty">LevelTree</span>&lt;<span class="sx sx-ty">X</span>&gt;, <span class="sx sx-ty">Y</span>, <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">Symbol</span>, &amp;<span class="sx sx-ty">X</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span>, <span class="sx sx-kw">fn</span>(&amp;<span class="sx sx-ty">Symbol</span>, &amp;<span class="sx sx-ty">Y</span>, &amp;<span class="sx sx-ty">Y</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span>)) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Y</span> {
+    <span class="sx sx-kw">let</span> (t, empty, element, binary) = args;
+    <span class="sx sx-kw">match</span> t {
+        <span class="sx sx-ty">LevelTree</span><span class="sx sx-op">::</span><span class="sx sx-ty">Binary</span> { symbol, left, right, .. } <span class="sx sx-op">=&gt;</span> {
+            binary(symbol, &amp;reduce_up(&amp;get(left), empty, *element, *binary), &amp;reduce_up(&amp;get(right), empty, *element, *binary))
+        }
+        _ <span class="sx sx-op">=&gt;</span> unreachable!(),
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/level_tree.rs#L122-L138" title="lines 122 to 138 on GitHub">122–138</a> <span class="chip same">as in Fumola</span> <b>reduceUp</b>, the minimum element’s reduction: each gap a thunk named by its symbol, its arguments the gap and the two functions (function pointers, compared by address).</aside></div></div><div class="listing" id="plain-sort"><p class="lt"><b>The array plain sort</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L25-L47"><code>src/bin/report92.rs</code>, lines 25–47</a></p><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> merge_into(l: &amp;[u64], r: &amp;[u64]) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Vec</span>&lt;u64&gt; {
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> acc = <span class="sx sx-fn">Vec</span><span class="sx sx-op">::</span><span class="sx sx-fn">with_capacity</span>(l.len() + r.len());
+    <span class="sx sx-kw">let</span> (<span class="sx sx-kw">mut</span> i, <span class="sx sx-kw">mut</span> j) = (<span class="sx sx-num">0</span>, <span class="sx sx-num">0</span>);
+    <span class="sx sx-kw">while</span> i &lt; l.len() <span class="sx sx-op">&amp;&amp;</span> j &lt; r.len() {
+        <span class="sx sx-kw">if</span> l[i] <span class="sx sx-op">&lt;=</span> r[j] {
+            acc.<span class="sx sx-fn">push</span>(l[i]);
+            i += <span class="sx sx-num">1</span>;
+        } <span class="sx sx-kw">else</span> {
+            acc.<span class="sx sx-fn">push</span>(r[j]);
+            j += <span class="sx sx-num">1</span>;
+        }
+    }
+    acc.extend_from_slice(&amp;l[i..]);
+    acc.extend_from_slice(&amp;r[j..]);
+    acc
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L25-L40" title="lines 25 to 40 on GitHub">25–40</a> <span class="chip plain">a baseline, no graph</span> The merge of two sorted vectors into a new one.</aside></div><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> plain_sort(a: &amp;[u64]) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Vec</span>&lt;u64&gt; {
+    <span class="sx sx-kw">if</span> a.len() <span class="sx sx-op">&lt;=</span> <span class="sx sx-num">1</span> {
+        <span class="sx sx-kw">return</span> a.to_vec();
+    }
+    <span class="sx sx-kw">let</span> (l, r) = a.split_at(a.len() / <span class="sx sx-num">2</span>);
+    merge_into(&amp;plain_sort(l), &amp;plain_sort(r))
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L41-L47" title="lines 41 to 47 on GitHub">41–47</a> <span class="chip plain">a baseline, no graph</span> <b>The array plain sort</b>: a top-down merge sort over a vector, the whole output, from scratch, no graph and no chunks. Every table’s “plain sort”, overhead and crossover is against this.</aside></div></div><div class="listing" id="tree-plain-sort"><p class="lt"><b>The tree plain sort</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L93-L117"><code>src/bin/report92.rs</code>, lines 93–117</a></p><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> plain_tree_sort(cs: &amp;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)]) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Vec</span>&lt;u64&gt; {
+    <span class="sx sx-kw">fn</span> run(cs: &amp;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)], start: usize, n: usize) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Vec</span>&lt;u64&gt; {
+        <span class="sx sx-kw">if</span> n <span class="sx sx-op">==</span> <span class="sx sx-num">0</span> {
+            <span class="sx sx-kw">return</span> vec![];
+        }
+        <span class="sx sx-kw">if</span> n <span class="sx sx-op">&lt;=</span> <span class="sx sx-num">1</span> {
+            <span class="sx sx-kw">let</span> v: <span class="sx sx-fn">Vec</span>&lt;u64&gt; = cs[start].<span class="sx sx-num">1.</span>iter().map(|(_, x)| *x).collect();
+            <span class="sx sx-kw">return</span> plain_sort(&amp;v);
+        }
+        <span class="sx sx-kw">let</span> t = n / <span class="sx sx-num">3</span>;
+        <span class="sx sx-kw">let</span> lo = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { t };
+        <span class="sx sx-kw">let</span> hi = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { n - <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { n - t };
+        <span class="sx sx-kw">let</span> (<span class="sx sx-kw">mut</span> best, <span class="sx sx-kw">mut</span> best_level, <span class="sx sx-kw">mut</span> found) = (lo, <span class="sx sx-num">0</span>, <span class="sx sx-kw">false</span>);
+        <span class="sx sx-kw">for</span> i <span class="sx sx-kw">in</span> lo..=hi {
+            <span class="sx sx-kw">let</span> l = cs[start + i].<span class="sx sx-num">0.</span>level();
+            <span class="sx sx-kw">if</span> !found <span class="sx sx-op">||</span> l <span class="sx sx-op">&gt;=</span> best_level {
+                best = i;
+                best_level = l;
+                found = <span class="sx sx-kw">true</span>;
+            }
+        }
+        merge_into(&amp;run(cs, start, best), &amp;run(cs, start + best, n - best))
+    }
+    run(cs, <span class="sx sx-num">0</span>, cs.len())
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L93-L117" title="lines 93 to 117 on GitHub">93–117</a> <span class="chip plain">a baseline, no graph</span> <b>The tree plain sort</b>: the DCG’s algorithm, eagerly, with no thunks: the same chunks, the same balanced cut, each leaf sorted, the sides merged whole.</aside></div></div><div class="listing" id="lazy-plain-sort"><p class="lt"><b>The lazy plain sort, to the demanded prefix</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L124-L233"><code>src/bin/report92.rs</code>, lines 124–233</a></p><div class="seg plain"><pre class="code" data-lang="rust">type <span class="sx sx-ty">LList</span> = <span class="sx sx-fn">Option</span>&lt;<span class="sx sx-ty">Rc</span>&lt;<span class="sx sx-ty">LCell</span>&gt;&gt;;
+<span class="sx sx-kw">struct</span> <span class="sx sx-ty">LCell</span> {
+    chunk: <span class="sx sx-fn">Vec</span>&lt;(u64, <span class="sx sx-ty">Symbol</span>)&gt;,
+    <span class="sx sx-fn">next</span>: <span class="sx sx-ty">Lazy</span>,
+}
+<span class="sx sx-kw">enum</span> <span class="sx sx-ty">LazyState</span> {
+    <span class="sx sx-ty">Done</span>(<span class="sx sx-ty">LList</span>),
+    <span class="sx sx-ty">Todo</span>(<span class="sx sx-ty">Box</span>&lt;dyn <span class="sx sx-ty">FnOnce</span>() <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">LList</span>&gt;),
+    <span class="sx sx-ty">Busy</span>,
+}
+#[derive(<span class="sx sx-ty">Clone</span>)]
+<span class="sx sx-kw">struct</span> <span class="sx sx-ty">Lazy</span>(<span class="sx sx-ty">Rc</span>&lt;<span class="sx sx-ty">RefCell</span>&lt;<span class="sx sx-ty">LazyState</span>&gt;&gt;);
+<span class="sx sx-kw">impl</span> <span class="sx sx-ty">Lazy</span> {
+    <span class="sx sx-kw">fn</span> new(f: <span class="sx sx-kw">impl</span> <span class="sx sx-ty">FnOnce</span>() <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">LList</span> + 'static) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Lazy</span> {
+        <span class="sx sx-ty">Lazy</span>(<span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">RefCell</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Todo</span>(<span class="sx sx-ty">Box</span><span class="sx sx-op">::</span>new(f)))))
+    }
+    <span class="sx sx-kw">fn</span> done(v: <span class="sx sx-ty">LList</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Lazy</span> {
+        <span class="sx sx-ty">Lazy</span>(<span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">RefCell</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Done</span>(v))))
+    }
+    <span class="sx sx-kw">fn</span> force(&amp;<span class="sx sx-kw">self</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">LList</span> {
+        <span class="sx sx-kw">let</span> st = std<span class="sx sx-op">::</span>mem<span class="sx sx-op">::</span>replace(&amp;<span class="sx sx-kw">mut</span> *<span class="sx sx-kw">self</span>.<span class="sx sx-num">0.</span>borrow_mut(), <span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Busy</span>);
+        <span class="sx sx-kw">let</span> v = <span class="sx sx-kw">match</span> st {
+            <span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Done</span>(v) <span class="sx sx-op">=&gt;</span> v,
+            <span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Todo</span>(f) <span class="sx sx-op">=&gt;</span> f(),
+            <span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Busy</span> <span class="sx sx-op">=&gt;</span> panic!(<span class="sx sx-str">"a lazy cell forced inside itself"</span>),
+        };
+        *<span class="sx sx-kw">self</span>.<span class="sx sx-num">0.</span>borrow_mut() = <span class="sx sx-ty">LazyState</span><span class="sx sx-op">::</span><span class="sx sx-ty">Done</span>(v.clone());
+        v
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L124-L153" title="lines 124 to 153 on GitHub">124–153</a> <span class="chip plain">a baseline, no graph</span> <b>A call-by-need thunk</b> with no graph: a closure run at most once, its result kept.</aside></div><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> lazy_run(cs: &amp;<span class="sx sx-ty">Rc</span>&lt;<span class="sx sx-fn">Vec</span>&lt;(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)&gt;&gt;, start: usize, n: usize, k: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">LList</span> {
+    <span class="sx sx-kw">if</span> n <span class="sx sx-op">==</span> <span class="sx sx-num">0</span> {
+        <span class="sx sx-kw">return</span> <span class="sx sx-kw">None</span>;
+    }
+    <span class="sx sx-kw">if</span> n <span class="sx sx-op">==</span> <span class="sx sx-num">1</span> {
+        <span class="sx sx-kw">let</span> c = &amp;cs[start].<span class="sx sx-num">1</span>;
+        <span class="sx sx-kw">if</span> c.is_empty() {
+            <span class="sx sx-kw">return</span> <span class="sx sx-kw">None</span>;
+        }
+        <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> v: <span class="sx sx-fn">Vec</span>&lt;(u64, <span class="sx sx-ty">Symbol</span>)&gt; = c.iter().map(|(s, x)| (*x, s.clone())).collect();
+        v.sort_by_key(|e| e.<span class="sx sx-num">0</span>);
+        <span class="sx sx-kw">return</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">LCell</span> { chunk: v, <span class="sx sx-fn">next</span>: <span class="sx sx-ty">Lazy</span><span class="sx sx-op">::</span>done(<span class="sx sx-kw">None</span>) }));
+    }
+    <span class="sx sx-kw">let</span> t = n / <span class="sx sx-num">3</span>;
+    <span class="sx sx-kw">let</span> lo = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { t };
+    <span class="sx sx-kw">let</span> hi = <span class="sx sx-kw">if</span> t &lt; <span class="sx sx-num">1</span> { n - <span class="sx sx-num">1</span> } <span class="sx sx-kw">else</span> { n - t };
+    <span class="sx sx-kw">let</span> (<span class="sx sx-kw">mut</span> best, <span class="sx sx-kw">mut</span> best_level, <span class="sx sx-kw">mut</span> found) = (lo, <span class="sx sx-num">0</span>, <span class="sx sx-kw">false</span>);
+    <span class="sx sx-kw">for</span> i <span class="sx sx-kw">in</span> lo..=hi {
+        <span class="sx sx-kw">let</span> l = cs[start + i].<span class="sx sx-num">0.</span>level();
+        <span class="sx sx-kw">if</span> !found <span class="sx sx-op">||</span> l <span class="sx sx-op">&gt;=</span> best_level {
+            best = i;
+            best_level = l;
+            found = <span class="sx sx-kw">true</span>;
+        }
+    }
+    <span class="sx sx-kw">let</span> left = lazy_run(cs, start, best, k);
+    <span class="sx sx-kw">let</span> right = lazy_run(cs, start + best, n - best, k);
+    lazy_merge(left, <span class="sx sx-num">0</span>, right, <span class="sx sx-num">0</span>, k)
+}
+<span class="sx sx-kw">fn</span> lazy_merge(<span class="sx sx-kw">mut</span> xc: <span class="sx sx-ty">LList</span>, <span class="sx sx-kw">mut</span> i: usize, <span class="sx sx-kw">mut</span> yc: <span class="sx sx-ty">LList</span>, <span class="sx sx-kw">mut</span> j: usize, k: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">LList</span> {
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> acc: <span class="sx sx-fn">Vec</span>&lt;(u64, <span class="sx sx-ty">Symbol</span>)&gt; = <span class="sx sx-fn">Vec</span><span class="sx sx-op">::</span>new();
+    <span class="sx sx-kw">loop</span> {
+        <span class="sx sx-kw">let</span> take_x = <span class="sx sx-kw">match</span> (&amp;xc, &amp;yc) {
+            (<span class="sx sx-kw">None</span>, <span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">return</span> <span class="sx sx-kw">if</span> acc.is_empty() { <span class="sx sx-kw">None</span> } <span class="sx sx-kw">else</span> { <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">LCell</span> { chunk: acc, <span class="sx sx-fn">next</span>: <span class="sx sx-ty">Lazy</span><span class="sx sx-op">::</span>done(<span class="sx sx-kw">None</span>) })) },
+            (<span class="sx sx-kw">Some</span>(_), <span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">true</span>,
+            (<span class="sx sx-kw">None</span>, <span class="sx sx-kw">Some</span>(_)) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">false</span>,
+            (<span class="sx sx-kw">Some</span>(x), <span class="sx sx-kw">Some</span>(y)) <span class="sx sx-op">=&gt;</span> x.chunk[i].<span class="sx sx-num">0</span> <span class="sx sx-op">&lt;=</span> y.chunk[j].<span class="sx sx-num">0</span>,
+        };
+        <span class="sx sx-kw">let</span> e = <span class="sx sx-kw">if</span> take_x { xc.as_ref().unwrap().chunk[i].clone() } <span class="sx sx-kw">else</span> { yc.as_ref().unwrap().chunk[j].clone() };
+        <span class="sx sx-kw">if</span> !acc.is_empty() <span class="sx sx-op">&amp;&amp;</span> e.<span class="sx sx-num">1.</span>level() <span class="sx sx-op">&gt;=</span> k * <span class="sx sx-ty">LEVEL_UNIT</span> {
+            <span class="sx sx-kw">let</span> <span class="sx sx-fn">next</span> = <span class="sx sx-ty">Lazy</span><span class="sx sx-op">::</span>new(<span class="sx sx-kw">move</span> <span class="sx sx-op">||</span> lazy_merge(xc, i, yc, j, k));
+            <span class="sx sx-kw">return</span> <span class="sx sx-kw">Some</span>(<span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(<span class="sx sx-ty">LCell</span> { chunk: acc, <span class="sx sx-fn">next</span> }));
+        }
+        acc.<span class="sx sx-fn">push</span>(e);
+        <span class="sx sx-kw">if</span> take_x {
+            <span class="sx sx-kw">let</span> c = xc.clone().unwrap();
+            <span class="sx sx-kw">if</span> i + <span class="sx sx-num">1</span> &lt; c.chunk.len() {
+                i += <span class="sx sx-num">1</span>;
+            } <span class="sx sx-kw">else</span> {
+                xc = c.<span class="sx sx-fn">next</span>.force();
+                i = <span class="sx sx-num">0</span>;
+            }
+        } <span class="sx sx-kw">else</span> {
+            <span class="sx sx-kw">let</span> c = yc.clone().unwrap();
+            <span class="sx sx-kw">if</span> j + <span class="sx sx-num">1</span> &lt; c.chunk.len() {
+                j += <span class="sx sx-num">1</span>;
+            } <span class="sx sx-kw">else</span> {
+                yc = c.<span class="sx sx-fn">next</span>.force();
+                j = <span class="sx sx-num">0</span>;
+            }
+        }
+    }
+}
+<span class="sx sx-com">/// the demanded prefix's values, from scratch, lazily</span></pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L154-L217" title="lines 154 to 217 on GitHub">154–217</a> <span class="chip plain">a baseline, no graph</span> <b>The lazy plain sort</b> (^ticket(1034)): the DCG’s algorithm, the leaves sorted as the run is built and each merge’s rest a lazy cell, from scratch.</aside></div><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> lazy_prefix(cs: &amp;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)], k: u64, d: <span class="sx sx-ty">Demand</span>, total: u64) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Vec</span>&lt;u64&gt; {
+    <span class="sx sx-kw">let</span> cs = <span class="sx sx-ty">Rc</span><span class="sx sx-op">::</span>new(cs.to_vec());
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> cur = lazy_run(&amp;cs, <span class="sx sx-num">0</span>, cs.len(), k);
+    <span class="sx sx-kw">let</span> bound = lt<span class="sx sx-op">::</span>demand_level(d, total, k).map(|l| (l + <span class="sx sx-num">1</span>) * <span class="sx sx-ty">LEVEL_UNIT</span> - <span class="sx sx-num">1</span>);
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> out = <span class="sx sx-fn">Vec</span><span class="sx sx-op">::</span>new();
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> first = <span class="sx sx-kw">true</span>;
+    <span class="sx sx-kw">while</span> <span class="sx sx-kw">let</span> <span class="sx sx-kw">Some</span>(c) = cur {
+        <span class="sx sx-kw">if</span> !first <span class="sx sx-op">&amp;&amp;</span> (d <span class="sx sx-op">==</span> <span class="sx sx-ty">Demand</span><span class="sx sx-op">::</span><span class="sx sx-ty">One</span> <span class="sx sx-op">||</span> bound.is_some_and(|b| c.chunk[<span class="sx sx-num">0</span>].<span class="sx sx-num">1.</span>level() &gt; b)) {
+            break;
+        }
+        first = <span class="sx sx-kw">false</span>;
+        out.<span class="sx sx-fn">extend</span>(c.chunk.iter().map(|(x, _)| *x));
+        cur = c.<span class="sx sx-fn">next</span>.force();
+    }
+    out
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L218-L233" title="lines 218 to 233 on GitHub">218–233</a> <span class="chip plain">a baseline, no graph</span> It stops where the DCG’s demanded tree stops: after the first chunk, before the first chunk past the first above the demand’s level, or at the end.</aside></div></div><div class="listing" id="plain-min"><p class="lt"><b>The plain minimum element</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L48-L92"><code>src/bin/report92.rs</code>, lines 48–92</a></p><div class="seg plain"><pre class="code" data-lang="rust"><span class="sx sx-kw">fn</span> plain_min(a: &amp;[u64]) <span class="sx sx-op">-&gt;</span> u64 {
+    <span class="sx sx-kw">let</span> <span class="sx sx-kw">mut</span> best = a[<span class="sx sx-num">0</span>];
+    <span class="sx sx-kw">for</span> x <span class="sx sx-kw">in</span> &amp;a[<span class="sx sx-num">1.</span>.] {
+        <span class="sx sx-kw">if</span> *x &lt; best {
+            best = *x;
+        }
+    }
+    best
+}
+<span class="sx sx-kw">enum</span> <span class="sx sx-ty">Pure</span> {
+    <span class="sx sx-ty">Empty</span>,
+    <span class="sx sx-ty">Element</span>(<span class="sx sx-ty">InChunk</span>&lt;u64&gt;),
+    <span class="sx sx-ty">Binary</span>(<span class="sx sx-ty">Box</span>&lt;<span class="sx sx-ty">Pure</span>&gt;, <span class="sx sx-ty">Box</span>&lt;<span class="sx sx-ty">Pure</span>&gt;),
+}
+<span class="sx sx-kw">fn</span> pure_tree(cs: &amp;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)]) <span class="sx sx-op">-&gt;</span> <span class="sx sx-ty">Pure</span> {
+    <span class="sx sx-kw">fn</span> rec(cs: &amp;[(<span class="sx sx-ty">Symbol</span>, <span class="sx sx-ty">InChunk</span>&lt;u64&gt;)], <span class="sx sx-kw">mut</span> i: usize, <span class="sx sx-kw">mut</span> left: <span class="sx sx-ty">Pure</span>, parent: <span class="sx sx-fn">Option</span>&lt;u64&gt;) <span class="sx sx-op">-&gt;</span> (<span class="sx sx-ty">Pure</span>, usize) {
+        <span class="sx sx-kw">while</span> i &lt; cs.len() {
+            <span class="sx sx-kw">let</span> level = cs[i].<span class="sx sx-num">0.</span>level();
+            <span class="sx sx-kw">if</span> parent.is_none_or(|p| level <span class="sx sx-op">&lt;=</span> p) {
+                <span class="sx sx-kw">let</span> (right, <span class="sx sx-fn">next</span>) = rec(cs, i + <span class="sx sx-num">1</span>, <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Element</span>(cs[i].<span class="sx sx-num">1.</span>clone()), <span class="sx sx-kw">Some</span>(level));
+                left = <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Binary</span>(<span class="sx sx-ty">Box</span><span class="sx sx-op">::</span>new(left), <span class="sx sx-ty">Box</span><span class="sx sx-op">::</span>new(right));
+                i = <span class="sx sx-fn">next</span>;
+            } <span class="sx sx-kw">else</span> {
+                <span class="sx sx-kw">return</span> (left, i);
+            }
+        }
+        (left, i)
+    }
+    <span class="sx sx-kw">if</span> cs.is_empty() {
+        <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Empty</span>
+    } <span class="sx sx-kw">else</span> {
+        rec(cs, <span class="sx sx-num">1</span>, <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Element</span>(cs[<span class="sx sx-num">0</span>].<span class="sx sx-num">1.</span>clone()), <span class="sx sx-kw">None</span>).<span class="sx sx-num">0</span>
+    }
+}
+<span class="sx sx-kw">fn</span> plain_reduce(t: &amp;<span class="sx sx-ty">Pure</span>) <span class="sx sx-op">-&gt;</span> <span class="sx sx-fn">Option</span>&lt;u64&gt; {
+    <span class="sx sx-kw">match</span> t {
+        <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Empty</span> <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">None</span>,
+        <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Element</span>(c) <span class="sx sx-op">=&gt;</span> c.iter().map(|(_, x)| *x).min(),
+        <span class="sx sx-ty">Pure</span><span class="sx sx-op">::</span><span class="sx sx-ty">Binary</span>(l, r) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">match</span> (plain_reduce(l), plain_reduce(r)) {
+            (<span class="sx sx-kw">None</span>, b) <span class="sx sx-op">=&gt;</span> b,
+            (a, <span class="sx sx-kw">None</span>) <span class="sx sx-op">=&gt;</span> a,
+            (<span class="sx sx-kw">Some</span>(x), <span class="sx sx-kw">Some</span>(y)) <span class="sx sx-op">=&gt;</span> <span class="sx sx-kw">Some</span>(x.min(y)),
+        },
+    }
+}</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L48-L92" title="lines 48 to 92 on GitHub">48–92</a> <span class="chip plain">a baseline, no graph</span> <b>The plain ways to the minimum element</b>: a scan of the vector, and the plain tree reduction, reduceUp’s tree of chunks with no thunks.</aside></div></div><div class="listing" id="bench"><p class="lt"><b>The bench: the first run with a DCG</b> · <a href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L345-L365"><code>src/bin/report92.rs</code>, lines 345–365</a></p><div class="seg timed"><pre class="code" data-lang="rust"><span class="sx sx-com">// the first run with a DCG</span>
+<span class="sx sx-kw">let</span> tb = <span class="sx sx-ty">Instant</span><span class="sx sx-op">::</span>now();
+<span class="sx sx-kw">let</span> chunks = lt<span class="sx sx-op">::</span>chunk_input(&amp;lt<span class="sx sx-op">::</span>sticky_input(&amp;st.raw), st.k);
+<span class="sx sx-kw">let</span> total = chunks.len() <span class="sx sx-kw">as</span> u64;
+<span class="sx sx-kw">let</span> dlevel = lt<span class="sx sx-op">::</span>demand_level(parse_demand(<span class="sx sx-kw">if</span> min { <span class="sx sx-str">"one"</span> } <span class="sx sx-kw">else</span> { demand }), total, k).unwrap_or(<span class="sx sx-num">0</span>);
+<span class="sx sx-kw">let</span> head = within_space(&amp;sym!(inputList), <span class="sx sx-op">||</span> cell(sym!(inputHead), list<span class="sx sx-op">::</span>from_iter(chunks)));
+<span class="sx sx-kw">let</span> tree = thunk(sym!(<span class="sx sx-ty">LevelTreeFromList</span>), tree_body, head.clone());
+<span class="sx sx-kw">let</span> sorted = within_space(&amp;sym!(mergeSort), <span class="sx sx-op">||</span> lt<span class="sx sx-op">::</span>balanced_chunk_sort_by(&amp;head, k, nat_le));
+<span class="sx sx-kw">let</span> min_t = thunk(sym!(<span class="sx sx-ty">MinTree</span>), |t: &amp;<span class="sx sx-ty">Thunk</span>&lt;<span class="sx sx-fn">Option</span>&lt;lt<span class="sx sx-op">::</span><span class="sx sx-ty">Tree</span>&lt;<span class="sx sx-ty">InChunk</span>&lt;u64&gt;&gt;&gt;&gt;| force(t).and_then(|t| min_body(&amp;t)), tree.clone());
+<span class="sx sx-kw">let</span> out_tree = thunk(sym!(<span class="sx sx-ty">OutTree</span>), out_tree_body, (sorted.clone(), demand.to_string(), total, k));
+<span class="sx sx-kw">let</span> (delems, <span class="sx sx-kw">mut</span> ok) = <span class="sx sx-kw">if</span> min {
+    <span class="sx sx-kw">let</span> m = force(&amp;min_t);
+    (<span class="sx sx-num">1</span>, m <span class="sx sx-op">==</span> <span class="sx sx-kw">Some</span>(pm) <span class="sx sx-op">&amp;&amp;</span> ptm <span class="sx sx-op">==</span> <span class="sx sx-kw">Some</span>(pm))
+} <span class="sx sx-kw">else</span> {
+    <span class="sx sx-kw">let</span> t0 = force(&amp;out_tree);
+    <span class="sx sx-kw">let</span> _ = us(tb);
+    <span class="sx sx-kw">let</span> out0 = lt<span class="sx sx-op">::</span>chunk_tree_vals(&amp;t0);
+    <span class="sx sx-kw">let</span> ok0 = !out0.is_empty() <span class="sx sx-op">&amp;&amp;</span> out0[..] <span class="sx sx-op">==</span> plain_sorted[..out0.len()] <span class="sx sx-op">&amp;&amp;</span> pts <span class="sx sx-op">==</span> plain_sorted <span class="sx sx-op">&amp;&amp;</span> lazy_out <span class="sx sx-op">==</span> out0;
+    (out0.len(), ok0)
+};
+<span class="sx sx-kw">let</span> build = us(tb);</pre><aside><a class="ln" href="https://github.com/Adapton/adapton-rs/blob/c006a6409a82d4354b2452ded71ecbd0f494bb1a/src/bin/report92.rs#L345-L365" title="lines 345 to 365 on GitHub">345–365</a> <span class="chip timed">the clock</span> <b>The first run with a DCG</b>, as report 92’s Fumola bench times it: the input chunked, the list, the sort, the demanded tree forced; then checked against the array plain sort.</aside></div></div>
+<p class="note">Made by <code>tools/report92/code.py</code>; each listing cut with <code>git show</code> at the commit above.</p>
+</main><!-- theme: begin -->
+<style>
+  .theme-toggle { position: fixed; top: 10px; right: 10px; z-index: 30; font: 13px system-ui, sans-serif; padding: 3px 10px;
+    border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--paper, Canvas); color: var(--muted, GrayText);
+    cursor: pointer; opacity: 0.85; }
+  .theme-toggle:hover { opacity: 1; color: var(--ink, CanvasText); }
+  @media print { .theme-toggle { display: none; } }
+</style>
+<script>
+/* The theme switch: Auto (the system's choice), Light, Dark; remembered for this site. */
+(() => {
+  const order = ["auto", "light", "dark"], label = { auto: "◐ auto", light: "☀ light", dark: "☾ dark" };
+  const get = () => { try { return localStorage.getItem("theme") || "auto"; } catch (_) { return "auto"; } };
+  const apply = m => m === "auto" ? document.documentElement.removeAttribute("data-theme")
+                                  : document.documentElement.setAttribute("data-theme", m);
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "theme-toggle";
+  const show = () => { const m = get(); b.textContent = label[m] || label.auto;
+    b.title = "Theme: " + m + ". Click for " + order[(order.indexOf(m) + 1) % 3] + "; remembered on this site."; };
+  b.addEventListener("click", () => {
+    const m = order[(order.indexOf(get()) + 1) % 3];
+    try { m === "auto" ? localStorage.removeItem("theme") : localStorage.setItem("theme", m); } catch (_) {}
+    apply(m); show();
+  });
+  window.addEventListener("storage", e => { if (e.key === "theme") { apply(get()); show(); } });
+  show(); document.body.append(b);
+})();
+</script>
+<!-- theme: end -->
+<!-- fill: begin (tools/add_fill.py) -->
+<style id="fill-css">@media (min-width: 48rem) { main { zoom: var(--fill-zoom, 1); } }</style>
+<script id="fill-js">(function () {
+  var root = document.documentElement, main = document.querySelector("main"); if (!main) return;
+  var cs0 = getComputedStyle(main), base = parseFloat(cs0.maxWidth) + parseFloat(cs0.paddingLeft) + parseFloat(cs0.paddingRight);   // read once, unzoomed
+  function fit() {
+    if (!matchMedia("(min-width: 48rem)").matches) { root.style.removeProperty("--fill-zoom"); return; }
+    var nav = document.getElementById("cnav"), w = nav ? nav.getBoundingClientRect().width : 0;   // (fixed: no offsetParent)
+    var bar = root.classList.contains("cnav-on") && w > 0 ? w : (root.classList.contains("cnav-off") ? 45 : 0);
+    if (!(base > 0)) return;
+    var room = root.clientWidth - bar - 24, z = String(Math.round(Math.max(1, Math.min(2.2, room / base)) * 1000) / 1000);
+    if (root.style.getPropertyValue("--fill-zoom") !== z) root.style.setProperty("--fill-zoom", z);   // (unchanged: no write, so the observer settles)
+  }
+  fit(); addEventListener("resize", fit); addEventListener("load", fit);
+  new MutationObserver(fit).observe(root, { attributes: true, attributeFilter: ["class", "style"] });
+})();</script>
+<!-- fill: end -->
+</body></html>

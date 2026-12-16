@@ -323,7 +323,7 @@ def tab_min(num):
                      ms(s1["build"]) if s1 else "—", ms(s1["repair"]) if s1 else "—", cr(s1["cross"]) if s1 else "—"])
     pl = st.median(c["plain"] for c in MC.values()); pm = st.median(c["pmin"] for c in MC.values())
     prm = [c["ptmin"] for c in MC.values() if c.get("ptmin")]
-    prm_txt = f", and the plain tree reduction, reduceUp with no thunks over the same chunks, at each row’s K (about {ms(st.median(prm))} at K = 8 to 12)" if prm else ""
+    prm_txt = f", and the plain tree reduction, reduceUp with no thunks over the same chunks, at each row’s K (about {ms(st.median(prm))}, the median over K = {min(MKS)} to {max(MKS)})" if prm else ""
     return table(["K", "chunks", "first run with a DCG", "repair, median", "root removal", "thunk runs per repair", "crossover vs plain scan", "crossover vs plain tree reduction, same K",
                   "sort #one: first run with a DCG", "sort #one: repair", "sort #one: crossover"], body,
                  f"The minimum element by reduceUp over the input’s level tree of chunks, {N:,} elements, Rust (release build), against the plain ways to find the minimum element from scratch on the same input: a plain scan ({ms(pm)}){prm_txt}; and beside it the DCG sort demanding the first chunk (#one), the only demand it answers. "
