@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
-UPDATED = "2026-12-16 05:50 MST"
+UPDATED = "2026-12-16 05:55 MST"
 AS_OF = "2026-12-16 05:30 MST (git and gh on hazelgrove/hazel, read then)"
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
 B994 = "https://build.hazel.org/trial/994-pinball-livelit/"
@@ -100,7 +100,7 @@ jit_games = {
         "<li><b>Fixed after the critical review:</b> an edit to a foreign slide compiled it again; a failing run wrote the text at every tick.</li>"
         "<li><b>Compiled code is named</b> <code>hazel-jit-N.js</code>, so the browser's profiler shows it.</li>"
         "<li><b>In CI,</b> the game slides are left out of the jit slide sweep (12-12): each runs for many minutes in the interpreter, and the sweep passed its 100 minutes. Their own slide check plays them in Chrome.</li>"
-        "<li><b>Not green:</b> the Full tests job fails on #3010 and #3202; its cause is not yet read. The deploys and the slide check pass.</li>"
+        "<li><b>Not green, and why:</b> the Full tests job on #3010 and #3202 is killed at its 100-minute limit with no failing test (CI runs 49417587765, 49448691972). It is not the jit slide sweep any more: that ends 15 minutes in. On the base branch (#2817) the same suite passes in 67 minutes, so the game branches add over half an hour somewhere, most likely in the tests that walk every slide: the five game slides are 71 to 220 KB each. A run with room to finish, listing each test's time, is going (run 49800083011). The deploys and the slide check pass.</li>"
         "</ul>"),
     "meeting": "Nothing to decide; context for 2.3.",
 }
