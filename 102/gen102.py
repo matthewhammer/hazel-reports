@@ -2,6 +2,9 @@ from pathlib import Path
 from statistics import median as med
 import json,subprocess,math,re
 P=Path(__file__).resolve().parent
+import sys
+sys.path.insert(0,str(P.parent/"tools"))
+import dcg_figures as drawings
 runs=sorted((P/'data').glob('run-*.log'))
 data=[json.loads(subprocess.check_output(['python3',str(P/'parse.py'),p.name])) for p in runs]
 def fmt(x):
@@ -106,6 +109,7 @@ let w = x + y in w</code></pre>
 <p>Rename the first declaration and both occurrences in <code>y</code> together. The <code>x</code> in <code>w</code> still refers to the float. Now remove the second declaration instead. The text of <code>w</code> stays the same, but its <code>x</code> now refers to the integer. A cache keyed only by the text of <code>w</code> would miss the change.</p>
 {table('Change|What the lookup in w observes|What the checker must reconsider',[['Rename outer x and its uses','Same inner binder','Spelling changes in y'],['Change inner 1.5 to 1','Same binder, new entry','Type of x in w'],['Remove inner x','Different binder','Lookup and type in w'],['Remove both x bindings','No binder','Unbound uses in y and w']])}
 <p>The demanded computation graph (DCG) records two reads. A cell for the item and spelling answers <em>which binder?</em> A cell for that stable binder identity answers <em>what entry?</em> Two occurrences of the same name in one right-hand side can share the first read. If the entry changes, the graph revisits its dependents even when the lookup still points to the same binder.</p>
+{drawings.lookup("hazel102lookup")}
 <p>For each spelling we keep two ordered maps. One locates declarations and the other locates items that read the name. A read takes the nearest preceding declaration. In a nonrecursive <code>let</code>, the right-hand side runs before its own binding becomes visible. A change at position <i>i</i> can therefore affect reads after <i>i</i> through the right-hand side of the next declaration of that spelling, inclusive. With no next declaration the interval extends to the end.</p>
 <p>This specializes an idea from <a href="https://www.cs.cmu.edu/~guyb/papers/ABLT10.pdf"><cite>Traceable Data Types for Self-Adjusting Computation</cite></a> (Acar, Blelloch, Ley-Wild, Tangwongsan and Türkoğlu, 2010). Track the result of a collection operation so a change can identify the observations it disturbed. Here the observation is the binder returned by a lookup. A popular name can still require hundreds of updates.</p>
 <h2 id="rename">How to find every use without scanning the program</h2>
@@ -116,7 +120,9 @@ let w = x + y in w</code></pre>
 <p>For large bodies, preparing the edit fell from 1,731.78 ms with scans to 0.80 ms with the table and 1.12 ms with the trie. The trie’s directory operations alone took 0.28 ms. <b>The trie retained the benefit of indexed repair.</b> Building the trie cost 1,421.68 ms for large bodies, compared with 245.38 ms for the table. That initial cost matters more than the difference in lookup time here. The two runs disagree on which indexed strategy has the lower total, so the figures offer little reason to choose one on repair time alone.</p>
 <h2 id="position">Why the traversal matters after lookup</h2>
 <p>We then allowed edits that change resolution. The first implementation kept the per-name histories and cached analyses, but reconstructed its loop and three reductions for errors, warnings and names after a structural edit. The second kept all four trees alive. Empty positions forward the loop’s input and contribute empty results to the reductions.</p>
+{drawings.tree("hazel102tree")}
 <p>A binder carries its analysis when it moves. Its place in the traversal belongs to the position. Conflating those identities broke swaps in an early test. Deletion also changes the parent of the first surviving successor. We clear displaced entries from the editor’s overlay, include that successor in the repair, then recompute summaries backward toward the root. The unaffected suffix keeps its results.</p>
+{drawings.loop("hazel102loop")}
 {table('Body|Operation|Route writes|Rebuild DCG|Sparse DCG|Paired DefStatics',[[s,k,int(v(6,s,5000,k)[4]),v(5,s,5000,k)[0],*v(6,s,5000,k)[:2]] for s in shapes for k in ('drop','unbind')])}
 <p>Table 2. Two individual edits at 5,000 definitions, averaged across trials in milliseconds. “Drop” removes the middle literal. “Unbind” changes a shared binder’s name and leaves its uses untouched. DefStatics here ran alongside the sparse version. Writes count publications to lookup cells.</p>
 <p>In the original traversal, deleting one binding with one reader cost more for small bodies than leaving 313 reads unbound. The sparse traversal reverses that ordering. An edit’s position and the number of readers tell different parts of the story.</p>
