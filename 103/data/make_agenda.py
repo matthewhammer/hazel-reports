@@ -13,26 +13,30 @@ R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
-UPDATED = "2026-12-17 10:40 MST"
+UPDATED = "2026-12-17 11:25 MST"
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 
 d1 = {
     "id": "queries-a-or-b", "title": "How does a read of foreign data, written as ordinary Hazel, become a query: by the livelit use (A), or by a type (B)?",
-    "asked": "Claude, 2026-12-17 10:20", "ticket": 1071, "tone": "good", "as_of": "2026-12-17 10:40 MST",
-    "status": "answered 12-17: both; not built yet",
+    "asked": "Claude, 2026-12-17 10:20", "ticket": 1071, "tone": "good", "as_of": "2026-12-17 11:25 MST",
+    "status": "answered 12-17: both; built 12-17 for field reads and case, not for a query used as a plain value",
     "body": (
         "<p><b>The question.</b> Matthew (12-17): accesses outside the livelit should \"do a query with regular Hazel syntax for field projection, or pattern match\", and by elaboration \"become a special form of foreign_get, with a projection given somehow (a pure function?), and a request for how often it's updated for that context in the notebook\". The special form exists: <code>foreign_query(ref, projection, period)</code>. What was open is who turns <code>tape(1.).rows</code> into it.</p><ul>"
         "<li><b>(A) The livelit use.</b> The use's expansion takes the projection, and statics elaborates <code>tape(1.).rows</code> to <code>tape(fun g -> g.rows, 1.)</code> by the livelit's declared Expansion type. Smaller, and local to livelit uses.</li>"
         "<li><b>(B) A type.</b> Foreign values have a type of their own, so any projection or match on an expression of that type becomes a query. Reaches reads that pass through lets and functions.</li></ul>"
         + ANS("12-17 ~10:45", "\"Both A and B --- we want both cases to work that way.\"") +
-        "<p><b>The plan that follows from it</b> (not built):</p><ul>"
-        "<li><b>A query value is a labeled tuple, by convention:</b> <code>(foreign_ref = ForeignRef, period = Float, project = ? -> T)</code>. No new kind of type: Hazel has no type constructors that take arguments, and adding one touches every match on types in the checker.</li>"
-        "<li><b>A:</b> a foreign livelit's <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer.</li>"
-        "<li><b>B:</b> wherever an expression has a query type, a field chain <code>e.rows.first</code> elaborates to one <code>foreign_query</code> whose projection is the whole chain, and a <code>case</code> on it to one with the rules inside the projection.</li>"
-        "<li><b>A query used where a plain value is expected</b>, as in <code>length(tape(1.))</code>, needs an implicit coercion in the checker's analytic mode. This is the risky part.</li></ul>"),
+        f"<p><b>Built 12-17</b> (on #3010's branch, build adf58ff). {DEMO(SLIDE, 'the slide')}</p><ul>"
+        "<li><b>A query value is a labeled tuple, by convention:</b> <code>(foreign_ref = ForeignRef, period = Float, project = Grid -> T)</code>. No new kind of type: Hazel has no type constructors that take arguments, and adding one touches every match on types in the checker.</li>"
+        "<li><b>A:</b> the slide's livelit <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer. Its projection gives the program a record, <code>(grid = g, rows = length(g))</code>.</li>"
+        "<li><b>B:</b> wherever an expression has a query type, also after a <code>let</code> (the slide reads through one; a function's typed parameter goes by the same rule and is not yet tried), the checker types <code>e.rows</code> against T and elaborates it to <code>foreign_query(e.foreign_ref, fun v -> e.project(v).rows, e.period)</code>; a <code>case</code> on it goes the same way, its rules inside the projection. Each read is one call site, answered at its own period.</li>"
+        "<li><b>Measured on the slide:</b> a field read and a case at 1 second followed three clicks (201, 301, 401, 402 rows); a field read at 5 seconds held 301 through two of them, then read 402 by itself. No write to the text.</li>"
+        "<li><b>A chain</b> <code>e.a.b</code> is one query for <code>e.a</code> and an ordinary read of <code>.b</code> on its answer: the same value, a smaller projection.</li>"
+        "<li><b>The compiled program keeps the ref's value per call site, not the answer,</b> and applies the projection at each run: an elaborated projection closes over the program's variables, which differ from one call to the next.</li>"
+        "<li><b>Not built: a query used where a plain value is expected</b>, as in <code>length(tape(1.))</code>. That is item 7.</li>"
+        "<li><b>A cost of the convention:</b> a program can no longer take a query value apart with a <code>case</code>; its three fields are still read with a dot.</li></ul>"),
     "guess": "the labeled-tuple convention first, since it needs no new type former; a real type for foreign values later if the convention leaks (a program can build or take apart a query value by hand).", "guess_at": "2026-12-17",
-    "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type? And should a query used as a plain value be coerced silently, or must the program say so?",
+    "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type?",
 }
 
 d2 = {
@@ -91,7 +95,20 @@ d6 = {
 }
 
 DECIDED = []
-ITEMS = [d1, d2, d3, d4, d5, d6]
+d7 = {
+    "id": "query-as-plain-value", "title": "A query used where a plain value is expected: is it read silently, or must the program say so?",
+    "asked": "Claude, 2026-12-17 11:25", "ticket": 1071, "tone": "warn", "as_of": "2026-12-17 11:25 MST",
+    "status": "open; today it is a type error",
+    "body": (
+        "<p><b>Today</b> a field read and a <code>case</code> on a query read the data. Passing the query itself where its answer is expected does not: <code>length(tape(1.))</code> is a type error when the answer is a list, since <code>tape(1.)</code> is a record of three fields.</p><ul>"
+        "<li><b>(a) Silently.</b> Where the checker expects a T and finds a query for a T, it elaborates a read with the whole projection. It touches the consistency check, which every expression goes through, and it makes a function that wants the query itself (to pass it on unread) ambiguous with one that wants its answer.</li>"
+        "<li><b>(b) The program says so.</b> One more reserved field, say <code>q.now</code>, reads the whole answer. Nothing implicit; one name to learn.</li>"
+        "<li><b>(c) Neither.</b> The livelit's projection always answers a record, and the program reads its fields. This is what the slide does.</li></ul>"),
+    "guess": "(c) for now, then (b); (a) only if reads through a field prove too heavy in the games' slides.", "guess_at": "2026-12-17",
+    "meeting": "Which of the three; and if (a), does a typed function parameter of query type still receive the query unread?",
+}
+
+ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
     "meeting": "2026-12-23",
@@ -104,16 +121,17 @@ A = {
             "Matthew, 2026-12-17: \"put each decision question you ask me into a new WIP report, I will share it with Cyrus next week to revisit each one. The A vs B is the first to add.\" "
             "So far every question is about foreign data in livelits (" + RL(101) + ", item 1)."),
     "short": [
-        "<b>Answered, both ways wanted:</b> a read of foreign data written as ordinary Hazel becomes a query through the livelit use (A) and through its type (B).",
+        "<b>Answered, both ways wanted, and built:</b> a read of foreign data written as ordinary Hazel, a field read or a case, becomes a query through the livelit use (A) and through its type (B).",
         "<b>Answered:</b> <code>foreign_new</code> and <code>foreign_set</code> are fine; an explicit get belongs inside the livelit; outside, reads are queries.",
         "<b>Open:</b> what a use's text holds for a ref (reload, undo, the worker's run).",
         "<b>Open:</b> a model's fields beside a ref, and whether each ref has its own store entry.",
         "<b>Open:</b> how a context says how often it wants an answer.",
         "<b>Open:</b> when the games move to the new form, and how their play is checked.",
+        "<b>Open, new:</b> whether a query used as a plain value is read silently.",
     ],
     "sections": [
         {"id": "foreign", "title": "1. Foreign data in livelits", "intro": "Questions from 2026-12-17, the day foreign_new and ForeignRef were built.",
-         "items": ITEMS, "next": ["Build A and B (" + T(1071) + ").", "Bring the four open questions to Cyrus."]},
+         "items": ITEMS, "next": ["Bring the five open questions to Cyrus."]},
     ],
     "if_time": [],
     "method": [
