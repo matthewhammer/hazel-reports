@@ -1,0 +1,183 @@
+{
+ "report": 103,
+ "meeting": "2026-12-23",
+ "meeting_time": "next week, with Cyrus (not yet set; usually Wednesday 10:00 MST)",
+ "started": "2026-12-17",
+ "updated": "2026-12-17 10:40 MST",
+ "page_title": "Decisions to Revisit",
+ "title": "Decisions to revisit with Cyrus: the questions Claude asked Matthew",
+ "sub": "Each design question Claude puts to Matthew is kept here, with the choices, his answer if he gave one, and what to revisit with Cyrus. Matthew, 2026-12-17: \"put each decision question you ask me into a new WIP report, I will share it with Cyrus next week to revisit each one. The A vs B is the first to add.\" So far every question is about foreign data in livelits (<a href=\"../101/\"><code class=\"ref\"><b>^report(</b>101<b>)</b></code></a>, item 1).",
+ "short": [
+  "<b>Answered, both ways wanted:</b> a read of foreign data written as ordinary Hazel becomes a query through the livelit use (A) and through its type (B).",
+  "<b>Answered:</b> <code>foreign_new</code> and <code>foreign_set</code> are fine; an explicit get belongs inside the livelit; outside, reads are queries.",
+  "<b>Open:</b> what a use's text holds for a ref (reload, undo, the worker's run).",
+  "<b>Open:</b> a model's fields beside a ref, and whether each ref has its own store entry.",
+  "<b>Open:</b> how a context says how often it wants an answer.",
+  "<b>Open:</b> when the games move to the new form, and how their play is checked."
+ ],
+ "sections": [
+  {
+   "id": "foreign",
+   "title": "1. Foreign data in livelits",
+   "intro": "Questions from 2026-12-17, the day foreign_new and ForeignRef were built.",
+   "items": [
+    {
+     "id": "queries-a-or-b",
+     "title": "How does a read of foreign data, written as ordinary Hazel, become a query: by the livelit use (A), or by a type (B)?",
+     "asked": "Claude, 2026-12-17 10:20",
+     "ticket": 1071,
+     "tone": "good",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "answered 12-17: both; not built yet",
+     "body": "<p><b>The question.</b> Matthew (12-17): accesses outside the livelit should \"do a query with regular Hazel syntax for field projection, or pattern match\", and by elaboration \"become a special form of foreign_get, with a projection given somehow (a pure function?), and a request for how often it's updated for that context in the notebook\". The special form exists: <code>foreign_query(ref, projection, period)</code>. What was open is who turns <code>tape(1.).rows</code> into it.</p><ul><li><b>(A) The livelit use.</b> The use's expansion takes the projection, and statics elaborates <code>tape(1.).rows</code> to <code>tape(fun g -> g.rows, 1.)</code> by the livelit's declared Expansion type. Smaller, and local to livelit uses.</li><li><b>(B) A type.</b> Foreign values have a type of their own, so any projection or match on an expression of that type becomes a query. Reaches reads that pass through lets and functions.</li></ul><p><b>Matthew's answer (12-17 ~10:45):</b> \"Both A and B --- we want both cases to work that way.\"</p><p><b>The plan that follows from it</b> (not built):</p><ul><li><b>A query value is a labeled tuple, by convention:</b> <code>(foreign_ref = ForeignRef, period = Float, project = ? -> T)</code>. No new kind of type: Hazel has no type constructors that take arguments, and adding one touches every match on types in the checker.</li><li><b>A:</b> a foreign livelit's <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer.</li><li><b>B:</b> wherever an expression has a query type, a field chain <code>e.rows.first</code> elaborates to one <code>foreign_query</code> whose projection is the whole chain, and a <code>case</code> on it to one with the rules inside the projection.</li><li><b>A query used where a plain value is expected</b>, as in <code>length(tape(1.))</code>, needs an implicit coercion in the checker's analytic mode. This is the risky part.</li></ul>",
+     "guess": "the labeled-tuple convention first, since it needs no new type former; a real type for foreign values later if the convention leaks (a program can build or take apart a query value by hand).",
+     "guess_at": "2026-12-17",
+     "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type? And should a query used as a plain value be coerced silently, or must the program say so?"
+    },
+    {
+     "id": "get-set-and-reads",
+     "title": "Which commands read and write foreign data, and how does the program read it?",
+     "asked": "Claude, 2026-12-17 09:10",
+     "ticket": 1071,
+     "tone": "good",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "answered 12-17; built except the elaboration",
+     "body": "<p><b>The question.</b> Matthew named <code>foreign_new</code> (an effect in a livelit's init that allocates the id and answers a <code>ForeignRef</code>). Claude proposed two more commands by analogy with splices, <code>foreign_get(ref)</code> and <code>foreign_set(ref, value)</code>, and that the program read with <code>foreign_get</code> too.</p><p><b>Matthew's answer (12-17 ~09:20):</b> \"it's fine to have foreign_set and foreign_new, but instead of just an explicit monadic _get, which makes sense within the livelit update code, for instance, we want the accesses (especially outside the livelit) to do a \\\"query\\\" with regular Hazel syntax for field projection, or pattern match, etc --- and then at some level, elaboration? those become a special form of foreign_get --- with a projection given somehow (a pure function?), and a request for how often it's updated for that context in the notebook.\"</p><p><b>Built</b> (on #3010's branch): <code>foreign_new</code>, <code>foreign_set</code>, <code>foreign_get</code> as commands (get in update and in view), and <code>foreign_query(ref, projection, period)</code> as the special form, each call site answered at its own period. <a class=\"demo\" href=\"https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1\">▶ the slide</a> The elaboration from ordinary syntax is the item above.</p>",
+     "meeting": "Is one name, foreign_get, right for both update and view? Its result type is left unknown so that it can serve both command types."
+    },
+    {
+     "id": "what-the-text-holds",
+     "title": "What does a use's text hold for a ForeignRef: the id and a value, or the id alone?",
+     "asked": "Claude, 2026-12-17 10:20",
+     "ticket": 1073,
+     "tone": "warn",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "open",
+     "body": "<p><b>Today</b> a ref is written <code>ForeignRef(id, value)</code>: it carries the value as the text last recorded it, as a <code>SpliceRef</code> carries its splice's. So a reload, an undo and the worker's run all see that recorded value, and a livelit whose first value is large has it in the text. The slide avoids this by starting its tape empty: <code>ForeignRef(\"0b6f…\", [])</code>.</p><p><b>To hold the id alone, three answers are needed:</b></p><ul><li><b>A reload:</b> what does the ref hold? Nothing, unless the store is kept somewhere that outlives the page.</li><li><b>An undo:</b> does it touch foreign data at all?</li><li><b>The worker's run, and the program's own result at the bottom:</b> a hole for a ref with no value, or the last checkpoint's value sent to the worker?</li></ul>",
+     "guess": "keep the carried value as an optional snapshot (what a reload and the worker see), written only when the program asks for one; an undo leaves foreign data alone.",
+     "guess_at": "2026-12-17",
+     "meeting": "The three answers above: reload, undo, the worker's run."
+    },
+    {
+     "id": "model-beside-the-ref",
+     "title": "When a model holds a ref and other fields, are the other fields written to the text when they change? Is each ref's data kept under its own id?",
+     "asked": "Claude, 2026-12-17 10:05",
+     "ticket": 1073,
+     "tone": "warn",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "open",
+     "body": "<p><b>Today</b> a model such as <code>(grid = ForeignRef(..), shown = 40)</code> is kept foreign as a whole, under the first ref's id (^ticket(1070)). A field that is not a ref, like <code>shown</code>, changes in the store only: the text keeps its old value, so a reload loses the change. And two refs in one model share one store entry.</p>",
+     "guess": "a field that is not a ref is the model's, so a change to it is written to the text as for any livelit, the ref's data never; each ref's data under its own id, so two uses can share a ref.",
+     "guess_at": "2026-12-17",
+     "meeting": "Both parts. The second decides whether two livelits can hold the same ref."
+    },
+    {
+     "id": "period-syntax",
+     "title": "How does a context say how often it wants a query answered?",
+     "asked": "Claude, 2026-12-17 10:20",
+     "ticket": 1071,
+     "tone": "warn",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "open; today it is the Float the use is applied to",
+     "body": "<p><b>Today</b> the program writes <code>tape(1.)</code> and <code>tape(5.)</code>: the use is a function of how stale an answer may be, in seconds. The slide's two contexts are answered at their own rates (measured: the 5-second one held its answer through three clicks, then caught up by itself). With query values (the first item) the period is a field of the query.</p><p><b>Open:</b> is an argument the right syntax, or should the period come from the context (a cell, a livelit, a probe), or have a default when none is given?</p>",
+     "meeting": "The syntax, and whether there is a default period."
+    },
+    {
+     "id": "games-when",
+     "title": "When do Pinball and the Gnome games move to the new form, and how is their play checked?",
+     "asked": "Claude, 2026-12-17 10:20",
+     "ticket": 1074,
+     "tone": "warn",
+     "as_of": "2026-12-17 10:40 MST",
+     "status": "open; not started",
+     "body": "<p><b>Today</b> the three games are still written <code>foreign(key, snapshot)</code> with a slide's own identity function, and the editor still looks for that application. Moving them means changing the scripts that write Pinball's and Gnome Dig's slides, and Gnome World on #3202's branch; only then can the old search be deleted.</p><p><b>The difficulty:</b> Claude cannot watch a game play (the app's browser runs no animation frames while its pane is hidden), so a port needs Matthew's eyes or a play check on GitHub.</p>",
+     "meeting": "Before or after the query elaboration lands? And is a play check in CI worth building first?"
+    }
+   ],
+   "next": [
+    "Build A and B (<code class=\"ref\"><b>^ticket(</b>1071<b>)</b></code>).",
+    "Bring the four open questions to Cyrus."
+   ]
+  }
+ ],
+ "if_time": [],
+ "method": [
+  "A question is added here in the turn it is asked, in the order asked within its topic. <b>Matthew's answers are quoted</b>, with the time he gave them; \"Best guess\" is Claude's lean and nothing more. Requests for a go-ahead (to merge, to record a review decision) are not design questions and are not listed.",
+  "<b>Sentence highlights:</b> click any sentence to mark it pre discussion; again, post discussion; again, not highlighted. <b>Each item has a <i>copy item</i> chip:</b> it copies the item's number, id, title and link."
+ ],
+ "decided": [],
+ "items": [
+  {
+   "id": "queries-a-or-b",
+   "title": "How does a read of foreign data, written as ordinary Hazel, become a query: by the livelit use (A), or by a type (B)?",
+   "asked": "Claude, 2026-12-17 10:20",
+   "ticket": 1071,
+   "tone": "good",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "answered 12-17: both; not built yet",
+   "body": "<p><b>The question.</b> Matthew (12-17): accesses outside the livelit should \"do a query with regular Hazel syntax for field projection, or pattern match\", and by elaboration \"become a special form of foreign_get, with a projection given somehow (a pure function?), and a request for how often it's updated for that context in the notebook\". The special form exists: <code>foreign_query(ref, projection, period)</code>. What was open is who turns <code>tape(1.).rows</code> into it.</p><ul><li><b>(A) The livelit use.</b> The use's expansion takes the projection, and statics elaborates <code>tape(1.).rows</code> to <code>tape(fun g -> g.rows, 1.)</code> by the livelit's declared Expansion type. Smaller, and local to livelit uses.</li><li><b>(B) A type.</b> Foreign values have a type of their own, so any projection or match on an expression of that type becomes a query. Reaches reads that pass through lets and functions.</li></ul><p><b>Matthew's answer (12-17 ~10:45):</b> \"Both A and B --- we want both cases to work that way.\"</p><p><b>The plan that follows from it</b> (not built):</p><ul><li><b>A query value is a labeled tuple, by convention:</b> <code>(foreign_ref = ForeignRef, period = Float, project = ? -> T)</code>. No new kind of type: Hazel has no type constructors that take arguments, and adding one touches every match on types in the checker.</li><li><b>A:</b> a foreign livelit's <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer.</li><li><b>B:</b> wherever an expression has a query type, a field chain <code>e.rows.first</code> elaborates to one <code>foreign_query</code> whose projection is the whole chain, and a <code>case</code> on it to one with the rules inside the projection.</li><li><b>A query used where a plain value is expected</b>, as in <code>length(tape(1.))</code>, needs an implicit coercion in the checker's analytic mode. This is the risky part.</li></ul>",
+   "guess": "the labeled-tuple convention first, since it needs no new type former; a real type for foreign values later if the convention leaks (a program can build or take apart a query value by hand).",
+   "guess_at": "2026-12-17",
+   "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type? And should a query used as a plain value be coerced silently, or must the program say so?"
+  },
+  {
+   "id": "get-set-and-reads",
+   "title": "Which commands read and write foreign data, and how does the program read it?",
+   "asked": "Claude, 2026-12-17 09:10",
+   "ticket": 1071,
+   "tone": "good",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "answered 12-17; built except the elaboration",
+   "body": "<p><b>The question.</b> Matthew named <code>foreign_new</code> (an effect in a livelit's init that allocates the id and answers a <code>ForeignRef</code>). Claude proposed two more commands by analogy with splices, <code>foreign_get(ref)</code> and <code>foreign_set(ref, value)</code>, and that the program read with <code>foreign_get</code> too.</p><p><b>Matthew's answer (12-17 ~09:20):</b> \"it's fine to have foreign_set and foreign_new, but instead of just an explicit monadic _get, which makes sense within the livelit update code, for instance, we want the accesses (especially outside the livelit) to do a \\\"query\\\" with regular Hazel syntax for field projection, or pattern match, etc --- and then at some level, elaboration? those become a special form of foreign_get --- with a projection given somehow (a pure function?), and a request for how often it's updated for that context in the notebook.\"</p><p><b>Built</b> (on #3010's branch): <code>foreign_new</code>, <code>foreign_set</code>, <code>foreign_get</code> as commands (get in update and in view), and <code>foreign_query(ref, projection, period)</code> as the special form, each call site answered at its own period. <a class=\"demo\" href=\"https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1\">▶ the slide</a> The elaboration from ordinary syntax is the item above.</p>",
+   "meeting": "Is one name, foreign_get, right for both update and view? Its result type is left unknown so that it can serve both command types."
+  },
+  {
+   "id": "what-the-text-holds",
+   "title": "What does a use's text hold for a ForeignRef: the id and a value, or the id alone?",
+   "asked": "Claude, 2026-12-17 10:20",
+   "ticket": 1073,
+   "tone": "warn",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "open",
+   "body": "<p><b>Today</b> a ref is written <code>ForeignRef(id, value)</code>: it carries the value as the text last recorded it, as a <code>SpliceRef</code> carries its splice's. So a reload, an undo and the worker's run all see that recorded value, and a livelit whose first value is large has it in the text. The slide avoids this by starting its tape empty: <code>ForeignRef(\"0b6f…\", [])</code>.</p><p><b>To hold the id alone, three answers are needed:</b></p><ul><li><b>A reload:</b> what does the ref hold? Nothing, unless the store is kept somewhere that outlives the page.</li><li><b>An undo:</b> does it touch foreign data at all?</li><li><b>The worker's run, and the program's own result at the bottom:</b> a hole for a ref with no value, or the last checkpoint's value sent to the worker?</li></ul>",
+   "guess": "keep the carried value as an optional snapshot (what a reload and the worker see), written only when the program asks for one; an undo leaves foreign data alone.",
+   "guess_at": "2026-12-17",
+   "meeting": "The three answers above: reload, undo, the worker's run."
+  },
+  {
+   "id": "model-beside-the-ref",
+   "title": "When a model holds a ref and other fields, are the other fields written to the text when they change? Is each ref's data kept under its own id?",
+   "asked": "Claude, 2026-12-17 10:05",
+   "ticket": 1073,
+   "tone": "warn",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "open",
+   "body": "<p><b>Today</b> a model such as <code>(grid = ForeignRef(..), shown = 40)</code> is kept foreign as a whole, under the first ref's id (^ticket(1070)). A field that is not a ref, like <code>shown</code>, changes in the store only: the text keeps its old value, so a reload loses the change. And two refs in one model share one store entry.</p>",
+   "guess": "a field that is not a ref is the model's, so a change to it is written to the text as for any livelit, the ref's data never; each ref's data under its own id, so two uses can share a ref.",
+   "guess_at": "2026-12-17",
+   "meeting": "Both parts. The second decides whether two livelits can hold the same ref."
+  },
+  {
+   "id": "period-syntax",
+   "title": "How does a context say how often it wants a query answered?",
+   "asked": "Claude, 2026-12-17 10:20",
+   "ticket": 1071,
+   "tone": "warn",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "open; today it is the Float the use is applied to",
+   "body": "<p><b>Today</b> the program writes <code>tape(1.)</code> and <code>tape(5.)</code>: the use is a function of how stale an answer may be, in seconds. The slide's two contexts are answered at their own rates (measured: the 5-second one held its answer through three clicks, then caught up by itself). With query values (the first item) the period is a field of the query.</p><p><b>Open:</b> is an argument the right syntax, or should the period come from the context (a cell, a livelit, a probe), or have a default when none is given?</p>",
+   "meeting": "The syntax, and whether there is a default period."
+  },
+  {
+   "id": "games-when",
+   "title": "When do Pinball and the Gnome games move to the new form, and how is their play checked?",
+   "asked": "Claude, 2026-12-17 10:20",
+   "ticket": 1074,
+   "tone": "warn",
+   "as_of": "2026-12-17 10:40 MST",
+   "status": "open; not started",
+   "body": "<p><b>Today</b> the three games are still written <code>foreign(key, snapshot)</code> with a slide's own identity function, and the editor still looks for that application. Moving them means changing the scripts that write Pinball's and Gnome Dig's slides, and Gnome World on #3202's branch; only then can the old search be deleted.</p><p><b>The difficulty:</b> Claude cannot watch a game play (the app's browser runs no animation frames while its pane is hidden), so a port needs Matthew's eyes or a play check on GitHub.</p>",
+   "meeting": "Before or after the query elaboration lands? And is a play check in CI worth building first?"
+  }
+ ]
+}
