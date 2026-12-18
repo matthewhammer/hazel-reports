@@ -13,7 +13,7 @@ R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
-UPDATED = "2026-12-17 11:25 MST"
+UPDATED = "2026-12-18 10:05 MST"
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 
@@ -56,6 +56,7 @@ d3 = {
     "status": "open",
     "body": (
         "<p><b>Today</b> a ref is written <code>ForeignRef(id, value)</code>: it carries the value as the text last recorded it, as a <code>SpliceRef</code> carries its splice's. So a reload, an undo and the worker's run all see that recorded value, and a livelit whose first value is large has it in the text. The slide avoids this by starting its tape empty: <code>ForeignRef(\"0b6f…\", [])</code>.</p>"
+        "<p><b>Found 12-17, porting Pinball:</b> a state behind a ref has no type of its own when carried back from JavaScript, since the model's type is now just the ref: a snapshot of Pinball's state read <code>board = 0</code> as an Int, not a Float. Nothing writes that back today; whatever the text is to hold, the ref will need the state's type.</p>"
         "<p><b>To hold the id alone, three answers are needed:</b></p><ul>"
         "<li><b>A reload:</b> what does the ref hold? Nothing, unless the store is kept somewhere that outlives the page.</li>"
         "<li><b>An undo:</b> does it touch foreign data at all?</li>"
@@ -108,6 +109,60 @@ d7 = {
     "meeting": "Which of the three; and if (a), does a typed function parameter of query type still receive the query unread?",
 }
 
+PR = lambda n: f'<a href="https://github.com/hazelgrove/hazel/pull/{n}">#{n}</a>'
+
+m1 = {
+    "id": "load-timeline-gate", "title": "The load's timeline after loading: shown to everyone, gated, or on the loading screen only?",
+    "asked": "Claude, 2026-12-18 09:30 (from review finding 3273/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "status": "answered 12-18: behind the performance HUD's flag; being built",
+    "body": (
+        f"<p><b>The question.</b> On {PR(3273)} the load's phases and times stay in a card at the bottom right for 8 seconds, then fade for 1.5, and a table of them is logged to the console, on every load for every user. The review asked whether that should be gated.</p><ul>"
+        "<li><b>Always, as now:</b> a slow load is seen at once; the card covers part of the page for classroom users too.</li>"
+        "<li><b>Gated</b> (a URL flag, a setting, or preview hosts only): loads stay clean; the phases still show under the loading nut and are still kept in <code>window.hazelLoadTimeline</code>. The review's recommendation.</li>"
+        "<li><b>Loading screen only:</b> no card after loading at all.</li></ul>"
+        + ANS("12-18 ~09:40", "\"gate behind URL flag, like we do for HUD --- or maybe HUD covers it too, so we just have one flag for all of the HUD stuff about performance\"") +
+        f"<p><b>What follows:</b> the card and the console table appear only when the performance HUD's flag is on, spelled as {PR(2818)} (the frame-rate HUD) spells it, so one flag covers both when that lands.</p>"),
+    "meeting": "One flag for every performance overlay (frame rate, load phases, and what comes later): is a URL flag enough, or should the Flags slide's setting turn it on too?",
+}
+
+m2 = {
+    "id": "explainer-guard", "title": "The explainer's crash guard: skip colouring for any unmeasured term, or only for terms under a projector?",
+    "asked": "Claude, 2026-12-18 09:30 (from review finding 2810/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "status": "answered 12-18: the broad guard, for now",
+    "body": (
+        f"<p><b>The question.</b> {PR(2810)} stops the page failing when the caret is on a livelit: <code>Highlight.color</code> answers no colours for a term with an unmeasured top-level tile. That holds for every caller, so a genuine layout-measurement bug elsewhere now shows as a missing highlight, not an error.</p><ul>"
+        "<li><b>Broad guard:</b> simple, and as two other overlays already behave; hides real measurement bugs. The review's recommendation.</li>"
+        "<li><b>Projector-only:</b> other measurement bugs still fail fast; the suppression is tied to detecting a projector.</li></ul>"
+        + ANS("12-18 ~09:45", "\"Okay, agree with reviewer for now, Try a broad guard.\"")),
+    "guess": "the broad guard, with a comment at the guard saying the choice is deliberate and what it can hide.", "guess_at": "2026-12-18",
+    "meeting": "\"For now\": what would make us narrow it? A count of skipped highlights, shown in a debug panel, would tell us whether real bugs are being hidden.",
+}
+
+m3 = {
+    "id": "inspectors-overlap", "title": "The expanded cursor inspector and the context inspector overlap when both are open: stack them, or let opening one close the other?",
+    "asked": "Claude, 2026-12-18 09:30 (from review finding 2676/F28)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "status": "answered 12-18: stack them first; being built, unseen by eye",
+    "body": (
+        f"<p><b>The question.</b> On {PR(2676)} both panels sit at the bottom of the page at the same depth, so the context inspector covers the left end of the expanded panel's last lines.</p>"
+        + ANS("12-18 ~09:50", "\"Let's try stacking first, and see how we feel about it.\"")),
+    "meeting": "How stacking feels in use, once it can be tried on the branch's build.",
+}
+
+m4 = {
+    "id": "module-types-open", "title": "A module's sum types after the module: opened implicitly, opened by an explicit open, or reached by qualified names?",
+    "asked": "Claude, 2026-12-18 09:30 (from review findings 2729/F3, F16, F21)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 10:05 MST",
+    "status": "open; Matthew leans to qualified constructors and/or an explicit open, and wants Cyrus's view",
+    "body": (
+        f"<p><b>The question.</b> {PR(2729)} makes a module's sum types and their constructors usable after the module, \"as if defined here\". The review raised three linked points: every module opens its types for all that follows (F3); an opened type silently shadows an earlier outer module in a qualified type name (F16); an opened constructor silently shadows an earlier outer module, breaking field access on it (F21). Two findings of unsoundness (F19: opened types escape a local module's scope; F22: shadowed types in a module leave opened recursive sums open to capture) may depend on the answer.</p><ul>"
+        "<li><b>Implicit open, as now.</b></li>"
+        "<li><b>An explicit open.</b></li>"
+        "<li><b>Qualified constructors only.</b></li></ul>"
+        "<p><b>Matthew's lean (12-18 ~10:00), not a decision:</b> \"I personally would favor qualified constructors and/or explicit open. I wonder what Cyrus prefers though.\"</p>"
+        "<p>An account of what each choice changes for F16, F19, F21 and F22, with a small program before and after, is being written from the code. Nothing in the pull request's design changes until this is settled.</p>"),
+    "meeting": "Which of the three; this is a language design choice, and Cyrus's to weigh in on.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
@@ -119,7 +174,7 @@ A = {
     "title": "Decisions to revisit with Cyrus: the questions Claude asked Matthew",
     "sub": ("Each design question Claude puts to Matthew is kept here, with the choices, his answer if he gave one, and what to revisit with Cyrus. "
             "Matthew, 2026-12-17: \"put each decision question you ask me into a new WIP report, I will share it with Cyrus next week to revisit each one. The A vs B is the first to add.\" "
-            "So far every question is about foreign data in livelits (" + RL(101) + ", item 1)."),
+            "Section 1 is foreign data in livelits (" + RL(101) + ", item 1); section 2, added 2026-12-18, is the design questions that reviews raised on open pull requests."),
     "short": [
         "<b>Answered, both ways wanted, and built:</b> a read of foreign data written as ordinary Hazel, a field read or a case, becomes a query through the livelit use (A) and through its type (B).",
         "<b>Answered:</b> <code>foreign_new</code> and <code>foreign_set</code> are fine; an explicit get belongs inside the livelit; outside, reads are queries.",
@@ -128,10 +183,14 @@ A = {
         "<b>Open:</b> how a context says how often it wants an answer.",
         "<b>Open:</b> when the games move to the new form, and how their play is checked.",
         "<b>Open, new:</b> whether a query used as a plain value is read silently.",
+        "<b>Answered 12-18, from reviews:</b> the load's timeline goes behind the performance HUD's flag; the explainer keeps its broad crash guard for now; the two inspectors are stacked, to try.",
+        "<b>Open, for Cyrus:</b> a module's sum types after it: implicit open, explicit open, or qualified constructors. Matthew leans to the last two.",
     ],
     "sections": [
         {"id": "foreign", "title": "1. Foreign data in livelits", "intro": "Questions from 2026-12-17, the day foreign_new and ForeignRef were built.",
          "items": ITEMS, "next": ["Bring the five open questions to Cyrus."]},
+        {"id": "reviews", "title": "2. Review findings on open pull requests", "intro": "Design questions the project's review tool (Mergemageddon) raised on Matthew's pull requests, put to him on 2026-12-18.",
+         "items": MM_ITEMS, "next": ["Build the three answered ones; bring the module question to Cyrus."]},
     ],
     "if_time": [],
     "method": [
