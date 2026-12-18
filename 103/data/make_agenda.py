@@ -13,7 +13,7 @@ R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
-UPDATED = "2026-12-18 10:05 MST"
+UPDATED = "2026-12-18 09:31 MST"
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 
@@ -113,51 +113,51 @@ PR = lambda n: f'<a href="https://github.com/hazelgrove/hazel/pull/{n}">#{n}</a>
 
 m1 = {
     "id": "load-timeline-gate", "title": "The load's timeline after loading: shown to everyone, gated, or on the loading screen only?",
-    "asked": "Claude, 2026-12-18 09:30 (from review finding 3273/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "asked": "Claude, 2026-12-18 09:20 (from review finding 3273/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:31 MST",
     "status": "answered 12-18: behind the performance HUD's flag; being built",
     "body": (
         f"<p><b>The question.</b> On {PR(3273)} the load's phases and times stay in a card at the bottom right for 8 seconds, then fade for 1.5, and a table of them is logged to the console, on every load for every user. The review asked whether that should be gated.</p><ul>"
         "<li><b>Always, as now:</b> a slow load is seen at once; the card covers part of the page for classroom users too.</li>"
         "<li><b>Gated</b> (a URL flag, a setting, or preview hosts only): loads stay clean; the phases still show under the loading nut and are still kept in <code>window.hazelLoadTimeline</code>. The review's recommendation.</li>"
         "<li><b>Loading screen only:</b> no card after loading at all.</li></ul>"
-        + ANS("12-18 ~09:40", "\"gate behind URL flag, like we do for HUD --- or maybe HUD covers it too, so we just have one flag for all of the HUD stuff about performance\"") +
+        + ANS("12-18, between 09:20 and 09:31", "\"gate behind URL flag, like we do for HUD --- or maybe HUD covers it too, so we just have one flag for all of the HUD stuff about performance\"") +
         f"<p><b>What follows:</b> the card and the console table appear only when the performance HUD's flag is on, spelled as {PR(2818)} (the frame-rate HUD) spells it, so one flag covers both when that lands.</p>"),
     "meeting": "One flag for every performance overlay (frame rate, load phases, and what comes later): is a URL flag enough, or should the Flags slide's setting turn it on too?",
 }
 
 m2 = {
     "id": "explainer-guard", "title": "The explainer's crash guard: skip colouring for any unmeasured term, or only for terms under a projector?",
-    "asked": "Claude, 2026-12-18 09:30 (from review finding 2810/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "asked": "Claude, 2026-12-18 09:20 (from review finding 2810/F1)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:31 MST",
     "status": "answered 12-18: the broad guard, for now",
     "body": (
         f"<p><b>The question.</b> {PR(2810)} stops the page failing when the caret is on a livelit: <code>Highlight.color</code> answers no colours for a term with an unmeasured top-level tile. That holds for every caller, so a genuine layout-measurement bug elsewhere now shows as a missing highlight, not an error.</p><ul>"
         "<li><b>Broad guard:</b> simple, and as two other overlays already behave; hides real measurement bugs. The review's recommendation.</li>"
         "<li><b>Projector-only:</b> other measurement bugs still fail fast; the suppression is tied to detecting a projector.</li></ul>"
-        + ANS("12-18 ~09:45", "\"Okay, agree with reviewer for now, Try a broad guard.\"")),
+        + ANS("12-18, between 09:20 and 09:31", "\"Okay, agree with reviewer for now, Try a broad guard.\"")),
     "guess": "the broad guard, with a comment at the guard saying the choice is deliberate and what it can hide.", "guess_at": "2026-12-18",
     "meeting": "\"For now\": what would make us narrow it? A count of skipped highlights, shown in a debug panel, would tell us whether real bugs are being hidden.",
 }
 
 m3 = {
     "id": "inspectors-overlap", "title": "The expanded cursor inspector and the context inspector overlap when both are open: stack them, or let opening one close the other?",
-    "asked": "Claude, 2026-12-18 09:30 (from review finding 2676/F28)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:50 MST",
+    "asked": "Claude, 2026-12-18 09:20 (from review finding 2676/F28)", "ticket": 1075, "tone": "good", "as_of": "2026-12-18 09:31 MST",
     "status": "answered 12-18: stack them first; being built, unseen by eye",
     "body": (
         f"<p><b>The question.</b> On {PR(2676)} both panels sit at the bottom of the page at the same depth, so the context inspector covers the left end of the expanded panel's last lines.</p>"
-        + ANS("12-18 ~09:50", "\"Let's try stacking first, and see how we feel about it.\"")),
+        + ANS("12-18, between 09:20 and 09:31", "\"Let's try stacking first, and see how we feel about it.\"")),
     "meeting": "How stacking feels in use, once it can be tried on the branch's build.",
 }
 
 m4 = {
     "id": "module-types-open", "title": "A module's sum types after the module: opened implicitly, opened by an explicit open, or reached by qualified names?",
-    "asked": "Claude, 2026-12-18 09:30 (from review findings 2729/F3, F16, F21)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 10:05 MST",
+    "asked": "Claude, 2026-12-18 09:20 (from review findings 2729/F3, F16, F21)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 09:31 MST",
     "status": "open; Matthew leans to qualified constructors and/or an explicit open, and wants Cyrus's view",
     "body": (
         f"<p><b>The question.</b> {PR(2729)} makes a module's sum types and their constructors usable after the module, \"as if defined here\". The review raised three linked points: every module opens its types for all that follows (F3); an opened type silently shadows an earlier outer module in a qualified type name (F16); an opened constructor silently shadows an earlier outer module, breaking field access on it (F21). Two findings of unsoundness (F19: opened types escape a local module's scope; F22: shadowed types in a module leave opened recursive sums open to capture) may depend on the answer.</p><ul>"
         "<li><b>Implicit open, as now.</b></li>"
         "<li><b>An explicit open.</b></li>"
         "<li><b>Qualified constructors only.</b></li></ul>"
-        "<p><b>Matthew's lean (12-18 ~10:00), not a decision:</b> \"I personally would favor qualified constructors and/or explicit open. I wonder what Cyrus prefers though.\"</p>"
+        "<p><b>Matthew's lean (12-18, between 09:20 and 09:31), not a decision:</b> \"I personally would favor qualified constructors and/or explicit open. I wonder what Cyrus prefers though.\"</p>"
         "<p>An account of what each choice changes for F16, F19, F21 and F22, with a small program before and after, is being written from the code. Nothing in the pull request's design changes until this is settled.</p>"),
     "meeting": "Which of the three; this is a language design choice, and Cyrus's to weigh in on.",
 }
