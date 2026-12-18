@@ -13,7 +13,9 @@ R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
-UPDATED = "2026-12-18 09:45 MST"
+# the page's stamp is the clock's when this runs, never typed: typed stamps ran ahead of the clock twice on 2026-12-18
+import subprocess
+UPDATED = subprocess.run(["date", "+%Y-%m-%d %H:%M %Z"], capture_output=True, text=True).stdout.strip()
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 
@@ -167,7 +169,30 @@ m4 = {
     "meeting": "Which of the three; this is a language design choice, and Cyrus's to weigh in on.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4]
+m5 = {
+    "id": "load-crash", "title": "A saved document whose loading crashes the parser: fail loudly, load empty with a notice, or stay as is?",
+    "asked": "Claude, 2026-12-18 14:31 (from review finding 2610/F4)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 14:31 MST",
+    "status": "open; no code changed",
+    "body": (
+        f"<p><b>The question.</b> On {PR(2610)}, inserting a saved document's characters can hit a stack overflow or a failed assertion while the page loads. Today a catch-all hides it. <code>Parser.to_zipper</code> has the same catch-all.</p><ul>"
+        "<li><b>(a) Fail loudly at boot.</b> The error reaches the console and the page does not load the document.</li>"
+        "<li><b>(b) Re-raise in the parser; catch by name where the backup text is loaded.</b> <code>PersistentZipper.from_backup_text</code> catches <code>Stack_overflow</code> and <code>Assert_failure</code> only, and loads an empty buffer that says \"PARSE CRASHED\". The agent that read the code recommends this one.</li>"
+        "<li><b>(c) Stay as is.</b></li></ul>"),
+    "meeting": "Which of the three.",
+}
+
+m6 = {
+    "id": "gamma-unfold", "title": "An unfolded context entry in the cursor inspector: the definition as written, or with its aliases expanded?",
+    "asked": "Claude, 2026-12-18 14:31 (from review finding 2698/F9)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 14:31 MST",
+    "status": "open; no code changed",
+    "body": (
+        f"<p><b>The question.</b> {PR(2698)} gives a long context entry a toggle that unfolds it over several lines. For a type alias, the unfolded text is the alias's definition as written.</p><ul>"
+        "<li><b>Layout only, as now.</b> The same definition, on several lines; aliases inside it stay as names.</li>"
+        "<li><b>Also expand aliases.</b> The unfolded entry shows the type with the aliases inside it replaced by their definitions.</li></ul>"),
+    "meeting": "Which of the two.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
