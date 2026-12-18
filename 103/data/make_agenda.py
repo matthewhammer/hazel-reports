@@ -13,7 +13,7 @@ R = lambda n: f'<code class="ref"><b>^report(</b>{n}<b>)</b></code>'
 RL = lambda n: f'<a href="../{n:03d}/">{R(n)}</a>'
 T = lambda n: f'<code class="ref"><b>^ticket(</b>{n}<b>)</b></code>'
 DEMO = lambda url, label: f'<a class="demo" href="{url}">▶ {label}</a>'
-UPDATED = "2026-12-18 09:31 MST"
+UPDATED = "2026-12-18 09:45 MST"
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 
@@ -158,7 +158,12 @@ m4 = {
         "<li><b>An explicit open.</b></li>"
         "<li><b>Qualified constructors only.</b></li></ul>"
         "<p><b>Matthew's lean (12-18, between 09:20 and 09:31), not a decision:</b> \"I personally would favor qualified constructors and/or explicit open. I wonder what Cyrus prefers though.\"</p>"
-        "<p>An account of what each choice changes for F16, F19, F21 and F22, with a small program before and after, is being written from the code. Nothing in the pull request's design changes until this is settled.</p>"),
+        "<p><b>What each choice changes</b> (read from the code on the pull request's branch, 12-18; nothing in its design has changed):</p>"
+        "<p><b>Now.</b> After <code>module Common = { type Dir = + N + S } in</code>, the rest of the program can write <code>let d = N in case d | N =&gt; 1 | S =&gt; 2 end</code>: every type item and constructor of the module is in scope by its bare name; values stay qualified.</p><ul>"
+        "<li><b>(a) Qualified constructors only.</b> <code>let d = Common.N in</code> where no type is expected; a bare <code>N</code> still works where <code>Common.Dir</code> is expected, as on dev. F16, F19 and F21 become moot; half of F22 remains (a qualified type must still not name the module's renamed inner items). The opening code in the checker's <code>let</code> rule goes; new work is the checking of <code>M.C</code> in expressions and patterns, estimated at 100 to 200 lines, best done on the Modules II stack.</li>"
+        "<li><b>(b) An explicit open.</b> <code>open Common in let d = N in …</code>. F16 and F21 change in kind (a shadowing the user wrote and can see, scoped); F19 and F22 remain, and the fixes pushed 12-18 carry over. Nearly all of the pull request's machinery is kept, moved to the new form; new work is a new expression form, estimated at 300 to 600 lines across ten or more files, and a choice of whether <code>open</code> brings values in too.</li>"
+        "<li><b>Both.</b> Qualified by default, with <code>open M in</code> as the convenience on top: nothing enters scope unasked. The review tool's own memo recommends (a) first, on Modules II, then (b).</li></ul>"
+        "<p>Whichever is chosen is redone against Modules II's signatures, since that work replaces this <code>let</code> rule.</p>"),
     "meeting": "Which of the three; this is a language design choice, and Cyrus's to weigh in on.",
 }
 
