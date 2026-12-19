@@ -153,7 +153,7 @@ m3 = {
 m4 = {
     "id": "module-types-open", "title": "A module's sum types after the module: opened implicitly, opened by an explicit open, or reached by qualified names?",
     "asked": "Claude, 2026-12-18 09:20 (from review findings 2729/F3, F16, F21)", "ticket": 1075, "tone": "warn", "as_of": "2026-12-18 09:31 MST",
-    "status": "open; Matthew leans to qualified constructors and/or an explicit open, and wants Cyrus's view",
+    "status": "asked of Cyrus in mm (2729/F3) on Matthew's word, 2026-12-18 19:38; Matthew leans to qualified constructors and/or an explicit open",
     "body": (
         f"<p><b>The question.</b> {PR(2729)} makes a module's sum types and their constructors usable after the module, \"as if defined here\". The review raised three linked points: every module opens its types for all that follows (F3); an opened type silently shadows an earlier outer module in a qualified type name (F16); an opened constructor silently shadows an earlier outer module, breaking field access on it (F21). Two findings of unsoundness (F19: opened types escape a local module's scope; F22: shadowed types in a module leave opened recursive sums open to capture) may depend on the answer.</p><ul>"
         "<li><b>Implicit open, as now.</b></li>"
