@@ -224,7 +224,25 @@ m9 = {
     "meeting": "Which shapes, per item.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9]
+m10 = {
+    "id": "livelit-mvp-perf-budgets", "title": "The livelits MVP on dev: lower PerfBudgets to what the livelits branch now runs in?",
+    "asked": "Claude, 2026-12-22 13:30 (from the staged merge, livelits-mvp-core2)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 13:30 MST",
+    "status": "open",
+    "body": ("<p>With dev merged in up to 2d93ae9367, PerfBudgets 0 and 1 fail because the branch runs well under dev's budgets: 96,438 of 227,000 steps, and 270 of 420. "
+             "Lowering the budgets locks in the gain; keeping them leaves room but hides a regression back toward dev's numbers.</p>"),
+    "meeting": "Lower, keep, or recheck after the full merge.",
+}
+
+m11 = {
+    "id": "livelit-mvp-context-inspector", "title": "The livelits MVP on dev: dev's ContextInspector, or the branch's with its unfold menu?",
+    "asked": "Claude, 2026-12-22 13:30 (from the staged merge, livelits-mvp-core2)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 13:30 MST",
+    "status": "open; the merge took dev's file for now",
+    "body": ("<p>The merge kept dev's ContextInspector, so the branch's unfold menu is gone. Page's ToggleContextUnfold remains, but nothing uses it, and ConfigurationMode no longer sets gamma_unfold. "
+             "The unfold menu is not part of the MVP; it could come back in its own PR.</p>"),
+    "meeting": "Dev's (drop the leftovers), or restore the branch's.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
