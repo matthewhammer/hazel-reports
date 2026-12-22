@@ -211,8 +211,20 @@ m8 = {
         f"<p><b>Answer (Matthew, \"Yes, drop #2873\").</b> The MVP leaves out {PR(2873)} and keeps both games; its jit compiles without the cell cases, and {PR(2873)} then {PR(2859)} land later on their own.</p>"),
     "meeting": "Confirm with Cyrus: livelits in notebooks with no mutable state in the program, everything mutable foreign.",
 }
+m9 = {
+    "id": "livelit-mvp-projector-shape", "title": "The livelits MVP on dev: keep the livelit branch's projector shapes, or move the livelits to dev's?",
+    "asked": "Claude, 2026-12-22 09:49 (from merging dev into the livelits branch, livelits-mvp-core)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 09:49 MST",
+    "status": "open; the first merge (livelits-mvp-core at f21c96c935) does not compile yet",
+    "body": (
+        f"<p><b>The question.</b> The livelits branch ({PR(2597)}) left dev on 2026-10-19; dev has since gone 1,446 commits further. Three of the branch's choices differ from what dev's code now assumes:</p><ul>"
+        "<li><b>A projector's syntax:</b> the branch makes it a segment (several pieces); dev makes it one piece.</li>"
+        "<li><b>Projector.init:</b> the branch's takes the syntax and answers a model and an override; dev's projectors (Checkbox, Slider, TextArea, Color, Keybinding, Card) use dev's signature.</li>"
+        "<li><b>A projector's ancestor:</b> the branch's is a variant (Tile, Projector or Splice); dev reads it as a plain record.</li></ul>"
+        "<p>Keeping the branch's shapes adapts dev's projectors to them, as the first merge did; moving to dev's shapes changes the livelit code instead, and is less to review against dev.</p>"),
+    "meeting": "Which shapes, per item.",
+}
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8]
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
