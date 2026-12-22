@@ -192,7 +192,18 @@ m6 = {
     "meeting": "Which of the two.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6]
+m7 = {
+    "id": "livelit-mvp-editors", "title": "The livelits MVP: port its jit view and update to dev's editor model, or bring the modular editors (#2469) along?",
+    "asked": "Claude, 2026-12-22 08:46 (from the survey of the livelit branches against Matthew's 12-22 MVP)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 08:46 MST",
+    "status": "open; no branch changed",
+    "body": (
+        f"<p><b>The question.</b> Matthew defined the livelits MVP on 2026-12-22: the PLDI '21 livelits with splice_ref, hazel-jit for view and update, and foreign_new, foreign_set and foreign_get, with Pinball and Gnome Dig as tests in their own stacked PR. The jit work ({PR(2817)}) and the games ({PR(3010)}) are built on {PR(2635)}, which merges the modular editors ({PR(2469)}, still open) into the livelits branch.</p><ul>"
+        "<li><b>Port to dev's editor model.</b> The MVP stack is cut from dev without #2469. The diff is smaller and nothing waits on #2469, but the projector-view and worker code in #2817 must be ported off #2469's APIs.</li>"
+        "<li><b>Bring #2469 along.</b> The MVP stacks on #2469 (or on #2635). Less porting, but the stack waits on #2469 landing and carries its review.</li></ul>"),
+    "meeting": "Which of the two.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
