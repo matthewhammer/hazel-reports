@@ -344,7 +344,20 @@ m26 = {
     "meeting": "Split into two names, or keep.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26]
+m27 = {
+    "id": "livelit-mvp-subs", "title": "Should the editor run a livelit's subs (animation frames, timers)?",
+    "asked": "Claude, 2026-12-22 20:50 (layer E, livelits-mvp-games df628d0868)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 20:50 MST", "status": "open",
+    "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (frame, 1 s). Interpreted, a frame costs ~145-150 ms, so real-time play also needs compiled updates that write foreign data (m25).</p>"),
+    "meeting": "Run subs in the MVP, or buttons only.",
+}
+m28 = {
+    "id": "livelit-mvp-dig-canvas", "title": "Gnome Dig's drawing: bring hazel-canvas (Attr.ops_rev) into the stack, or keep the SVG stand-in?",
+    "asked": "Claude, 2026-12-22 20:50 (layer E, livelits-mvp-games df628d0868)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 20:50 MST", "status": "open",
+    "body": ("<p>E draws Dig as SVG, one square per cell; the canvas op-list drawing and the scene (trees, roots, burrows, ~700 lines) were dropped.</p>"),
+    "meeting": "Canvas or SVG for the MVP.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
