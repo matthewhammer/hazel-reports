@@ -182,23 +182,28 @@ d8 = {
 
 m34 = {
     "id": "foreign-queries-in-the-worker", "title": "Queries at the bottom of the program never update on the MVP stack: rerun them in the editor as #3010 did, or send the store to the eval worker?",
-    "asked": "Claude, 2026-12-23 ~10:15 (Matthew found it on layer D's slide: \"the queries that come last in the notepad are broken? They never update for me\")", "ticket": 1071, "tone": "warn", "as_of": NOW,
-    "status": "open; a regression from cutting the stack",
+    "asked": "Claude, 2026-12-23 ~10:15 (Matthew found it on layer D's slide: \"the queries that come last in the notepad are broken? They never update for me\")", "ticket": 1071, "tone": "good", "as_of": NOW,
+    "status": "answered 12-23: (b), send the store to the worker; being built",
     "body": (
         "<p><b>What is wrong.</b> On layer D the store is a table in the editor's JavaScript. The program's result is computed by the eval worker, which has its own, empty table, so every query there reads the ref's init value: 0 rows. A click changes only the editor's table, and nothing reruns the program then. On " + PR(3010) + "'s branch, which Matthew tested last week, the editor ran the compiled program itself (HazelJitRun) and reran it when a query's period ended (<code>foreign_follow</code>). Layer C left HazelJitRun out, and that fix went with it.</p><ul>"
         "<li><b>(a) Port #3010's way:</b> HazelJitRun, its checkpoints and timers, in the editor. The version that worked; a large piece of code the MVP had left out.</li>"
-        "<li><b>(b) Send the store to the worker:</b> each run's request carries the store's entries; a write to the store asks for a new run; the worker notes when each call site's answer falls due, and the editor asks again then. Smaller and new. The reuse of earlier results must also treat an answer read from the store as changed when the store has changed.</li></ul>"),
+        "<li><b>(b) Send the store to the worker:</b> each run's request carries the store's entries; a write to the store asks for a new run; the worker notes when each call site's answer falls due, and the editor asks again then. Smaller and new. The reuse of earlier results must also treat an answer read from the store as changed when the store has changed.</li></ul>"
+        + ANS("12-23", "\"do what you recommend.\"") + "<p>So (b).</p>"),
     "guess": "(b): it fixes the interpreter and the jit alike, and keeps the MVP small.", "guess_at": "2026-12-23",
+    "answer": "do what you recommend",
     "meeting": "Where a notebook's queries are answered: in the editor, or in the worker with the store sent along.",
 }
 
 m25 = {
     "id": "livelit-mvp-compiled-foreign-set", "title": "Should compiled updates write foreign data, or fall back to the interpreter for writes?",
-    "asked": "Claude, 2026-12-22 19:50 (layer D)", "ticket": None, "tone": "warn", "as_of": NOW,
-    "status": "open; writes are interpreted",
+    "asked": "Claude, 2026-12-22 19:50 (layer D)", "ticket": None, "tone": "accent", "as_of": NOW,
+    "status": "OUR FOCUS NOW (12-23): compiled writes, to recover last week's speed",
     "body": (
-        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 31).</p>"),
-    "meeting": "Add the typed conversion back in the MVP, or interpret writes for now?",
+        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 31).</p>"
+        + ANS("12-23", "\"This is a high priority.\"") +
+        "<p><b>Why now.</b> Matthew found the MVP stack's updates slower than #3010's branch was last week. The cause: every update that writes foreign data stops at its foreign_set and runs again on the interpreter, from the start. For the tape slide, that is rule 110 over 128 cells a row, interpreted; for Pinball and Gnome Dig, every frame. #3010's branch ran the whole program compiled (HazelJitRun), writes included. The missing mutable cells are not the cause: the games used a pure step there too.</p>"
+        "<p><b>The plan:</b> a compiled update writes the store directly, turning its JavaScript value back into Hazel by the type the livelit declares for its model; then the same speed checks as last week.</p>"),
+    "meeting": "Nothing to decide: being built. Tell Cyrus this is where our time goes first.",
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -443,12 +448,14 @@ A = {
     "page_title": "Decisions to Revisit",
     "title": "Decisions to revisit with Cyrus",
     "sub": ("The design questions Claude has put to Matthew since 12-17, most of them while building the livelits MVP. Each item gives the choices, Matthew's answer if he gave one, and what to ask Cyrus. "
-            "Of 37, 9 are answered or fixed and 28 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
+            "<b>Our focus now (12-23): recovering last week's speed,</b> by letting compiled livelit updates write foreign data (item 13). "
+            "Of 37, 10 are answered or fixed and 27 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
             "<br>" + TRY_FOREIGN),
     "outline": {
         "title": "Outline",
         "intro": "Six sections, by topic. Each opens with where it stands.",
         "points": [
+            {"text": "<b>Now: recovering last week's speed.</b> On the MVP stack an update that writes foreign data falls back to the interpreter; making those writes compiled comes first (item 13)."},
             {"text": "<b>1. The livelits MVP's scope.</b> Settled by Matthew: port to dev without the modular editors, leave the mutable cells out, and land Modules II parts 1-3 first. To confirm with Cyrus; one smaller question on projector shapes."},
             {"text": "<b>2. Foreign data.</b> Built: new, set and get, and reads by ordinary syntax that become queries. Open: where state is kept and what survives a reload or undo, the rate syntax, and whether a query value needs a real type."},
             {"text": "<b>3. Modules.</b> One question for Cyrus (how a module's types are opened). Part 1b's scaling regression is found and fixed on our copy; part 3 should settle the one test still failing."},
@@ -458,6 +465,7 @@ A = {
         ],
     },
     "short": [
+        "<b>Our focus now:</b> compiled writes to foreign data, to recover last week's speed (item 13).",
         "<b>The MVP's scope is settled</b> by Matthew; it needs Cyrus's agreement, chiefly on landing Modules II parts 1-3 first.",
         "<b>Foreign data works</b> on the stack; how it is kept, and how a query is typed, are open.",
         "<b>Modules:</b> the open question is how a module's types are opened, Cyrus's to weigh in on.",
@@ -470,7 +478,7 @@ A = {
          "intro": "All three of Matthew's scope decisions are made and built; they are here to confirm with Cyrus. The MVP stack: " + STACK + ", cut from dev.",
          "items": S_MVP, "next": ["Confirm the scope with Cyrus, and who lands Modules II parts 1-3.", "Open the stack's PRs once it sits on part 3."]},
         {"id": "foreign", "title": "2. Foreign data in livelits",
-         "intro": "The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Six questions are open, about keeping state and typing queries. " + TRY_FOREIGN + " The newest build of layer D, opened at its slide <i>Foreign: Data Beside the Program</i>: a livelit's state kept beside the program, not in its text.",
+         "intro": "The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Five questions are open, about keeping state and typing queries. " + TRY_FOREIGN + " The newest build of layer D, opened at its slide <i>Foreign: Data Beside the Program</i>: a livelit's state kept beside the program, not in its text.",
          "items": S_FOREIGN, "next": ["Bring the open questions to Cyrus, the query type (item 5) and keeping state (item 7) first."]},
         {"id": "modules", "title": "3. Modules",
          "intro": "One design question for Cyrus; the rest is work on our copies of Alexander's Modules II.",
