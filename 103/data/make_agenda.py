@@ -357,7 +357,14 @@ m28 = {
     "meeting": "Canvas or SVG for the MVP.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28]
+m29 = {
+    "id": "livelit-mvp-modules-50", "title": "Statics.Modules 50: port part 3's binder sites now, or mark it a known bug?",
+    "asked": "Claude, 2026-12-22 21:30 (layer A, livelits-mvp-core2 c54c6598f0)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 21:30 MST", "status": "open; marked a known bug for now",
+    "body": ("<p>With modules II kept, one module test still fails: an alias A = N.U is captured when a later module N shadows it. Part 3 ({PR(2495)}) solves this with binder sites, a bigger port; resolving paths inside aliases broke FreeTypeHint and cost speed on Html.T. Also: Statics.Info 7 now accepts Var(M), and Settling 9/53 show a signature as itself, not a labeled tuple, matching part 3.</p>"),
+    "meeting": "Port binder sites, or known bug until part 3 lands.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
