@@ -268,7 +268,32 @@ m14 = {
     "meeting": "OK, or which to undo.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14]
+m15 = {
+    "id": "livelit-mvp-grammar-gen", "title": "Grammar 0: generate the branch's new AST constructors, or exempt them?",
+    "asked": "Claude, 2026-12-22 17:45 (stage 3 of livelits-mvp-core2, e1c9071f2c)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 17:45 MST", "status": "open",
+    "body": ("<p>Dev's test that the type generator reaches every constructor fails on Bind, Quote, Unquote, SigItemTypeAbstract and SigItemModule. Generating them needs printer support; exempting them is one line. Claude recommends exempting Quote/Unquote and the Sig items (not MVP), and generating Bind (the do-syntax is MVP).</p>"),
+    "meeting": "Generate, exempt, or split.",
+}
+m16 = {
+    "id": "livelit-mvp-perf-budget-3", "title": "PerfBudgets 3: lower to about 17,780?",
+    "asked": "Claude, 2026-12-22 17:45 (stage 3 of livelits-mvp-core2, e1c9071f2c)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 17:45 MST", "status": "open",
+    "body": ("<p>After the full merge the branch runs 16,164 nodes against a budget of 23,300 (with m10's steps budgets, also under). Same question as m10.</p>"),
+    "meeting": "Lower or keep.",
+}
+m17 = {
+    "id": "livelit-mvp-scroll-width", "title": "Scroll width: dev's per-code-box sizing, or the branch's grow-only measure?",
+    "asked": "Claude, 2026-12-22 17:45 (stage 3 of livelits-mvp-core2, e1c9071f2c)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 17:45 MST", "status": "open",
+    "body": ("<p>The merge took dev's per-box sizing (#2995), dropping the branch's grow-only --main-scroll-width, which was a cost fix for re-measuring. Claude recommends dev's, and re-measuring the cost later.</p>"),
+    "meeting": "Dev's or the branch's.",
+}
+m18 = {
+    "id": "livelit-mvp-deeplink-panel", "title": "Should a deep link's ?panel= open that panel in every editor mode's sidebar?",
+    "asked": "Claude, 2026-12-22 17:45 (stage 3 of livelits-mvp-core2, e1c9071f2c)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 17:45 MST", "status": "open",
+    "body": ("<p>Dev made sidebar state per mode; settings load before the mode is known, so the merge applies ?panel= to every mode.</p>"),
+    "meeting": "Every mode, or the first mode shown.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
