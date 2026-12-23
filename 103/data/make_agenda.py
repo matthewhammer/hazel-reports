@@ -167,15 +167,29 @@ d7 = {
 
 d8 = {
     "id": "use-text-holds-the-ref", "title": "Should a saved use's text hold the ref its init made, or no model, so init runs foreign_new when the page loads?",
-    "asked": "Matthew, 2026-12-23 ~10:00 (\"we were supposed to call foreign_new in the livelit's init(), not hardcode some string into the AST\")", "ticket": 1073, "tone": "warn", "as_of": NOW,
-    "status": "open; today the slide's text holds the ref",
+    "asked": "Matthew, 2026-12-23 ~10:00 (\"we were supposed to call foreign_new in the livelit's init(), not hardcode some string into the AST\")", "ticket": 1073, "tone": "good", "as_of": NOW,
+    "status": "settled 12-23: as is; init runs foreign_new, the text keeps the ref it made",
     "body": (
+        ANS("12-23", "\"nevermind --- it makes sense now / i missed that init() line\"") +
         "<p><b>What runs today.</b> The slide's init is <code>foreign_new([])</code>, and inserting a new <code>^tape</code> use runs it: the editor's UpdateCmdRunner allocates a fresh id and writes the use's model as <code>ForeignRef(id, [])</code>. But a livelit use keeps its model in its text, as every PLDI '21 use does (<code>^^livelit(^tape(model))</code>), so the saved slide shows the ref that init answered once: <code>ForeignRef(\"0b6f4c2e-…\", [])</code>, a fixed id. It reads as if the id were hardcoded, and every copy of the slide shares one store entry.</p><ul>"
         "<li><b>(a) Keep the ref in the text.</b> The use names its foreign data across reloads, which a store that outlives the page (item 7) needs. A copied use shares the data unless the copy runs init again.</li>"
         "<li><b>(b) No model in a saved use.</b> The text says only <code>^tape</code>; init runs foreign_new each time the page loads, so the id is never written. The data then lasts only as long as the page, unless the store keeps it under some other key.</li>"
         "<li><b>(c) The id in the text, the value not.</b> Today's ref also carries the init value (<code>[]</code>); dropping it leaves only the id, the smallest thing that names the data.</li></ul>"
         "<p>Not yet checked: whether the stack runs init for a use written with no model.</p>"),
-    "meeting": "Which of the three; it decides what a reload, a copy and an undo mean for foreign data (item 7).",
+    "meeting": "Nothing to decide; (b) and (c) stay possible if item 7's answer about reloads calls for them.",
+}
+
+
+m34 = {
+    "id": "foreign-queries-in-the-worker", "title": "Queries at the bottom of the program never update on the MVP stack: rerun them in the editor as #3010 did, or send the store to the eval worker?",
+    "asked": "Claude, 2026-12-23 ~10:15 (Matthew found it on layer D's slide: \"the queries that come last in the notepad are broken? They never update for me\")", "ticket": 1071, "tone": "warn", "as_of": NOW,
+    "status": "open; a regression from cutting the stack",
+    "body": (
+        "<p><b>What is wrong.</b> On layer D the store is a table in the editor's JavaScript. The program's result is computed by the eval worker, which has its own, empty table, so every query there reads the ref's init value: 0 rows. A click changes only the editor's table, and nothing reruns the program then. On " + PR(3010) + "'s branch, which Matthew tested last week, the editor ran the compiled program itself (HazelJitRun) and reran it when a query's period ended (<code>foreign_follow</code>). Layer C left HazelJitRun out, and that fix went with it.</p><ul>"
+        "<li><b>(a) Port #3010's way:</b> HazelJitRun, its checkpoints and timers, in the editor. The version that worked; a large piece of code the MVP had left out.</li>"
+        "<li><b>(b) Send the store to the worker:</b> each run's request carries the store's entries; a write to the store asks for a new run; the worker notes when each call site's answer falls due, and the editor asks again then. Smaller and new. The reuse of earlier results must also treat an answer read from the store as changed when the store has changed.</li></ul>"),
+    "guess": "(b): it fixes the interpreter and the jit alike, and keeps the MVP small.", "guess_at": "2026-12-23",
+    "meeting": "Where a notebook's queries are answered: in the editor, or in the worker with the store sent along.",
 }
 
 m25 = {
@@ -183,7 +197,7 @@ m25 = {
     "asked": "Claude, 2026-12-22 19:50 (layer D)", "ticket": None, "tone": "warn", "as_of": NOW,
     "status": "open; writes are interpreted",
     "body": (
-        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 30).</p>"),
+        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 31).</p>"),
     "meeting": "Add the typed conversion back in the MVP, or interpret writes for now?",
 }
 
@@ -254,7 +268,7 @@ m11 = {
     "id": "livelit-mvp-context-inspector", "title": "Dev's ContextInspector, or the branch's with its unfold menu?",
     "asked": "Claude, 2026-12-22 13:30", "ticket": None, "tone": "warn", "as_of": NOW,
     "status": "open; the merge took dev's",
-    "body": ("<p>The merge kept dev's ContextInspector, so the branch's unfold menu is gone; ToggleContextUnfold is left with no users, and ConfigurationMode no longer sets gamma_unfold. The menu is not part of the MVP and could come back in its own PR (item 36 asks about it too).</p>"),
+    "body": ("<p>The merge kept dev's ContextInspector, so the branch's unfold menu is gone; ToggleContextUnfold is left with no users, and ConfigurationMode no longer sets gamma_unfold. The menu is not part of the MVP and could come back in its own PR (item 37 asks about it too).</p>"),
     "meeting": "Dev's, dropping the leftovers, or the branch's.",
 }
 
@@ -345,7 +359,7 @@ d6 = {
 m27 = {
     "id": "livelit-mvp-subs", "title": "Should the editor run a livelit's subscriptions (animation frames, timers)?",
     "asked": "Claude, 2026-12-22 20:50 (layer E)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; buttons only",
-    "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (a frame, a second). Interpreted, a frame costs about 145-150 ms, so real-time play also needs compiled writes to foreign data (item 12).</p>"),
+    "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (a frame, a second). Interpreted, a frame costs about 145-150 ms, so real-time play also needs compiled writes to foreign data (item 13).</p>"),
     "meeting": "Run subscriptions in the MVP, or buttons only.",
 }
 
@@ -413,7 +427,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m25]
+S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
 S_JIT = [m19, m20, m21, d6, m27, m28]
@@ -429,7 +443,7 @@ A = {
     "page_title": "Decisions to Revisit",
     "title": "Decisions to revisit with Cyrus",
     "sub": ("The design questions Claude has put to Matthew since 12-17, most of them while building the livelits MVP. Each item gives the choices, Matthew's answer if he gave one, and what to ask Cyrus. "
-            "Of 36, 8 are answered or fixed and 28 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
+            "Of 37, 9 are answered or fixed and 28 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
             "<br>" + TRY_FOREIGN),
     "outline": {
         "title": "Outline",
