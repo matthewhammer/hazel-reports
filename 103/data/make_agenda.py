@@ -242,7 +242,33 @@ m11 = {
     "meeting": "Dev's (drop the leftovers), or restore the branch's.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11]
+m12 = {
+    "id": "livelit-mvp-module-statics", "title": "The livelits MVP on dev: dev's module statics, or the branch's modules II?",
+    "asked": "Claude, 2026-12-22 16:00 (stage 2 of livelits-mvp-core2)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 16:00 MST",
+    "status": "open",
+    "body": ("<p>With dev merged up to just before the reformat, everything compiles but 51 tests fail; the largest group (Statics.Modules 153-209) is dev's module type exports "
+             "(collect_type_exports, renamed-alias paths) clashing with the branch's modules II. Dev's CI is green on these tests. "
+             "Claude recommends dev's module statics in the MVP, with modules II in its own PR later: modules II is not one of the four MVP ingredients, and dev's is less to review.</p>"),
+    "meeting": "Dev's, the branch's, or port dev's path handling into modules II.",
+}
+
+m13 = {
+    "id": "livelit-mvp-table-chrome", "title": "Table chrome errors: dev's ErrorSites.located, or the branch's hidden-tile rule?",
+    "asked": "Claude, 2026-12-22 16:00", "ticket": None, "tone": "warn", "as_of": "2026-12-22 16:00 MST", "status": "open",
+    "body": ("<p>Dev flags a projector for any error on an unpositioned id; the branch flags only errors on hidden tiles. Decides Editing.TableDecorations 2. "
+             "Tables are not MVP; Claude recommends dev's rule.</p>"),
+    "meeting": "Which rule.",
+}
+
+m14 = {
+    "id": "livelit-mvp-test-changes", "title": "Approve the merge's test changes?",
+    "asked": "Claude, 2026-12-22 16:00", "ticket": None, "tone": "warn", "as_of": "2026-12-22 16:00 MST", "status": "open",
+    "body": ("<p>The slider-only LivelitProj test is deleted (the branch removed the builtin slider); widths include toggle_cols; dev's four known-bug module tests "
+             "(222, 225, 227, 229) became ordinary tests under modules II. The last follows m12: if dev's statics win, those go back to known-bug tests.</p>"),
+    "meeting": "OK, or which to undo.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
