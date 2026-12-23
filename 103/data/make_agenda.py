@@ -377,7 +377,20 @@ m31 = {
     "meeting": "Dev's or the branch's.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31]
+m32 = {
+    "id": "modules-ii-1b-scaling", "title": "Modules II part 1b: 'nested recursive, edit' now grows like n^2.51 (limit n^2.45); accept or investigate?",
+    "asked": "Claude, 2026-12-23 05:45 (our Modules II copies, mm-modules-ii-1/1b/2/3)", "ticket": None, "tone": "warn", "as_of": "2026-12-23 05:45 MST", "status": "open",
+    "body": ("<p>Our copy of part 1 on dev passes; from 1b up, dev's Performance tests scaling check fails. Likely part 1b's Typ.sig_members resolution. Claude recommends finding the cause before the livelits stack sits on part 3.</p>"),
+    "meeting": "Investigate, or accept with a raised limit.",
+}
+m33 = {
+    "id": "modules-ii-3-roundtrip", "title": "Part 3 drops dev's #2856 round-trip case for a Sig type item missing '='; replace it?",
+    "asked": "Claude, 2026-12-23 05:45 (our Modules II copies, mm-modules-ii-1/1b/2/3)", "ticket": None, "tone": "warn", "as_of": "2026-12-23 05:45 MST", "status": "open",
+    "body": ("<p>In a signature, `type ?` is now a complete abstract member, so `1 : {{ type ? x Nat w }}` prints with separators. Also: an open written signature counts as not wider; TypeMember is not a module type in path_head.</p>"),
+    "meeting": "Drop, or write a replacement that still exercises a missing '='.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31, m32, m33]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
