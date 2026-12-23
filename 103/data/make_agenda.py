@@ -364,7 +364,20 @@ m29 = {
     "meeting": "Port binder sites, or known bug until part 3 lands.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29]
+m30 = {
+    "id": "livelit-mvp-shared-ids", "title": "Terms sharing an id with the node around them: fix in MakeTerm or in ErrorSites.located?",
+    "asked": "Claude, 2026-12-22 23:40 (stack heads A be09469f45, C e274b1c08b, D 05c5f7a063, E 92e25e885e)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 23:40 MST", "status": "open",
+    "body": ("<p>Since the dev merge a term can share its id with its host (dev's hosted kids). Two tests were fixed by working around it (ProblemCollection, TableDecorations), but in the app the table chrome may still be flagged for an error inside a cell.</p>"),
+    "meeting": "Where to fix, and whether before the PRs.",
+}
+m31 = {
+    "id": "livelit-mvp-fullview", "title": "Inspector full view: always break a module type per member (dev), or keep one that fits on one line (branch)?",
+    "asked": "Claude, 2026-12-22 23:40 (stack heads A be09469f45, C e274b1c08b, D 05c5f7a063, E 92e25e885e)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 23:40 MST", "status": "open",
+    "body": ("<p>The merge follows dev's rule; TypToSegment.FullView 0 was changed to match.</p>"),
+    "meeting": "Dev's or the branch's.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23, m24, m25, m26, m27, m28, m29, m30, m31]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
