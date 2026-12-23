@@ -312,7 +312,20 @@ m21 = {
     "meeting": "Interpreter to 64-bit, jit to native int, or leave.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21]
+m22 = {
+    "id": "livelit-mvp-foreign-store", "title": "Where foreign state lives: a slim store outside the text, or refs carried in the text?",
+    "asked": "Claude, 2026-12-22 18:47 (layer D, livelits-mvp-foreign dd6158a222)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 18:47 MST", "status": "open; Claude is going ahead with the recommendation",
+    "body": ("<p>Layer D has foreign_new/set/get, but the new value is written back into the ForeignRef in the program text. #3010's store (aside_store, checkpoints, follow timers) is built on HazelJitRun, which C left out. Your MVP says the state lives outside the AST, so Claude is porting a slimmer store without HazelJitRun.</p>"),
+    "meeting": "Slim store, or text-carried refs for now.",
+}
+m23 = {
+    "id": "livelit-mvp-query-elaboration", "title": "Reads by ordinary syntax: port the Statics query elaboration now?",
+    "asked": "Claude, 2026-12-22 18:47 (layer D, livelits-mvp-foreign dd6158a222)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 18:47 MST", "status": "open; Claude is going ahead with the recommendation",
+    "body": ("<p>Without it (adf58ffefd, 441 lines, 10 conflicts with C's Statics), reads outside the livelit call foreign_query by hand. Your 12-17 design says ordinary syntax elaborates to a query, so Claude is porting it after the store.</p>"),
+    "meeting": "Port now, or explicit foreign_query for the MVP.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21, m22, m23]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
