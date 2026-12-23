@@ -245,7 +245,7 @@ m11 = {
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "The livelits MVP on dev: dev's module statics, or the branch's modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of livelits-mvp-core2)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 16:00 MST",
-    "status": "open",
+    "status": "answered 2026-12-22 19:50: Matthew, \"Keep modules II\"", "answer": "Keep modules II",
     "body": ("<p>With dev merged up to just before the reformat, everything compiles but 51 tests fail; the largest group (Statics.Modules 153-209) is dev's module type exports "
              "(collect_type_exports, renamed-alias paths) clashing with the branch's modules II. Dev's CI is green on these tests. "
              "Claude recommends dev's module statics in the MVP, with modules II in its own PR later: modules II is not one of the four MVP ingredients, and dev's is less to review.</p>"),
