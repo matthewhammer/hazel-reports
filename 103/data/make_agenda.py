@@ -20,10 +20,14 @@ PR = lambda n: f'<a href="https://github.com/hazelgrove/hazel/pull/{n}">#{n}</a>
 # the page's stamp is the clock's when this runs, never typed: typed stamps ran ahead of the clock twice on 2026-12-18
 UPDATED = subprocess.run(["date", "+%Y-%m-%d %H:%M %Z"], capture_output=True, text=True).stdout.strip()
 SLIDE = "https://build.hazel.org/trial/994-pinball-livelit/?slide=livelits-foreign-data-beside-the-program&fresh=1"
+# the latest one-slide explanation of foreign livelit state: the MVP's layer D, its newest deploy (Matthew, 2026-12-23:
+# "a button we can press to try the latest one-slide explanation of the foreign livelit state idea")
+SLIDE_MVP = "https://build.hazel.org/livelits-mvp-foreign/?slide=livelits-foreign-data-beside-the-program&fresh=1"
 ANS = lambda when, words: f'<p><b>Matthew\'s answer ({when}):</b> {words}</p>'
 STACK = ("<code>livelits-mvp-core2</code> (A), <code>livelits-mvp-jit</code> (C), <code>livelits-mvp-foreign</code> (D) "
          "and <code>livelits-mvp-games</code> (E)")
 NOW = "2026-12-23 MST"
+TRY_FOREIGN = DEMO(SLIDE_MVP, "Try it: foreign livelit state, in one slide")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -90,12 +94,12 @@ d1 = {
         "<p><b>The question.</b> Matthew, 12-17: reads outside the livelit should \"do a query with regular Hazel syntax for field projection, or pattern match\", and by elaboration become a special form of foreign_get, with a projection and a rate of update for that context. The special form is <code>foreign_query(ref, projection, period)</code>. What was open is who turns <code>tape(1.).rows</code> into it:</p><ul>"
         "<li><b>(A) The livelit use.</b> Its expansion takes the projection.</li>"
         "<li><b>(B) A type.</b> Any projection or match on an expression of query type becomes a query, also through lets and functions.</li></ul>"
-        f"<p><b>Built</b>, first on #3010's branch (adf58ff, {DEMO(SLIDE, 'the slide')}), then on the MVP's layer D:</p><ul>"
+        f"<p><b>Built</b>, first on #3010's branch (adf58ff, {DEMO(SLIDE, 'that slide')}), then on the MVP's layer D ({DEMO(SLIDE_MVP, 'the latest slide')}):</p><ul>"
         "<li><b>A query value is a labeled tuple by convention:</b> <code>(foreign_ref = ForeignRef, period = Float, project = Grid -> T)</code>. Hazel has no type constructors that take arguments, and adding one touches every match on types in the checker.</li>"
         "<li><b>(A):</b> the livelit's <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer.</li>"
         "<li><b>(B):</b> wherever an expression has a query type, also after a <code>let</code>, the checker elaborates <code>e.rows</code> to <code>foreign_query(e.foreign_ref, fun v -> e.project(v).rows, e.period)</code>; a <code>case</code> on it goes the same way. A function's typed parameter follows the same rule but has not been tried.</li>"
         "<li><b>Measured on the slide:</b> a field read and a case at 1 second followed three clicks; a field read at 5 seconds held its answer through two of them, then caught up by itself. Nothing was written to the text.</li>"
-        "<li><b>Costs:</b> a program can no longer take a query value apart with a <code>case</code>, only read its fields; and a query used where a plain value is expected is not read (item 10).</li></ul>"),
+        "<li><b>Costs:</b> a program can no longer take a query value apart with a <code>case</code>, only read its fields; and a query used where a plain value is expected is not read (item 11).</li></ul>"),
     "guess": "the labeled-tuple convention now, since it needs no new type former; a real type for foreign values later, if the convention leaks.", "guess_at": "2026-12-17",
     "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type?",
 }
@@ -160,12 +164,26 @@ d7 = {
     "meeting": "Which of the three; and with (a), does a typed parameter of query type still receive the query unread?",
 }
 
+
+d8 = {
+    "id": "use-text-holds-the-ref", "title": "Should a saved use's text hold the ref its init made, or no model, so init runs foreign_new when the page loads?",
+    "asked": "Matthew, 2026-12-23 ~10:00 (\"we were supposed to call foreign_new in the livelit's init(), not hardcode some string into the AST\")", "ticket": 1073, "tone": "warn", "as_of": NOW,
+    "status": "open; today the slide's text holds the ref",
+    "body": (
+        "<p><b>What runs today.</b> The slide's init is <code>foreign_new([])</code>, and inserting a new <code>^tape</code> use runs it: the editor's UpdateCmdRunner allocates a fresh id and writes the use's model as <code>ForeignRef(id, [])</code>. But a livelit use keeps its model in its text, as every PLDI '21 use does (<code>^^livelit(^tape(model))</code>), so the saved slide shows the ref that init answered once: <code>ForeignRef(\"0b6f4c2e-…\", [])</code>, a fixed id. It reads as if the id were hardcoded, and every copy of the slide shares one store entry.</p><ul>"
+        "<li><b>(a) Keep the ref in the text.</b> The use names its foreign data across reloads, which a store that outlives the page (item 7) needs. A copied use shares the data unless the copy runs init again.</li>"
+        "<li><b>(b) No model in a saved use.</b> The text says only <code>^tape</code>; init runs foreign_new each time the page loads, so the id is never written. The data then lasts only as long as the page, unless the store keeps it under some other key.</li>"
+        "<li><b>(c) The id in the text, the value not.</b> Today's ref also carries the init value (<code>[]</code>); dropping it leaves only the id, the smallest thing that names the data.</li></ul>"
+        "<p>Not yet checked: whether the stack runs init for a use written with no model.</p>"),
+    "meeting": "Which of the three; it decides what a reload, a copy and an undo mean for foreign data (item 7).",
+}
+
 m25 = {
     "id": "livelit-mvp-compiled-foreign-set", "title": "Should compiled updates write foreign data, or fall back to the interpreter for writes?",
     "asked": "Claude, 2026-12-22 19:50 (layer D)", "ticket": None, "tone": "warn", "as_of": NOW,
     "status": "open; writes are interpreted",
     "body": (
-        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 29).</p>"),
+        "<p><b>Today</b> a compiled update runs foreign_get, but foreign_set falls back to the interpreter: the store keeps Hazel values, and a JavaScript value cannot come back without its type. Keeping writes compiled needs a typed conversion back from JavaScript, as #3010's HazelJitRun had. It decides the games' frame rate (item 30).</p>"),
     "meeting": "Add the typed conversion back in the MVP, or interpret writes for now?",
 }
 
@@ -236,7 +254,7 @@ m11 = {
     "id": "livelit-mvp-context-inspector", "title": "Dev's ContextInspector, or the branch's with its unfold menu?",
     "asked": "Claude, 2026-12-22 13:30", "ticket": None, "tone": "warn", "as_of": NOW,
     "status": "open; the merge took dev's",
-    "body": ("<p>The merge kept dev's ContextInspector, so the branch's unfold menu is gone; ToggleContextUnfold is left with no users, and ConfigurationMode no longer sets gamma_unfold. The menu is not part of the MVP and could come back in its own PR (item 35 asks about it too).</p>"),
+    "body": ("<p>The merge kept dev's ContextInspector, so the branch's unfold menu is gone; ToggleContextUnfold is left with no users, and ConfigurationMode no longer sets gamma_unfold. The menu is not part of the MVP and could come back in its own PR (item 36 asks about it too).</p>"),
     "meeting": "Dev's, dropping the leftovers, or the branch's.",
 }
 
@@ -327,7 +345,7 @@ d6 = {
 m27 = {
     "id": "livelit-mvp-subs", "title": "Should the editor run a livelit's subscriptions (animation frames, timers)?",
     "asked": "Claude, 2026-12-22 20:50 (layer E)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; buttons only",
-    "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (a frame, a second). Interpreted, a frame costs about 145-150 ms, so real-time play also needs compiled writes to foreign data (item 11).</p>"),
+    "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (a frame, a second). Interpreted, a frame costs about 145-150 ms, so real-time play also needs compiled writes to foreign data (item 12).</p>"),
     "meeting": "Run subscriptions in the MVP, or buttons only.",
 }
 
@@ -395,7 +413,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_FOREIGN = [d1, d2, d3, d4, d5, d7, m25]
+S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
 S_JIT = [m19, m20, m21, d6, m27, m28]
@@ -411,7 +429,8 @@ A = {
     "page_title": "Decisions to Revisit",
     "title": "Decisions to revisit with Cyrus",
     "sub": ("The design questions Claude has put to Matthew since 12-17, most of them while building the livelits MVP. Each item gives the choices, Matthew's answer if he gave one, and what to ask Cyrus. "
-            "Of 35, 8 are answered or fixed and 27 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type."),
+            "Of 36, 8 are answered or fixed and 28 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
+            "<br>" + TRY_FOREIGN),
     "outline": {
         "title": "Outline",
         "intro": "Six sections, by topic. Each opens with where it stands.",
@@ -437,7 +456,7 @@ A = {
          "intro": "All three of Matthew's scope decisions are made and built; they are here to confirm with Cyrus. The MVP stack: " + STACK + ", cut from dev.",
          "items": S_MVP, "next": ["Confirm the scope with Cyrus, and who lands Modules II parts 1-3.", "Open the stack's PRs once it sits on part 3."]},
         {"id": "foreign", "title": "2. Foreign data in livelits",
-         "intro": "The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Five questions are open, about keeping state and typing queries.",
+         "intro": "The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Six questions are open, about keeping state and typing queries. " + TRY_FOREIGN + " The newest build of layer D, opened at its slide <i>Foreign: Data Beside the Program</i>: a livelit's state kept beside the program, not in its text.",
          "items": S_FOREIGN, "next": ["Bring the open questions to Cyrus, the query type (item 5) and keeping state (item 7) first."]},
         {"id": "modules", "title": "3. Modules",
          "intro": "One design question for Cyrus; the rest is work on our copies of Alexander's Modules II.",
