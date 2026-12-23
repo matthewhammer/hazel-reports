@@ -293,7 +293,26 @@ m18 = {
     "meeting": "Every mode, or the first mode shown.",
 }
 
-MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18]
+m19 = {
+    "id": "livelit-mvp-jit-default", "title": "The livelit jit: on by default, and a Settings toggle?",
+    "asked": "Claude, 2026-12-22 18:22 (layer C, livelits-mvp-jit 6db2d03754)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 18:22 MST", "status": "open",
+    "body": ("<p>Layer C compiles livelit view and update code (from #2817, no DefStatics, no #2469); HazelJitValue.enabled is true and no toggle was ported. Claude recommends on by default with a toggle, so a reviewer can compare.</p>"),
+    "meeting": "On/off, toggle or not.",
+}
+m20 = {
+    "id": "livelit-mvp-jit-tests", "title": "Port the jit tests (Test_HazelJit, Test_HazelJit_Agree, ~3,600 lines) into layer C?",
+    "asked": "Claude, 2026-12-22 18:22 (layer C, livelits-mvp-jit 6db2d03754)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 18:22 MST", "status": "open",
+    "body": ("<p>Without them CI has no jit-specific tests. Claude recommends porting the agreement tests that cover view and update, and leaving the rest.</p>"),
+    "meeting": "Port all, some, or rely on a browser check.",
+}
+m21 = {
+    "id": "livelit-mvp-jit-sint", "title": "Compiled SInt is 64-bit; dev's interpreter SInt is an OCaml int. Align which way?",
+    "asked": "Claude, 2026-12-22 18:22 (layer C, livelits-mvp-jit 6db2d03754)", "ticket": None, "tone": "warn", "as_of": "2026-12-22 18:22 MST", "status": "open",
+    "body": ("<p>Settled 11-19 as 64 bits, but dev's interpreter uses native int (63-bit, 32-bit under JS). The two disagree at the edges.</p>"),
+    "meeting": "Interpreter to 64-bit, jit to native int, or leave.",
+}
+
+MM_ITEMS = [m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, m11, m12, m13, m14, m15, m16, m17, m18, m19, m20, m21]
 ITEMS = [d1, d2, d3, d4, d5, d6, d7]
 A = {
     "report": 103,
