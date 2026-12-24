@@ -144,8 +144,9 @@ m40 = {
 m41 = {
     "id": "livelit-mvp-part1-review", "title": "Part 1's AI review (#3447): global HTML constructor names, and a step limit for handlers",
     "asked": "Claude, 2026-12-24 15:30 (mm's AI review of " + PR(3447) + ", run by Matthew's AI)", "ticket": None, "tone": "warn", "as_of": "2026-12-24 MST",
-    "status": "open: two design findings on " + PR(3447) + " (F5, F6); its bug and nits are being fixed",
+    "status": "answered 12-24: global names now (F5); a step limit now (F6); being built",
     "body": (
+        ANS("12-24 15:35", "F5: \"Global now\"; F6: \"Step limit now\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.") +
         "<p><b>F5, the names.</b> <code>HTML</code> and <code>Attr</code> add about ninety global constructors with common names (Text, Code, Option, Node, Id, Value, Name, Type, Title, Min, Max, ...). A program that writes <code>Text(\"x\")</code> without declaring its own type gets an HTML value instead of an undefined-constructor error, and completion lists every name. A program's own declaration still shadows them. The choices:</p><ul>"
         "<li><b>A. Global now</b>, as in the PR, like dev's <code>JSON</code> type. Livelit views work on dev today. The names move into <code>Html</code> and <code>Attr</code> modules once Modules II lands, as on livelits-mvp-core2.</li>"
         "<li><b>B. In scope only where a livelit view is checked.</b> Programs are unaffected, but dev has no mechanism for it yet.</li>"
@@ -153,6 +154,18 @@ m41 = {
         "<p><b>F6, runaway handlers.</b> HazelDOM's <code>msg_of</code> evaluates a handler inside the browser event with no step limit, so a handler that loops forever freezes the editor. Handlers written in the program first run in Part 2 (" + PR(3452) + ", the HTML projector). The choices: <b>A.</b> a step limit now, dropping the event when it is hit (the review's suggestion); <b>B.</b> unbounded until user-defined livelits, with the guard in a later part.</p>"),
     "guess": "F5: A, with the move into Html and Attr modules stated in the description. F6: A, using the 100,000-step limit #3456 already uses for a definition's run, and logging the dropped event.", "guess_at": "2026-12-24",
     "meeting": "Global HTML and Attr constructors on dev until Modules II? A step limit for handlers in Part 1?",
+}
+
+m42 = {
+    "id": "livelit-mvp-part2-review", "title": "Part 2's AI review (#3452): which values the HTML projector takes, and handlers that use the program's own helpers",
+    "asked": "Claude, 2026-12-24 15:45 (mm's AI review of " + PR(3452) + ", run by Matthew's AI)", "ticket": None, "tone": "warn", "as_of": "2026-12-24 MST",
+    "status": "answered 12-24: syntax only (F3); leave it, documented (F4); being built",
+    "body": (
+        ANS("12-24 15:50", "F3: \"Syntax only\"; F4: \"Leave it, documented\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.") +
+        "<p><b>F3, which values.</b> The <code>^^html</code> projector decides by constructor name alone, so a program's own constructor named like an HTML element (its own <code>Div</code>, say) is offered the HTML view too. The choices: <b>syntax only</b>, as now, like dev's other projectors, with a value that doesn't read as HTML shown as a message in the box; or <b>check the type</b>, which needs type information when the projector starts.</p>"
+        "<p><b>F4, the program's helpers.</b> The statics check a handler in the program's scope, but firing it evaluates it under the builtins alone, so a handler that calls one of the program's own functions type-checks and then does nothing. The choices: <b>leave it, documented</b> (with F5's fix, the box says why the click did nothing); <b>mark it statically</b>, with a new statics rule; or <b>evaluate in the program's environment</b>. " + PR(3456) + " already runs a livelit definition with the lets it depends on (cached, 100,000 steps), so that mechanism could move down into Part 2, at the cost of a bigger Part 2.</p>"),
+    "guess": "F3: syntax only for now, with a clear message when the value doesn't read as HTML. F4: leave it documented, with the box's message; bring #3456's dependency runner down to Part 2 only if Cyrus wants handlers to see the program before it lands.", "guess_at": "2026-12-24",
+    "meeting": "The HTML projector by syntax or by type? Handlers that see the program's lets in Part 2, or after Part 4?",
 }
 
 m12 = {
@@ -537,7 +550,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
