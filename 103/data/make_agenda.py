@@ -123,7 +123,7 @@ m38 = {
 m39 = {
     "id": "livelit-mvp-closed-defs", "title": "Defined livelits in the editor (#3456): must a definition be closed, or get its outer scope from the program's run?",
     "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
-    "status": "answered 12-24 by Cyrus: definitions should reach outside; dependencies run with them",
+    "status": "answered 12-24 by Cyrus; built in #3456 (dependencies run with the definition, cached, 100,000-step limit)",
     "body": (
         "<p>" + PR(3456) + " (Part 4 of 9) draws a use of <code>let ^name = {...}</code> with its <code>view</code>, and writes the model <code>update</code> answers into the program. The editor evaluates the definition's members under the builtins alone, from the statics, before or without a run of the program. So a definition that uses a variable bound outside it can't run in the editor; its box says so, with the error border.</p>"
         "<p><b>The alternative:</b> livelits-mvp-core2 took a use's view from the program's run, through a probe at the use: more general, and much larger, and it changes what the program evaluates. Keep the closed rule for the MVP?</p>"
