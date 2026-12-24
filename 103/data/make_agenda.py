@@ -45,6 +45,7 @@ m7 = {
         "<li><b>Bring #2469 along.</b> Less porting, but the stack waits on #2469 and carries its review.</li></ul>"
         "<p><b>Where it stands:</b> four layers, " + STACK + ", all pushed, no pull requests open yet.</p>"),
     "meeting": "Confirm: the MVP goes in without the modular editors.",
+    "decided": "The jit is not in the first livelits PRs; layer C waits.",
 }
 
 m8 = {
@@ -55,6 +56,89 @@ m8 = {
         "<p><b>Answer (Matthew, \"Yes, drop #2873\"):</b> the MVP leaves out " + PR(2873) + " and keeps both games. Its jit compiles without the cell cases; " + PR(2873) + " and then " + PR(2859) + " land later, on their own.</p>"
         "<p><b>Why it could go:</b> Matthew asked how much of the imperative features the MVP still needs once foreign data holds livelit state. Pinball and Gnome Dig keep all their state in foreign data: foreign_new in init, then foreign_get, a pure State → Action → State step and foreign_set in update. Neither uses cells, arrays or objects.</p>"),
     "meeting": "Confirm the stance: livelits in notebooks with no mutable state in the program; everything mutable is foreign.",
+    "decided": "Confirmed in effect: the first PRs carry no mutable state, and no foreign data either. <b>Superseded 12-24:</b> #2873 rejoins the stack as Part 4 of 5, reworked into the JS monad (item 38).",
+}
+
+m35 = {
+    "id": "livelit-mvp-js-monad", "title": "The JS monad (#2873 reworked, Part 4 of 5): six open points in its spec",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "spec decided 12-24 (Matthew and Cyrus); placement chosen; built on Part 3; six points open",
+    "body": (
+        "<p><b>Decided (Matthew and Cyrus, 12-24):</b> " + PR(2873) + " joins the livelits MVP stack. Its <code>Act(T)</code> becomes a distinct monad named <b><code>JS</code></b>, not \"Action\" (a livelit already has an Action type). "
+        "A <code>JS(T)</code> value can only be run within a livelit's mutation context, <code>init</code> and <code>update</code>; <code>run_act</code> goes away. "
+        "It generalizes the splice-ref monads: their commands may appear within a JS computation, since JS is the most general effect monad we'll have and stands for whatever can become JavaScript through the jit.</p>"
+        "<p><b>Placement (Claude's choice, Matthew asked for 3rd or 4th):</b> Part 4 of 5, on foreign data (Part 3, " + PR(3445) + ") and under the games (Part 5, " + PR(3446) + "). After the splice and foreign monads, because it generalizes them; before the games, whose fast loops it is for. Parts 1-3 are unchanged. Merge order stays: Part 1 first, then each layer.</p>"
+        "<p><b>Open:</b></p><ol>"
+        "<li><b>ViewCmd inside JS?</b> Views are not a mutation context, and the paper keeps eval_splice out of updates on purpose (Sec. 3.2.4). The rework leaves ViewCmd's commands out of JS: only UpdateCmd's (new_splice, set_splice, foreign_new/set/get).</li>"
+        "<li><b>Scoped pure runs.</b> <code>run_in</code> with <code>ST(s, T)</code>, like Haskell's runST, can't leak its arrays. The rework keeps it runnable anywhere. Keep it?</li>"
+        "<li><b>UpdateCmd's future.</b> Keep UpdateCmd as its own type, accepted where JS is expected, or type init and update with JS outright?</li><li><b>Two bind syntaxes.</b> The merge kept both: the stack's <code>do p &lt;- c in e</code> (UpdateCmd and ViewCmd) and #2873's <code>let p &lt;- m in e</code> (JS). If JS generalizes UpdateCmd, should one syntax serve both?</li><li><b>lift_in is a loophole.</b> It turns any JS(a) into ST(s, a), and run_in runs that purely, so a JS computation can still run outside a livelit. Remove lift_in?</li><li><b>Arrays and objects made in an update</b> live in the editor's own tables; a model keeping a handle carries it into the text, and nothing keeps the tables between updates. Forbid such handles in models, or persist them like foreign data?</li></ol><p><b>Built 12-24 (40ab4f0489):</b> Act(T) is JS(T); run_act is internal (%run_js); the livelit runner runs JS with UpdateCmd's commands inside; JS(T) and UpdateCmd(T) are consistent. CI back to Part 3's five known failures.</p>"),
+    "meeting": "Settle the three open points.",
+}
+
+m36 = {
+    "id": "livelit-mvp-mm-split", "title": "mm's advice on the stack: split Part 1, cut out what a livelit draws now, and finish #3265. Follow it?",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "open: mm's advice, 12-24; Matthew and Cyrus decide",
+    "body": (
+        "<p><b>mm's reply in #mm-discuss (the Hazel coordinator, after reading " + PR(3443) + "):</b></p><ul>"
+        "<li><b>Wait for all of Modules II?</b> No, but for more than the first PR: " + PR(2782) + ", " + PR(3370) + ", " + PR(2254) + ", " + PR(3438) + ", then piece 4 (signatures as types), which has no PR yet.</li>"
+        "<li><b>Five parts?</b> Part 1 is too big to review, and much of it needs no modules. Start with (1) <b>on dev today:</b> what a livelit draws, as a value (HazelDOM and its allowed elements), used by the built-in livelits; (2) <b>after piece 4:</b> <code>let ^name = { ... }</code> without splices.</li>"
+        "<li><b>Now, without waiting:</b> cut out (1), and finish " + PR(3265) + ", which " + PR(3443) + " contains.</li>"
+        "<li><b>Faster review:</b> about 1,500 source lines a PR, and a table of small programs with expected answers.</li></ul>"
+        "<p><b>What following it means:</b> a new first PR on dev with HazelDOM (about 4,300 lines across HazelDOM.re, MvuShape.re, ViewCmdRunner.re, HTMLProj.re, LivelitProj.re and Page.re in Part 1 today, so it would need cutting down further) and the built-in livelits drawing through it; Part 1 then splits into livelit definitions without splices, and splices after. Of the two PRs hoped for by 12-30, only (1) and " + PR(3265) + " can land without Modules II.</p>"),
+    "meeting": "Adopt mm's split? Cut (1) now?",
+}
+
+m37 = {
+    "id": "livelit-mvp-part2-split", "title": "Splitting Part 2 (#3443): which piece next, and may editor splices go before livelit definitions?",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "answered 12-24: HTML projector next; editor splices may go first, after four PRs land",
+    "body": (
+        "<p>A read-only survey of Part 2 (about 24,500 added source lines) found pieces that need no Modules II: "
+        "<b>D2</b> the HTML projector on " + PR(3447) + " (about 1,400 lines: an HTML value is drawn, and its handlers rewrite its syntax); "
+        "<b>D3</b> the MVU runtime, Cmd/Sub/App (about 1,100, on D2); <b>D1</b> docking any projector to a sidebar panel (about 550); "
+        "<b>D5</b> small fixes (about 450); <b>D4</b> the eval worker sending only what changed (about 1,100, overlaps " + PR(2606) + "). "
+        "After piece 4: <b>L1</b> <code>let ^name = {...}</code> without splices (about 1,500, keeping the UpdateCmd interface with only Pure), <b>L2</b> the livelit projector for user definitions, then L3-L5 and the livelit splices M1-M4.</p>"
+        "<p><b>Proposed next:</b> D2 as Part 2 of the stack, on " + PR(3447) + ". <b>Open:</b> the editor splices (S1-S4, about 5,500 lines in four PRs, with the Table projector's editable cells as a non-livelit user) could land on dev now, which goes against mm's \"splices later\". Asked mm in #mm-discuss.</p>"
+        "<p><b>Answered 12-24:</b> mm agrees the split looks right and the HTML projector is a good next part. Cyrus: \"ah yeah I think splices first makes sense\". So the editor's own splices (S1-S4, the table's cells as their user) go to dev before livelit definitions, best started from dev after " + PR(2702) + ", " + PR(2865) + ", " + PR(2662) + " and " + PR(2888) + " land (same code). A question to keep in mind, not a condition: could they share one mechanism with " + PR(2469) + " (modular editors) for an editor on a piece of the program (cutting out and putting back, types and errors, undo, focus, caret)? mm and Cyrus compare the two before Wednesday.</p>"),
+    "meeting": "D2 next? Editor splices before livelit definitions?",
+}
+
+m38 = {
+    "id": "livelit-mvp-piece4", "title": "Modules piece 4 is up (#3451): build livelit definitions on it now?",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "built 12-24 as #3453; two design points open",
+    "body": (
+        "<p><b>mm, 12-24:</b> piece 4 of modules is " + PR(3451) + " (Cyrus, <code>cut/4-visible-modules</code>; it only gets repairs from review now), so we can build on it. All 41 livelit slides check as plain modules once helper members are allowed. Its list, with small programs and a table of the functions that moved: <a href=\"https://github.com/hazelgrove/hazel/blob/try/livelits-list/livelits-on-modules.md\">livelits-on-modules.md</a>.</p><ul>"
+        "<li><b>Extra members</b> (<code>shape</code>, helpers) are errors until piece 7. For now, add a hole item to the filled Livelit signature, <code>{ ...; ? }</code>, or list the helpers.</li>"
+        "<li><b><code>type Model</code> without a definition</b> is silently a hole until piece 7. With " + PR(2254) + ", <code>type Livelit(m, a, e) = { type Model = m; ... }</code> could replace realized_livelit_sig.</li>"
+        "<li><b>A fault on our side:</b> #3443 never checks what <code>view</code> returns: <code>Html.T</code> becomes ? when the builtin modules are closed. Close Attr first, then Html.</li>"
+        "<li><b>Also ours:</b> <code>Option</code> needs its parameter (<code>Option(Result)</code>), labels have their own sort now, and <code>module N = Lib in N.^f(3)</code> fails on our build.</li></ul>"
+        "<p><b>Proposed:</b> cut L1 (<code>let ^name = {...}</code> without splices) on <code>cut/4-visible-modules</code> now, using the hole item, and fix the view check in it.</p>"
+        "<p><b>Built 12-24 as " + PR(3453) + "</b> (Part 3 of 8): 256 source lines and 13 test cases; view's answer is checked. <b>Open:</b> <code>expand</code> is a plain function; when Macro arrives, should it become #3443's Functional | Macro sum, or a member of its own? And the hole item, or <code>Livelit(m, a, e)</code> with " + PR(2254) + "?</p>"
+        "<p><b>mm, later on 12-24:</b> the hole item can go soon: Cyrus settled that a module literal may have members its signature doesn't list (dropped); a non-literal needs <code>(m : S)</code>. A small piece on " + PR(3451) + " is being built. On expand: signatures match exactly, so it can be a sum, or a second signature for macro livelits (which keeps expand a plain function in the simple case); passed to Cyrus.</p>"),
+    "meeting": "Hole item or Livelit(m, a, e)? expand: a plain function, or Functional | Macro?",
+}
+
+m39 = {
+    "id": "livelit-mvp-closed-defs", "title": "Defined livelits in the editor (#3456): must a definition be closed, or get its outer scope from the program's run?",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "answered 12-24 by Cyrus: definitions should reach outside; dependencies run with them",
+    "body": (
+        "<p>" + PR(3456) + " (Part 4 of 9) draws a use of <code>let ^name = {...}</code> with its <code>view</code>, and writes the model <code>update</code> answers into the program. The editor evaluates the definition's members under the builtins alone, from the statics, before or without a run of the program. So a definition that uses a variable bound outside it can't run in the editor; its box says so, with the error border.</p>"
+        "<p><b>The alternative:</b> livelits-mvp-core2 took a use's view from the program's run, through a probe at the use: more general, and much larger, and it changes what the program evaluates. Keep the closed rule for the MVP?</p>"
+        "<p><b>Answered 12-24 (Cyrus, via mm):</b> a definition \"should be able to\" use what is defined outside it, so the closed rule is a first step at most; no two-phase evaluation. mm's idea, being built in " + PR(3456) + ": run the definition with the definitions it depends on (its free names and theirs, from the lets and modules above it), closed again and cached until one changes. Not covered: a definition inside a function, which needs the last run through a probe, later.</p>"),
+    "meeting": "Closed definitions for the MVP, or outer scope through probes?",
+}
+
+m40 = {
+    "id": "livelit-mvp-open-list", "title": "The nine open questions posted to mm on 12-24, and its answers",
+    "asked": "Matthew and Claude, 2026-12-24", "ticket": None, "tone": "warn", "as_of": NOW,
+    "status": "two answered by mm (8, 9); seven for Cyrus on Wednesday",
+    "body": (
+        "<p>Posted in #mm-discuss with our suggestions: JS monad (1) ViewCmd inside JS: no; (2) remove lift_in; (3) keep the scoped pure runs; (4) keep UpdateCmd as its own type for now; (5) one bind syntax, <code>let p &lt;- m in e</code>; (6) no array or object handles in models. Definitions (7) a second signature for macro livelits; (8) a clear error at a definition that isn't a module written out; (9) <code>type Livelit(m, a, e)</code> once " + PR(2254) + " lands.</p>"
+        "<p><b>mm, 12-24:</b> 8 yes, in " + PR(3453) + " (being built); 9 yes, once " + PR(2254) + " is in, and it's the convention Cyrus set today for all modules (the type a signature is about is its parameter, as in <code>Ord(a)</code>). It would follow our suggestions on 1, 2, 3, 6 and 7; on 5, one syntax matters more than which. The open ones go to Cyrus for Wednesday.</p>"),
+    "meeting": "Settle 1-7 with Cyrus.",
 }
 
 m12 = {
@@ -66,6 +150,7 @@ m12 = {
         "<p><b>The question.</b> With dev merged in up to just before its reformat, everything compiled but 51 tests failed. The largest group, Statics.Modules 153-209, was dev's module type exports clashing with the branch's Modules II. Claude had recommended dev's statics, since Modules II is not one of the MVP's parts.</p>"
         "<p><b>What follows.</b> Modules II parts 1, 1b, 2 and 3 (" + PR(2493) + ", " + PR(2794) + ", " + PR(2494) + ", " + PR(2495) + ") are Alexander's; we do not touch them. Matthew chose our own copies on dev: <code>mm-modules-ii-1</code>, <code>-1b</code> and <code>-2</code> pass CI; <code>-3</code> fails only the three tests part 3 already fails. The livelits stack is being moved onto the part 3 copy (running on 12-23).</p>"),
     "meeting": "The order of landing: Modules II parts 1-3 before the livelits PRs. Does Cyrus agree, and who lands parts 1-3?",
+    "decided": "Modules II parts 1-3 are a dependency of the first livelits PRs, which land before next week.",
 }
 
 m9 = {
@@ -99,7 +184,8 @@ d1 = {
         "<li><b>(A):</b> the livelit's <code>expand</code> returns a query value, so <code>tape(1.)</code> is a query, not yet an answer.</li>"
         "<li><b>(B):</b> wherever an expression has a query type, also after a <code>let</code>, the checker elaborates <code>e.rows</code> to <code>foreign_query(e.foreign_ref, fun v -> e.project(v).rows, e.period)</code>; a <code>case</code> on it goes the same way. A function's typed parameter follows the same rule but has not been tried.</li>"
         "<li><b>Measured on the slide:</b> a field read and a case at 1 second followed three clicks; a field read at 5 seconds held its answer through two of them, then caught up by itself. Nothing was written to the text.</li>"
-        "<li><b>Costs:</b> a program can no longer take a query value apart with a <code>case</code>, only read its fields; and a query used where a plain value is expected is not read (item 11).</li></ul>"),
+        "<li><b>Costs:</b> a program can no longer take a query value apart with a <code>case</code>, only read its fields; and a query used where a plain value is expected is not read (item 11).</li></ul>"
+        "<p><b>Changed 12-23, moving the stack onto Modules II part 3:</b> part 3 rewrote the checker's field read, and the query read moved into its new tuple branch. Two effects: a missing field on a query's answer (<code>q.nosuch</code>) is now marked as part 3 marks any missing label, on the label; and the labels it suggests there are the query's own three (<code>foreign_ref</code>, <code>period</code>, <code>project</code>), no longer the answer's, a small loss for autocomplete.</p>"),
     "guess": "the labeled-tuple convention now, since it needs no new type former; a real type for foreign values later, if the convention leaks.", "guess_at": "2026-12-17",
     "meeting": "Is a labeled-tuple convention acceptable for query values, or should there be a real type?",
 }
@@ -204,6 +290,7 @@ m25 = {
         "<p><b>Why now.</b> Matthew found the MVP stack's updates slower than #3010's branch was last week. The cause: every update that writes foreign data stops at its foreign_set and runs again on the interpreter, from the start. For the tape slide, that is rule 110 over 128 cells a row, interpreted; for Pinball and Gnome Dig, every frame. #3010's branch ran the whole program compiled (HazelJitRun), writes included. The missing mutable cells are not the cause: the games used a pure step there too.</p>"
         "<p><b>The plan:</b> a compiled update writes the store directly, turning its JavaScript value back into Hazel by the type the livelit declares for its model; then the same speed checks as last week.</p>"),
     "meeting": "Nothing to decide: being built. Tell Cyrus this is where our time goes first.",
+    "decided": "Not in the first livelits PRs. For games, a JS monad installed at init will run the 60 fps loop as compiled JavaScript (notes from the meeting).",
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -335,6 +422,7 @@ m19 = {
     "asked": "Claude, 2026-12-22 18:22 (layer C)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; on, no toggle",
     "body": ("<p>Layer C compiles livelit view and update code (from #2817, with no DefStatics and no #2469). <code>HazelJitValue.enabled</code> is true and no toggle was ported. Claude recommends on by default with a toggle, so a reviewer can compare the two.</p>"),
     "meeting": "On or off; toggle or not.",
+    "decided": "Not in the first livelits PRs: the jit comes later.",
 }
 
 m20 = {
@@ -342,6 +430,7 @@ m20 = {
     "asked": "Claude, 2026-12-22 18:22 (layer C)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; none ported",
     "body": ("<p>Without them CI has no jit-specific tests. Claude recommends porting the agreement tests that cover view and update code, and leaving the rest for the full jit PR.</p>"),
     "meeting": "All, some, or rely on a browser check.",
+    "decided": "Not in the first livelits PRs: the jit comes later.",
 }
 
 m21 = {
@@ -349,6 +438,7 @@ m21 = {
     "asked": "Claude, 2026-12-22 18:22 (layer C)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open",
     "body": ("<p>SInt was settled on 11-19 as 64 bits, but dev's interpreter uses a native int: 63 bits natively, 32 under JavaScript. The jit and the interpreter disagree at the edges.</p>"),
     "meeting": "The interpreter to 64 bits, the jit to native int, or leave it.",
+    "decided": "Not in the first livelits PRs: the jit comes later.",
 }
 
 d6 = {
@@ -366,6 +456,7 @@ m27 = {
     "asked": "Claude, 2026-12-22 20:50 (layer E)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; buttons only",
     "body": ("<p>The stack does not run a livelit's subscriptions, so Pinball and Gnome Dig move only by buttons (a frame, a second). Interpreted, a frame costs about 145-150 ms, so real-time play also needs compiled writes to foreign data (item 13).</p>"),
     "meeting": "Run subscriptions in the MVP, or buttons only.",
+    "decided": "A game's main loop will not be the livelit's update loop: it is written in a JS monad, installed during init, and compiled to ordinary JavaScript (notes from the meeting). Later work.",
 }
 
 m28 = {
@@ -432,30 +523,48 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
+S_JS = [m35, m36, m37, m38, m39, m40]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
 S_JIT = [m19, m20, m21, d6, m27, m28]
 S_REVIEWS = [m1, m2, m3, m5, m6]
-DECIDED = []
+DECIDED = [
+    "<b>12-24, from Matthew's meeting with Cyrus: the JS monad joins the MVP stack.</b> " + PR(2873) + " becomes Part 4 of 5, reworked: a distinct monad named JS (not Action), runnable only in a livelit's init and update, generalizing the splice-ref monads (their commands may appear within JS). See item 38 for the placement and three open points.",
+    "<b>The first livelits PRs land before next week.</b> Matthew and Cyrus want the very first parts of livelits merged before next week. "
+    "They depend on <b>Modules II, parts 1-3</b> (" + PR(2493) + ", " + PR(2794) + ", " + PR(2494) + ", " + PR(2495) + ") and on <b>type parameters</b> "
+    "(" + PR(2254) + ", Cyrus's <i>Parameterized types, and type functions with several parameters</i>, the latest type-parameter PR in mm). "
+    "They do <b>not</b> include the jit, foreign data (ForeignRef, foreign_new/_set/_get, queries) or the JS monad. "
+    "In the stack's terms: layer A (" + "<code>livelits-mvp-core2</code>" + ") is the first PR, re-based on " + PR(2254) + "; layers C, D and E wait.",
+    "<b>A JS monad, for games at 60 frames a second.</b> Matthew and Cyrus discussed a JS monad: Hazel code compiled by hazel-jit into JavaScript that runs the fast event simulation a game wants. "
+    "In that use, the livelit's model is a foreign node, and the game's main event loop is written in the JS monad and installed during init (or another phase), not expressed with Actions in the livelit's update loop. "
+    "That loop goes unused for a game; after the jit, the JS-monad expressions become ordinary JavaScript UI code. "
+    "The foreign node still supports expansions that project data out of it to the program, such as a scoreboard of past games (the query reads of item 5). "
+    "It settles items 13 and 31 (compiled writes, subscriptions) for games, and is later work, after the first PRs.",
+    "<b>Update from mm, 12-23 12:50 MST</b> (its reply in #mm-discuss to Matthew's agent): \"Yes, #2254 is the one. Please don't build further on #2493 to #2495, though: Cyrus is landing his own versions of those, with changes to hidden types, aliases and how types run. The first of them should be up tomorrow. The order is #2782, #2254, then those modules PRs, so livelits would go on top of the last one.\" "
+    "So the first livelits PR waits on Cyrus's Modules II versions, landing after " + PR(2782) + " (Alexander's labeled tuples) and " + PR(2254) + "; our copies of parts 1-3 (<code>mm-modules-ii-*</code>) and the stack's merge of part 3 are superseded once those are up. "
+    "<b>Matthew, 12-23: \"Yes, pause it\"</b>: no more work basing the stack on our copies; layer A moves onto Cyrus's versions when they land.",
+]
 
 A = {
     "report": 103,
     "meeting": "2026-12-23",
-    "meeting_time": "with Cyrus, not yet set (usually Wednesday 10:00 MST)",
+    "meeting_time": "with Cyrus, Wednesday 2026-12-23",
     "started": "2026-12-17",
     "updated": UPDATED,
     "page_title": "Decisions to Revisit",
     "title": "Decisions to revisit with Cyrus",
     "sub": ("The design questions Claude has put to Matthew since 12-17, most of them while building the livelits MVP. Each item gives the choices, Matthew's answer if he gave one, and what to ask Cyrus. "
-            "<b>Our focus now (12-23): recovering last week's speed,</b> by letting compiled livelit updates write foreign data (item 13). "
+            "<b>Decided with Cyrus 12-23:</b> the first livelits PRs land before next week, on Modules II parts 1-3 and on type parameters (" + PR(2254) + "), without the jit, foreign data or the JS monad (notes from the meeting, above the items)." " "
+            "Meanwhile the speed of the full stack is back where #3010's branch had it: compiled livelit updates write foreign data (item 13). "
             "Of 37, 10 are answered or fixed and 27 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. "
             "<br>" + TRY_FOREIGN),
     "outline": {
         "title": "Outline",
         "intro": "Six sections, by topic. Each opens with where it stands.",
         "points": [
-            {"text": "<b>Now: recovering last week's speed.</b> On the MVP stack an update that writes foreign data falls back to the interpreter; making those writes compiled comes first (item 13)."},
+            {"text": "<b>Decided with Cyrus 12-23.</b> The first livelits PRs land before next week, on Modules II 1-3 and type parameters (" + PR(2254) + "), without the jit, foreign data or the JS monad. A JS monad, later, runs a game's 60 fps loop as compiled JavaScript, installed at init, in place of the update loop."},
+            {"text": "<b>Recovering last week's speed.</b> On the MVP stack an update that writes foreign data falls back to the interpreter; making those writes compiled comes first (item 13)."},
             {"text": "<b>1. The livelits MVP's scope.</b> Settled by Matthew: port to dev without the modular editors, leave the mutable cells out, and land Modules II parts 1-3 first. To confirm with Cyrus; one smaller question on projector shapes."},
             {"text": "<b>2. Foreign data.</b> Built: new, set and get, and reads by ordinary syntax that become queries. Open: where state is kept and what survives a reload or undo, the rate syntax, and whether a query value needs a real type."},
             {"text": "<b>3. Modules.</b> One question for Cyrus (how a module's types are opened). Part 1b's scaling regression is found and fixed on our copy; part 3 should settle the one test still failing."},
@@ -465,7 +574,8 @@ A = {
         ],
     },
     "short": [
-        "<b>Our focus now:</b> compiled writes to foreign data, to recover last week's speed (item 13).",
+        "<b>Decided with Cyrus 12-23:</b> first livelits PRs before next week, on Modules II 1-3 and " + PR(2254) + "; no jit, foreign data or JS monad in them.",
+        "<b>Speed:</b> compiled writes to foreign data are merged into the stack (item 13).",
         "<b>The MVP's scope is settled</b> by Matthew; it needs Cyrus's agreement, chiefly on landing Modules II parts 1-3 first.",
         "<b>Foreign data works</b> on the stack; how it is kept, and how a query is typed, are open.",
         "<b>Modules:</b> the open question is how a module's types are opened, Cyrus's to weigh in on.",
@@ -478,7 +588,7 @@ A = {
          "intro": "All three of Matthew's scope decisions are made and built; they are here to confirm with Cyrus. The MVP stack: " + STACK + ", cut from dev.",
          "items": S_MVP, "next": ["Confirm the scope with Cyrus, and who lands Modules II parts 1-3.", "Open the stack's PRs once it sits on part 3."]},
         {"id": "foreign", "title": "2. Foreign data in livelits",
-         "intro": "The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Five questions are open, about keeping state and typing queries. " + TRY_FOREIGN + " The newest build of layer D, opened at its slide <i>Foreign: Data Beside the Program</i>: a livelit's state kept beside the program, not in its text.",
+         "intro": "<b>Decided 12-23: none of this is in the first livelits PRs.</b> The commands and the query reads are built (" + RL(101) + ", item 1, and the MVP's layer D). Five questions are open, about keeping state and typing queries. " + TRY_FOREIGN + " The newest build of layer D, opened at its slide <i>Foreign: Data Beside the Program</i>: a livelit's state kept beside the program, not in its text.",
          "items": S_FOREIGN, "next": ["Bring the open questions to Cyrus, the query type (item 5) and keeping state (item 7) first."]},
         {"id": "modules", "title": "3. Modules",
          "intro": "One design question for Cyrus; the rest is work on our copies of Alexander's Modules II.",
@@ -492,6 +602,9 @@ A = {
         {"id": "reviews", "title": "6. Review findings on other pull requests",
          "intro": "Design questions the project's review tool (Mergemageddon) raised on Matthew's PRs, put to him on 12-18.",
          "items": S_REVIEWS, "next": ["Build the answered ones; decide the two open ones."]},
+        {"id": "js-monad", "title": "7. The JS monad: #2873 joins the stack as Part 4 of 5",
+         "intro": "<b>Decided 12-24 with Cyrus.</b> The cells, arrays and objects of " + PR(2873) + " become a distinct monad, JS, run only in a livelit's init and update. The rework is in progress on <code>cells-and-actions</code>.",
+         "items": S_JS, "next": ["Settle the three open points.", "Finish the merge onto Part 3, then the rename and the runner."]},
     ],
     "if_time": [],
     "method": [
