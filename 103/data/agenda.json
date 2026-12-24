@@ -3,7 +3,7 @@
  "meeting": "2026-12-23",
  "meeting_time": "with Cyrus, Wednesday 2026-12-23",
  "started": "2026-12-17",
- "updated": "2026-12-24 11:50 MST",
+ "updated": "2026-12-24 15:49 MST",
  "page_title": "Decisions to Revisit",
  "title": "Decisions to revisit with Cyrus",
  "sub": "The design questions Claude has put to Matthew since 12-17, most of them while building the livelits MVP. Each item gives the choices, Matthew's answer if he gave one, and what to ask Cyrus. <b>Decided with Cyrus 12-23:</b> the first livelits PRs land before next week, on Modules II parts 1-3 and on type parameters (<a href=\"https://github.com/hazelgrove/hazel/pull/2254\">#2254</a>), without the jit, foreign data or the JS monad (notes from the meeting, above the items). Meanwhile the speed of the full stack is back where #3010's branch had it: compiled livelit updates write foreign data (item 13). Of 37, 10 are answered or fixed and 27 open. The ones that are Cyrus's to weigh in on: how a module's types are opened, how foreign data is read and kept, and whether a query value needs a real type. <br><a class=\"demo\" href=\"https://build.hazel.org/livelits-mvp-foreign/?slide=livelits-foreign-data-beside-the-program&fresh=1\">▶ Try it: foreign livelit state, in one slide</a>",
@@ -606,6 +606,32 @@
      "status": "two answered by mm (8, 9); seven for Cyrus on Wednesday",
      "body": "<p>Posted in #mm-discuss with our suggestions: JS monad (1) ViewCmd inside JS: no; (2) remove lift_in; (3) keep the scoped pure runs; (4) keep UpdateCmd as its own type for now; (5) one bind syntax, <code>let p &lt;- m in e</code>; (6) no array or object handles in models. Definitions (7) a second signature for macro livelits; (8) a clear error at a definition that isn't a module written out; (9) <code>type Livelit(m, a, e)</code> once <a href=\"https://github.com/hazelgrove/hazel/pull/2254\">#2254</a> lands.</p><p><b>mm, 12-24:</b> 8 yes, in <a href=\"https://github.com/hazelgrove/hazel/pull/3453\">#3453</a> (being built); 9 yes, once <a href=\"https://github.com/hazelgrove/hazel/pull/2254\">#2254</a> is in, and it's the convention Cyrus set today for all modules (the type a signature is about is its parameter, as in <code>Ord(a)</code>). It would follow our suggestions on 1, 2, 3, 6 and 7; on 5, one syntax matters more than which. The open ones go to Cyrus for Wednesday.</p>",
      "meeting": "Settle 1-7 with Cyrus."
+    },
+    {
+     "id": "livelit-mvp-part1-review",
+     "title": "Part 1's AI review (#3447): global HTML constructor names, and a step limit for handlers",
+     "asked": "Claude, 2026-12-24 15:30 (mm's AI review of <a href=\"https://github.com/hazelgrove/hazel/pull/3447\">#3447</a>, run by Matthew's AI)",
+     "ticket": null,
+     "tone": "warn",
+     "as_of": "2026-12-24 MST",
+     "status": "answered 12-24: global names now (F5); a step limit now (F6); being built",
+     "body": "<p><b>Matthew's answer (12-24 15:35):</b> F5: \"Global now\"; F6: \"Step limit now\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.</p><p><b>F5, the names.</b> <code>HTML</code> and <code>Attr</code> add about ninety global constructors with common names (Text, Code, Option, Node, Id, Value, Name, Type, Title, Min, Max, ...). A program that writes <code>Text(\"x\")</code> without declaring its own type gets an HTML value instead of an undefined-constructor error, and completion lists every name. A program's own declaration still shadows them. The choices:</p><ul><li><b>A. Global now</b>, as in the PR, like dev's <code>JSON</code> type. Livelit views work on dev today. The names move into <code>Html</code> and <code>Attr</code> modules once Modules II lands, as on livelits-mvp-core2.</li><li><b>B. In scope only where a livelit view is checked.</b> Programs are unaffected, but dev has no mechanism for it yet.</li><li><b>C. Prefixed names.</b> Mistaken matches become rare; the names are uglier, and change again with modules.</li></ul><p><b>F6, runaway handlers.</b> HazelDOM's <code>msg_of</code> evaluates a handler inside the browser event with no step limit, so a handler that loops forever freezes the editor. Handlers written in the program first run in Part 2 (<a href=\"https://github.com/hazelgrove/hazel/pull/3452\">#3452</a>, the HTML projector). The choices: <b>A.</b> a step limit now, dropping the event when it is hit (the review's suggestion); <b>B.</b> unbounded until user-defined livelits, with the guard in a later part.</p>",
+     "guess": "F5: A, with the move into Html and Attr modules stated in the description. F6: A, using the 100,000-step limit #3456 already uses for a definition's run, and logging the dropped event.",
+     "guess_at": "2026-12-24",
+     "meeting": "Global HTML and Attr constructors on dev until Modules II? A step limit for handlers in Part 1?"
+    },
+    {
+     "id": "livelit-mvp-part2-review",
+     "title": "Part 2's AI review (#3452): which values the HTML projector takes, and handlers that use the program's own helpers",
+     "asked": "Claude, 2026-12-24 15:45 (mm's AI review of <a href=\"https://github.com/hazelgrove/hazel/pull/3452\">#3452</a>, run by Matthew's AI)",
+     "ticket": null,
+     "tone": "warn",
+     "as_of": "2026-12-24 MST",
+     "status": "answered 12-24: syntax only (F3); leave it, documented (F4); being built",
+     "body": "<p><b>Matthew's answer (12-24 15:50):</b> F3: \"Syntax only\"; F4: \"Leave it, documented\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.</p><p><b>F3, which values.</b> The <code>^^html</code> projector decides by constructor name alone, so a program's own constructor named like an HTML element (its own <code>Div</code>, say) is offered the HTML view too. The choices: <b>syntax only</b>, as now, like dev's other projectors, with a value that doesn't read as HTML shown as a message in the box; or <b>check the type</b>, which needs type information when the projector starts.</p><p><b>F4, the program's helpers.</b> The statics check a handler in the program's scope, but firing it evaluates it under the builtins alone, so a handler that calls one of the program's own functions type-checks and then does nothing. The choices: <b>leave it, documented</b> (with F5's fix, the box says why the click did nothing); <b>mark it statically</b>, with a new statics rule; or <b>evaluate in the program's environment</b>. <a href=\"https://github.com/hazelgrove/hazel/pull/3456\">#3456</a> already runs a livelit definition with the lets it depends on (cached, 100,000 steps), so that mechanism could move down into Part 2, at the cost of a bigger Part 2.</p>",
+     "guess": "F3: syntax only for now, with a clear message when the value doesn't read as HTML. F4: leave it documented, with the box's message; bring #3456's dependency runner down to Part 2 only if Cyrus wants handlers to see the program before it lands.",
+     "guess_at": "2026-12-24",
+     "meeting": "The HTML projector by syntax or by type? Handlers that see the program's lets in Part 2, or after Part 4?"
     }
    ],
    "next": [
@@ -1118,6 +1144,32 @@
    "status": "two answered by mm (8, 9); seven for Cyrus on Wednesday",
    "body": "<p>Posted in #mm-discuss with our suggestions: JS monad (1) ViewCmd inside JS: no; (2) remove lift_in; (3) keep the scoped pure runs; (4) keep UpdateCmd as its own type for now; (5) one bind syntax, <code>let p &lt;- m in e</code>; (6) no array or object handles in models. Definitions (7) a second signature for macro livelits; (8) a clear error at a definition that isn't a module written out; (9) <code>type Livelit(m, a, e)</code> once <a href=\"https://github.com/hazelgrove/hazel/pull/2254\">#2254</a> lands.</p><p><b>mm, 12-24:</b> 8 yes, in <a href=\"https://github.com/hazelgrove/hazel/pull/3453\">#3453</a> (being built); 9 yes, once <a href=\"https://github.com/hazelgrove/hazel/pull/2254\">#2254</a> is in, and it's the convention Cyrus set today for all modules (the type a signature is about is its parameter, as in <code>Ord(a)</code>). It would follow our suggestions on 1, 2, 3, 6 and 7; on 5, one syntax matters more than which. The open ones go to Cyrus for Wednesday.</p>",
    "meeting": "Settle 1-7 with Cyrus."
+  },
+  {
+   "id": "livelit-mvp-part1-review",
+   "title": "Part 1's AI review (#3447): global HTML constructor names, and a step limit for handlers",
+   "asked": "Claude, 2026-12-24 15:30 (mm's AI review of <a href=\"https://github.com/hazelgrove/hazel/pull/3447\">#3447</a>, run by Matthew's AI)",
+   "ticket": null,
+   "tone": "warn",
+   "as_of": "2026-12-24 MST",
+   "status": "answered 12-24: global names now (F5); a step limit now (F6); being built",
+   "body": "<p><b>Matthew's answer (12-24 15:35):</b> F5: \"Global now\"; F6: \"Step limit now\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.</p><p><b>F5, the names.</b> <code>HTML</code> and <code>Attr</code> add about ninety global constructors with common names (Text, Code, Option, Node, Id, Value, Name, Type, Title, Min, Max, ...). A program that writes <code>Text(\"x\")</code> without declaring its own type gets an HTML value instead of an undefined-constructor error, and completion lists every name. A program's own declaration still shadows them. The choices:</p><ul><li><b>A. Global now</b>, as in the PR, like dev's <code>JSON</code> type. Livelit views work on dev today. The names move into <code>Html</code> and <code>Attr</code> modules once Modules II lands, as on livelits-mvp-core2.</li><li><b>B. In scope only where a livelit view is checked.</b> Programs are unaffected, but dev has no mechanism for it yet.</li><li><b>C. Prefixed names.</b> Mistaken matches become rare; the names are uglier, and change again with modules.</li></ul><p><b>F6, runaway handlers.</b> HazelDOM's <code>msg_of</code> evaluates a handler inside the browser event with no step limit, so a handler that loops forever freezes the editor. Handlers written in the program first run in Part 2 (<a href=\"https://github.com/hazelgrove/hazel/pull/3452\">#3452</a>, the HTML projector). The choices: <b>A.</b> a step limit now, dropping the event when it is hit (the review's suggestion); <b>B.</b> unbounded until user-defined livelits, with the guard in a later part.</p>",
+   "guess": "F5: A, with the move into Html and Attr modules stated in the description. F6: A, using the 100,000-step limit #3456 already uses for a definition's run, and logging the dropped event.",
+   "guess_at": "2026-12-24",
+   "meeting": "Global HTML and Attr constructors on dev until Modules II? A step limit for handlers in Part 1?"
+  },
+  {
+   "id": "livelit-mvp-part2-review",
+   "title": "Part 2's AI review (#3452): which values the HTML projector takes, and handlers that use the program's own helpers",
+   "asked": "Claude, 2026-12-24 15:45 (mm's AI review of <a href=\"https://github.com/hazelgrove/hazel/pull/3452\">#3452</a>, run by Matthew's AI)",
+   "ticket": null,
+   "tone": "warn",
+   "as_of": "2026-12-24 MST",
+   "status": "answered 12-24: syntax only (F3); leave it, documented (F4); being built",
+   "body": "<p><b>Matthew's answer (12-24 15:50):</b> F3: \"Syntax only\"; F4: \"Leave it, documented\" (his picks among the choices below, both Claude's lean). Recorded in mm as option A of each.</p><p><b>F3, which values.</b> The <code>^^html</code> projector decides by constructor name alone, so a program's own constructor named like an HTML element (its own <code>Div</code>, say) is offered the HTML view too. The choices: <b>syntax only</b>, as now, like dev's other projectors, with a value that doesn't read as HTML shown as a message in the box; or <b>check the type</b>, which needs type information when the projector starts.</p><p><b>F4, the program's helpers.</b> The statics check a handler in the program's scope, but firing it evaluates it under the builtins alone, so a handler that calls one of the program's own functions type-checks and then does nothing. The choices: <b>leave it, documented</b> (with F5's fix, the box says why the click did nothing); <b>mark it statically</b>, with a new statics rule; or <b>evaluate in the program's environment</b>. <a href=\"https://github.com/hazelgrove/hazel/pull/3456\">#3456</a> already runs a livelit definition with the lets it depends on (cached, 100,000 steps), so that mechanism could move down into Part 2, at the cost of a bigger Part 2.</p>",
+   "guess": "F3: syntax only for now, with a clear message when the value doesn't read as HTML. F4: leave it documented, with the box's message; bring #3456's dependency runner down to Part 2 only if Cyrus wants handlers to see the program before it lands.",
+   "guess_at": "2026-12-24",
+   "meeting": "The HTML projector by syntax or by type? Handlers that see the program's lets in Part 2, or after Part 4?"
   }
  ]
 }
