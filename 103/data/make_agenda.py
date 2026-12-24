@@ -141,6 +141,20 @@ m40 = {
     "meeting": "Settle 1-7 with Cyrus.",
 }
 
+m41 = {
+    "id": "livelit-mvp-part1-review", "title": "Part 1's AI review (#3447): global HTML constructor names, and a step limit for handlers",
+    "asked": "Claude, 2026-12-24 15:30 (mm's AI review of " + PR(3447) + ", run by Matthew's AI)", "ticket": None, "tone": "warn", "as_of": "2026-12-24 MST",
+    "status": "open: two design findings on " + PR(3447) + " (F5, F6); its bug and nits are being fixed",
+    "body": (
+        "<p><b>F5, the names.</b> <code>HTML</code> and <code>Attr</code> add about ninety global constructors with common names (Text, Code, Option, Node, Id, Value, Name, Type, Title, Min, Max, ...). A program that writes <code>Text(\"x\")</code> without declaring its own type gets an HTML value instead of an undefined-constructor error, and completion lists every name. A program's own declaration still shadows them. The choices:</p><ul>"
+        "<li><b>A. Global now</b>, as in the PR, like dev's <code>JSON</code> type. Livelit views work on dev today. The names move into <code>Html</code> and <code>Attr</code> modules once Modules II lands, as on livelits-mvp-core2.</li>"
+        "<li><b>B. In scope only where a livelit view is checked.</b> Programs are unaffected, but dev has no mechanism for it yet.</li>"
+        "<li><b>C. Prefixed names.</b> Mistaken matches become rare; the names are uglier, and change again with modules.</li></ul>"
+        "<p><b>F6, runaway handlers.</b> HazelDOM's <code>msg_of</code> evaluates a handler inside the browser event with no step limit, so a handler that loops forever freezes the editor. Handlers written in the program first run in Part 2 (" + PR(3452) + ", the HTML projector). The choices: <b>A.</b> a step limit now, dropping the event when it is hit (the review's suggestion); <b>B.</b> unbounded until user-defined livelits, with the guard in a later part.</p>"),
+    "guess": "F5: A, with the move into Html and Attr modules stated in the description. F6: A, using the 100,000-step limit #3456 already uses for a definition's run, and logging the dropped event.", "guess_at": "2026-12-24",
+    "meeting": "Global HTML and Attr constructors on dev until Modules II? A step limit for handlers in Part 1?",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -523,7 +537,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40]
+S_JS = [m35, m36, m37, m38, m39, m40, m41]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
