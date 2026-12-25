@@ -168,6 +168,17 @@ m42 = {
     "meeting": "The HTML projector by syntax or by type? Handlers that see the program's lets in Part 2, or after Part 4?",
 }
 
+m43 = {
+    "id": "livelit-mvp-splice-cell-end", "title": "Splices: how the program's text marks where a cell's code ends, when that code is unfinished",
+    "asked": "Claude, 2026-12-25 (fault 3 of mm's splices testing on " + PR(3443) + ")", "ticket": None, "tone": "warn", "as_of": "2026-12-25 MST",
+    "status": "open; the one fault mm left unrepaired",
+    "body": (
+        "<p><b>The fault.</b> In <code>let x = 1 in ^^table([(a=x, b=2), (a=3, b=4)])</code>, type <code>let q = </code>, a lone <code>]</code> or a lone <code>(</code> in a cell. The editor is fine, but a program read back from its text (a shared link, an export) has no cells at all. The text has no mark for where a cell ends, so the reader can't find the end once the code inside is unfinished. mm repaired the other nine faults (on <code>try/splices-tested</code>) and left this one for us.</p>"
+        "<p><b>The choices.</b> <b>A cell-end mark</b>: the text writes each cell between delimiters the reader matches first, so unfinished code inside stays in its cell; nothing is lost, but the text form changes. <b>Parentheses</b>: wrap only an unfinished cell's code in parentheses. That's smaller, but a lone <code>(</code> or <code>]</code> inside still breaks it. <b>A hole</b>: write an unfinished cell as a hole, so the cells survive but the unfinished text in that one cell is lost.</p>"),
+    "guess": "A cell-end mark, since it is the only choice that loses nothing; but it changes the text form, so Cyrus should agree to its look.", "guess_at": "2026-12-25",
+    "meeting": "Splice cells in the text form: a cell-end mark, parentheses, or a hole for unfinished code?",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -550,7 +561,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
