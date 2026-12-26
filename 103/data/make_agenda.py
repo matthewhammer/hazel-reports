@@ -190,6 +190,19 @@ m44 = {
     "meeting": "#2711's outline: copy OutlineTree.re now, stack on #2469, or wait?",
 }
 
+m45 = {
+    "id": "livelit-mvp-part3-4-review", "title": "Parts 3 and 4's first AI reviews (#3453, #3456): livelit binders, the signature's names, and view run twice",
+    "asked": "Claude, 2026-12-26 (mm's AI reviews of " + PR(3453) + " and " + PR(3456) + ", run by Matthew's AI after he opened them)", "ticket": None, "tone": "warn", "as_of": "2026-12-26 MST",
+    "status": "answered 12-26: only at let (F1); hygienic (F2); memoize now (3456/F2); being built",
+    "body": (
+        ANS("12-26 08:00", "3453/F1: \"Only at let\"; 3453/F2: \"Hygienic\"; 3456/F2: \"Memoize now\" (his picks, each Claude's lean).") +
+        "<p><b>3453/F1, where <code>^x</code> may bind.</b> The parser makes <code>^x</code> a variable in every pattern, but only a <code>let</code> extends the livelit context. Under <code>fun ^dbl -> ...</code>, a use <code>^dbl(3)</code> is typed by the outer livelit and run against the inner variable. The choices: <b>only as a let's whole binder</b>, marked as an error anywhere else; or <b>any binder of <code>^x</code> shadows the livelit</b>, which needs the livelit context extended at every binding form.</p>"
+        "<p><b>3453/F2, the signature's names.</b> The signature a definition is checked against copies the definition's own type items ahead of <code>UpdateCmd</code>, <code>ViewCmd</code> and <code>HTML</code>, so a helper <code>type HTML = String</code> may change what <code>view</code> is checked against. The choices: <b>hygienic</b>, where the signature's names always mean the builtins, so shadowing never changes the contract (mm's recommendation); or <b>scope-resolved</b>, as now.</p>"
+        "<p><b>3456/F2, view run twice.</b> Each redraw evaluates a defined use's <code>view(model)</code> twice on the page's thread, once for the placeholder and once for the view, up to 100,000 steps each. The suggestion: memoize view's answer like the existing <code>ran</code> cache.</p>"),
+    "guess": "F1: only as a let's whole binder, as in PLDI '21's livelit definitions. F2: hygienic. 3456/F2: memoize.", "guess_at": "2026-12-26",
+    "meeting": "Livelit binders only at let? Hygienic signature names? (Both shape how a definition reads.)",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -572,7 +585,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
