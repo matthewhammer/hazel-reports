@@ -179,6 +179,17 @@ m43 = {
     "meeting": "Splice cells in the text form: a cell-end mark, parentheses, or a hole for unfinished code?",
 }
 
+m44 = {
+    "id": "js-library-outline-dependency", "title": "Hazel as a JS library (#2711): how it gets the program outline from modular editors (#2469)",
+    "asked": "Claude, 2026-10-23 (comment on " + PR(2711) + "); mm raised it again 2026-12-26 as a question with no reply", "ticket": None, "tone": "warn", "as_of": "2026-12-26 MST",
+    "status": "open since 10-23; #2711 is a draft, not in the livelits stack",
+    "body": (
+        "<p><b>The need.</b> The first app on the library, Messed Up Dress Up's script panel, wants the outline as data (per module: type definitions, members, their inferred types and source ranges), plus reveal and goto-definition. " + PR(2469) + "'s <code>OutlineTree.re</code> is pure (about 490 lines, <code>Language</code> only), but #2469 is still open.</p>"
+        "<p><b>The choices.</b> <b>(a)</b> Stack #2711 on #2469: everything comes along, but it waits on a large PR. <b>(b)</b> Copy <code>OutlineTree.re</code> into the library now, add types, kinds and ranges, expose <code>Hazel.outline(spec)</code>, and delete the copy when #2469 lands. <b>(c)</b> Wait for #2469 on dev.</p>"),
+    "guess": "(b): the app gets real data now, nothing blocks on #2469, and the copy is one pure file that is easy to swap out.", "guess_at": "2026-10-23",
+    "meeting": "#2711's outline: copy OutlineTree.re now, stack on #2469, or wait?",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -561,7 +572,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
