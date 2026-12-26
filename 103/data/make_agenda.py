@@ -203,6 +203,20 @@ m45 = {
     "meeting": "Livelit binders only at let? Hygienic signature names? (Both shape how a definition reads.)",
 }
 
+m46 = {
+    "id": "livelit-mvp-part5-rebase", "title": "Part 5 (#3443) onto Part 4: port the splices fresh, what to leave out, and one PR or two",
+    "asked": "Claude, 2026-12-26 (planning the re-basing, for Matthew's goal of all nine parts open)", "ticket": None, "tone": "warn", "as_of": "2026-12-26 MST",
+    "status": "answered 12-26: fresh port; splices and refs only; one Part 5; being built",
+    "body": (
+        ANS("12-26 08:40", "\"Fresh port\"; \"Splices + refs only\"; \"One Part 5\" (his picks, each Claude's lean).") +
+        "<p><b>The situation.</b> " + PR(3443) + " still sits on <code>mm-modules-ii-3</code>, so its diff repeats Parts 1–4 in older forms: about 63k lines over its base. Besides splices, it also carries Quote/Macro, <code>do p &lt;- e</code>, value and type parameters, module-member livelits, Elm-mode HTML apps, projector-panel UI, deep links and worker tooling.</p>"
+        "<p><b>Strategy.</b> <b>(A)</b> Merge Part 4 into core2: 328 files changed on both sides, Modules II twice in <code>Statics.re</code>, and reviewers still see about 50k lines. <b>(B)</b> Cut a fresh branch from Part 4 and port the splices in about 13 ordered steps, from core2's current files with " + PR(2415) + "'s commits as guides. Then join it to core2 with a merge that keeps the new tree, so Parts 6–9 keep their history.</p>"
+        "<p><b>Scope.</b> Port only splices and splice refs (the MVP as defined 12-22), and leave core2's other work for later PRs? Splices must then work with Part 3's functional <code>expand</code>, binders only at let, and hygienic names.</p>"
+        "<p><b>Shape.</b> The editor's general splices (" + PR(2415) + "'s ground, Negabinary's draft on the back burner) and livelit splice refs are separable. One Part 5, or two PRs?</p>"),
+    "guess": "(B); splices and splice refs only; one Part 5 for now, split later if Cyrus asks.", "guess_at": "2026-12-26",
+    "meeting": "Part 5: fresh port of splices onto Part 4; what of core2 is deferred; one PR or two?",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -585,7 +599,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
