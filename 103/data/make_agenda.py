@@ -217,6 +217,20 @@ m46 = {
     "meeting": "Part 5: fresh port of splices onto Part 4; what of core2 is deferred; one PR or two?",
 }
 
+m47 = {
+    "id": "livelit-mvp-parts5-9-review-questions", "title": "Parts 5–9: five design questions from the AI reviews",
+    "asked": "Claude, 2026-12-26 (after mm review-mine on #3443, #3444, #3445, #2873, #3446)", "ticket": None, "tone": "warn", "as_of": "2026-12-26 MST",
+    "status": "open; the other findings are being fixed",
+    "body": (
+        "<p><b>1. 3443/F1.</b> A livelit's update can use a view-only command (such as <code>eval_splice</code>) without a type error; it fails only at run time. Type it out, or report it at run time?</p>"
+        "<p><b>2. 3443/F6.</b> Unfinished code in one table cell loses every cell when the program is reloaded. Which text form should a table keep, so it survives?</p>"
+        "<p><b>3. 3444/F6.</b> Compiled livelit views (" + PR(3444) + ") are always on, with no setting to turn them off. Add a toggle?</p>"
+        "<p><b>4. 3445/F4.</b> Any record with three particular field names quietly becomes a live foreign-data query (" + PR(3445) + "). Mark queries by a type of their own instead?</p>"
+        "<p><b>5. 3446/F8.</b> Both games repeat the same plumbing for updating foreign state. Add a <code>foreign_modify</code> helper to the base, or leave the games written out?</p>"),
+    "guess": "1: report at run time for now; 2: keep each cell's text as written; 3: yes, add a toggle; 4: yes, a type of its own, later; 5: add foreign_modify in Part 7.", "guess_at": "2026-12-26",
+    "meeting": "Parts 5–9 review: typing view-only commands, table cell text, a jit toggle, how queries are marked, foreign_modify.",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -599,7 +613,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
