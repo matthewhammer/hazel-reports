@@ -259,6 +259,17 @@ m49 = {
     "meeting": "Parts 1–2 design questions: input events, wrapper checks, handler write-back and elaboration, shadowed builtins, nested projectors.",
 }
 
+m50 = {
+    "id": "livelit-update-step-limit", "title": "Game updates pass a livelit's 100,000 steps: their own limit, smaller tests, or the jit?",
+    "asked": "Claude, 2026-12-27 (after the out-of-memory fix on #3443, which lets the games' updates really run)", "ticket": None, "tone": "warn", "as_of": "2026-12-27 MST",
+    "status": "open; both game runs stay Slow until decided",
+    "body": (
+        "<p>The out-of-memory cause was the evaluator copying every closure's environment (fixed on Part 5, " + PR(3443) + "). The tests also had a bug: untyped actions never ran. Now that updates do run, Gnome Dig's <code>NewGame(7.)</code> (building a level) and Pinball's <code>Frames(10.)</code> each take more than 100,000 steps. Pinball's definition is within the limit, now that its boards are built lazily (item 48).</p>"
+        "<p><b>Options.</b> (A) Give updates their own, larger limit (for example 1,000,000). (B) Make the tests ask for less, such as <code>Frames(1.)</code>; Dig's <code>NewGame</code> is still over. (C) Run game updates through the jit, which the MVP's real-time play needs anyway.</p>"),
+    "guess": "(A) now, with a higher limit for update than for view; (C) later for real-time play.", "guess_at": "2026-12-27",
+    "meeting": "A livelit's step limits: one for views, a larger one for updates?",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -641,7 +652,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49, m50]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
