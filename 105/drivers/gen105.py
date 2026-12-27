@@ -53,6 +53,17 @@ rows = "\n".join(
     f'<td><code>{p["branch"]}</code><br><span class="muted">on <code>{p["base"]}</code></span></td><td><a href="{build(p)}">build</a></td></tr>'
     for p in S.PARTS)
 
+def slides_html(p):
+    d = S.SLIDES[p["part"]]
+    now = "".join(f"<li><b>{S.REF[k][0]}</b>: {S.REF[k][1]}</li>" for k in d["now"])
+    rest = "".join(f'<li><b>{nm}</b> <span class="chip muted">{S.RESTORE_NOTE}</span>: {t}</li>' for nm, t in d["restore"])
+    return (f'<h3 id="part-{p["part"]}-slides">Slides in this part</h3>'
+            f'<p><b>Now:</b> only reference slides inherited from dev; open them from the slide menu (no <code>?slide=</code> links work).</p><ul>{now}</ul>'
+            f'<p><b>To restore:</b> {d["restore_note"]}</p>' + (f"<ul>{rest}</ul>" if rest else ""))
+
+
+lost_rows = "".join(f'<tr><td class="n">{k}</td><td>{len(v["restore"])}</td><td>{"; ".join(nm for nm, _ in v["restore"]) or "none"}</td><td>{v["restore_note"]}</td></tr>' for k, v in S.SLIDES.items())
+
 sections = []
 for p in S.PARTS:
     li = lambda xs: "<ul>" + "".join(f"<li>{x}</li>" for x in xs) + "</ul>"
@@ -62,6 +73,7 @@ for p in S.PARTS:
 <p><b>{p["summary"]}</b> {p["state"]}</p>
 <h3 id="part-{p["part"]}-adds">What it adds</h3>
 {li(p["adds"])}
+{slides_html(p)}
 <h3 id="part-{p["part"]}-try">Try by hand</h3>
 {tries}
 <h3 id="part-{p["part"]}-ci">Tested in this PR's CI</h3>
@@ -127,6 +139,7 @@ page = f"""<!doctype html>
 
 <h2 id="outline">Outline</h2>
 <ol>
+<li><a href="#slides">Slides: what was lost in the re-port</a>.</li>
 <li><a href="#stack">The stack</a>: nine PRs, their branches and builds.</li>
 <li><a href="#ci">What CI runs on them</a>.</li>
 {outline}
@@ -139,10 +152,17 @@ page = f"""<!doctype html>
 <li><b>{len(all_items)} by-hand tests</b>, {counts["untried"]} untried. No part, at its current head, has been tried in a browser.</li>
 <li><b>All nine branches have a live build</b> on build.hazel.org.</li>
 <li><b>CI is Static and Fast checks only</b>; Full tests are skipped on every PR, so one <code>`Slow</code> test (Pinball's play) has not run.</li>
+<li><b>No livelit slide decks are on any head.</b> The 12-26 re-port dropped all of them, the <code>?slide=</code> links and the load timer; restoring waits on Matthew.</li>
 <li><b>Parts 5 to 8 fail Static checks</b> at their 12-27 push, on one formatting line in <code>Substitution.re</code>.</li>
 <li><b>The games' out-of-memory runs are fixed</b>; Pinball's definition is past the editor's step limit, and the editor opens both games slowly.</li>
 </ul>
 </div>
+
+<h2 id="slides">Slides: what was lost in the re-port</h2>
+<p><b>The 12-26 re-port of Part 5 dropped every livelit slide deck, the <code>?slide=</code> deep links and the load timer.</b> Commit 72086044cf kept the fresh splices port's tree, which had none of them; each upper Part's merge then took that tree whole. Gone: the Livelits deck (37 slides), the Playground (15) and MVU (10). On all nine heads the only slides are dev's reference slides (including Livelits / Builtins) and b2t2. Every slide must be opened by hand from the slide menu. The load timer (LoadTimeline) went too, and the foreign-data build loads very slowly (<a href="#x-load-time">test</a>).</p>
+<p>Restoring them waits on Matthew's decision, and Parts 3 to 9 are on hold until Cyrus's base branch is rebuilt. Each Part's section lists its slides now and to restore, with what to test on each. Sizes: S under 30 minutes, M 1 to 2 hours. Every file is recoverable from commit c6a0d7b56e.</p>
+<div class="scroll"><table><tr><th>Part</th><th>Slides</th><th>To restore</th><th>Size</th></tr>{lost_rows}</table></div>
+<p>{S.LOST_LATER}</p>
 
 <h2 id="stack">The stack</h2>
 <p>Merge order is 1 to 9. Part 1 sits on dev. Part 3 sits on Cyrus's modules pieces 4 and 4b (#3451, #3455). Parts 5 to 9 wait on Modules II landing in dev.</p>

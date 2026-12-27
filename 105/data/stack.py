@@ -359,3 +359,75 @@ CROSS = [
    "look_for": "Each part's first item works; note the first part where one doesn't.",
    "why": "No part of the stack at its current head has been tried in a browser. Parts 1, 2 and 4 were tried on 12-24, on heads since changed by review fixes and merges."},
 ]
+
+# ---- Slides (12-27). Source: hazel-work-notes/drafts/livelit-slides-inventory.md, read-only investigation.
+# Matthew, 12-27: "Please have the parts of report [105] talk about the slides included. And what I should test on each."
+# Every head registers only docs/reference (incl. "Livelits / Builtins") and b2t2; no ?slide= deep links (DeepLink.re dropped).
+REF_PARSE = ("Open it from the slide menu with the console open; note any <code>SLOW PARSE</code> line and the seconds it takes to open "
+             "(the main parser can't read <code>let ^name</code>, so the editor falls back on a slow parse).")
+REF = {  # reference slides every head inherits from dev, with what to test by hand
+  "builtins": ("Livelits / Builtins (livelits-builtins.hz)", "Drag the slider and emotion livelits: smooth drag, caret and focus back in the text after. " + REF_PARSE),
+  "projectors": ("Projectors (projectors.hz)", "Fold, check-box and slider projectors: layout beside the text, caret in and out of each."),
+  "probes": ("Probes (probes.hz)", "Probe values update live as you edit above them. " + REF_PARSE),
+  "tables": ("Tables (tables.hz)", "Edit a cell; the caret stays in it; layout holds. " + REF_PARSE),
+  "tuples": ("Tuples (tuples.hz)", REF_PARSE),
+}
+RESTORE_NOTE = "testable once restored"
+SLIDES = {
+  1: {"now": ["builtins", "probes", "tables", "tuples"], "restore": [],
+      "restore_note": "Part 1 never carried the livelit decks; nothing to restore here."},
+  2: {"now": ["builtins", "projectors"], "restore": [],
+      "restore_note": "Parts 1-4 never carried the decks. The inventory places Emotion and Color Picker at Parts 2-4; restore them at Part 3 or 4."},
+  3: {"now": ["builtins"], "restore": [
+        ("Define a Slider (defined-slider.hz), S", "Define the livelit by hand; errors appear where you type; the slider drags."),
+        ("Emotion (emotion.hz), S", "Click the face's parts; each click updates the model in the text, focus stays in the box."),
+        ("Color Picker (color-picker.hz), S", "Pick colors fast; the expansion value below follows live."),
+        ("Higher-order, Functional Expansion (expansion.hz), S-M", "Edit the expansion function; the result updates without a jump."),
+        ("Either, Two Versions: About, Unknown Expansion, Type Parameter (either/*.hz), S-M", "Read the error placement and wording as each use changes type."),
+        ("Expansion Type Errors: About, Functional 1-3 (expansion-errors/*.hz), S-M", "Errors land on the mismatched use and read well.")],
+      "restore_note": "About half a day for Parts 3 and 4 together, mostly a mechanical rewrite (<code>do</code> to <code>Bind</code>, <code>Html.*</code> to constructors)."},
+  4: {"now": ["builtins"], "restore": [
+        ("Lockable Cell (lockable-cell.hz), S", "Lock and unlock; the caret and focus stay sensible; the model writes into the text."),
+        ("Overview (overview.hz, 251 lines), M", "Read it through as a tour; every box draws and responds; how long it takes to open.")],
+      "restore_note": "Part 4 is where a defined livelit is first drawn, so the drawn demos land here."},
+  5: {"now": ["builtins", "tables"], "restore": [
+        ("Color (Figure 3) (color-fig3.hz), M", "Edit the splices for each channel; the swatch updates live; caret stays in the splice."),
+        ("Editable Parameters (splices-mvp.hz), M", "Edit inside splices: select, delete, undo; leave only at the edges."),
+        ("Timings (timings.hz), M", "Watch the timings while dragging; say whether updates feel instant."),
+        ("Dynamic Row or Column (splice-row.hz), M", "Add and remove splices; layout reflows; focus lands in the new one."),
+        ("Result View (result-view.hz), M", "Splice results in the box update as you type in the splice."),
+        ("Splices in Text (splices-in-text.hz), M", "Caret through text and splices, by arrows and clicks.")],
+      "restore_note": "About half a day: port to <code>splice_ref</code>. This is the Part whose 12-26 re-port (72086044cf) dropped every deck."},
+  6: {"now": ["builtins"], "restore": [
+        ("Advanced / JavaScript (advanced/javascript.hz), M", "Deferred with the JS monad (12-23 plan); then: compiled and interpreted draw the same.")],
+      "restore_note": "Dropped by 52aa606154 when the new Part 5 was merged in. No slide of its own is ready to restore now."},
+  7: {"now": ["builtins"], "restore": [
+        ("Foreign: Data Beside the Program (foreign.hz, 119 lines), S-M", "Click the livelit; the query below updates live without the text changing; say how soon and what a reload keeps.")],
+      "restore_note": "About 30-60 minutes: 4 <code>do</code> to <code>Bind</code>, <code>Html</code> to constructors, a <code>Query(T)</code> expansion. Dropped by d7e30b62f2. The slide Matthew asked about."},
+  8: {"now": ["builtins"], "restore": [],
+      "restore_note": "No slide of its own; it carried the decks from Part 7 until e6894ada0a dropped them."},
+  9: {"now": ["builtins"], "restore": [
+        ("Pinball, Its Model Foreign (pinball-aside.hz), S", "Open time; whether the box says it took too long (338,440 steps vs 100,000); flippers if it draws."),
+        ("Gnome Dig, Its Model Foreign (gnome-dig-aside.hz), S", "Open time; keys move the gnome; frames advance; drawing keeps up.")],
+      "restore_note": "Minutes: both files are current and only need registering (2f39a9b054 kept the files, not the registration). Until then, paste them into a scratch slot, as below."},
+}
+LOST_LATER = ("Waiting on later PRs, not on any of the nine: Parameters (livelit parameters deferred), Hygiene 1-4 and Macro errors 1-3 "
+              "(Macro is gone), the 15-slide Playground (rewrite each by script; Full Body, Witch and Scenes are large), and the 10-slide "
+              "MVU deck (its runtime was dropped).")
+
+CROSS += [
+  {"id": "x-ref-slow-parse", "added": "2026-12-27", "status": "untried",
+   "what": "Reference slides that define livelits: SLOW PARSE and open time",
+   "steps": ["On any Part's build (Part 1 and Part 9 at least), open the browser console.",
+             "From the slide menu, open Livelits / Builtins, then Probes, Tables and Tuples, one at a time.",
+             "For each, count the seconds until it is editable, and note any <code>SLOW PARSE</code> line in the console."],
+   "look_for": "Each opens in a second or two. A <code>SLOW PARSE</code> line means the main parser failed on <code>let ^name</code> and the editor fell back on the slow path.",
+   "why": "Open time in a real page; the tests parse with a workaround."},
+  {"id": "x-load-time", "added": "2026-12-27", "status": "untried",
+   "what": "Fresh load time of each Part's build",
+   "steps": ["In a private window (no saved state), open each Part's build.",
+             "Count the seconds the spinning nut shows before the editor is usable.",
+             "Compare Part 1 (hazeldom) with Part 5 (core2), Part 6 (jit) and Part 7 (foreign)."],
+   "look_for": "All about the same as Part 1. Say which Part first gets slower, and by how much.",
+   "why": "Matthew saw a very slow load on the foreign-data build. The load timer (LoadTimeline) was dropped in the re-port, so only a clock can tell now."},
+]
