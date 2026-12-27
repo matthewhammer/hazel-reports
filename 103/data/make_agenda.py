@@ -220,9 +220,9 @@ m46 = {
 m47 = {
     "id": "livelit-mvp-parts5-9-review-questions", "title": "Parts 5–9: five design questions from the AI reviews",
     "asked": "Claude, 2026-12-26 (after mm review-mine on #3443, #3444, #3445, #2873, #3446)", "ticket": None, "tone": "warn", "as_of": "2026-12-26 MST",
-    "status": "answered 12-26: address all five, per Claude's leans; in progress",
+    "status": "answered: all five addressed; 4 done 12-27, 3445/F4 building Query(T)",
     "body": (
-        ANS("12-26 23:10", "\"let's work on addressing 3446/F8\" ... \"and then the other findings too\"") +
+        ANS("12-26 23:10", "\"let's work on addressing 3446/F8\" ... \"and then the other findings too\"") + ANS("12-27", "\"Build Query(T) type\" (for 3445/F4, after the worker found the small fix needs it)") +
         "<p><b>1. 3443/F1.</b> A livelit's update can use a view-only command (such as <code>eval_splice</code>) without a type error; it fails only at run time. Type it out, or report it at run time?</p>"
         "<p><b>2. 3443/F6.</b> Unfinished code in one table cell loses every cell when the program is reloaded. Which text form should a table keep, so it survives?</p>"
         "<p><b>3. 3444/F6.</b> Compiled livelit views (" + PR(3444) + ") are always on, with no setting to turn them off. Add a toggle?</p>"
