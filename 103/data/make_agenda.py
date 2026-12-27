@@ -232,6 +232,17 @@ m47 = {
     "meeting": "Parts 5–9 review: typing view-only commands, table cell text, a jit toggle, how queries are marked, foreign_modify.",
 }
 
+m48 = {
+    "id": "pinball-definition-step-limit", "title": "Pinball's definition takes 338,440 steps, past a livelit's 100,000: raise the limit, or build the boards lazily?",
+    "asked": "Claude, 2026-12-27 (second AI review of #3446, 3446/N1)", "ticket": None, "tone": "good", "as_of": "2026-12-27 MST",
+    "status": "answered 12-27: build boards lazily; in progress",
+    "body": (
+        ANS("12-27", "\"build boards lazily.\"") +
+        "<p>Pinball builds its ten boards in its definition, so in the editor its box would say it took too long. Cyrus's machine confirmed the stop at the limit. The limit stays; each board is built only when it is needed.</p>"),
+    "guess": "Build the boards lazily.", "guess_at": "2026-12-27",
+    "meeting": "Pinball: boards built lazily to stay under a livelit's step limit.",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -614,7 +625,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
