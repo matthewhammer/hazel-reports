@@ -68,6 +68,14 @@ def guess(it):
     return (f'<p class="guess"><b>Best guess (the agent\'s, {esc(it["guess_at"])}):</b> {it["guess"]}</p>' if it.get("guess") else "")
 
 
+def answer_box(n, it):
+    # (Matthew 2026-12-27: "a text box next to each, and a HUD that permits 'copy all answers'"): drafts stay in this browser only
+    plain = re.sub("<[^>]+>|&[a-z]+;", "", it["title"])
+    done = it["status"].startswith("answered")
+    return (f'<div class="answer"><label for="ans-{it["id"]}"><b>Your answer</b>{" (already answered; add more if you like)" if done else ""}</label>'
+            f'<textarea id="ans-{it["id"]}" class="ans" rows="2" data-n="{n}" data-id="{it["id"]}" data-title="{esc(plain)}" placeholder="Type an answer, or leave blank"></textarea></div>')
+
+
 def item(n, it):
     assert it["tone"] in TONES, it["tone"]
     ticket = (f' · <code class="ref"><b>^ticket(</b>{it["ticket"]}<b>)</b></code>'
@@ -84,7 +92,7 @@ def item(n, it):
 {prs}
 <p class="ask"><b>To revisit with Cyrus:</b> {it["meeting"]}</p>
 {guess(it)}
-{decided(it)}</section>"""
+{decided(it)}{answer_box(n, it)}</section>"""
 
 
 def numbered():
@@ -197,6 +205,13 @@ page = f"""<!doctype html>
   .figrow figcaption {{ color: var(--muted); font-size: 0.86em; line-height: 1.4; margin-top: 6px; max-width: none; }}
   .next {{ background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--accent2); border-radius: 8px; padding: 8px 16px 6px; margin: 16px 0 8px; }}
   .next p {{ margin: 4px 0; }} .next ol {{ margin: 4px 0 6px; padding-left: 1.4em; }} .next li {{ margin: 4px 0; max-width: none; }}
+  .answer {{ margin: .6rem 0 .2rem; }}
+  .answer label {{ display: block; font-size: .9rem; margin-bottom: .2rem; }}
+  textarea.ans {{ width: 100%; box-sizing: border-box; font: inherit; padding: .4rem .5rem; border: 1px solid var(--muted, #5b6470); border-radius: 6px; background: var(--paper, #fff); color: inherit; resize: vertical; }}
+  .hud {{ position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; gap: .5rem; align-items: center; padding: .5rem .7rem; border: 1px solid var(--muted, #5b6470); border-radius: 10px; background: var(--paper, #fff); box-shadow: 0 2px 10px rgba(0,0,0,.18); font-size: .9rem; }}
+  .hud button {{ font: inherit; padding: .25rem .7rem; border-radius: 8px; border: 1px solid var(--accent, #6d28d9); background: var(--accent, #6d28d9); color: #fff; cursor: pointer; }}
+  .hud button.quiet {{ background: transparent; color: inherit; border-color: var(--muted, #5b6470); }}
+  main {{ padding-bottom: 4rem; }}
   section.item:target {{ outline: 2px solid color-mix(in srgb, var(--good, #15803d) 40%, transparent); border-radius: 6px; }}
 </style>
 </head>
@@ -227,6 +242,7 @@ page = f"""<!doctype html>
 {"".join(f"  <li>{s}</li>" + chr(10) for s in A["method"])}  <li><b>The data:</b> in this page's <code>&lt;script type="application/json" id="report-data"&gt;</code> element and in <code>103/data/agenda.json</code>; the page is made by <code>103/drivers/gen103.py</code>.</li>
 </ul>
 </main>
+<div class="hud" role="region" aria-label="Answers"><span id="hud-count">0 answers</span><button type="button" id="hud-copy">Copy all answers</button><button type="button" id="hud-clear" class="quiet">Clear</button></div>
 <script type="application/json" id="report-data">{data_js}</script>
 <script>
 /* each item's "copy item" chip: its name and link, to paste to Claude */
@@ -237,6 +253,43 @@ document.querySelectorAll("button.copy-item").forEach(btn => btn.addEventListene
   btn.textContent = "copied"; btn.classList.add("done");
   setTimeout(() => {{ btn.textContent = "copy item"; btn.classList.remove("done"); }}, 1500);
 }}));
+/* answer boxes and the HUD (2026-12-27): drafts kept in this browser's storage; "copy all answers" gathers the filled ones */
+const KEY = "r103-answers";
+let saved = {{}};
+try {{ saved = JSON.parse(localStorage.getItem(KEY) || "{{}}"); }} catch (_) {{}}
+const boxes = [...document.querySelectorAll("textarea.ans")];
+const hudCount = document.getElementById("hud-count");
+function refresh() {{
+  const n = boxes.filter(b => b.value.trim()).length;
+  hudCount.textContent = n + (n === 1 ? " answer" : " answers");
+}}
+boxes.forEach(b => {{
+  if (saved[b.dataset.id]) b.value = saved[b.dataset.id];
+  b.addEventListener("input", () => {{
+    saved[b.dataset.id] = b.value;
+    if (!b.value.trim()) delete saved[b.dataset.id];
+    try {{ localStorage.setItem(KEY, JSON.stringify(saved)); }} catch (_) {{}}
+    refresh();
+  }});
+}});
+refresh();
+async function copyText(text) {{
+  try {{ await navigator.clipboard.writeText(text); }}
+  catch (_) {{ const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }}
+}}
+document.getElementById("hud-copy").addEventListener("click", async e => {{
+  const filled = boxes.filter(b => b.value.trim());
+  const text = "Matthew's answers to ^report(103), " + new Date().toLocaleString() + ":\n\n" +
+    (filled.length ? filled.map(b => "#" + b.dataset.n + " (" + b.dataset.id + ") " + b.dataset.title + "\n" + location.origin + location.pathname + "#" + b.dataset.id + "\nAnswer: " + b.value.trim()).join("\n\n") : "(no answers yet)");
+  await copyText(text);
+  e.target.textContent = "copied"; setTimeout(() => e.target.textContent = "Copy all answers", 1500);
+}});
+document.getElementById("hud-clear").addEventListener("click", () => {{
+  if (!confirm("Clear every answer box on this page?")) return;
+  boxes.forEach(b => b.value = ""); saved = {{}};
+  try {{ localStorage.removeItem(KEY); }} catch (_) {{}}
+  refresh();
+}});
 if (location.hash) {{ const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }}
 </script>
 </body>

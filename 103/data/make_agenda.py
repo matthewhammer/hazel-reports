@@ -243,6 +243,22 @@ m48 = {
     "meeting": "Pinball: boards built lazily to stay under a livelit's step limit.",
 }
 
+m49 = {
+    "id": "livelit-mvp-parts1-2-review-questions", "title": "Parts 1–2 (#3447, #3452): design questions from Cyrus's review",
+    "asked": "Claude, 2026-12-27 (after Cyrus's coordinator's findings on Parts 1 and 2)", "ticket": None, "tone": "warn", "as_of": "2026-12-27 MST",
+    "status": "open; the other findings are fixed and claimed",
+    "body": (
+        "<p><b>3447/F26.</b> OnInput on a contenteditable element: virtual_dom 0.16 has no generic input handler. Add one of our own, or leave OnInput to inputs, selects and textareas?</p>"
+        "<p><b>3447/F36.</b> Fold the wrapper and value checks into <code>Exp.split_wrappers</code> and <code>ValueChecker</code>? Dev's rule keeps ascriptions there, and it touches the evaluator.</p>"
+        "<p><b>3452/F22.</b> Write handlers back with ascriptions? That adds parentheses on every click (F34).</p>"
+        "<p><b>3452/F23–F24.</b> Elaborate a handler before evaluating it, and check free names against the elaborated term?</p>"
+        "<p><b>3452/F25.</b> Apply each msg to the current syntax, not to the HTML captured when drawing?</p>"
+        "<p><b>3452/F27.</b> Refuse a builtin name that the program shadows? It needs the projector's context.</p>"
+        "<p><b>3452/F29.</b> Keep projectors nested inside the HTML?</p>"),
+    "guess": "F26: leave it to form inputs for now; F36: no, keep dev's rule; F22: no; F23–F24: yes, later; F25: yes; F27: yes, once the projector has a context; F29: later.", "guess_at": "2026-12-27",
+    "meeting": "Parts 1–2 design questions: input events, wrapper checks, handler write-back and elaboration, shadowed builtins, nested projectors.",
+}
+
 m12 = {
     "id": "livelit-mvp-module-statics", "title": "Dev's module statics, or the livelits branch's Modules II?",
     "asked": "Claude, 2026-12-22 16:00 (stage 2 of merging dev into livelits-mvp-core2)", "ticket": None, "tone": "good", "as_of": NOW,
@@ -521,7 +537,7 @@ m31 = {
 
 m19 = {
     "id": "livelit-mvp-jit-default", "title": "The livelit jit: on by default, with a Settings toggle?",
-    "asked": "Claude, 2026-12-22 18:22 (layer C)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "open; on, no toggle",
+    "asked": "Claude, 2026-12-22 18:22 (layer C)", "ticket": None, "tone": "warn", "as_of": NOW, "status": "done 12-27: on by default, with a toggle (3444/F6)",
     "body": ("<p>Layer C compiles livelit view and update code (from #2817, with no DefStatics and no #2469). <code>HazelJitValue.enabled</code> is true and no toggle was ported. Claude recommends on by default with a toggle, so a reviewer can compare the two.</p>"),
     "meeting": "On or off; toggle or not.",
     "decided": "Not in the first livelits PRs: the jit comes later.",
@@ -625,7 +641,7 @@ m6 = {
 }
 
 S_MVP = [m7, m8, m12, m9]
-S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48]
+S_JS = [m35, m36, m37, m38, m39, m40, m41, m42, m43, m44, m45, m46, m47, m48, m49]
 S_FOREIGN = [d1, d2, d3, d8, d4, d5, d7, m34, m25]
 S_MODULES = [m4, m29, m32, m33]
 S_MERGE = [m10, m11, m13, m30, m14, m15, m17, m18, m31]
