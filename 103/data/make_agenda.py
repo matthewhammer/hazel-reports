@@ -262,12 +262,13 @@ m49 = {
 m50 = {
     "id": "livelit-update-step-limit", "title": "Game updates pass a livelit's 100,000 steps: their own limit, smaller tests, or the jit?",
     "asked": "Claude, 2026-12-27 (after the out-of-memory fix on #3443, which lets the games' updates really run)", "ticket": None, "tone": "warn", "as_of": "2026-12-27 MST",
-    "status": "answered 12-27: a larger limit for updates; in progress",
+    "status": "reopened 12-27: a 1,000,000 update limit is in, but the games need far more",
     "body": (
         ANS("12-27", "\"Larger update limit\"") +
         "<p>The out-of-memory cause was the evaluator copying every closure's environment (fixed on Part 5, " + PR(3443) + "). The tests also had a bug: untyped actions never ran. Now that updates do run, Gnome Dig's <code>NewGame(7.)</code> (building a level) and Pinball's <code>Frames(10.)</code> each take more than 100,000 steps. Pinball's definition is within the limit, now that its boards are built lazily (item 48).</p>"
-        "<p><b>Options.</b> (A) Give updates their own, larger limit (for example 1,000,000). (B) Make the tests ask for less, such as <code>Frames(1.)</code>; Dig's <code>NewGame</code> is still over. (C) Run game updates through the jit, which the MVP's real-time play needs anyway.</p>"),
-    "guess": "(A) now, with a higher limit for update than for view; (C) later for real-time play.", "guess_at": "2026-12-27",
+        "<p><b>Options.</b> (A) Give updates their own, larger limit (for example 1,000,000). (B) Make the tests ask for less, such as <code>Frames(1.)</code>; Dig's <code>NewGame</code> is still over. (C) Run game updates through the jit, which the MVP's real-time play needs anyway.</p>"
+        "<p><b>Measured 12-27, with no limit:</b> Gnome Dig NewGame(7.) 21,754,530 steps, Frames(10.) 1,984,572; Pinball Tick 35,527, Frames(10.) 2,647,243. Both views also pass their 100,000. Room to spare would be about 50,000,000 for updates, which is many seconds per NewGame on the interpreter.</p>"),
+    "guess": "Keep 1,000,000 and the runs Slow; find why NewGame needs 22M steps (likely quadratic list work in level building); then the jit for play.", "guess_at": "2026-12-27",
     "meeting": "A livelit's step limits: one for views, a larger one for updates?",
 }
 
