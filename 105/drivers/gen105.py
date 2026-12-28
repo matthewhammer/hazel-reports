@@ -151,10 +151,12 @@ page = f"""<!doctype html>
 <ul>
 <li><b>{len(all_items)} by-hand tests</b>, {counts["untried"]} untried. No part, at its current head, has been tried in a browser.</li>
 <li><b>All nine branches have a live build</b> on build.hazel.org.</li>
-<li><b>CI is Static and Fast checks only</b>; Full tests are skipped on every PR, so one <code>`Slow</code> test (Pinball's play) has not run.</li>
+<li><b>CI is green on all nine</b> (Static and Fast checks); Full tests are skipped on every PR, so the <code>`Slow</code> game runs have not run there.</li>
 <li><b>No livelit slide decks are on any head.</b> The 12-26 re-port dropped all of them, the <code>?slide=</code> links and the load timer; restoring waits on Matthew.</li>
-<li><b>Parts 5 to 8 fail Static checks</b> at their 12-27 push, on one formatting line in <code>Substitution.re</code>.</li>
-<li><b>The games' out-of-memory runs are fixed</b>; Pinball's definition is past the editor's step limit, and the editor opens both games slowly.</li>
+<li><b>Part 1 is close to landing.</b> mm's second look held 8 of 11 repairs; Codex has since pushed fixes for F26, F36 and F44–F56 (12-28), not yet re-read by mm.</li>
+<li><b>Parts 3 to 9 are on hold</b> (mm, 12-27) until Cyrus's <code>cut/4b-written-signature</code> is rebuilt and its new commit posted.</li>
+<li><b>The games' out-of-memory runs are fixed</b>, and Pinball builds its boards lazily. Updates may take 1,000,000 steps; both games' views still need more than a view's 100,000 on the interpreter.</li>
+<li><b>The loaner laptop</b> (Codex) has local, unpushed patches for Parts 3, 6, 7 and 9: the parser reads <code>let ^name</code>, and compiled updates run the games with no fallback (104 of 104 livelit tests). They land per part after Cyrus's rebuild.</li>
 </ul>
 </div>
 
@@ -173,7 +175,7 @@ page = f"""<!doctype html>
 
 <h2 id="ci">What CI runs on them</h2>
 <p>{S.CI_NOTE}</p>
-<p>The only test in the stack marked <code>`Slow</code> is Part 9's \"Pinball: init stores a state, updates change it, and the view draws\". Each part's open findings are in <code>MM_AGENT=claude mm findings &lt;pr&gt;</code>; the ones that bear on testing are named in its section.</p>
+<p>The tests marked <code>`Slow</code> in the stack are Part 9's two game runs (init, updates and view for Pinball and for Gnome Dig). Each part's open findings are in <code>MM_AGENT=claude mm findings &lt;pr&gt;</code>; the ones that bear on testing are named in its section.</p>
 
 {chr(10).join(sections)}
 
@@ -185,7 +187,7 @@ page = f"""<!doctype html>
 <li>Every request for Matthew to test something by hand goes here, as an item in <code>105/data/stack.py</code>, in its part's <code>try</code> list (or <code>CROSS</code>). Item ids never change.</li>
 <li>When Matthew tries one, its status becomes <code>ok</code>, <code>fault</code> or <code>blocked</code>, with his result, dated.</li>
 <li>The page is made by <code>105/drivers/gen105.py</code> and republished with <code>python3 tools/publish_agenda.py 105 "what changed"</code>. Its data is also in this page's <code>report-data</code> element.</li>
-<li>Sources: each PR's description, <code>gh pr checks</code>, its diff against its base and its test files, and <code>mm findings</code>, read on 2026-12-27.</li>
+<li>Sources: each PR's description, <code>gh pr checks</code>, its diff against its base and its test files, and <code>mm findings</code>, read on 2026-12-27, and re-checked on 2026-12-28 (CI heads, Part 1's new commits, the loaner's results).</li>
 </ul>
 </main>
 <script type="application/json" id="report-data">{data_js}</script>

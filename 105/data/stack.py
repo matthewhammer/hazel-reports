@@ -37,7 +37,7 @@ PARTS = [
     "title": "What a livelit draws, as a value: HTML types and HazelDOM",
     "size": "18 files, +2,553 −201 against dev",
     "summary": "Builtin <code>HTML</code> and <code>Attr</code> types and the HazelDOM renderer; event handlers are values; the slider and emotion livelits draw from an HTML value.",
-    "state": "Ready for review; the only part that can land before Modules II.",
+    "state": "Ready for review; the only part that can land before Modules II. mm's second look (12-27) said it is close; their landing read waits on the last fixes, now pushed (12-28).",
     "adds": [
       "Builtin sum types <code>HTML</code> and <code>Attr</code> list the elements and attributes a livelit may draw; <code>KeyEvent</code> and <code>MouseEvent</code> are handler payloads.",
       "<b>HazelDOM</b> draws an HTML value. Anything outside the types draws as a marked hole, never as raw markup. SVG tags go in the SVG namespace.",
@@ -45,7 +45,7 @@ PARTS = [
       "The built-in slider and emotion livelits now draw this way. A Ctrl or Cmd shortcut (Ctrl+Z) reaches the editor from inside a livelit's box.",
       "The constructors are global, like <code>JSON</code>'s, until Modules II: <code>Anchor</code> for <code>&lt;a&gt;</code>, no <code>Alt</code> attribute, no <code>Bool</code>/<code>Int</code>/<code>Float</code> elements.",
     ],
-    "ci": "As of 07:30 MST 12-27, a new push is being checked (Static and Fast pending). The head before it was green on Static and Fast checks.",
+    "ci": "As of 16:09 MST 12-28, head <code>f3521fc433</code>: Static checks and Fast checks pass; Full tests skipped. <code>dev</code> was merged in twice (675c3f0bc4 on 12-27, with full CI green, and again in ffa5608384).",
     "tested": [
       "<code>test/Test_HazelDOM.re</code>, about 30 cases: every constructor of HTML and Attr is drawn, and nothing else; well-typed and ill-typed HTML values; drawing lists, SVG, data and style attributes; a value that is not HTML draws as <code>hazel-dom-error</code>; handler msgs; the slider at 42 and emotion at 50; the slider's handler through <code>update</code>.",
       "<code>Test_LivelitProj</code>: key routing (a Ctrl shortcut reaches the editor unless aimed at a text field), and that a dispatched event still bubbles.",
@@ -53,7 +53,7 @@ PARTS = [
     ],
     "not_ci": [
       "How the slider and emotion livelits look and feel, and focus after a drag. Matthew checked drag and undo on an earlier head (12-24), before 62 dev commits and #2254 were merged in.",
-      "mm lists 22 open findings, 3 of them bugs to fix here: a JSON key's escaping (3447/F17), a negative float refused by JSON conversion (F18), and an invalid tag or attribute name raising instead of drawing a hole (F19). <code>MM_AGENT=claude mm findings 3447</code>.",
+      "Findings: F16–F25 and F27–F35 fixed and claimed 12-27; mm's second look found 8 of 11 repairs holding and sent ten suggested commits (<code>mm/suggested/3447-675c3f0</code>). Since then, commits by Codex on the loaner fixed F26 (OnInput on contenteditable), F36, F44–F46, F48, and F49–F56 (12-28): failed casts rejected, select values set after their options, stronger DOM laws, generated trees exercised. Not yet re-read by mm. <code>MM_AGENT=claude mm findings 3447</code>.",
     ],
     "try": [
       {"id": "p1-slider-emotion", "added": "2026-12-27", "status": "untried",
@@ -82,14 +82,14 @@ PARTS = [
       "When a msg writes nothing, the box says why. A handler sees only the builtins and its own HTML, and the box names any program-only name it used.",
       "One key rule for html and livelit boxes (<code>HazelDOM.keep_keys</code>). A counter on the Projectors reference slide.",
     ],
-    "ci": "Static checks and Fast checks pass; Full tests skipped.",
+    "ci": "Head <code>6da3a3273d</code> (Part 1 merged in, 12-27): Static checks and Fast checks pass; Full tests skipped. Part 1's 12-28 commits are not merged up yet.",
     "tested": [
       "<code>test/Test_HTMLProj.re</code>, 24 new cases: which programs are taken and declined; typing of <code>^^html(...)</code>, with a type error kept; drawing; the counter clicked twice gives <code>Text(\"2\")</code>; an input's handler; a msg that makes a non-HTML value writes nothing; key routing. The rewrite cases go through the projector's real view, a real click or input event and the <code>SetSyntax</code> it sends, then re-parse the text.",
       "<code>Test_HazelDOM</code>: the exported <code>constructor_of</code>.",
     ],
     "not_ci": [
       "The box is a fixed 40 by 12; how it sits in the program, and whether it is readable, is by eye.",
-      "17 open findings in mm, 2 of them bugs: a written-back string with a quote or line break is not escaped (3452/F21), and a click removes the type annotations from every handler in the box (F22).",
+      "Findings: F21 (a written-back string with a quote or line break, now escaped), F26 and F28–F33 fixed 12-27. Left for Cyrus and Matthew as design questions: F22–F25, F27 and F29 (what a click writes back, and handlers that see the program's own names).",
     ],
     "try": [
       {"id": "p2-counter", "added": "2026-12-27", "status": "untried",
@@ -102,7 +102,7 @@ PARTS = [
        "what": "A handler that writes text with a quote in it (mm's 3452/F21)",
        "steps": ["In a scratch slot, type: <code>^^html(Div([], [Input([OnInput(fun s -&gt; fun h -&gt; Div([], [Text(s)]))])]))</code>",
                  "Type <code>say \"hi\"</code> into the input box."],
-       "look_for": "Today this is expected to break the program text; tell Claude what it shows, so the fix can be checked the same way.",
+       "look_for": "Fixed 12-27 (F21): the text should read <code>Text(\"say \\\"hi\\\"\")</code> with the quotes escaped, and the program should still parse. Say if it breaks.",
        "why": "What a broken write looks like on screen, and whether it can be recovered by hand."},
     ],
   },
@@ -111,7 +111,7 @@ PARTS = [
     "title": "Livelits defined in the program: let ^name = { ... }, checked and expanded, no splices",
     "size": "31 files, +2,782 −244 against Cyrus's modules piece 4b (includes Part 1; its own part is 9 source files)",
     "summary": "A program defines a livelit as a module, <code>let ^name = { ... }</code>; it is checked against the Livelit signature and a use <code>^name(model)</code> evaluates to <code>expand(model)</code>.",
-    "state": "Ready for review, stacked on Cyrus's modules pieces 4 and 4b (#3451, #3455); merges after them and Part 1.",
+    "state": "Ready for review, stacked on Cyrus's modules pieces 4 and 4b (#3451, #3455); merges after them and Part 1. Merging Part 2 into it now conflicts in 32 files. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "<code>let ^name = { type Model; type Action; type Expansion; init; update; view; expand }</code>, checked by piece 4's module-against-signature analysis, so a wrong member is an error where it is written.",
       "A use <code>^name(model)</code> checks its model against Model and evaluates to <code>^name.expand(model)</code>.",
@@ -147,14 +147,14 @@ PARTS = [
     "title": "The livelit projector for livelits defined in the program",
     "size": "50 files, +2,319 −177 against Part 3 (includes Part 2)",
     "summary": "A use of a defined livelit is drawn: its view's HTML in a box, its handlers' actions run through update and the new model written into the program.",
-    "state": "Ready for review, stacked on Part 3 with Part 2 merged in.",
+    "state": "Ready for review, stacked on Part 3 with Part 2 merged in. Last commit 8e630488b8 (12-27): open models kept out of livelit writes, failed updates explained in the box. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "The box draws <code>view(model)</code> with HazelDOM; a handler's action runs <code>update(model)(action)</code> and the new model is written in place of the old. Typing <code>^name</code> and a space starts a use at <code>init</code>'s model.",
       "A definition may use lets above it: the editor runs it with just the lets it depends on, closed, under the builtins, with a cache, so an unrelated failing let doesn't stop it. It stops at 100,000 steps and the box says it took too long.",
       "A variable bound by a function's parameter has no value in the editor; the box says so.",
       "View runs once per redraw (memoized, at most 64 entries). The Livelits reference slide gets a defined slider, <code>^pct</code>.",
     ],
-    "ci": "Static checks and Fast checks pass; Full tests skipped. mm: 0 open findings.",
+    "ci": "Head <code>8e630488b8</code>: Static checks and Fast checks pass; Full tests skipped.",
     "tested": [
       "<code>test/Test_UserLivelitProj.re</code> through the projector's real view, HazelDOM events and <code>SetSyntax</code>: drawing a counter, a slider, a pair model and a use inside <code>1 + ...</code>; a click on <code>^ctr(3)</code> gives <code>^ctr(4)</code>; a drag to 60 gives <code>^pct(60)</code>; dependencies (a chain, a shadowed name, a pattern binding two names); an unrelated looping let; the parameter and too-long messages.",
       "Updates to Test_HTMLProj, Test_HazelDOM, Test_LivelitProj and Test_Evaluator_Livelit for the merged base; several probe and table tests touched by the merge.",
@@ -178,13 +178,13 @@ PARTS = [
     "title": "Splices and splice refs",
     "size": "212 files, +7,792 −724 against Part 4",
     "summary": "Splices: regions of client code inside a livelit's box (and table cells), edited as small programs of their own, with <code>new_splice</code>, <code>set_splice</code> and <code>eval_splice</code>.",
-    "state": "Re-ported 12-26 onto Part 4 as splices and splice refs only. Blocked, like Parts 5-9, on Modules II in dev.",
+    "state": "Re-ported 12-26 onto Part 4 as splices and splice refs only. First-review fixes pushed. Blocked, like Parts 5-9, on Modules II in dev. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "Editor splices: projector syntax is a segment; splice terms for expressions, patterns and types; measuring; caret routing, where a splice is edited as a small program of its own; sub-editors; table cells as splices.",
       "Livelit splices: <code>UpdateCmd</code> gains NewSplice and SetSplice, <code>ViewCmd</code> gains EvalSplice, Editor and ResultView, chained by <code>Bind</code>, with helpers <code>new_splice</code>, <code>set_splice</code>, <code>eval_splice</code>. Each splice is typed in the client's scope.",
       "mm's repairs for nine of the ten faults it found trying splices on 12-25.",
     ],
-    "ci": "At the 12-27 14:26 UTC push, Static checks <b>fail</b> on formatting (<code>Substitution.re</code>, one line <code>dune fmt</code> would rejoin) and Fast checks were still running. Full tests skipped. The description says an earlier head passed the full suite.",
+    "ci": "Head <code>be0a348a7e</code> (12-27): Static checks and Fast checks pass (the formatting line is fixed); Full tests skipped. The out-of-memory fix is here: the evaluator no longer writes each closure's environment into values (12674092e8 and follow-ups).",
     "tested": [
       "<code>test/Test_SpliceSessions.re</code>: random editing sessions (QCheck, 12 per run in the quick suite) on programs with splices, going through the page's own key handler and clicks, checking 8 laws after every step: apart, undo, statics, caret, vertical, reread, ids, no raise. A hunt mode (<code>SPLICE_HUNT</code>) runs more by hand.",
       "<code>test/Test_SubEditor.re</code>: a sub-editor per cell, its syntax is the cell's, it draws the caret only in its cell, a point in it is in the splice.",
@@ -222,19 +222,20 @@ PARTS = [
     "title": "hazel-jit for livelit views and updates",
     "size": "13 files, +2,378 −23 against Part 5",
     "summary": "A livelit's view and update compile to JavaScript, with a <b>Compiled livelits</b> toggle in the Developer menu to turn it off.",
-    "state": "Draft in the queue; blocked on Modules II.",
+    "state": "Draft in the queue; blocked on Modules II. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "<code>HazelJit</code> and <code>HazelJitValue</code>, ported from #2817: a livelit's view and update compile to JavaScript, with the bench and <code>try_compile</code> exported.",
       "A <b>Compiled livelits</b> setting (<code>Settings.compiled_views</code>) in the Developer menu (NutMenu); LivelitProj reads it. On by default.",
       "A compiled update answers only <code>Pure</code>: anything else (splices, foreign writes, the JS monad) runs on the interpreter.",
     ],
-    "ci": "At the 12-27 push, Static checks <b>fail</b> on the same formatting line as Part 5 (merged up); Fast checks running. Full tests skipped.",
+    "ci": "Head <code>1909af3572</code>: Static checks and Fast checks pass; Full tests skipped.",
     "tested": [
       "<code>Test_UserLivelitProj</code>: 3 new cases on what compiles: Nat subtraction stops the run, Int subtraction is compiled, SInt arithmetic stops the run.",
     ],
     "not_ci": [
       "That compiled and interpreted views draw the same, across real livelits, and that compiled ones are faster, is not tested here.",
       "Whether the toggle takes effect without a reload. mm 3444/F6 (compiled views always on) was claimed fixed by the toggle and is still marked open. 5 open findings.",
+      "<b>Found on the loaner (12-27, local patch, not pushed):</b> the jit didn't recognize <code>Bind</code> and <code>Pure</code> written as constructors applied to types, so it fell back to the interpreter. Codex's <code>06-constructors.diff</code> fixes it; it lands after Cyrus's rebuild.",
     ],
     "try": [
       {"id": "p6-toggle", "added": "2026-12-27", "status": "untried",
@@ -249,19 +250,20 @@ PARTS = [
     "title": "Foreign data by a ref: foreign_new, foreign_set, foreign_get, queries",
     "size": "19 files, +910 −61 against Part 6",
     "summary": "Livelit state kept beside the program, not in its text: <code>foreign_new</code> in init, <code>foreign_set</code>/<code>foreign_get</code>/<code>foreign_modify</code>, and reads of a <code>Query(T)</code> value that update live.",
-    "state": "Draft in the queue; blocked on Modules II.",
+    "state": "Draft in the queue; blocked on Modules II. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "A foreign store beside the program. <code>foreign_new</code> in a livelit's init answers a <code>ForeignRef</code>; <code>foreign_get</code>, <code>foreign_set</code> and <code>foreign_modify</code> read and write it. An update's writes are committed only if the whole update succeeds.",
       "A query is a value of the builtin type <code>Query(T)</code> = <code>(foreign_ref, period, project)</code>; a read of one by ordinary syntax (<code>q.n</code>) elaborates to <code>foreign_query</code>. A record with those fields but not that type is no query.",
       "The eval worker gets a snapshot of the store with each run, so queries below the livelit update when it writes.",
     ],
-    "ci": "At the 12-27 push, Static checks <b>fail</b> on the merged-up formatting line; Fast checks running. Full tests skipped.",
+    "ci": "Head <code>67ea78d4b5</code>: Static checks and Fast checks pass; Full tests skipped. That commit fixed a read of a query named <code>%foreign_query</code> outside its co_ctx, which only the full tests catch; the loaner ran the full <code>UserLivelitProj</code> suite at the new head: 60 of 60 pass.",
     "tested": [
       "<code>Test_UserLivelitProj</code>, 7 new cases: init's foreign_new stores under a fresh id; update reads and writes and view reads; an update that fails writes nothing; foreign_modify; the worker's copy is not a write; foreign_query reads the store; a read of a query elaborates to foreign_query (and a look-alike record doesn't).",
       "Touched: <code>Test_WorkerServer</code>, <code>Test_EvalResult</code>, <code>Test_Derivation</code>, <code>Test_NestedTypes</code>.",
     ],
     "not_ci": [
-      "That a query in the result panel updates while you drag, and how soon. 6 open findings, five claimed fixed and not yet checked; one is that each change to foreign data re-runs every open program (3445/F7).",
+      "That a query in the result panel updates while you drag, and how soon. 6 open findings, five claimed fixed and not yet checked; one is that each change to foreign data re-runs every open program (3445/F7). Open design question 3445/F4: should a dot read on a query skip the fields foreign_ref, period and project?",
+      "<b>Found on the loaner (12-27, local patch <code>07-foreign.diff</code>, not pushed):</b> a compiled update didn't run the foreign commands, built-ins weren't resolved in compiled code, and a compiled drawing kept a stale cache after a foreign write that returned the same ref (expected 9, got 5). Fixed with tests; lands after Cyrus's rebuild.",
     ],
     "try": [
       {"id": "p7-live-query", "added": "2026-12-27", "status": "untried",
@@ -283,13 +285,13 @@ PARTS = [
     "title": "The JS monad: arrays, cells and objects, run only in a livelit's init and update",
     "size": "79 files, +3,495 −73 against Part 7",
     "summary": "<code>JS(T)</code>: mutable arrays, cells and objects as effects, run only by a livelit's init and update, with <code>UpdateCmd</code>'s splice and foreign commands allowed inside.",
-    "state": "Re-ported 12-26 onto the new Part 7; open questions for Matthew and Cyrus in the PR. Blocked on Modules II.",
+    "state": "Re-ported 12-26 onto the new Part 7; open questions for Matthew and Cyrus in the PR. Blocked on Modules II. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "A value of type <code>JS(T)</code> describes effects ending in a T: <code>floats32</code>, <code>cell</code>, <code>get</code>, <code>set</code>, <code>each</code>, objects, chained by <code>bind</code> and <code>pure</code>, or <code>let p &lt;- m in e</code>.",
       "Only a livelit's init and update run one (<code>UserLivelitEval.walk_js</code>); ordinary code can build and pass one but not run it. A <code>JS</code> node in a view is an error. A failed run writes nothing.",
       "<code>JS(T)</code> and <code>UpdateCmd(T)</code> are consistent, so a JS bind may start with <code>foreign_set</code> or <code>new_splice</code>.",
     ],
-    "ci": "At the 12-27 push, Static checks <b>fail</b> on the merged-up formatting line; Fast checks running. Full tests skipped. CI was green at 7f4b64fe1a (12-26).",
+    "ci": "Head <code>338a6dff8e</code>: Static checks and Fast checks pass; Full tests skipped.",
     "tested": [
       "New <code>Test_Evaluator_Act</code> and <code>Test_Evaluator_ActHoles</code>: arrays, cells and objects, and holes in them.",
       "<code>Test_UserLivelitProj</code>: a JS computation's answer; <code>each</code>; a JS bind over <code>foreign_set</code> and over <code>new_splice</code>; a failed run leaves the foreign data alone. <code>Test_UserLivelits</code>: <code>JS(Model)</code> in init and update; an action then a value is an error.",
@@ -317,21 +319,22 @@ PARTS = [
     "title": "Pinball and Gnome Dig as livelits, their state foreign",
     "size": "4 files, +1,562 against Part 8",
     "summary": "Two games written as livelits: state in foreign data, a pure step function, updates in the JS monad.",
-    "state": "Draft in the queue; blocked on Modules II.",
+    "state": "Draft in the queue; blocked on Modules II. <b>On hold (12-27, mm):</b> leave Parts 3–9 as they are until Cyrus's <code>cut/4b-written-signature</code> is rebuilt on his printing PRs and its new commit is posted; a merge before that would be thrown away.",
     "adds": [
       "<code>hazel-programs/docs/livelits/pinball-aside.hz</code> and <code>gnome-dig-aside.hz</code>. init is <code>foreign_new</code>; update is <code>bind(foreign_get(r), fun m -&gt; bind(foreign_set(r, step_state(m)(a)), fun _ -&gt; pure(r)))</code>.",
       "No subscriptions in this base: the step and frame buttons advance the games; nothing ticks them every frame. JS updates run on the interpreter, so the 60 fps path isn't addressed.",
       "These files are not in the web build (only <code>docs/reference</code> and <code>docs/b2t2</code> are copied), so they are not slides; paste them into a scratch slot.",
     ],
-    "ci": "At the 12-27 14:26 UTC push, Static and Fast checks are running. Full tests skipped.",
+    "ci": "Head <code>853e018c11</code>: Static checks and Fast checks pass; Full tests skipped.",
     "tested": [
       "<code>test/Test_LivelitGames.re</code>, quick: Pinball's program checks with no errors; Gnome Dig's program checks; Gnome Dig plays as the editor does (definition, init stores a state, NewGame, KeyDown and Frames each change it, view draws a Div).",
-      "<b>Marked <code>`Slow</code>, so not run in this PR's CI:</b> \"Pinball: init stores a state, updates change it, and the view draws\". Its definition builds ten boards in 338,440 steps, past the editor's 100,000.",
-      "The out-of-memory runs are fixed (12-27, 12674092e8): the evaluator substituted every closure's environment into a value, making Gnome Dig's definition 419,024 nodes; the fix is in Part 5. Gnome Dig's play now takes about a second.",
+      "<b>Marked <code>`Slow</code>, so not run in this PR's CI:</b> both games' runs (init, updates, view). Pinball now builds a board when a game starts, not all ten in its definition (c585fb4e1c). Updates have their own step limit, 1,000,000; definitions and views keep 100,000. Measured with no limit: Gnome Dig's NewGame(7.) takes 21,754,530 steps and Frames(10.) 1,984,572; Pinball's Frames(10.) 2,647,243; both views take more than 100,000.",
+      "The out-of-memory runs are fixed (12-27, 12674092e8): the evaluator substituted every closure's environment into a value, making Gnome Dig's definition 419,024 nodes; the fix is in Part 5.",
+      "<b>On the loaner (12-27), with Codex's local patches for Parts 3, 6, 7 and 9:</b> 104 of 104 livelit tests pass without <code>-q</code>, the games compiled with no fallback; the patched quick suite passed all 11,472 cases. With compiled updates the games run within the limits; the interpreter alone does not.",
     ],
     "not_ci": [
-      "The main parser (menhir) can't read <code>let ^name = ...</code>, so the fast parse fails on these programs and the editor falls back on typing the text, which is quadratic: the editor may open them slowly. The test works around it.",
-      "Pinball in the editor: its definition takes 338,440 steps and the editor stops a livelit at 100,000, so its box will probably say it took too long.",
+      "The main parser (menhir) can't read <code>let ^name = ...</code>, so the fast parse fails on these programs and the editor falls back on typing the text, which is quadratic: the editor may open them slowly. The test works around it. <b>Fixed on the loaner</b> (local patch <code>03-parser.diff</code> for Part 3: all 76 corpus files parse on the fast path in 3.2 s, and it agrees with the editor's parser on both games); lands after Cyrus's rebuild.",
+      "In the editor, on the interpreter: both games' views take more than the 100,000 steps a view may, so their boxes will probably say they took too long.",
       "7 open findings; 3446/F1 is the parser problem above.",
     ],
     "try": [
@@ -345,8 +348,8 @@ PARTS = [
        "what": "Open Pinball",
        "steps": ["Paste <a href=\"" + GH + "/blob/livelits-mvp-games/hazel-programs/docs/livelits/pinball-aside.hz\">pinball-aside.hz</a> into a scratch slot of the Part 9 build.",
                  "If it draws, use Tick and the flipper keys."],
-       "look_for": "Expected today: the box says the definition took too long (338,440 steps against 100,000). Report what it shows, and how long the paste took.",
-       "why": "Confirms the step limit is what stops it in the page, and how the editor copes with an 869-line program."},
+       "look_for": "The definition should now check quickly (boards built at a game's start). Expected: the view says it took too long (more than 100,000 steps on the interpreter). Report what it shows, and how long the paste took.",
+       "why": "Confirms which step limit stops it in the page, and how the editor copes with an 869-line program."},
     ],
   },
 ]
