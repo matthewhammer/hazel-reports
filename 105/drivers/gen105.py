@@ -1,205 +1,93 @@
-#!/usr/bin/env python3
-"""^report(105)'s page: the livelits MVP PR stack, December 2026, from 105/data/stack.py. Run from the repository's root:
-  python3 105/drivers/gen105.py
-then the series tools (105/build.sh does both), or republish with python3 tools/publish_agenda.py 105 "what changed"."""
-import html, json, os, re, subprocess, sys
-
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "105", "data"))
+"""Build the report from the recorded preview revisions and the manual checks."""
+from pathlib import Path
+from html import escape as esc
+import sys, json
+D = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(D/'data'))
 import stack as S
-
-esc = html.escape
-UPDATED = subprocess.run(["date", "+%Y-%m-%d %H:%M %Z"], capture_output=True, text=True).stdout.strip()
-URL = "https://matthewhammer.org/hazel/reports/105/"
-TITLE = "Livelits MVP PR stack, December 2026"
-BLURB = json.load(open(os.path.join(ROOT, "blurbs.json"))).get("105", "")
-TONE = {"untried": "warn", "ok": "good", "fault": "bad", "blocked": "muted"}
-PR = lambda n: f'<a href="{S.GH}/pull/{n}">#{n}</a>'
-
-all_items = [(p["part"], it) for p in S.PARTS for it in p["try"]] + [(None, it) for it in S.CROSS]
-ids = [it["id"] for _, it in all_items]
-assert len(ids) == len(set(ids)), "item ids must be unique"
-counts = {k: sum(1 for _, it in all_items if it["status"] == k) for k in TONE}
-
-
-def build(p):
-    return S.BUILD.format(branch=p["branch"])
-
-
-def item(n, part, it):
-    tone = TONE[it["status"]]
-    where = f"Part {part}" if part else "the whole stack"
-    copy = f'^report(105), by-hand test {n} ("{it["id"]}", {where}): "{re.sub("<[^>]+>", "", it["what"])}". {URL}#{it["id"]}'
-    steps = "".join(f"<li>{s}</li>" for s in it["steps"])
-    prog = f'<pre class="code" data-lang="hazel"><code>{esc(it["program"])}</code></pre>' if it.get("program") else ""
-    result = f'<p class="result"><b>Result:</b> {it["result"]}</p>' if it.get("result") else ""
-    return f"""<section class="item {tone}" id="{it["id"]}">
-<h4><span class="n">{n}.</span> {it["what"]} <span class="chip {tone}">{esc(it["status"])}</span> <a class="item-link" href="#{it["id"]}">#{n}</a> <button type="button" class="copy-item" data-copy="{esc(copy)}">copy item</button></h4>
-<p class="meta">Added {esc(it["added"])} · {where}</p>
-<ol class="steps">{steps}</ol>
-{prog}<p><b>What right looks like:</b> {it["look_for"]}</p>
-<p class="why"><b>Why by hand:</b> {it["why"]}</p>
-{result}</section>"""
-
-
-n = 0
-numbered = {}
-for part, it in all_items:
-    n += 1
-    numbered[it["id"]] = n
-
-rows = "\n".join(
-    f'<tr><td class="n">{p["part"]}</td><td>{PR(p["pr"])}</td><td><a href="#part-{p["part"]}">{p["title"]}</a><br><span class="muted">{p["summary"]}</span></td>'
-    f'<td><code>{p["branch"]}</code><br><span class="muted">on <code>{p["base"]}</code></span></td><td><a href="{build(p)}">build</a></td></tr>'
-    for p in S.PARTS)
-
-def slides_html(p):
-    d = S.SLIDES[p["part"]]
-    now = "".join(f"<li><b>{S.REF[k][0]}</b>: {S.REF[k][1]}</li>" for k in d["now"])
-    rest = "".join(f'<li><b>{nm}</b> <span class="chip muted">{S.RESTORE_NOTE}</span>: {t}</li>' for nm, t in d["restore"])
-    return (f'<h3 id="part-{p["part"]}-slides">Slides in this part</h3>'
-            f'<p><b>Now:</b> only reference slides inherited from dev; open them from the slide menu (no <code>?slide=</code> links work).</p><ul>{now}</ul>'
-            f'<p><b>To restore:</b> {d["restore_note"]}</p>' + (f"<ul>{rest}</ul>" if rest else ""))
-
-
-lost_rows = "".join(f'<tr><td class="n">{k}</td><td>{len(v["restore"])}</td><td>{"; ".join(nm for nm, _ in v["restore"]) or "none"}</td><td>{v["restore_note"]}</td></tr>' for k, v in S.SLIDES.items())
-
-sections = []
+title = "Trying the Livelits MVP in Hazel"
+blurb = "Start with a slider you can edit. Then try a splice, a live query or a game. Nine live builds, six copyable programs and 21 checks with expected results."
+url = "https://matthewhammer.org/hazel/reports/105/"
+programs = {f.stem:f.read_text().strip() for f in (D/'data').glob('*.hz')}
+items = [i for p in S.PARTS for i in p['tests']] + S.CROSS
+numbers = {i["id"]:n for n,i in enumerate(items,1)}
+assert len(numbers)==len(items)==21
+def launch(p):
+    return f'<a class="demo" target="_blank" rel="noopener" href="{S.BUILD.format(branch=p["branch"])}">Open Part {p["part"]} ↗</a>'
+def sha(v):
+    return f'<a href="{S.GH}/commit/{v}"><code>{v[:9]}</code></a>'
+def copy(name):
+    return f'<button type="button" class="copy-item" data-program="{name}">Copy {name} program</button>'
+def photo(name, caption):
+    return f'<figure><a href="img/{name}.png"><img loading="lazy" src="img/{name}.png" alt="{esc(caption)}"></a><figcaption>{caption}</figcaption></figure>'
+def item(i,p=None):
+    k=i['id']
+    name=i["sample"]
+    code = f'<div class="route">{copy(name)} <a href="data/{name}.hz">Source file</a></div><pre class="code" data-lang="hazel"><code>{esc(programs[name])}</code></pre>' if name else ''
+    context=f'Part {p["part"]} · #{p["pr"]} · {p["branch"]}@{p["live"][:9]}' if p else 'Across builds'
+    note=f'Report 105 · {context} · {i["title"]}\n{url}#{k}\nBrowser and displayed revision —\nSteps —\nExpected — {i["expect"]}\nObserved — '
+    return f'''<section class="item" id="{k}"><h4><a href="#{k}">{numbers[k]}.</a> {i["title"]}</h4>
+<p>{i["steps"]}</p>{code}<p><b>Look for</b> · {i["expect"]}</p>
+<button class="copy-item" type="button" data-note="{esc(note)}">Copy feedback template</button></section>'''
+obs = {
+3:'In Chromium, the pasted definition evaluated to 6.',
+4:'Right Arrow changed the slider from 25% to 26% and the result from 25 to 26.',
+5:'The editor displayed ? while the result was 3. Hovering over the question mark revealed the HTML error.',
+7:'On 7a809ee55 the button and query both changed from 1 to 2 after one click. The overlapping edit is a separate manual check.',
+8:'The sample drew a button labeled 1. Repeated clicks and rollback still need testing.'}
+def checks(p):
+    c=p['checks']
+    def status(k):
+        return c.get('checks / '+k,'not reported').lower().replace('_',' ')
+    return f'Static checks {status("Static checks")} · Fast checks {status("Fast checks")} · Full tests {status("Full tests")}'
+rows=[]
+sections=[]
 for p in S.PARTS:
-    li = lambda xs: "<ul>" + "".join(f"<li>{x}</li>" for x in xs) + "</ul>"
-    tries = "\n".join(item(numbered[it["id"]], p["part"], it) for it in p["try"])
-    sections.append(f"""<h2 id="part-{p["part"]}">Part {p["part"]}: {PR(p["pr"])} {p["title"]}</h2>
-<p class="meta">Branch <code>{p["branch"]}</code> on <code>{p["base"]}</code> · {p["size"]} · <a class="demo" href="{build(p)}">▶ Open the build</a></p>
-<p><b>{p["summary"]}</b> {p["state"]}</p>
-<h3 id="part-{p["part"]}-adds">What it adds</h3>
-{li(p["adds"])}
-{slides_html(p)}
-<h3 id="part-{p["part"]}-try">Try by hand</h3>
-{tries}
-<h3 id="part-{p["part"]}-ci">Tested in this PR's CI</h3>
-<p>{p["ci"]}</p>
-{li(p["tested"])}
-<h3 id="part-{p["part"]}-not">Not covered by CI</h3>
-{li(p["not_ci"])}""")
-
-cross = "\n".join(item(numbered[it["id"]], None, it) for it in S.CROSS)
-outline = "".join(f'<li><a href="#part-{p["part"]}">Part {p["part"]}, {PR(p["pr"])}</a>: {p["title"]}</li>' for p in S.PARTS)
-data_js = json.dumps({"report": 105, "updated": UPDATED, "parts": S.PARTS, "cross": S.CROSS}, ensure_ascii=False).replace("</", "<\\/")
-
-page = f"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{esc(TITLE)}</title>
-<meta name="description" content="{esc(re.sub('<[^>]+>', '', BLURB))}">
-<style>
-  :root {{ --bg: #fbfaf7; --paper: #ffffff; --ink: #1f2328; --muted: #5b6470; --line: #e3e0d8;
-    --accent: #6d28d9; --good: #15803d; --warn: #b45309; --bad: #b91c1c; --link: #1d4ed8; --accent2: #0e7490; }}
-  @media (prefers-color-scheme: dark) {{ :root:not([data-theme="light"]) {{ --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
-    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; }} }}
-  :root[data-theme="dark"] {{ --bg: #15171a; --paper: #1d2024; --ink: #e8e6e3; --muted: #a2a9b3; --line: #33373d;
-    --accent: #c4b5fd; --good: #4ade80; --warn: #fbbf24; --bad: #f87171; --link: #93c5fd; --accent2: #67e8f9; }}
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; }}
-  main {{ max-width: 1040px; margin: 0 auto; padding: 32px 16px 80px; }}
-  h1 {{ font-size: 2em; line-height: 1.2; margin: 0 0 6px; }}
-  h2 {{ font-size: 1.35em; margin: 48px 0 10px; padding-top: 8px; border-top: 2px solid var(--line); }}
-  h3 {{ font-size: 1.08em; margin: 22px 0 6px; }} h4 {{ font-size: 1em; margin: 0 0 4px; }}
-  p, li {{ max-width: 76ch; }}
-  .series, .meta, .muted {{ color: var(--muted); }} .series {{ font-size: 0.92em; margin: 0 0 6px; }} .meta {{ font-size: 0.9em; margin: 0 0 8px; }}
-  .wip {{ display: inline-block; font-size: 0.8em; font-weight: 600; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 8px; }}
-  .headline {{ background: var(--paper); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; }}
-  a {{ color: var(--link); text-underline-offset: 2px; }}
-  a.demo {{ display: inline-block; border: 1px solid var(--accent2); color: var(--accent2); border-radius: 999px; padding: 0 10px; text-decoration: none; font-weight: 600; }}
-  code {{ font-size: 0.9em; background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 4px; border-radius: 4px; overflow-wrap: anywhere; }}
-  pre {{ background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow-x: auto; }}
-  pre code {{ background: none; padding: 0; overflow-wrap: normal; }}
-  table {{ border-collapse: collapse; width: 100%; font-size: 0.94em; }}
-  th, td {{ text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }}
-  th {{ color: var(--muted); font-weight: 600; }} td.n {{ color: var(--muted); font-variant-numeric: tabular-nums; }}
-  .scroll {{ overflow-x: auto; }}
-  .chip {{ display: inline-block; font-size: 0.78em; font-weight: 600; border-radius: 11px; padding: 1px 9px; border: 1px solid currentColor; vertical-align: 2px; }}
-  .chip.good {{ color: var(--good); }} .chip.warn {{ color: var(--warn); }} .chip.bad {{ color: var(--bad); }} .chip.muted {{ color: var(--muted); }}
-  .item {{ background: var(--paper); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 14px 0; }}
-  .item.good {{ border-left-color: var(--good); }} .item.warn {{ border-left-color: var(--warn); }} .item.bad {{ border-left-color: var(--bad); }}
-  .item h4 .n {{ color: var(--muted); }} .item .why {{ color: var(--muted); }} .item .steps li {{ margin: 3px 0; }}
-  .result {{ border-left: 4px solid var(--good); padding-left: 10px; }}
-  a.item-link {{ color: var(--muted); text-decoration: none; font-size: 0.8em; font-weight: normal; }}
-  button.copy-item {{ font: inherit; font-size: 0.72em; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }}
-  button.copy-item.done {{ color: var(--good); border-color: var(--good); }}
-  section.item:target {{ outline: 2px solid color-mix(in srgb, var(--good) 40%, transparent); }}
-</style>
-</head>
-<body>
-<main>
-<p class="series"><a href="../">Hazel reports</a> · <code class="ref"><b>^report(</b>105<b>)</b></code> · livelits <span class="wip">work in progress</span> · started {S.STARTED}, updated {esc(UPDATED)}</p>
-<h1>{esc(TITLE)}</h1>
-<p class="sub">The livelits MVP is nine stacked pull requests on hazelgrove/hazel, each based on the one before. This report lists them, says what each adds, and collects everything Matthew should try by hand: the things no AI review or unit test can judge, such as feel, layout, caret and focus, speed and game play. It is the one place for those requests, and grows as more come up.</p>
-
-<h2 id="outline">Outline</h2>
-<ol>
-<li><a href="#slides">Slides: what was lost in the re-port</a>.</li>
-<li><a href="#stack">The stack</a>: nine PRs, their branches and builds.</li>
-<li><a href="#ci">What CI runs on them</a>.</li>
-{outline}
-<li><a href="#cross">Across the stack</a>, and <a href="#method">how this list is kept</a>.</li>
-</ol>
-
-<div class="headline">
-<p><b>Findings, as of {esc(UPDATED)}.</b></p>
-<ul>
-<li><b>{len(all_items)} by-hand tests</b>, {counts["untried"]} untried. No part, at its current head, has been tried in a browser.</li>
-<li><b>All nine branches have a live build</b> on build.hazel.org.</li>
-<li><b>CI is green on all nine</b> (Static and Fast checks); Full tests are skipped on every PR, so the <code>`Slow</code> game runs have not run there.</li>
-<li><b>No livelit slide decks are on any head.</b> The 12-26 re-port dropped all of them, the <code>?slide=</code> links and the load timer; restoring waits on Matthew.</li>
-<li><b>Part 1 is close to landing.</b> mm's second look held 8 of 11 repairs; Codex has since pushed fixes for F26, F36 and F44–F56 (12-28), not yet re-read by mm.</li>
-<li><b>Parts 3 to 9 are on hold</b> (mm, 12-27) until Cyrus's <code>cut/4b-written-signature</code> is rebuilt and its new commit posted.</li>
-<li><b>The games' out-of-memory runs are fixed</b>, and Pinball builds its boards lazily. Updates may take 1,000,000 steps; both games' views still need more than a view's 100,000 on the interpreter.</li>
-<li><b>The loaner laptop</b> (Codex) has local, unpushed patches for Parts 3, 6, 7 and 9: the parser reads <code>let ^name</code>, and compiled updates run the games with no fallback (104 of 104 livelit tests). They land per part after Cyrus's rebuild.</li>
-</ul>
-</div>
-
-<h2 id="slides">Slides: what was lost in the re-port</h2>
-<p><b>The 12-26 re-port of Part 5 dropped every livelit slide deck, the <code>?slide=</code> deep links and the load timer.</b> Commit 72086044cf kept the fresh splices port's tree, which had none of them; each upper Part's merge then took that tree whole. Gone: the Livelits deck (37 slides), the Playground (15) and MVU (10). On all nine heads the only slides are dev's reference slides (including Livelits / Builtins) and b2t2. Every slide must be opened by hand from the slide menu. The load timer (LoadTimeline) went too, and the foreign-data build loads very slowly (<a href="#x-load-time">test</a>).</p>
-<p>Restoring them waits on Matthew's decision, and Parts 3 to 9 are on hold until Cyrus's base branch is rebuilt. Each Part's section lists its slides now and to restore, with what to test on each. Sizes: S under 30 minutes, M 1 to 2 hours. Every file is recoverable from commit c6a0d7b56e.</p>
-<div class="scroll"><table><tr><th>Part</th><th>Slides</th><th>To restore</th><th>Size</th></tr>{lost_rows}</table></div>
-<p>{S.LOST_LATER}</p>
-
-<h2 id="stack">The stack</h2>
-<p>Merge order is 1 to 9. Part 1 sits on dev. Part 3 sits on Cyrus's modules pieces 4 and 4b (#3451, #3455). Parts 5 to 9 wait on Modules II landing in dev.</p>
-<div class="scroll"><table>
-<tr><th>Part</th><th>PR</th><th>What it adds</th><th>Branch</th><th>Build</th></tr>
-{rows}
-</table></div>
-
-<h2 id="ci">What CI runs on them</h2>
-<p>{S.CI_NOTE}</p>
-<p>The tests marked <code>`Slow</code> in the stack are Part 9's two game runs (init, updates and view for Pinball and for Gnome Dig). Each part's open findings are in <code>MM_AGENT=claude mm findings &lt;pr&gt;</code>; the ones that bear on testing are named in its section.</p>
-
-{chr(10).join(sections)}
-
-<h2 id="cross">Across the stack</h2>
-{cross}
-
-<h2 id="method">How this list is kept</h2>
-<ul>
-<li>Every request for Matthew to test something by hand goes here, as an item in <code>105/data/stack.py</code>, in its part's <code>try</code> list (or <code>CROSS</code>). Item ids never change.</li>
-<li>When Matthew tries one, its status becomes <code>ok</code>, <code>fault</code> or <code>blocked</code>, with his result, dated.</li>
-<li>The page is made by <code>105/drivers/gen105.py</code> and republished with <code>python3 tools/publish_agenda.py 105 "what changed"</code>. Its data is also in this page's <code>report-data</code> element.</li>
-<li>Sources: each PR's description, <code>gh pr checks</code>, its diff against its base and its test files, and <code>mm findings</code>, read on 2026-12-27, and re-checked on 2026-12-28 (CI heads, Part 1's new commits, the loaner's results).</li>
-</ul>
-</main>
-<script type="application/json" id="report-data">{data_js}</script>
+    n=p['part']
+    pr=f'<a href="{S.GH}/pull/{p["pr"]}">#{p["pr"]}</a>'
+    rows.append(f'<tr><td>{n}</td><td><a href="#part-{n}">{p["title"]}</a></td><td>{pr}</td><td>{launch(p)}</td><td>{sha(p["live"])}</td></tr>')
+    evidence=f'<p class="result"><b>Observed in the browser</b> · {obs[n]}</p>' if n in obs else ''
+    if n in (5,7): evidence+=photo({5:'splice',7:'query'}[n],obs[n])
+    sections.append(f'''<h2 id="part-{n}">Part {n} · {p["title"]}</h2>
+<div class="route">{launch(p)} {pr} {sha(p["live"])} <a href="#stack">All builds ↑</a></div>
+<p class="meta" id="part-{n}-slides"><code>{p["branch"]}</code> based on <code>{p["base"]}</code></p>
+<p id="part-{n}-adds"><b>{p["summary"]}</b> {p["review"]}</p>{evidence}
+<h3 id="part-{n}-try">Try by hand</h3>{''.join(item(i,p) for i in p["tests"])}
+<h3 id="part-{n}-ci">Automated coverage</h3>
+<p>{checks(p)}. <a href="{S.GH}/pull/{p["pr"]}/checks">Current checks</a></p>
+<p id="part-{n}-not">{p["coverage"]}</p>''')
+data=json.dumps(dict(report=105, date="2026-12-29", parts=S.PARTS,cross=S.CROSS,programs=programs,observations=obs),ensure_ascii=False).replace('</','<\\/')
+page=f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title><meta name="description" content="{blurb}"><meta property="og:title" content="{title}"><meta property="og:image" content="{url}img/slider.png">
+<style>{(D/'drivers/style.css').read_text()}</style></head><body><main>
+<p class="series"><a href="../">Hazel reports</a> · ^report(105) · 29 December 2026 · <span class="wip">work in progress</span></p>
+<h1>{title}</h1>
+<p class="sub">When you move a slider inside a program, does it feel like editing code or using an app? Try both on the same line. The slider below is defined in Hazel, and moving it changes the value the program computes.</p>
+<div class="route" id="outline">{launch(S.PARTS[3])} {copy("slider")} <a href="#stack">All nine builds</a></div>
+<ol id="slides"><li>In the top left menu, switch from <b>Tutorial</b> to <b>Scratch</b>. Choose an empty scratchpad. Use a fresh browser profile for experiments if you have saved work.</li>
+<li>Click <b>Copy slider program</b> on this page. Back in Hazel, click the small empty hole in the first row above the result bar and paste. If nothing happens, click the hole again. <a href="#p4-pct-drag">View the source</a>.</li>
+<li>The control starts at <b>25%</b>. Focus the slider and press Right Arrow once. Compare the number beside the slider with the number below the line. Then drag and undo.</li></ol>
+{photo('slider','Part 4 in Chromium after one arrow press. The control reads 26% and the program evaluates to 26.')}
+<div class="headline"><b>Where to go next</b><p>For a small typing test, <a href="#p3-define-dbl">double a number</a>. To investigate a known failure, <a href="#p5-splice-edit">inspect a splice</a>. To check whether two displays agree, <a href="#p7-live-query">interrupt a live query</a>. For a longer session, <a href="#part-9">play Gnome Dig or Pinball</a>.</p></div>
+<h2 id="stack">Choose a build</h2>
+<p>Each link opens a moving branch preview. Compare the short revision in the top right of Hazel with the last column. A later part can still be missing an earlier fix. In particular, Part 3 targets the module work on <code>cut/4b-written-signature</code>. The numbers indicate a testing order.</p>
+<div class="scroll"><table><thead><tr><th>Part</th><th>What to try</th><th>PR</th><th>Preview</th><th>Observed revision</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+<h2 id="ci">What has been checked?</h2>
+<p>All nine previews reached the editor in fresh Chromium sessions. GitHub reported no merge conflicts across the nine PRs on December 29. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
+<p>For reference examples choose <b>Documentation</b>, then <b>Livelits</b> or <b>Projectors</b> in the next menu. For a pasted example, use Scratch. When reporting a problem, copy the feedback template below that test and fill in the actual revision, browser and first unexpected step.</p>
+{''.join(sections)}
+<h2 id="cross">Across the stack</h2>{''.join(item(i) for i in S.CROSS)}
+<h2 id="method">How this guide was checked</h2>
+<p>We opened each branch preview, read the editor’s commit link and compared it with the PR head at the time. The examples use real clipboard pastes into empty scratchpads. The screenshots show the controls and evaluation results from those runs. The manual checks remain open for reader feedback.</p>
+<p>The <a href="data/builds.json">revision and CI snapshot</a>, <a href="data/stack.py">test descriptions</a> and <a href="drivers/gen105.py">page generator</a> accompany this page. The embedded report-data includes the examples and observations. Run <code>sh 105/build.sh</code> in <a href="https://github.com/matthewhammer/hazel-reports/tree/main/105">hazel-reports</a> to rebuild this edition.</p>
+</main><script type="application/json" id="report-data">{data}</script>
 <script>
-document.querySelectorAll("button.copy-item").forEach(btn => btn.addEventListener("click", async () => {{
-  try {{ await navigator.clipboard.writeText(btn.dataset.copy); }} catch (_) {{}}
-  btn.textContent = "copied"; btn.classList.add("done");
-  setTimeout(() => {{ btn.textContent = "copy item"; btn.classList.remove("done"); }}, 1500);
-}}));
-</script>
-</body>
-</html>
-"""
-open(os.path.join(ROOT, "105", "index.html"), "w", encoding="utf-8").write(page)
-print("wrote 105/index.html:", len(all_items), "items")
+const examples=JSON.parse(document.getElementById('report-data').textContent).programs;
+document.querySelectorAll('button.copy-item').forEach(btn=>btn.addEventListener('click',async()=>{{
+ const label=btn.textContent, text=btn.dataset.note || examples[btn.dataset.program];
+ try {{await navigator.clipboard.writeText(text);btn.textContent='Copied ✓';setTimeout(()=>btn.textContent=label,1600)}}
+ catch (_) {{const box=document.createElement('textarea');box.value=text;box.rows=6;btn.after(box);box.select()}}
+}}))
+</script></body></html>'''
+(D/'index.html').write_text(page)
