@@ -34,5 +34,12 @@ def snapshot(pr):
 
 if __name__ == "__main__":
     reviews = {str(p["pr"]): snapshot(p["pr"]) for p in stack.PARTS}
+    prs = json.loads(subprocess.check_output([
+        "gh", "pr", "list", "--repo", "hazelgrove/hazel", "--author", "@me",
+        "--limit", "100", "--json", "number,headRefOid"
+    ], text=True))
+    for pr in prs:
+        if str(pr["number"]) in reviews:
+            reviews[str(pr["number"])]["head"] = pr["headRefOid"]
     now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="minutes")
     (DATA / "review.json").write_text(json.dumps(dict(as_of=now, reviews=reviews), indent=2) + "\n")
