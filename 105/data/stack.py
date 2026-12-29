@@ -14,7 +14,7 @@ def test(id, title, steps, expect, sample=None):
     return dict(id=id, title=title, steps=steps, expect=expect, sample=sample)
 
 part(3447, "Built-in controls", "A slider changes the program you are editing.",
-     "Cyrus has been asked whether the remaining completion and re-evaluation costs block landing (F65). A drag test can tell us about responsiveness, but it cannot resolve those measurements.",
+     "Cyrus accepted the remaining completion and re-evaluation costs for Part 1 (F65). A drag test can tell us about responsiveness, but it cannot resolve those measurements.",
      "HazelDOM tests cover rendering and event conversion. Check focus and the feel of a drag yourself.", [
 test("p1-slider-emotion","Drag, undo, redo","Choose Documentation → Livelits. Move the number slider, then the emotion slider. Release, undo once and redo once.",
      "The number and face follow the controls. Note how far one undo travels and whether a drag feels jerky."),
@@ -22,7 +22,7 @@ test("p1-tab-focus","Move between a control and source","Focus the slider. Try a
      "Only the intended control or editor receives each key. Watch where the caret returns.")])
 
 part(3452,"HTML that edits itself","A button can replace the HTML expression that drew it.",
-     "The team is considering a library-defined HTML livelit. This preview still uses the original HTML projector. A handler can pick a built-in over a same-named local binding. Stick to self-contained handlers for the baseline.",
+     "The team is considering a library-defined HTML livelit. This preview still uses the original HTML projector. Revision 34fa0ce70 refuses a handler that would run a built-in in place of a same-named program definition. Use a self-contained handler for the baseline.",
      "HTML projector tests exercise recognition and writeback. Rapid clicks and text selection need a browser.", [
 test("p2-counter","Count five clicks","Choose Documentation → Projectors. Find the HTML counter, click + five times, then undo three times.",
      "Starting at 0, you should see 5 and then 2. Record any lost click or unexpectedly large undo."),
@@ -30,15 +30,15 @@ test("p2-quote-text","Preserve a quotation mark","Paste the sample into Scratch.
      "The replacement text includes both quotes. Undo should bring back the input.","input")])
 
 part(3453,"Define a livelit","A definition gives a model a meaning before there is a graphical control.",
-     "Model data must be closed. Use a typed splice for a reference to the surrounding program. Tests of longer edit histories and dependency tracking are still needed.",
+     "Model data must be closed. Use a typed splice for a reference to the surrounding program. Randomized tests now cover definition edits, undo, probe identity and cached versus fresh results. Integration with the shared program generator remains open.",
      "UserLivelits tests exercise type errors, expansion and use-site dependencies. Judge whether the diagnostics lead you to the right edit.", [
 test("p3-define-dbl","Double a number","Paste the program. Change the final 3 to 4, then remove and restore the multiplier.",
      "The result starts at 6 and becomes 8. A temporary error should disappear once the expression is complete.","double"),
 test("p3-slider-name","Try a built-in name","In a fresh Scratch slot, type <code>let ^slider = {</code> slowly. Pause at the space after the name.",
-     "Can you finish naming a definition, or does Hazel insert the built-in control? Record the exact keystroke.")])
+     "Typing a space after the name should leave the definition intact. A slider in expression position should still expand.")])
 
 part(3456,"A slider defined in Hazel","The program supplies the view, update and expansion. One action should change both the control and the result.",
-     "An invalid initial model should leave the name in the text. This build also inherits the HTML handler limitation from Part 2.",
+     "An invalid initial model should leave the name in the text. The HTML projector now checks for shadowed built-ins before running handlers. Livelit definitions have their own scope rules.",
      "Projector tests exercise initialization, refusal and recovery. Browser observation checks keyboard focus and the visible result.", [
 test("p4-pct-drag","Move the percentage slider","Paste the sample. Press Tab or click to focus the slider. Use Right Arrow once from 25. Drag it back and forth, then undo.",
      "The percentage and the result below agree. Check whether the thumb tracks the pointer and whether undo moves the two values together.","slider"),

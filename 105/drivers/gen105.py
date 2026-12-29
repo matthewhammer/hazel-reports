@@ -56,7 +56,29 @@ for p in S.PARTS:
 <h3 id="part-{n}-ci">Automated coverage</h3>
 <p>{checks(p)}. <a href="{S.GH}/pull/{p["pr"]}/checks">Current checks</a></p>
 <p id="part-{n}-not">{p["coverage"]}</p>''')
-data=json.dumps(dict(report=105, date="2026-12-29", parts=S.PARTS,cross=S.CROSS,programs=programs,observations=obs),ensure_ascii=False).replace('</','<\\/')
+review = json.loads((D/'data/review.json').read_text())
+reviews = review['reviews']
+def count(key):
+    return sum(r[key] for r in reviews.values())
+total, fixed, dismissed, remaining = map(count, ['total','fixed','dismissed','open'])
+resolved = fixed + dismissed
+review_rows = []
+for part in S.PARTS:
+    n, pr = part['part'],part['pr']
+    r = reviews[str(pr)]
+    assert r['total']==r['fixed']+r['dismissed']+r['open']
+    assert r['open']==len(r['ids'])
+    review_rows.append(f"""<tr><td><a href="#part-{n}">{n} · {part['title']}</a></td>
+<td><a href="{S.GH}/pull/{pr}">#{pr}</a></td><td>{r['fixed']+r['dismissed']} / {r['total']}</td>
+<td><b>{r['open']}</b></td><td>{r['bugs']+r['regressions']}</td></tr>""")
+progress=f"""<h2 id="review">Review progress</h2>
+<p>As of <time datetime="{review['as_of']}">{review['as_of'][:10]} at {review['as_of'][11:16]} UTC</time>, the Hazel review tracker (mm) lists <b>{resolved} of {total} findings resolved ({resolved/total:.0%})</b>. Reviewers marked {fixed} fixed and dismissed {dismissed}. The {remaining} open items include {count('bugs')} bugs and {count('regressions')} regressions.</p>
+<div class="scroll"><table><thead><tr><th>Part</th><th>PR</th><th>Resolved / total</th><th>Open</th><th>Open bugs and regressions</th></tr></thead><tbody>{''.join(review_rows)}</tbody></table></div>
+<p>Part 1 has no open findings. Part 2 has the most open bugs and regressions. If you try one thing there, <a href="#p2-counter">click the HTML counter</a> and undo each change. Record whether each click produces exactly one edit. In <a href="#p8-js-update">Part 8</a>, note whether the counter still works when you introduce a local function with the same name as an action.</p>
+<p>For <a href="#p6-toggle">Part 6</a>, matching results alone cannot establish that the compiled path ran. For <a href="#part-9">Part 9</a>, launching one game checks that preview only. The bundled examples also need to pass the parser suite.</p>
+<p>Each finding counts once on its own PR. A fix awaiting verification stays open. A follow-up review can add findings, and the same defect can affect several branches. Even at 100%, approvals, CI and dependencies can still hold up a merge. The <a href="data/review.json">review snapshot</a> records open IDs by PR. The <a href="drivers/review_snapshot.py">refresh script</a> reads those counts from mm. Browser observations below refer to the revisions listed above.</p>"""
+
+data=json.dumps(dict(report=105,review=review, date="2026-12-29", parts=S.PARTS,cross=S.CROSS,programs=programs,observations=obs),ensure_ascii=False).replace('</','<\\/')
 page=f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{blurb}"><meta property="og:title" content="{title}"><meta property="og:image" content="{url}img/slider.png">
@@ -64,7 +86,7 @@ page=f'''<!doctype html>
 <p class="series"><a href="../">Hazel reports</a> · ^report(105) · 29 December 2026 · <span class="wip">work in progress</span></p>
 <h1>{title}</h1>
 <p class="sub">When you move a slider inside a program, does it feel like editing code or using an app? Try both on the same line. The slider below is defined in Hazel, and moving it changes the value the program computes.</p>
-<div class="route" id="outline">{launch(S.PARTS[3])} {copy("slider")} <a href="#stack">All nine builds</a></div>
+<div class="route" id="outline">{launch(S.PARTS[3])} {copy("slider")} <a href="#stack">All nine builds</a> <a href="#review">Review progress</a></div>
 <ol id="slides"><li>In the top left menu, switch from <b>Tutorial</b> to <b>Scratch</b>. Choose an empty scratchpad. Use a fresh browser profile for experiments if you have saved work.</li>
 <li>Click <b>Copy slider program</b> on this page. Back in Hazel, click the small empty hole in the first row above the result bar and paste. If nothing happens, click the hole again. <a href="#p4-pct-drag">View the source</a>.</li>
 <li>The control starts at <b>25%</b>. Focus the slider and press Right Arrow once. Compare the number beside the slider with the number below the line. Then drag and undo.</li></ol>
@@ -73,6 +95,7 @@ page=f'''<!doctype html>
 <h2 id="stack">Choose a build</h2>
 <p>Each link opens a moving branch preview. Compare the short revision in the top right of Hazel with the last column. A later part can still be missing an earlier fix. In particular, Part 3 targets the module work on <code>cut/4b-written-signature</code>. The numbers indicate a testing order.</p>
 <div class="scroll"><table><thead><tr><th>Part</th><th>What to try</th><th>PR</th><th>Preview</th><th>Observed revision</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+{progress}
 <h2 id="ci">What has been checked?</h2>
 <p>All nine previews reached the editor in fresh Chromium sessions. GitHub reported no merge conflicts across the nine PRs on December 29. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
 <p>For reference examples choose <b>Documentation</b>, then <b>Livelits</b> or <b>Projectors</b> in the next menu. For a pasted example, use Scratch. When reporting a problem, copy the feedback template below that test and fill in the actual revision, browser and first unexpected step.</p>
