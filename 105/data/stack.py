@@ -46,10 +46,10 @@ test("p4-new-use","Start from the default","Keep the definition above. Replace t
      "A new slider starts at 50, the value returned by init. The earlier 25 came from the explicit use.")])
 
 part(3443,"Editable code in a control","A splice is a place for an expression that can use names from the surrounding program.",
-     "On the checked build the example below evaluated to 3 but drew a question mark. The tooltip read “Expected a value of type HTML”. The duplicate-reference fix (F21) addresses a separate problem. Two cells cannot share one editor identity.",
-     "Splice tests cover editing sessions and duplicate references. They did not establish that this pasted example renders a working cell.", [
-test("p5-splice-edit","Compare the box with its result","Paste the sample and inspect the box. If it shows ?, hover and record the tooltip. If the cell opens, change 2 to 4.",
-     "The intended cell shows x + 2 and the result is 3. Changing the constant should give 5. A question mark blocks the cell edit even when the result is correct.","splice"),
+     "The model here is a single SpliceRef. The view receives the reference and uses it to place an editor. If a view places the same splice twice, only the first placement gets a caret. The second shows a diagnostic.",
+     "Tests check a single editable cell and a second placement nested in another box. Try the edge of the control to check where focus goes.", [
+test("p5-splice-edit","Compare the box with its result","Paste the sample. Click immediately after the 2 inside the cell, press Backspace, then type 4. Undo twice and redo twice.",
+     "The result should move from 3 to 5. One undo leaves a hole. Two restore the 2 and the result 3. Check that typing stays inside the cell. If you see ? instead of the original cell, record the build revision and tooltip.","splice"),
 test("p5-table-reload","Reload a table cell","Use a disposable table in Documentation → B2T2. Enter <code>1 + 2</code> in one cell and leave another unfinished. Record both before reloading.",
      "Check whether the original expressions, holes and caret positions survive. Save any work elsewhere first."),
 test("p5-caret-routing","Find the boundary of a cell","In an editable table cell or working splice, click the middle, the last character and just outside. Type a digit at each position and undo.",
@@ -70,7 +70,7 @@ test("p7-reload","Separate source from stored state","Record the count after thr
      "The store lives outside the source. Record whether the count resets to its initializer and whether the two readings agree.")])
 
 part(2873,"Actions and mutable state","Updates can run JavaScript actions that change a model.",
-     "Open findings include a scoped computation changing an outside array (F20) and incomplete rollback coverage. Use disposable examples. A working button cannot establish isolation.",
+     "Scoped runs now use a private copy on the first array or field write (F20). Rollback coverage is still incomplete. Use disposable examples. A working button cannot establish isolation.",
      "Evaluator tests cover actions and holes. Check the visible recovery after a rejected update.", [
 test("p8-view-only-error","Recover from a bad view","Start from the counter below. Change the view’s uppercase Pure to lowercase pure. Inspect the diagnostic and then undo.",
      "The view requires a view command. Check whether the message points to the mistake and the restored button works."),

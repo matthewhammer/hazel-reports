@@ -32,9 +32,9 @@ def item(i,p=None):
 obs = {
 3:'In Chromium, the pasted definition evaluated to 6.',
 4:'Right Arrow changed the slider from 25% to 26% and the result from 25 to 26.',
-5:'The editor displayed ? while the result was 3. Hovering over the question mark revealed the HTML error.',
+5:'Changing x + 2 to x + 4 changed the result from 3 to 5. The same editor survived both undo and redo.',
 7:'On 7a809ee55 the button and query both changed from 1 to 2 after one click. The overlapping edit is a separate manual check.',
-8:'The sample drew a button labeled 1. Repeated clicks and rollback still need testing.'}
+8:'The button and result both changed from 1 to 2 on the first click. Repeated clicks and rollback still need testing.'}
 def checks(p):
     c=p['checks']
     def status(k):
@@ -69,7 +69,7 @@ page=f'''<!doctype html>
 <li>Click <b>Copy slider program</b> on this page. Back in Hazel, click the small empty hole in the first row above the result bar and paste. If nothing happens, click the hole again. <a href="#p4-pct-drag">View the source</a>.</li>
 <li>The control starts at <b>25%</b>. Focus the slider and press Right Arrow once. Compare the number beside the slider with the number below the line. Then drag and undo.</li></ol>
 {photo('slider','Part 4 in Chromium after one arrow press. The control reads 26% and the program evaluates to 26.')}
-<div class="headline"><b>Where to go next</b><p>For a small typing test, <a href="#p3-define-dbl">double a number</a>. To investigate a known failure, <a href="#p5-splice-edit">inspect a splice</a>. To check whether two displays agree, <a href="#p7-live-query">interrupt a live query</a>. For a longer session, <a href="#part-9">play Gnome Dig or Pinball</a>.</p></div>
+<div class="headline"><b>Where to go next</b><p>For a small typing test, <a href="#p3-define-dbl">double a number</a>. To edit code inside a control, <a href="#p5-splice-edit">inspect a splice</a>. To check whether two displays agree, <a href="#p7-live-query">interrupt a live query</a>. For a longer session, <a href="#part-9">play Gnome Dig or Pinball</a>.</p></div>
 <h2 id="stack">Choose a build</h2>
 <p>Each link opens a moving branch preview. Compare the short revision in the top right of Hazel with the last column. A later part can still be missing an earlier fix. In particular, Part 3 targets the module work on <code>cut/4b-written-signature</code>. The numbers indicate a testing order.</p>
 <div class="scroll"><table><thead><tr><th>Part</th><th>What to try</th><th>PR</th><th>Preview</th><th>Observed revision</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
