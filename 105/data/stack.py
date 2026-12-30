@@ -47,7 +47,7 @@ test("p4-new-use","Start from the default","Keep the definition above. Replace t
 
 part(3443,"Editable code in a control","A splice is a place for an expression that can use names from the surrounding program.",
      "The model here is a single SpliceRef. The view receives the reference and uses it to place an editor. If a view places the same splice twice, only the first placement gets a caret. The second shows a diagnostic.",
-     "Tests check a single editable cell and a second placement nested in another box. Try the edge of the control to check where focus goes.", [
+     "In the preview, changing x + 2 to x + 4 changed the result from 3 to 5. Undo and redo kept the same editor. The parser still marks parenthesized candidates before it knows the model type. The type checker and editor use the declared splice fields to decide which can be edited.", [
 test("p5-splice-edit","Compare the box with its result","Paste the sample. Click immediately after the 2 inside the cell, press Backspace, then type 4. Undo twice and redo twice.",
      "The result should move from 3 to 5. One undo leaves a hole. Two restore the 2 and the result 3. Check that typing stays inside the cell. If you see ? instead of the original cell, record the build revision and tooltip.","splice"),
 test("p5-table-reload","Reload a table cell","Use a disposable table in Documentation → B2T2. Enter <code>1 + 2</code> in one cell and leave another unfinished. Record both before reloading.",
