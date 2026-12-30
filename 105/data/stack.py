@@ -62,8 +62,8 @@ test("p6-toggle","Compare the two modes","Paste the slider in Scratch. Open Sett
      "The label and result should move together from 25 to 26, 27 and 28. In a fresh preview, the compiled update count went from 0 to 1, stayed at 1, then reached 2.","slider")])
 
 part(3445,"Data outside the source","A button writes a stored count. A query reads it back into the result.",
-     "F13 concerns an edit arriving during a refresh. The repair clears old entries for the second request too. Check the build revision before interpreting a result.",
-     "The worker regression checks the caches sent with two successive requests. It does not measure how quickly the display catches up.", [
+     "On a value typed Query(T), q.period reads the answer’s period field, even through an alias like Live(a) = Query(a). On an ordinary record, q.period reads the record’s own field. Try giving those fields different values.",
+     "In fresh browser sessions the button and result advanced together from 1 to 2 to 3 for q.n and for q.period both directly and through Live(a). The view compiled and updates ran in the interpreter. The interrupted refresh below remains a separate manual check.", [
 test("p7-live-query","Interrupt a refresh","In a fresh session paste the counter. Click its numbered button once. Wait for the result. Click again and immediately add a space in the program.",
      "Both start at 1. The button should advance on each click and the query should catch up. Record a stale value that persists after the evaluation finishes.","query"),
 test("p7-reload","Separate source from stored state","Record the count after three clicks. Reload and compare the source, button and result.",
