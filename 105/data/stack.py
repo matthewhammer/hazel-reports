@@ -81,11 +81,11 @@ def game(name):
     url = GH + "/blob/" + BUILDS["9"]["head"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
     return f'Open <a href="{url}">{name}-aside.hz</a>, copy the raw file and paste it into a blank Scratch slot. '
 part(3446,"Games","Games combine rendering, controls and state. Use this preview for play testing.",
-     "The linked examples use the Part 9 revision with the history fix (25415fb0a). The preview can lag behind the branch. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
+     "The linked examples use the Part 9 revision with the clock fix (321638625). The preview can lag behind the branch. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
      "Game tests exercise source and evaluation. Keyboard feel, frame pacing and time to first interaction need a person.", [
 test("p9-gnome-dig","Dig and advance a frame",game("gnome-dig")+"Start a game, click the ground, use the arrow keys and press the frame control several times.",
      "The gnome should respond while the board has focus. Record time to the first usable board separately from time per step."),
-test("p9-pinball","Try Pinball",game("pinball")+"Wait for the board. Click New Game, then Frame twice. Look for 0 seconds followed by about 0.0167. Click Next Board. Compare the board name and seconds with the surrounding result. Try the flippers. After a game ends, note the row count, enable Make History and advance one frame. The board should change and the row count should stay the same until another game finishes.",
+test("p9-pinball","Try Pinball",game("pinball")+"Wait for the board. Click New Game, then Frame twice. Look for 0 seconds followed by about 0.0167. Click Next Board. Compare the board name and seconds with the surrounding result. If the count rises but no row appears, record that separately. A manual row should show Sim +m:ss in every zone. Try the flippers. After a game ends, note the row count, enable Make History and advance one frame. The board should change and the row count should stay the same until another game finishes.",
      "Record the first stage that fails, whether paste, type checking, drawing or input. Copy any budget message exactly.")])
 
 CROSS = [
