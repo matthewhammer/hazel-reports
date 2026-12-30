@@ -38,7 +38,7 @@ test("p3-slider-name","Try a built-in name","In a fresh Scratch slot, type <code
      "Typing a space after the name should leave the definition intact. A slider in expression position should still expand.")])
 
 part(3456,"A slider defined in Hazel","The program supplies the view, update and expansion. One action should change both the control and the result.",
-     "An invalid initial model should leave the name in the text. The HTML projector now checks for shadowed built-ins before running handlers. Livelit definitions have their own scope rules.",
+     "An invalid initial model should leave the name in the text. HTML buttons and computed labels share a check for shadowed built-ins. A model that captures an outer livelit should show an error before you click.",
      "Projector tests exercise initialization, refusal and recovery. Browser observation checks keyboard focus and the visible result.", [
 test("p4-pct-drag","Move the percentage slider","Paste the sample. Press Tab or click to focus the slider. Use Right Arrow once from 25. Drag it back and forth, then undo.",
      "The percentage and the result below agree. Check whether the thumb tracks the pointer and whether undo moves the two values together.","slider"),
