@@ -71,7 +71,7 @@ test("p7-reload","Separate source from stored state","Record the count after thr
 
 part(2873,"Actions and mutable state","Updates can run JavaScript actions that change a model.",
      "Scoped runs now use a private copy on the first array or field write (F20). Rollback coverage is still incomplete. Use disposable examples. A working button cannot establish isolation.",
-     "Evaluator tests cover actions and holes. Check the visible recovery after a rejected update.", [
+     "In Chromium the counter advanced from 1 to 6 to 7. The interpreter ran six updates. Check visible recovery after a rejected update.", [
 test("p8-view-only-error","Recover from a bad view","Start from the counter below. Change the view’s uppercase Pure to lowercase pure. Inspect the diagnostic and then undo.",
      "The view requires a view command. Check whether the message points to the mistake and the restored button works."),
 test("p8-js-update","Count with an action","Paste the sample. Click the button five times and then once slowly.",

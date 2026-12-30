@@ -82,26 +82,50 @@ progress=f"""<h2 id="review">Review progress</h2>
 <p>For <a href="#p6-toggle">Part 6</a>, matching results alone cannot establish that the compiled path ran. For <a href="#part-9">Part 9</a>, launching one game checks that preview only. The bundled examples also need to pass the parser suite.</p>
 <p>Each finding counts once on its own PR. A fix awaiting verification stays open. A follow-up review can add findings, and the same defect can affect several branches. Even at 100%, approvals, CI and dependencies can still hold up a merge. The <a href="data/review.json">review snapshot</a> records open IDs by PR. The <a href="drivers/review_snapshot.py">refresh script</a> reads those counts from mm. The preview may lag behind the PR head. Browser observations and CI summaries refer to the earlier revisions in <a href="#stack">Choose a build</a>.</p>"""
 
-data=json.dumps(dict(report=105,review=review, date="2026-12-29", parts=S.PARTS,cross=S.CROSS,programs=programs,observations=obs),ensure_ascii=False).replace('</','<\\/')
+data=json.dumps(dict(report=105,review=review, date="2026-12-30", parts=S.PARTS,cross=S.CROSS,programs=programs,observations=obs),ensure_ascii=False).replace('</','<\\/')
 page=f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{blurb}"><meta property="og:title" content="{title}"><meta property="og:image" content="{url}img/slider.png">
 <style>{(D/'drivers/style.css').read_text()}</style></head><body><main>
-<p class="series"><a href="../">Hazel reports</a> · ^report(105) · 29 December 2026 · <span class="wip">work in progress</span></p>
+<p class="series"><a href="../">Hazel reports</a> · ^report(105) · 30 December 2026 · <span class="wip">work in progress</span></p>
 <h1>{title}</h1>
 <p class="sub">When you move a slider inside a program, does it feel like editing code or using an app? Try both on the same line. The slider below is defined in Hazel, and moving it changes the value the program computes.</p>
-<div class="route" id="outline">{launch(S.PARTS[3])} {copy("slider")} <a href="#stack">All nine builds</a> <a href="#review">Review progress</a></div>
+<div class="route" id="outline">{launch(S.PARTS[3])} {copy("slider")} <a href="#meeting">Questions for Matthew and Cyrus</a> <a href="#stack">All nine builds</a> <a href="#review">Review progress</a></div>
 <ol id="slides"><li>In the top left menu, switch from <b>Tutorial</b> to <b>Scratch</b>. Choose an empty scratchpad. Use a fresh browser profile for experiments if you have saved work.</li>
 <li>Click <b>Copy slider program</b> on this page. Back in Hazel, click the small empty hole in the first row above the result bar and paste. If nothing happens, click the hole again. <a href="#p4-pct-drag">View the source</a>.</li>
 <li>The control starts at <b>25%</b>. Focus the slider and press Right Arrow once. Compare the number beside the slider with the number below the line. Then drag and undo.</li></ol>
 {photo('slider','Part 4 in Chromium after one arrow press. The control reads 26% and the program evaluates to 26.')}
 <div class="headline"><b>Where to go next</b><p>For a small typing test, <a href="#p3-define-dbl">double a number</a>. To edit code inside a control, <a href="#p5-splice-edit">inspect a splice</a>. To check whether two displays agree, <a href="#p7-live-query">interrupt a live query</a>. For a longer session, <a href="#part-9">play Gnome Dig or Pinball</a>.</p></div>
+<h2 id="meeting">Questions for Matthew and Cyrus · December 30</h2>
+<p><b>If you have 15 minutes, take the first three.</b> Aim to leave with a landing order, a decision on HTML, and an agreed test for definition edits. These are proposals for discussion. The <a href="#review">review table</a> tracks the engineering work separately.</p>
+<h3 id="meeting-order">1. What can land independently?</h3>
+<p>Can <a href="#part-1">built-in controls</a> land once the conflict with <code>dev</code> is repaired, while the HTML decision stays open? Part 2 targets Part 1. <a href="#part-3">Part 3</a> targets <code>cut/4b-written-signature</code>. Which modules revision should Part 3 integrate with, and who will coordinate the switch?</p>
+<p><b>Proposal.</b> Pick the first PR Cyrus can review for landing and name the prerequisite for the next one. Keep the games separate from the core decision.</p>
+<h3 id="meeting-html">2. Does HTML need its own projector?</h3>
+<p>Cyrus asked whether a library livelit could replace the <a href="#p2-counter">HTML projector</a> (Part 2, F41). Try a handler that uses <code>string_of_int</code>. The projector permits it. In the reported Part 4 experiment, the model checker rejected that handler as an outside reference, but accepted one using only its arguments.</p>
+<p><b>Decision.</b> Should a closed model be allowed to use a resolved builtin, even when a local name could shadow it? Keep the projector until a library version can demonstrate the same edits, undo, nested clicks and splice behavior. Agree on which of those are required for replacement.</p>
+<h3 id="meeting-identity">3. What would close Cyrus’s stable-ID request?</h3>
+<p>In <a href="#part-3">Part 3</a> (F16), change a definition without touching its use. The probe should stay attached to the use, the result should change, and cached evaluation should agree with a fresh run. Undo should restore the original answer. The use must record its dependency on the definition.</p>
+<p><b>Decision.</b> Are the branch’s generated edit tests sufficient for review now? Or must the shared generator from <a href="https://github.com/hazelgrove/hazel/pull/3637">PR 3637</a> exercise defined livelits before landing? Pick the branch where that test belongs.</p>
+<h3 id="meeting-splices">4. When should parentheses become an editable splice?</h3>
+<p>Compare <code>n = (1 + 2)</code> in an ordinary integer field with code in a typed <code>SpliceRef</code> slot. The parser sees the parentheses before it knows the type. Should the editor wait for type information before showing a splice control? Is a provisional marker acceptable if only the typed slot can write back? Try the <a href="#p5-splice-edit">Part 5 edit and undo test</a> (F8).</p>
+<h3 id="meeting-effects">5. Which effects can a private run promise?</h3>
+<p>Matthew favors keeping <code>lift_in</code> for now. In <a href="#part-8">Part 8</a> (F28), the following program type-checks but gets stuck. A private run has no editor in which to create a foreign reference.</p>
+<pre><code>run_in@&lt;ForeignRef&gt;(typfun s -&gt;
+  lift_in@&lt;s&gt;@&lt;ForeignRef&gt;(foreign_new(1)))</code></pre>
+<p><b>Decision.</b> Is documenting this limitation sufficient for the MVP, or does it need a diagnostic first? Should the 12 host-only operations be exposed in ordinary Hazel at all (F3)? For scoped arrays, decide whether retained private copies and repeated scans for handles (F22, F25) block landing or need a separately measured follow-up.</p>
+<h3 id="meeting-costs">6. Which measurements should delay a merge?</h3>
+<p><a href="https://github.com/hazelgrove/hazel/pull/3447#issuecomment-8132651129">Part 1’s newer run</a> reports completion 3.7% slower and edit re-evaluation 2.7% slower (F72). Does the earlier F65 acceptance cover those results? Separately, <a href="https://github.com/hazelgrove/hazel/runs/162725145632">Part 3’s quick tests</a> used 7.6 versus 6.0 CPU minutes (F19). Should we rerun on the agreed base before changing test coverage?</p>
+<h3 id="meeting-games">7. What counts as a playable MVP example?</h3>
+<p><a href="#p9-pinball">Pinball</a> now builds its board when a game starts. The old definition-time concern (Part 9, F13) has changed. Can <a href="#p9-gnome-dig">Gnome Dig</a> and Pinball each start, accept input, advance a frame and expose the new result to the surrounding program under normal editor limits?</p>
+<p><b>Proposal.</b> Require that short play test for each game we ship. If it fails, simplify or defer that example before raising the editor-wide limit. Choose who will check it on the integrated build.</p>
+<p><a href="#review">Check remaining findings</a> · <a href="#stack">Open a live build</a></p>
 <h2 id="stack">Choose a build</h2>
 <p>Each link opens a moving branch preview. Compare the short revision in the top right of Hazel with the last column. A later part can still be missing an earlier fix. In particular, Part 3 targets the module work on <code>cut/4b-written-signature</code>. The numbers indicate a testing order.</p>
 <div class="scroll"><table><thead><tr><th>Part</th><th>What to try</th><th>PR</th><th>Preview</th><th>Observed revision</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
 {progress}
 <h2 id="ci">What has been checked?</h2>
-<p>All nine previews reached the editor in fresh Chromium sessions. GitHub reported no merge conflicts across the nine PRs on December 29. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
+<p>All nine previews reached the editor in fresh Chromium sessions. On December 30 GitHub reported merge conflicts on Parts 1 and 2. Recheck the current base before landing. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
 <p>For reference examples choose <b>Documentation</b>, then <b>Livelits</b> or <b>Projectors</b> in the next menu. For a pasted example, use Scratch. When reporting a problem, copy the feedback template below that test and fill in the actual revision, browser and first unexpected step.</p>
 {''.join(sections)}
 <h2 id="cross">Across the stack</h2>{''.join(item(i) for i in S.CROSS)}
