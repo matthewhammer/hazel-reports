@@ -56,10 +56,10 @@ test("p5-caret-routing","Find the boundary of a cell","In an editable table cell
      "One caret should appear and only its owner should change. Say which edge misdirected a key.")])
 
 part(3444,"Compiled and interpreted views","Run the same slider with the JavaScript compiler enabled and disabled.",
-     "The JIT now keeps label metadata when converting a tuple into label/value pairs (F17). A working slider alone cannot prove that a particular view compiled. Hazel may fall back to interpretation.",
-     "A runtime test updates a labeled pair and checks that it still has two fields. Manual testing compares visible behavior across modes.", [
-test("p6-toggle","Compare the two modes","Paste the Part 4 slider here. In the Developer menu switch Compiled livelits off and on. Repeat the same arrow and drag sequence in each mode.",
-     "The same inputs should give the same percentages and results. Record any jump, lost focus or visible delay.","slider")])
+     "A moving slider alone cannot tell you which engine ran. In the browser console, inspect <code>globalThis.hazelJit.counts</code> after each edit. The compiled view and update counts should increase only while compilation is on.",
+     "The generated slider tests compare the text written by both engines and check that both compiled counters advance. Some other controls can still fall back to interpretation, including handlers that capture a whole number whose numeric type is unknown.", [
+test("p6-toggle","Compare the two modes","Paste the slider in Scratch. Open Settings and search for Compiled livelits under Developer. Start with it on. Press Right Arrow on the slider, switch compilation off and press Right Arrow again, then turn compilation back on and repeat.",
+     "The label and result should move together from 25 to 26, 27 and 28. In a fresh preview, the compiled update count went from 0 to 1, stayed at 1, then reached 2.","slider")])
 
 part(3445,"Data outside the source","A button writes a stored count. A query reads it back into the result.",
      "F13 concerns an edit arriving during a refresh. The repair clears old entries for the second request too. Check the build revision before interpreting a result.",
