@@ -30,12 +30,13 @@ def item(i,p=None):
 <p>{i["steps"]}</p>{code}<p><b>Look for</b> · {i["expect"]}</p>
 <button class="copy-item" type="button" data-note="{esc(note)}">Copy feedback template</button></section>'''
 obs = {
+1:'In Documentation → Livelits, one Right Arrow press moved the slider from 85 to 86.',
 2:"On af513a636, pasting a phrase with double quotes left the input in place and explained the refusal. Pasting hello then replaced the input. Undo restored it. In a separate input test, the copied source kept the nested text widget and left the identical typed string plain.",
 3:'In Chromium, the pasted definition evaluated to 6.',
 4:'Right Arrow changed the slider from 25% to 26% and the result from 25 to 26.',
 5:'Changing x + 2 to x + 4 changed the result from 3 to 5. The same editor survived both undo and redo.',
-7:'On 7a809ee55 the button and query both changed from 1 to 2 after one click. The overlapping edit is a separate manual check.',
-8:'The button and result both changed from 1 to 2 on the first click. Repeated clicks and rollback still need testing.'}
+7:'The button and query advanced together from 1 to 2 to 3, including through a parameterized type alias. The overlapping edit is a separate manual check.',
+8:'Five clicks moved the button and result from 1 to 6. A sixth click moved both to 7. This checks ordinary updates. Use the separate refusal test for recovery.'}
 def checks(p):
     c=p['checks']
     def status(k):
@@ -99,7 +100,7 @@ page=f'''<!doctype html>
 <h2 id="meeting">Questions for Matthew and Cyrus · December 30</h2>
 <p><b>If you have 15 minutes, take the first three.</b> Aim to leave with a landing order, a decision on HTML, and an agreed test for definition edits. These are proposals for discussion. The <a href="#review">review table</a> tracks the engineering work separately.</p>
 <h3 id="meeting-order">1. What can land independently?</h3>
-<p>Can <a href="#part-1">built-in controls</a> land once the conflict with <code>dev</code> is repaired, while the HTML decision stays open? Part 2 targets Part 1. <a href="#part-3">Part 3</a> targets <code>cut/4b-written-signature</code>. Which modules revision should Part 3 integrate with, and who will coordinate the switch?</p>
+<p>The merge conflicts on Parts 1 and 2 are resolved. Can <a href="#part-1">built-in controls</a> land first while the HTML decision stays open? Part 2 targets Part 1. <a href="#part-3">Part 3</a> targets <code>cut/4b-written-signature</code>. Which modules revision should Part 3 integrate with, and who will coordinate the switch?</p>
 <p><b>Proposal.</b> Pick the first PR Cyrus can review for landing and name the prerequisite for the next one. Keep the games separate from the core decision.</p>
 <h3 id="meeting-html">2. Does HTML need its own projector?</h3>
 <p>Cyrus asked whether a library livelit could replace the <a href="#p2-counter">HTML projector</a> (Part 2, F41). Try a handler that uses <code>string_of_int</code>. The projector permits it. In the reported Part 4 experiment, the model checker rejected that handler as an outside reference, but accepted one using only its arguments.</p>
@@ -115,7 +116,7 @@ page=f'''<!doctype html>
   lift_in@&lt;s&gt;@&lt;ForeignRef&gt;(foreign_new(1)))</code></pre>
 <p><b>Decision.</b> Is documenting this limitation sufficient for the MVP, or does it need a diagnostic first? Should the 12 host-only operations be exposed in ordinary Hazel at all (F3)? For scoped arrays, decide whether retained private copies and repeated scans for handles (F22, F25) block landing or need a separately measured follow-up.</p>
 <h3 id="meeting-costs">6. Which measurements should delay a merge?</h3>
-<p><a href="https://github.com/hazelgrove/hazel/pull/3447#issuecomment-8132651129">Part 1’s newer run</a> reports completion 3.7% slower and edit re-evaluation 2.7% slower (F72). Does the earlier F65 acceptance cover those results? Separately, <a href="https://github.com/hazelgrove/hazel/runs/162725145632">Part 3’s quick tests</a> used 7.6 versus 6.0 CPU minutes (F19). Should we rerun on the agreed base before changing test coverage?</p>
+<p><a href="https://github.com/hazelgrove/hazel/pull/3447#issuecomment-8132651129">Part 1’s performance report</a> at <code>388fc981c</code> counts V8 block executions. Completion went from 324 to 336 (+3.7%) and edit re-evaluation from 513,159 to 526,917 (+2.7%). These counts measure work. Does the earlier F65 acceptance cover this result, or do we need elapsed times? Separately, <a href="https://github.com/hazelgrove/hazel/runs/162725145632">Part 3’s quick tests</a> used 7.6 versus 6.0 CPU minutes (F19). Should we rerun on the agreed base before changing test coverage?</p>
 <h3 id="meeting-games">7. What counts as a playable MVP example?</h3>
 <p><a href="#p9-pinball">Pinball</a> now builds its board when a game starts. The old definition-time concern (Part 9, F13) has changed. Can <a href="#p9-gnome-dig">Gnome Dig</a> and Pinball each start, accept input, advance a frame and expose the new result to the surrounding program under normal editor limits?</p>
 <p><b>Proposal.</b> Require that short play test for each game we ship. If it fails, simplify or defer that example before raising the editor-wide limit. Choose who will check it on the integrated build.</p>
@@ -125,7 +126,7 @@ page=f'''<!doctype html>
 <div class="scroll"><table><thead><tr><th>Part</th><th>What to try</th><th>PR</th><th>Preview</th><th>Observed revision</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
 {progress}
 <h2 id="ci">What has been checked?</h2>
-<p>All nine previews reached the editor in fresh Chromium sessions. On December 30 GitHub reported merge conflicts on Parts 1 and 2. Recheck the current base before landing. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
+<p>All nine previews reached the editor in fresh Chromium sessions. On December 30 we integrated <code>dev</code> into Part 1 and Part 1 into Part 2. GitHub then reported all nine PRs mergeable against their respective bases. Approval and passing tests are separate checks. Open correctness findings still need attention before landing. Each chapter separates browser observations from the expected behavior you can test. The CI summaries record GitHub job results at the checked heads. A skipped full suite leaves gaps even when fast checks pass.</p>
 <p>For reference examples choose <b>Documentation</b>, then <b>Livelits</b> or <b>Projectors</b> in the next menu. For a pasted example, use Scratch. When reporting a problem, copy the feedback template below that test and fill in the actual revision, browser and first unexpected step.</p>
 {''.join(sections)}
 <h2 id="cross">Across the stack</h2>{''.join(item(i) for i in S.CROSS)}
