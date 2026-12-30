@@ -22,12 +22,12 @@ test("p1-tab-focus","Move between a control and source","Focus the slider. Try a
      "Only the intended control or editor receives each key. Watch where the caret returns.")])
 
 part(3452,"HTML that edits itself","A button can replace the HTML expression that drew it.",
-     "The team is considering a library-defined HTML livelit. This preview still uses the original HTML projector. Revision 34fa0ce70 refuses a handler that would run a built-in in place of a same-named program definition. Use a self-contained handler for the baseline.",
-     "In Part 2 revision 8e88f33d4, Chromium and Firefox kept an ordinary title while the renderer omitted raw event handlers, embedded HTML and refused URLs. Typed Hazel events still drive the counter. Check the preview revision before comparing results. Rapid clicks and text selection need a browser.", [
+     "Part 2 uses a dedicated HTML projector. The remaining design question (F41) is whether to use a library-defined HTML livelit instead. Here, a handler can use built-ins and its own arguments. It cannot call helpers from the surrounding program.",
+     "In the compiled projector at af513a636, one click reached both a child and its parent in Chromium and Firefox. The parent saw the child’s update. Three successive rewrites kept an annotated sibling stable. A button returning Text(1) stayed usable and produced no edits. Check the preview revision before comparing results.", [
 test("p2-counter","Count five clicks","Choose Documentation → Projectors. Find the HTML counter, click + five times, then undo three times.",
      "Starting at 0, you should see 5 and then 2. Record any lost click or unexpectedly large undo."),
-test("p2-quote-text","Preserve a quotation mark","Paste the sample into Scratch. Paste the whole phrase <code>say &quot;hi&quot;</code> into the input in one action. The handler replaces the input on its first event.",
-     "The replacement text includes both quotes. Undo should bring back the input.","input")])
+test("p2-quote-text","Try an unsupported quotation mark","Paste the sample into Scratch. Paste the whole phrase <code>say &quot;hi&quot;</code> into the input in one action. Then try replacing the input contents with <code>hello</code> in one paste.",
+     "The first paste should explain that a string literal cannot hold a double quote and keep the program intact. The second should show hello. Undo should restore the input.","input")])
 
 part(3453,"Define a livelit","A definition gives a model a meaning before there is a graphical control.",
      "Model data must be closed. Use a typed splice for a reference to the surrounding program. Randomized tests now cover definition edits, undo, probe identity and cached versus fresh results. Integration with the shared program generator remains open.",

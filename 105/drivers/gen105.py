@@ -30,6 +30,7 @@ def item(i,p=None):
 <p>{i["steps"]}</p>{code}<p><b>Look for</b> · {i["expect"]}</p>
 <button class="copy-item" type="button" data-note="{esc(note)}">Copy feedback template</button></section>'''
 obs = {
+2:"On af513a636, pasting a phrase with double quotes left the input in place and explained the refusal. Pasting hello then replaced the input. Undo restored it. In a separate input test, the copied source kept the nested text widget and left the identical typed string plain.",
 3:'In Chromium, the pasted definition evaluated to 6.',
 4:'Right Arrow changed the slider from 25% to 26% and the result from 25 to 26.',
 5:'Changing x + 2 to x + 4 changed the result from 3 to 5. The same editor survived both undo and redo.',
@@ -60,6 +61,9 @@ review = json.loads((D/'data/review.json').read_text())
 reviews = review['reviews']
 def count(key):
     return sum(r[key] for r in reviews.values())
+def finding_count(kind):
+    n = count(kind)
+    return f"{n} {kind[:-1] if n == 1 else kind}"
 total, fixed, dismissed, remaining = map(count, ['total','fixed','dismissed','open'])
 resolved = fixed + dismissed
 review_rows = []
@@ -72,9 +76,9 @@ for part in S.PARTS:
 <td><a href="{S.GH}/pull/{pr}">#{pr}</a></td><td>{r['fixed']+r['dismissed']} / {r['total']}</td>
 <td><b>{r['open']}</b></td><td>{r['bugs']+r['regressions']}</td><td>{sha(r['head']) if 'head' in r else 'Unavailable'}</td></tr>""")
 progress=f"""<h2 id="review">Review progress</h2>
-<p>As of <time datetime="{review['as_of']}">{review['as_of'][:10]} at {review['as_of'][11:16]} UTC</time>, the Hazel review tracker (mm) lists <b>{resolved} of {total} findings resolved ({resolved/total:.0%})</b>. Reviewers marked {fixed} fixed and dismissed {dismissed}. The {remaining} open items include {count('bugs')} bugs and {count('regressions')} regressions.</p>
+<p>As of <time datetime="{review['as_of']}">{review['as_of'][:10]} at {review['as_of'][11:16]} UTC</time>, the Hazel review tracker (mm) lists <b>{resolved} of {total} findings resolved ({resolved/total:.0%})</b>. The tracker marks {fixed} fixed and {dismissed} dismissed. The {remaining} open items include {finding_count('bugs')} and {finding_count('regressions')}.</p>
 <div class="scroll"><table><thead><tr><th>Part</th><th>PR</th><th>Resolved / total</th><th>Open</th><th>Open bugs and regressions</th><th>PR head at review snapshot</th></tr></thead><tbody>{''.join(review_rows)}</tbody></table></div>
-<p>Part 1 has no open findings. Part 2 has the most open bugs and regressions. If you try one thing there, <a href="#p2-counter">click the HTML counter</a> and undo each change. Record whether each click produces exactly one edit. In <a href="#p8-js-update">Part 8</a>, note whether the counter still works when you introduce a local function with the same name as an action.</p>
+<p>For a quick Part 2 check, <a href="#p2-counter">click the HTML counter</a> and undo each change. Record whether each click produces exactly one edit. In <a href="#p8-js-update">Part 8</a>, note whether the counter still works when you introduce a local function with the same name as an action.</p>
 <p>For <a href="#p6-toggle">Part 6</a>, matching results alone cannot establish that the compiled path ran. For <a href="#part-9">Part 9</a>, launching one game checks that preview only. The bundled examples also need to pass the parser suite.</p>
 <p>Each finding counts once on its own PR. A fix awaiting verification stays open. A follow-up review can add findings, and the same defect can affect several branches. Even at 100%, approvals, CI and dependencies can still hold up a merge. The <a href="data/review.json">review snapshot</a> records open IDs by PR. The <a href="drivers/review_snapshot.py">refresh script</a> reads those counts from mm. The preview may lag behind the PR head. Browser observations and CI summaries refer to the earlier revisions in <a href="#stack">Choose a build</a>.</p>"""
 
