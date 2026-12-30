@@ -30,7 +30,7 @@ test("p2-quote-text","Try an unsupported quotation mark","Paste the sample into 
      "The first paste should explain that a string literal cannot hold a double quote and keep the program intact. The second should show hello. Undo should restore the input.","input")])
 
 part(3453,"Define a livelit","A definition gives a model a meaning before there is a graphical control.",
-     "Model data must be closed. Use a typed splice for a reference to the surrounding program. Randomized tests now cover definition edits, undo, probe identity and cached versus fresh results. Integration with the shared program generator remains open.",
+     "Model data must be closed. A function model can use its parameter, but it cannot call a livelit defined outside the model. Use a typed splice for a reference to the surrounding program. Randomized tests now cover definition edits, undo, probe identity and cached versus fresh results. The evaluator and program-entry tests now generate user-defined livelits. When this branch moves onto dev, those cases still need to reach the shared generator from #3637.",
      "UserLivelits tests exercise type errors, expansion and use-site dependencies. Judge whether the diagnostics lead you to the right edit.", [
 test("p3-define-dbl","Double a number","Paste the program. Change the final 3 to 4, then remove and restore the multiplier.",
      "The result starts at 6 and becomes 8. A temporary error should disappear once the expression is complete.","double"),
