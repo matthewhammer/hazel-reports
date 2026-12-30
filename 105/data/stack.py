@@ -23,7 +23,7 @@ test("p1-tab-focus","Move between a control and source","Focus the slider. Try a
 
 part(3452,"HTML that edits itself","A button can replace the HTML expression that drew it.",
      "The team is considering a library-defined HTML livelit. This preview still uses the original HTML projector. Revision 34fa0ce70 refuses a handler that would run a built-in in place of a same-named program definition. Use a self-contained handler for the baseline.",
-     "HTML projector tests exercise recognition and writeback. Rapid clicks and text selection need a browser.", [
+     "In Part 2 revision 8e88f33d4, Chromium and Firefox kept an ordinary title while the renderer omitted raw event handlers, embedded HTML and refused URLs. Typed Hazel events still drive the counter. Check the preview revision before comparing results. Rapid clicks and text selection need a browser.", [
 test("p2-counter","Count five clicks","Choose Documentation → Projectors. Find the HTML counter, click + five times, then undo three times.",
      "Starting at 0, you should see 5 and then 2. Record any lost click or unexpectedly large undo."),
 test("p2-quote-text","Preserve a quotation mark","Paste the sample into Scratch. Paste the whole phrase <code>say &quot;hi&quot;</code> into the input in one action. The handler replaces the input on its first event.",
