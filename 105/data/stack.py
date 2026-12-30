@@ -78,7 +78,7 @@ test("p8-js-update","Count with an action","Paste the sample. Click the button f
      "Starting at 1, look for 6 and then 7. Note missed clicks and any delay between the button and result.","action")])
 
 def game(name):
-    url = GH + "/blob/" + BUILDS["9"]["head"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
+    url = GH + "/blob/" + BUILDS["9"]["live"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
     return f'Open <a href="{url}">{name}-aside.hz</a>, copy the raw file and paste it into a blank Scratch slot. '
 part(3446,"Games","Games combine rendering, controls and state. Use this preview for play testing.",
      "The game files below come from f9968e22d. Check the build’s commit link before pasting. An earlier preview clips the controls. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
