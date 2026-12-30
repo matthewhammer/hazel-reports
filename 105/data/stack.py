@@ -70,7 +70,7 @@ test("p7-reload","Separate source from stored state","Record the count after thr
      "The store lives outside the source. Record whether the count resets to its initializer and whether the two readings agree.")])
 
 part(2873,"Actions and mutable state","Updates can run JavaScript actions that change a model.",
-     "Scoped runs now use a private copy on the first array or field write (F20). Rollback coverage is still incomplete. Use disposable examples. A working button cannot establish isolation.",
+     "Scoped runs now use a private copy on the first array or field write (F20). Tests cover saved reads and undo after a preview. Use disposable examples. A working button cannot establish isolation.",
      "Tests cover a rejected update after an array write and a rejected initialization after a foreign write. A private run still cannot execute editor commands such as foreign_new, even when lift_in accepts them (F28).", [
 test("p8-view-only-error","Recover from a bad view","Start from the counter below. Change the view’s uppercase Pure to lowercase pure. Inspect the diagnostic and then undo.",
      "The view requires a view command. Check whether the message points to the mistake and the restored button works."),
@@ -78,14 +78,14 @@ test("p8-js-update","Count with an action","Paste the sample. Click the button f
      "Starting at 1, look for 6 and then 7. Note missed clicks and any delay between the button and result.","action")])
 
 def game(name):
-    url = GH + "/blob/" + BUILDS["9"]["live"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
+    url = GH + "/blob/" + BUILDS["9"]["head"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
     return f'Open <a href="{url}">{name}-aside.hz</a>, copy the raw file and paste it into a blank Scratch slot. '
 part(3446,"Games","Games combine rendering, controls and state. Use this preview for play testing.",
-     "Each branch has its own revision. The games preview may lack recent changes in earlier parts. A successful run here does not validate those fixes.",
+     "The game files below come from f9968e22d. Check the build’s commit link before pasting. An earlier preview clips the controls. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
      "Game tests exercise source and evaluation. Keyboard feel, frame pacing and time to first interaction need a person.", [
 test("p9-gnome-dig","Dig and advance a frame",game("gnome-dig")+"Start a game, click the ground, use the arrow keys and press the frame control several times.",
      "The gnome should respond while the board has focus. Record time to the first usable board separately from time per step."),
-test("p9-pinball","Try Pinball",game("pinball")+"Wait for the board. If it draws, try Tick and the flipper controls.",
+test("p9-pinball","Try Pinball",game("pinball")+"Wait for the board. Click New Game, then Frame twice. Look for 0 seconds followed by about 0.0167. Click Next Board. Compare the board name and seconds with the surrounding result. Try the flippers.",
      "Record the first stage that fails, whether paste, type checking, drawing or input. Copy any budget message exactly.")])
 
 CROSS = [
