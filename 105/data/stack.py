@@ -81,7 +81,7 @@ def game(name):
     url = GH + "/blob/" + BUILDS["9"]["head"] + "/hazel-programs/docs/livelits/" + name + "-aside.hz"
     return f'Open <a href="{url}">{name}-aside.hz</a>, copy the raw file and paste it into a blank Scratch slot. '
 part(3446,"Games","Games combine rendering, controls and state. Use this preview for play testing.",
-     "Check the preview commit link. Live history requires 077f6898b or a build containing that fix. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
+     "Check the preview commit link. Use 37fae8753 or a build containing the numeric and record fixes. Paste the linked examples again to pick up their state annotations. Part 9 includes Part 8 at 940a123fa and lacks its later replay fixes.",
      "Game tests exercise source and evaluation. Keyboard feel, frame pacing and time to first interaction need a person.", [
 test("p9-gnome-dig","Dig and advance a frame",game("gnome-dig")+"Start a game, click the ground, use the arrow keys and press the frame control several times.",
      "The gnome should respond while the board has focus. Record time to the first usable board separately from time per step."),
